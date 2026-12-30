@@ -3,7 +3,9 @@
    單位是公尺。x 向東，z 向南，朝向 a 的方向是 (cos a, sin a)。 */
 const DT = 1 / 30, CELL = 5;
 /* 節奏旋鈕：想更快或更慢，改這裡 */
-const PACE = { melee: .3, swing: 2, bolt: .66, reload: 7.5, move: .86, calm: .07, loss: 115, routAt: 20, routHold: 3, waver: 42, rallyDist: 30, rallyWait: 7 };
+/* 士氣 = 100 − 折損比例 × loss − min(壓力, cap)，低於 routAt 並撐不過 routHold 秒就潰逃。
+   壓力最大時約折損四成三才會潰；完全沒壓力要折損近八成。主將還在的將軍隊，折損與壓力都只算 guard 成，親衛生命是 guardHp 倍。 */
+const PACE = { melee: .3, swing: 2, bolt: .66, reload: 7.5, move: .86, calm: .09, loss: 105, cap: 38, routAt: 17, routHold: 5, waver: 42, rallyDist: 30, rallyWait: 7, guard: .6, guardHp: 1.5 };
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const angDiff = d => Math.atan2(Math.sin(d), Math.cos(d));
@@ -130,7 +132,7 @@ function createBattle(sc) {
         state: s.state || sc.states[army.side], hidden: !sc.field && army.side === 0, march: !!army.column, fire: sc.field || army.side === 1, wait: 0, ai: !sc.field && army.side === 1, cmd: !!sc.field && army.side === 1, slow: STATES[s.state]?.slow || 1, think: 0, auto: false, low: 0, routT: 0, rallied: false, ammo: T.ammo ? T.ammo * s.n : 0, general: s.general || null, marchZ: z };
       for (let i = 0; i < s.n; i++) {
         const [mx, mz] = slotPos(i, s.n, x, z, a, s.files, T.gap), h = height(mx, mz);
-        const m = { u, id: w.men.length, x: mx, z: mz, h, px: mx, pz: mz, ph: h, a, hp: T.hp, cd: Math.random() * 1.5, foe: null, att: 0, swing: 0, walk: 0, v: 0, dead: 0, lead: !!s.general && i === 1 };
+        const m = { u, id: w.men.length, x: mx, z: mz, h, px: mx, pz: mz, ph: h, a, hp: T.hp * (s.general ? PACE.guardHp : 1), cd: Math.random() * 1.5, foe: null, att: 0, swing: 0, walk: 0, v: 0, dead: 0, lead: !!s.general && i === 1 };
         if (m.lead) m.hp = 420;
         u.men.push(m); w.men.push(m);
       }
@@ -184,11 +186,12 @@ function stepUnit(w, u) {
   for (const m of u.men) { sx += m.x; sz += m.z; if (m.foe) busy++; }
   u.cx = sx / n; u.cz = sz / n; u.busy = busy;
   u.stress *= Math.exp(-DT * PACE.calm);
-  u.morale = clamp(100 - (1 - n / u.n0) * PACE.loss - Math.min(u.stress, 52), 0, 100);
+  const firm = u.general && u.men.some(m => m.lead) ? PACE.guard : 1;      // 主將還在，親衛不輕易退
+  u.morale = clamp(100 - ((1 - n / u.n0) * PACE.loss + Math.min(u.stress, PACE.cap)) * firm, 0, 100);
   u.low = u.morale < PACE.routAt ? u.low + DT : 0;          // 士氣見底要撐過幾秒才會真的潰逃
   if (!u.rout && u.low > PACE.routHold) {
     u.rout = true; u.routT = 0; u.march = false; u.goal = u.foe = null; w.events.push({ k: 'rout', u });
-    for (const v of w.units) if (v !== u && v.side === u.side && dist(u, v) < 45) v.stress += 11 * (v.T.steady || 1);
+    for (const v of w.units) if (v !== u && v.side === u.side && dist(u, v) < 45) v.stress += 8 * (v.T.steady || 1);
   }
   if (u.rout) {                                          // 逃遠了，還有足夠的人，就重整一次
     u.routT += DT; const f = nearestFoe(w, u);
@@ -246,7 +249,7 @@ function hurt(w, o, dmg, dir, by) {
   u.stress += k / u.n0 * (u.T.steady || 1) * (u.T.fickle ? (adv > 1 ? .55 : 1.35) : 1);
   if (o.hp <= 0 && !o.dead) {
     o.dead = w.t; w.log.kills[1 - u.side]++;
-    if (o.lead) { w.events.push({ k: 'general', u }); for (const v of w.units) if (v.side === u.side) v.stress += (v === u ? 40 : 22) * (v.T.steady || 1); }
+    if (o.lead) { w.events.push({ k: 'general', u }); for (const v of w.units) if (v.side === u.side) v.stress += (v === u ? 40 : 18) * (v.T.steady || 1); }
   }
 }
 function strike(w, m, o, again) {
@@ -369,7 +372,8 @@ function step(w) {
     for (const o of c) {
       if (o.id <= m.id) continue;
       const dx = o.x - m.x, dz = o.z - m.z, B = m.u.T.body + o.u.T.body, q = dx * dx + dz * dz; if (q > B * B || q === 0) continue;
-      const d = Math.sqrt(q), p = (B - d) / d * .4; m.x -= dx * p; m.z -= dz * p; o.x += dx * p; o.z += dz * p;
+      const d = Math.sqrt(q), p = (B - d) / d * .8, mm = m.u.T.big ? 20 : 1, mo = o.u.T.big ? 20 : 1, pm = p * mo / (mm + mo), po = p * mm / (mm + mo);   // 戰車重得多：人和馬擠上來，讓開的是他們
+      m.x -= dx * pm; m.z -= dz * pm; o.x += dx * po; o.z += dz * po;
     }
   }
 
