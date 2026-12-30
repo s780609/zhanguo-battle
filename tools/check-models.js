@@ -23,8 +23,11 @@ for (const type of Object.keys(TYPES)) for (const state of Object.keys(STATES)) 
     const P = parts(g); for (const k of ['shinL', 'shinR']) assert(P.has(G.PART[k]), `${id} 沒有零件 ${k}`);
     assert(g.attributes.aJ, `${id} 缺少關節屬性 aJ`);
   }
+  if (c === 'horse') { assert(n >= 700, `${id} 只有 ${n} 個三角形，馬還是舊的方塊馬`); const P = parts(g); for (const k of ['shinA', 'shinB', 'neck']) assert(P.has(G.PART[k]), `${id} 沒有零件 ${k}`); }
+  if (c === 'che') { assert(n >= 2800, `${id} 只有 ${n} 個三角形，戰車還是舊的`); assert(parts(g).has(G.PART.shinA), `${id} 的馬沒有小腿零件`); }
   (seen[c] ||= []).push(n); seen[id] = g;
 }
+for (const st of Object.keys(STATES)) assert(parts(seen[`qi/${st}/主將`]).has(G.PART.armChop) && !parts(seen[`qi/${st}`]).has(G.PART.armChop) && tris(seen[`qi/${st}/主將`]) > tris(seen[`qi/${st}`]), `${st} 的主將看起來和一般騎兵一樣`);
 module.exports = { G, THREE, tris, minY, maxY, parts, seen, TYPES, STATES };
 if (require.main === module) {
   const extra = path.join(__dirname, 'check-models-extra.js'); if (fs.existsSync(extra)) require(extra);

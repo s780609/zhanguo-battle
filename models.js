@@ -93,7 +93,7 @@ function man({ kind, pal, state, up = 0, seated = false, lead = false, still = f
   L.push(cyl(.09, .2, .07, 0, 1.49 + y, 0, K.bare ? SKIN : pal.cloth, 0, 6, 0, 0, .74, true), cyl(.062, .07, .1, 0, 1.56 + y, 0, SKIN, 0, 5, 0, 0, 1, true));
   L.push(ball(.125, .01, 1.7 + y, 0, SKIN, 0, 1.12, .95), box(.03, .05, .07, .1, 1.6 + y, 0, 0x33241c), ...headgear(state, y, lead));     // 鬍鬚只用一小塊色塊暗示
   if (K.fur) L.push(box(.1, .2, .5, -.13, 1.4 + y, 0, FUR), box(.3, .07, .2, 0, 1.47 + y, .22, FUR), box(.3, .07, .2, 0, 1.47 + y, -.22, FUR));                     // 毛皮披肩
-  if (K.cloak) L.push(box(.05, .95, .56, -.2, 1 + y, 0, pal.cloth, 0, -.13), box(.055, .06, .58, -.265, .54 + y, 0, pal.trim, 0, -.13));
+  if (K.cloak) L.push(seated ? box(.05, .66, .56, -.33, 1.2 + y, 0, pal.cloth, 0, -.5) : box(.05, .95, .56, -.2, 1 + y, 0, pal.cloth, 0, -.13), seated ? box(.055, .06, .58, -.485, .92 + y, 0, pal.trim, 0, -.5) : box(.055, .06, .58, -.265, .54 + y, 0, pal.trim, 0, -.13));   // 披風
   const armPart = { thrust: P.armThrust, chop: P.armChop, sweep: P.armSweep, shoot: P.armShoot, none: 0 }[K.arm], two = K.arm === 'sweep' || K.arm === 'shoot';
   const arm = (s, el, hd, part, bare) => { const sh = [0, SHOULDER + y, s * .27], e = [el[0], el[1] + y, el[2]], h = [hd[0], hd[1] + y, hd[2]]; L.push(rod(sh, e, .066, .054, bare ? SKIN : pal.cloth, part), rod(e, h, .052, .044, bare ? SKIN : A === 'none' ? pal.cloth : LEATHER, part), box(.085, .085, .085, h[0] + .02, h[1], h[2], SKIN, part)); };
   for (const s of [-1, 1]) {                                                    // 披膊
@@ -106,8 +106,8 @@ function man({ kind, pal, state, up = 0, seated = false, lead = false, still = f
   else if (W === 'long') { arm(1, [.1, 1.2, .3], [.3, 1.14, .07], armPart, true); arm(-1, [.1, 1.2, -.3], [.29, 1.1, -.05], armPart); L.push(...sword([.31, 1.12 + y, .01], .44, 1.2, armPart)); }
   else if (W === 'nu' || W === 'bignu') { arm(1, [.05, 1.2, .3], [.3, 1.31, .1], armPart); arm(-1, [.2, 1.17, -.28], [.56, 1.29, -.05], armPart); L.push(...crossbow(armPart, W === 'bignu').map(o => (o.geo.translate(0, y, 0), o))); }
   else if (W === 'bow') { arm(-1, [.3, 1.36, -.26], [.58, 1.42, -.12], armPart); arm(1, [.02, 1.3, .3], [.24, 1.42, .08], armPart); for (const s of [-1, 1]) L.push(box(.04, .56, .05, .57, 1.42 + y + s * .26, -.12, 0x5a2f18, armPart, s * .28)); L.push(box(.015, 1.04, .015, .5, 1.42 + y, -.12, 0xe8e0c8, armPart)); }
-  else { arm(1, [.05, 1.15, .28], [.3, 1.12, .12], 0); }
-  if (!two) {                                                                   // 另一隻手：持盾、握韁，或空著
+  else { arm(1, [.1, 1.2, .28], [.36, 1.2, .12], 0); arm(-1, [.1, 1.2, -.28], [.36, 1.2, -.12], 0); }                 // 御者：雙手握韁
+  if (!two && W !== 'reins') {                                                                   // 另一隻手：持盾、握韁，或空著
     if (K.shield) {
       arm(-1, [.02, 1.15, -.3], [.24, 1.1, -.3], P.shield); const x = .34, z = -.3, c = 1.08 + y, S = P.shield;
       if (K.shield === 'tall') { for (const [dz, ry, k] of [[-.16, .32, .8], [0, 0, 1], [.16, -.32, .8]]) L.push(lit(box(.05, .98, .18, x - Math.abs(dz) * .28, c, z + dz, pal.plate, S, 0, ry), k)); L.push(box(.06, .08, .5, x - .03, c + .505, z, pal.cloth, S), box(.06, .08, .5, x - .03, c - .505, z, pal.cloth, S), box(.07, .96, .05, x + .012, c, z, pal.cloth, S), ball(.07, x + .04, c + .02, z, BRONZE, S, 1, .5)); }
@@ -125,19 +125,32 @@ function man({ kind, pal, state, up = 0, seated = false, lead = false, still = f
   }
   return L;
 }
-function horse(pal, coat) {
-  const mane = 0x1d1512, L = [box(1.45, .58, .5, 0, 1.18, 0, coat), box(.5, .75, .3, .78, 1.55, 0, coat, 0, -.55), box(.55, .26, .24, 1.12, 1.92, 0, coat, 0, -.35), box(.42, .6, .08, .68, 1.75, 0, mane, 0, -.55), box(.12, .7, .14, -.8, 1.1, 0, mane, 0, -.3), box(.65, .1, .58, .02, 1.5, 0, pal.cloth), box(.12, .3, .54, .55, 1.25, 0, pal.trim)];
-  for (const z of [-.17, .17]) L.push({ ...box(.16, .95, .15, .52, .47, z, coat, z < 0 ? 4 : 5), j: [.52, 1, z] }, { ...box(.16, .95, .15, -.55, .47, z, coat, z < 0 ? 5 : 4), j: [-.55, 1, z] });
+/* 馬：正面朝 +x。對角的兩條腿同一組（A：左前右後，B：右前左後），腿分上下兩段，跑起來會彎 */
+function horse(pal, coat, saddle = true) {
+  const P = PART, mane = 0x1d1512, L = [cyl(.27, .29, 1.25, 0, 1.2, 0, coat, 0, 7, Math.PI / 2, 0, 1.12), ball(.33, .55, 1.23, 0, coat, 0, 1.02, .9), ball(.34, -.56, 1.25, 0, coat, 0, 1, .95), rod([-.7, 1.4, 0], [-.92, .72, 0], .07, .03, mane, 0)];
+  const neck = [rod([.6, 1.3, 0], [1.02, 1.98, 0], .22, .13, coat, P.neck, 6), box(.5, .2, .2, 1.2, 1.9, 0, coat, P.neck, -.62), lit(box(.18, .15, .16, 1.42, 1.72, 0, coat, P.neck, -.62), .8), box(.52, .12, .05, .74, 1.74, 0, mane, P.neck, 1.02), cyl(0, .04, .11, 1.02, 2.08, .07, coat, P.neck, 3), cyl(0, .04, .11, 1.02, 2.08, -.07, coat, P.neck, 3)];
+  neck.forEach(o => o.j = [.62, 1.35, 0]); L.push(...neck);
+  for (const [x, z, a] of [[.5, -.16, 1], [-.55, .16, 1], [.5, .16, 0], [-.55, -.16, 0]]) {
+    const up = a ? P.legA : P.legB, lo = a ? P.shinA : P.shinB, j = [x, 1.05, z], hind = x < 0;
+    L.push({ ...rod([x, 1.08, z], [x, .55, z], hind ? .125 : .105, .062, coat, up), j }, { ...lit(rod([x, .55, z], [x, .08, z], .052, .042, coat, lo), .72), j, kd: .5 }, { ...box(.12, .09, .11, x + .02, .045, z, 0x1a1412, lo), j, kd: .5 });
+  }
+  if (saddle) { L.push(box(.62, .06, .64, 0, 1.53, 0, pal.cloth), box(.64, .035, .66, 0, 1.5, 0, pal.trim)); for (const z of [-.31, .31]) L.push(box(.5, .3, .03, 0, 1.36, z, pal.cloth), box(.52, .045, .035, 0, 1.2, z, pal.trim)); }
   return L;
 }
 const LEGS = new Set([PART.legL, PART.legR, PART.shinL, PART.shinR]);
 const shift = (L, x, y, z) => (L.forEach(p => { p.geo.translate(x, y, z); if (p.j) p.j = [p.j[0] + x, p.j[1] + y, p.j[2] + z]; }), L);
-/* 戰車：四馬並駕，車上三人：御者、弩手、持戟 */
+/* 戰車：四馬並駕，輻條車輪，車上有傘蓋和三人（御者、弩手、戟手） */
 function chariot(pal, state) {
-  const L = []; for (const z of [-1.05, -.36, .36, 1.05]) L.push(...shift(horse(pal, z * z > 1 ? 0x4a2c1c : 0x6e4428).filter((_, i) => i !== 5), 2.75, 0, z));
-  L.push(box(1.5, .14, 1.7, 0, .95, 0, WOOD), box(.1, .6, 1.7, .72, 1.25, 0, pal.cloth), box(1.4, .5, .1, 0, 1.2, .85, pal.cloth), box(1.4, .5, .1, 0, 1.2, -.85, pal.cloth), box(1.5, .1, .1, 0, 1.5, .86, pal.trim), box(1.5, .1, .1, 0, 1.5, -.86, pal.trim), box(3.2, .1, .12, 2.1, 1, 0, WOOD), box(.12, .1, 2.5, 3, 1.55, 0, pal.trim), cyl(.07, .07, 2.6, 0, .72, 0, BRONZE, 0, 5, 0, Math.PI / 2));
-  for (const z of [-1.12, 1.12]) { for (let a = 0; a < 6; a++) L.push({ ...box(.08, 1.3, .06, 0, .72, z, 0x8a5c34, 6, a * Math.PI / 6), j: [0, .72, z] }); for (let a = 0; a < 12; a++) { const g = new THREE.BoxGeometry(.4, .11, .12).translate(0, .68, 0).rotateZ(a * Math.PI / 6).translate(0, .72, z); L.push({ geo: g, color: 0x3a2418, part: 6, j: [0, .72, z] }); } }
-  const crew = (kind, x, z) => shift(man({ kind, pal, state, still: true }).map(p => (LEGS.has(p.part) ? { ...p, part: 0, j: null, kd: 0 } : p)), x, 1.02, z); L.push(...crew('driver', .35, 0), ...crew('nu', -.2, -.5), ...crew('ji', -.25, .5)); return merge(L);
+  const L = [], FLOOR = 1.02; for (const z of [-1.05, -.36, .36, 1.05]) L.push(...shift(horse(pal, z * z > 1 ? 0x4a2c1c : 0x6e4428, false), 2.75, 0, z));
+  L.push(box(1.5, .14, 1.7, 0, .95, 0, WOOD), box(.1, .55, 1.7, .72, 1.27, 0, pal.cloth), box(1.4, .45, .08, 0, 1.22, .85, pal.cloth), box(1.4, .45, .08, 0, 1.22, -.85, pal.cloth), box(1.5, .08, .1, 0, 1.48, .86, pal.trim), box(1.5, .08, .1, 0, 1.48, -.86, pal.trim), box(.12, .08, 1.8, .73, 1.57, 0, pal.trim));
+  L.push(rod([.7, .95, 0], [3.5, 1.5, 0], .06, .05, WOOD, 0), box(.1, .09, 2.6, 3.38, 1.6, 0, pal.trim), cyl(.06, .06, 2.5, 0, .72, 0, BRONZE, 0, 5, 0, Math.PI / 2), box(2.75, .015, .015, 2.05, 2, .1, 0x2a1c14, 0, -.13), box(2.75, .015, .015, 2.05, 2, -.1, 0x2a1c14, 0, -.13));
+  L.push(rod([-.5, FLOOR, 0], [-.5, 3.25, 0], .03, .03, WOOD, 0), cyl(0, .95, .3, -.5, 3.3, 0, pal.cloth, 0, 8), cyl(.95, .97, .05, -.5, 3.13, 0, pal.trim, 0, 8, 0, 0, 1, true));          // 傘蓋
+  for (const z of [-1.12, 1.12]) {                                               // 車輪：輪圈、八根輻條、轂
+    const j = [0, .72, z], rim = { geo: new THREE.TorusGeometry(.67, .05, 4, 12).translate(0, .72, z), color: 0x3a2418, part: PART.wheel, j }; L.push(rim, { ...cyl(.1, .1, .16, 0, .72, z, BRONZE, PART.wheel, 6, 0, Math.PI / 2), j });
+    for (let a = 0; a < 4; a++) L.push({ ...box(.06, 1.3, .05, 0, .72, z, 0x8a5c34, PART.wheel, a * Math.PI / 4), j });
+  }
+  const crew = (kind, x, z) => shift(man({ kind, pal, state, still: true }).map(p => (LEGS.has(p.part) ? { ...p, part: 0, j: null, kd: 0 } : p)), x, FLOOR, z);
+  L.push(...crew('driver', .32, 0), ...crew('nu', -.15, -.5), ...crew('ji', -.2, .5)); return merge(L);
 }
 function soldierGeo(type, state, lead) {
   const pal = PAL[state];
