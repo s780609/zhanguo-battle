@@ -4,29 +4,36 @@
 const DT = 1 / 30, CELL = 5;
 /* 節奏旋鈕：想更快或更慢，改這裡 */
 /* 士氣 = 100 − 折損比例 × loss − min(壓力, cap)，低於 routAt 並撐不過 routHold 秒就潰逃。
-   壓力最大時約折損六成才會潰；完全沒壓力要折損九成。主將還在的將軍隊，折損與壓力都只算 guard 成，親衛生命是 guardHp 倍。 */
-const PACE = { melee: .2, swing: 2.3, bolt: .5, reload: 8.5, move: .78, calm: .09, loss: 95, cap: 28, routAt: 14, routHold: 5, waver: 42, rallyDist: 30, rallyWait: 7, guard: .6, guardHp: 1.5 };
+   壓力最大時約折損六成才會潰；完全沒壓力要折損九成。主將還在的將軍隊，折損與壓力都只算 guard 成，親衛用 GUARD 那組數值。 */
+const PACE = { melee: .2, swing: 2.3, bolt: .5, reload: 8.5, move: .78, calm: .09, loss: 95, cap: 28, routAt: 14, routHold: 5, waver: 42, rallyDist: 30, rallyWait: 7, guard: .6 };
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const angDiff = d => Math.atan2(Math.sin(d), Math.cos(d));
 const gauss = () => (Math.random() + Math.random() + Math.random() + Math.random() - 2) * 1.2;
 
-/* 兵種 */
+/* 兵種。arm 是兵器類別：pole 槍矛、blade 刀劍、bow 弓弩；騎兵和戰車看 cav。
+   相剋（COUNTER）：騎馬剋持刀步兵和弓弩兵；槍矛步兵剋騎馬，正面還架得住衝鋒，觸及長；持刀步兵剋槍矛步兵，觸及短。 */
 const TYPES = {
-  ji:   { name: '戟兵', hp: 100, atk: 33, def: 38, armor: .15, dmg: 34, reach: 2.7, speed: 3.5, gap: 2, body: .75, antiCav: 1.8 },
-  nu:   { name: '弩兵', hp: 85, atk: 16, def: 16, armor: .05, dmg: 24, reach: 1.9, speed: 3.5, gap: 2.1, body: .75, range: 78, ammo: 18, bolt: 74 },
-  jiji: { name: '技擊', hp: 108, atk: 45, def: 40, armor: .12, dmg: 38, reach: 2, speed: 4.4, gap: 2, body: .75, block: .15, fickle: true },
-  wuzu: { name: '武卒', hp: 125, atk: 38, def: 43, armor: .38, dmg: 38, reach: 2.4, speed: 3.5, gap: 2, body: .78, block: .4, steady: .7 },
+  ji:   { name: '戟兵', arm: 'pole', hp: 100, atk: 33, def: 38, armor: .15, dmg: 34, reach: 2.7, speed: 3.5, gap: 2, body: .75 },
+  dao:  { name: '刀兵', arm: 'blade', hp: 100, atk: 38, def: 34, armor: .12, dmg: 36, reach: 1.9, speed: 3.8, gap: 2, body: .75 },
+  dun:  { name: '盾兵', arm: 'blade', hp: 110, atk: 28, def: 46, armor: .22, dmg: 28, reach: 1.8, speed: 3.3, gap: 2, body: .78, block: .5, steady: .85 },
+  nu:   { name: '弩兵', arm: 'bow', hp: 85, atk: 16, def: 16, armor: .05, dmg: 24, reach: 1.9, speed: 3.5, gap: 2.1, body: .75, range: 78, ammo: 18, bolt: 74 },
+  jiji: { name: '技擊', arm: 'blade', hp: 108, atk: 45, def: 40, armor: .12, dmg: 38, reach: 2, speed: 4.4, gap: 2, body: .75, block: .15, fickle: true },
   /* 七國特色兵 */
-  ruishi: { name: '銳士', hp: 105, atk: 45, def: 36, armor: .08, dmg: 42, reach: 2.4, speed: 4.2, gap: 2.1, body: .75, steady: .8 },
-  xijia:  { name: '犀甲', hp: 122, atk: 35, def: 45, armor: .32, dmg: 34, reach: 2.2, speed: 3.2, gap: 2, body: .78, block: .3 },
-  wunu:   { name: '武卒', hp: 125, atk: 37, def: 42, armor: .36, dmg: 37, reach: 2.4, speed: 3.5, gap: 2, body: .78, block: .35, steady: .8, range: 52, ammo: 3, bolt: 62, mixed: true },
-  jinnu:  { name: '勁弩', hp: 85, atk: 15, def: 15, armor: .08, dmg: 23, reach: 1.9, speed: 3.4, gap: 2.1, body: .75, range: 106, ammo: 16, bolt: 64, sharp: .85 },
+  wuzu:   { name: '武卒', arm: 'pole', hp: 125, atk: 38, def: 43, armor: .38, dmg: 38, reach: 2.6, speed: 3.5, gap: 2, body: .78, block: .4, steady: .7 },
+  ruishi: { name: '銳士', arm: 'blade', hp: 105, atk: 45, def: 36, armor: .08, dmg: 42, reach: 2.1, speed: 4.2, gap: 2.1, body: .75, steady: .8 },
+  xijia:  { name: '犀甲', arm: 'blade', hp: 122, atk: 35, def: 45, armor: .32, dmg: 34, reach: 2, speed: 3.2, gap: 2, body: .78, block: .3 },
+  jinnu:  { name: '勁弩', arm: 'bow', hp: 85, atk: 15, def: 15, armor: .08, dmg: 23, reach: 1.9, speed: 3.4, gap: 2.1, body: .75, range: 106, ammo: 16, bolt: 64, sharp: .85 },
   beidi:  { name: '北騎', hp: 155, atk: 40, def: 30, armor: .12, dmg: 45, reach: 2.7, speed: 8.8, gap: 3.2, body: 1.15, cav: true, charge: 2.9, steady: .6 },
-  qishe:  { name: '騎射', hp: 135, atk: 29, def: 26, armor: .06, dmg: 34, reach: 2.4, speed: 9.2, gap: 3.4, body: 1.15, cav: true, range: 48, ammo: 22, bolt: 60, kite: true },
+  qishe:  { name: '騎射', hp: 135, atk: 29, def: 26, armor: .06, dmg: 34, reach: 2.4, speed: 9.2, gap: 3.4, body: 1.15, cav: true, charge: 2, range: 48, ammo: 22, bolt: 60, kite: true },
   che:    { name: '戰車', hp: 640, atk: 42, def: 34, armor: .25, dmg: 70, reach: 4.2, speed: 7.4, gap: 7.4, body: 2.4, cav: true, charge: 2.4, sweep: 3, big: true },
-  qi:   { name: '騎兵', hp: 150, atk: 37, def: 28, armor: .12, dmg: 42, reach: 2.7, speed: 8.5, gap: 3.2, body: 1.15, cav: true },
+  qi:   { name: '騎兵', hp: 150, atk: 37, def: 28, armor: .12, dmg: 42, reach: 2.7, speed: 8.5, gap: 3.2, body: 1.15, cav: true, charge: 2 },
 };
+const GUARD = { ...TYPES.qi, name: '親衛', hp: 230, atk: 42, def: 44, armor: .34, dmg: 44, steady: .7 };      // 將軍隊：騎兵的樣子，但生命、防、甲都高
+const COUNTER = { cavBlade: 2, cavBow: 2, poleCav: 1.8, bladePole: 1.35, brace: .3 };
+const edge = (A, D) => A.cav ? (D.arm === 'blade' ? COUNTER.cavBlade : D.arm === 'bow' ? COUNTER.cavBow : 1) : A.arm === 'pole' && D.cav ? COUNTER.poleCav : A.arm === 'blade' && D.arm === 'pole' ? COUNTER.bladePole : 1;
+/* 衝鋒的傷害倍率。槍矛步兵正面迎著衝鋒（dir 0）只吃到 brace 成的加成；側面和背後照樣吃滿 */
+const chargeOf = (A, D, dir) => { const c = A.charge || 2; return D.arm === 'pole' && dir === 0 ? 1 + (c - 1) * COUNTER.brace : c; };
 
 /* 地形：一條彎曲山谷，兩側是山 */
 const wave = (x, z) => Math.sin(x * .07 + z * .05) + Math.sin(x * .13 - z * .09 + 2) * .6 + Math.sin(z * .21 + x * .03) * .3;
@@ -53,7 +60,7 @@ function valley(x, z) {
 }
 
 /* 大地圖用的造價：[招募, 每回合維護]。精銳人數相同，但比較貴 */
-const COST = { ji: [100, 20], nu: [120, 25], qi: [220, 50], che: [300, 70], jiji: [150, 32], wuzu: [240, 55], wunu: [260, 60], ruishi: [190, 42], xijia: [200, 44], jinnu: [210, 46], beidi: [330, 75], qishe: [300, 68] };
+const COST = { ji: [100, 20], nu: [120, 25], qi: [220, 50], che: [300, 70], jiji: [150, 32], wuzu: [240, 55], dao: [100, 20], dun: [110, 22], ruishi: [190, 42], xijia: [200, 44], jinnu: [210, 46], beidi: [330, 75], qishe: [300, 68] };
 /* 第一關 */
 const MALING = {
   map: 'maling', names: ['齊', '魏'], states: ['qi', 'wei'], torch: true,
@@ -86,7 +93,7 @@ const STATES = {
   qi:   { name: '齊', general: '田單', elite: 'jiji', mount: 'qi', trait: '技擊之士', text: '技擊攻擊犀利。佔優勢時士氣很穩，落下風就容易潰散。' },
   yan:  { name: '燕', general: '樂毅', elite: 'beidi', mount: 'che', trait: '北地騎兵', text: '北地騎兵衝鋒最猛，也不易潰散。步兵沒有特色，要靠騎兵決勝。' },
   zhao: { name: '趙', general: '李牧', elite: 'qishe', mount: 'qi', trait: '胡服騎射', text: '騎射能邊跑邊射，敵人靠近會自動拉開。近身很弱。' },
-  wei:  { name: '魏', general: '吳起', elite: 'wunu', mount: 'che', trait: '武卒', text: '武卒重甲持盾，還帶三輪弩箭，先射再打。側面和背後擋不到箭。' },
+  wei:  { name: '魏', general: '吳起', elite: 'wuzu', mount: 'che', trait: '武卒', text: '武卒重甲持盾執戟，不易潰散，正面架得住騎兵衝鋒。側面和背後擋不到箭。' },
   han:  { name: '韓', general: '暴鳶', elite: 'jinnu', mount: 'qi', trait: '天下勁弩', text: '勁弩射程最遠、最準。近戰很弱，要有人擋在前面。' },
 };
 const FIELDS = { plain: { name: '平原', text: '左右各有一座小丘，佔高處有利。' }, pass: { name: '狹道', text: '中間兩山夾一口，人多也展不開。' }, river: { name: '渡河', text: '只有兩處淺灘好走，在深水裡很吃虧。' } };
@@ -94,11 +101,11 @@ const FOOT = 80, HORSE_N = { beidi: 56, qishe: 56 };        // 步兵每隊人�
 function fieldArmy(id, side) {
   const S = STATES[id], E = TYPES[S.elite], f = side ? -1 : 1, face = side ? Math.PI / 2 : -Math.PI / 2, out = [];
   const add = (type, name, n, files, x, z, extra) => out.push({ type, name, n, files, dx: x * f, z: z * f, face, state: id, ...extra });
-  add('ji', '左戟', FOOT, 11, -13, 62); add('ji', '右戟', FOOT, 11, 13, 62); if (S.extra) add('ji', '後戟', FOOT, 11, 0, 86);
+  add('dun', '盾兵', FOOT, 11, 0, 60); add('ji', '戟兵', FOOT, 11, -24, 62); add('dao', '刀兵', FOOT, 11, 24, 62); if (S.extra) add('ji', '後戟', FOOT, 11, 0, 86);
   const en = HORSE_N[S.elite] || FOOT, horse = E.cav, shot = E.range && !E.mixed && !horse;
-  add(S.elite, '左' + E.name, en, horse ? 7 : shot ? 14 : 10, horse ? -50 : shot ? -19 : -38, shot ? 76 : 64); add(S.elite, '右' + E.name, en, horse ? 7 : shot ? 14 : 10, horse ? 50 : shot ? 19 : 38, shot ? 76 : 64);
+  add(S.elite, '左' + E.name, en, horse ? 7 : shot ? 14 : 10, horse ? -50 : shot ? -19 : -48, shot ? 76 : 64); add(S.elite, '右' + E.name, en, horse ? 7 : shot ? 14 : 10, horse ? 50 : shot ? 19 : 48, shot ? 76 : 64);
   add('nu', '弩兵', FOOT, 20, 0, shot ? 87 : 74);
-  if (S.mount === 'che') add('che', '戰車', 12, 3, horse ? 29 : 62, horse ? 87 : 70); else add('qi', '騎兵', 40, 7, horse ? 29 : 60, horse ? 87 : 70);
+  if (S.mount === 'che') add('che', '戰車', 12, 3, horse ? 29 : 69, horse ? 87 : 72); else add('qi', '騎兵', 40, 7, horse ? 29 : 69, horse ? 87 : 72);
   add('qi', S.general, 32, 11, 0, S.extra ? 99 : shot ? 98 : 93, { general: S.general });
   return { side, units: out };
 }
@@ -126,13 +133,13 @@ function createBattle(sc) {
   for (const army of sc.armies) {
     let z = army.head;
     for (const s of army.units) {
-      const T = TYPES[s.type], depth = Math.ceil(s.n / s.files) * T.gap; let x, a;
+      const T = s.general ? GUARD : TYPES[s.type], depth = Math.ceil(s.n / s.files) * T.gap; let x, a;
       if (army.column) { z -= depth / 2; x = road(z); a = roadAngle(z); } else { z = s.z; x = (sc.field ? 0 : road(z)) + s.dx; a = s.face; }
       const u = { side: army.side, type: s.type, T, name: s.name, n0: s.n, files: s.files, x, z, a, men: [], goal: null, foe: null, stress: 0, morale: 100, rout: false, busy: 0, cx: x, cz: z,
         state: s.state || sc.states[army.side], hidden: !sc.field && army.side === 0, march: !!army.column, fire: sc.field || army.side === 1, wait: 0, ai: !sc.field && army.side === 1, cmd: !!sc.field && army.side === 1, slow: STATES[s.state]?.slow || 1, think: 0, auto: false, low: 0, routT: 0, rallied: false, ammo: T.ammo ? T.ammo * s.n : 0, general: s.general || null, marchZ: z };
       for (let i = 0; i < s.n; i++) {
         const [mx, mz] = slotPos(i, s.n, x, z, a, s.files, T.gap), h = height(mx, mz);
-        const m = { u, id: w.men.length, x: mx, z: mz, h, px: mx, pz: mz, ph: h, a, hp: T.hp * (s.general ? PACE.guardHp : 1), cd: Math.random() * 1.5, foe: null, att: 0, swing: 0, walk: 0, v: 0, dead: 0, lead: !!s.general && i === 1 };
+        const m = { u, id: w.men.length, x: mx, z: mz, h, px: mx, pz: mz, ph: h, a, hp: T.hp, cd: Math.random() * 1.5, foe: null, att: 0, swing: 0, walk: 0, v: 0, dead: 0, lead: !!s.general && i === 1 };
         if (m.lead) m.hp = 420;
         u.men.push(m); w.men.push(m);
       }
@@ -256,11 +263,11 @@ function strike(w, m, o, again) {
   const A = m.u.T, D = o.u.T, dir = side3(o, m.x, m.z), up = clamp((m.h - o.h) * 7, -12, 12);
   const wet = MAP.deep, merit = m.u.state === 'qin' ? Math.min(10, w.merit[m.u.side] / 16) : 0;
   const ch = clamp(35 + A.atk + merit - (wet ? wet(m.x, m.z) * 10 - wet(o.x, o.z) * 14 : 0) + up + (m.lead ? 25 : 0) - D.def * [1, .4, .2][dir], 8, 92);
-  const charge = A.cav && m.v > 4.5 ? A.charge || 2 : 1;
+  const rush = A.cav && m.v > 4.5, charge = rush ? chargeOf(A, D, dir) : 1, braced = rush && charge < (A.charge || 2);
   m.swing = 1; m.cd = PACE.swing * (.8 + Math.random() * .4);
-  if (Math.random() * 100 > ch && charge === 1) return;
-  if (charge > 1) o.u.stress += 32 * charge * (A.big ? 3 : 1) / o.u.n0;
-  hurt(w, o, PACE.melee * A.dmg * (.8 + Math.random() * .4) * (1 - D.armor) * charge * (D.cav && A.antiCav || 1), dir, 'melee');
+  if (Math.random() * 100 > ch && (!rush || braced)) return;                 // 衝鋒必中，除非撞上正面架好的槍矛
+  if (rush) o.u.stress += 32 * charge * (A.big ? 3 : 1) / o.u.n0;
+  hurt(w, o, PACE.melee * A.dmg * (.8 + Math.random() * .4) * (1 - D.armor) * charge * edge(A, D), dir, 'melee');
   if (o.hp <= 0) w.merit[m.u.side]++;
   if (A.sweep && !again) { let k = A.sweep - 1; const c = w.cells.get(key(o.x, o.z)); if (c) for (const q of c) if (k > 0 && q !== o && q.u.side !== m.u.side && q.hp > 0 && Math.hypot(q.x - m.x, q.z - m.z) < A.reach + 1.2) { k--; strike(w, m, q, true); } }
   w.events.push({ k: 'hit', x: o.x, z: o.z, h: o.h });
@@ -345,7 +352,7 @@ function step(w) {
       const hz = u.cz + (u.side ? -14 : 14); ex += (road(hz) - u.cx) * .06; ez += u.side ? -1.3 : 1.3; const l = Math.hypot(ex, ez) || 1; ex /= l; ez /= l;
     }
     let mark = null;
-    if (ranged && u.fire && (!moving || T.kite) && w.sprung && u.wait <= 0) {
+    if (ranged && u.fire && (!moving || T.kite) && w.sprung && u.wait <= 0 && u.busy < Math.max(3, n * .12)) {      // 被近身纏住（一成多的人在肉搏）就放不了箭
       if (u.foe && dist(u, u.foe) < T.range) mark = u.foe; else { const f = nearestFoe(w, u); if (f && dist(u, f) < T.range) mark = f; }
       if (mark && !u.foe && !moving && u.busy < 3) { const want = Math.atan2(mark.cz - u.cz, mark.cx - u.cx); if (Math.abs(angDiff(want - u.a)) > 1.15) { u.a = want; assignSlots(u); } }
     }
@@ -396,4 +403,4 @@ function battleResult(w) {
   const units = s => w.units.filter(u => u.side === s).map(u => ({ type: u.type, name: u.name, start: u.n0, left: u.men.length, routed: u.rout, general: u.general, generalAlive: u.general ? u.men.some(m => m.lead) : null }));
   return { winner: w.over === 'win' ? 0 : w.over === 'lose' ? 1 : null, seconds: Math.round(w.t), trapped: w.trappedAt || 0, armies: [units(0), units(1)] };
 }
-if (typeof module !== 'undefined') module.exports = { STATES, FIELDS, fieldScenario, setMap, DT, TYPES, MALING, createBattle, step, spring, orderMove, orderAttack, orderHold, nearestFoe, battleResult, height, road };
+if (typeof module !== 'undefined') module.exports = { edge, chargeOf, COUNTER, GUARD, COST, STATES, FIELDS, fieldScenario, setMap, DT, TYPES, MALING, createBattle, step, spring, orderMove, orderAttack, orderHold, nearestFoe, battleResult, height, road };

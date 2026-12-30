@@ -4,7 +4,7 @@
 <script>
 /* 參數：state=國、pose=idle|walk|guard|wind|strike、set=foot|horse、view=front|side|back */
 const q = new URLSearchParams(location.search), state = q.get('state') || 'wei', pose = q.get('pose') || 'idle', set = q.get('set') || 'foot', view = q.get('view') || 'front';
-const SETS = { foot: ['ji', 'nu', 'jiji', 'wuzu', 'wunu', 'ruishi', 'xijia', 'jinnu'], horse: ['qi', 'beidi', 'qishe', 'qi*', 'che'] };
+const SETS = { foot: ['ji', 'dao', 'dun', 'nu', 'jiji', 'wuzu', 'ruishi', 'xijia', 'jinnu'], horse: ['qi', 'beidi', 'qishe', 'qi*', 'che'] };
 const POSE = { idle: [0, 0, 0, 0], walk: [1.2, .62, 0, 0], walk2: [2.9, .62, 0, 0], guard: [0, 0, 0, 1], wind: [0, 0, .78, 1], strike: [0, 0, .48, 1] }[pose];
 const R = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true }); R.setSize(innerWidth, innerHeight); R.setPixelRatio(devicePixelRatio);
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0xcfd8cf); scene.add(new THREE.HemisphereLight(0xe6eef2, 0x7a7448, .7)); const sun = new THREE.DirectionalLight(0xfff0d4, .8); sun.position.set(8, 14, 10); scene.add(sun);

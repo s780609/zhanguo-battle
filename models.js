@@ -44,7 +44,7 @@ const lit = (o, k) => (o.k = k, o);
 const KIT = {
   ji: { armor: 'light', weapon: 'ji', arm: 'thrust' }, nu: { armor: 'none', weapon: 'nu', arm: 'shoot', quiver: 1 },
   jiji: { armor: 'light', weapon: 'jian', arm: 'chop', shield: 'round' }, wuzu: { armor: 'heavy', weapon: 'ji', arm: 'thrust', shield: 'tall' },
-  wunu: { armor: 'heavy', weapon: 'ji', arm: 'thrust', shield: 'tall', back: 1 }, ruishi: { armor: 'light', weapon: 'long', arm: 'sweep', bare: 1 },
+  dao: { armor: 'light', weapon: 'jian', arm: 'chop' }, dun: { armor: 'light', weapon: 'jian', arm: 'chop', shield: 'tall' }, ruishi: { armor: 'light', weapon: 'long', arm: 'sweep', bare: 1 },
   xijia: { armor: 'hide', weapon: 'jian', arm: 'chop', shield: 'big' }, jinnu: { armor: 'light', weapon: 'bignu', arm: 'shoot', quiver: 1 },
   qi: { armor: 'light', weapon: 'ji', arm: 'thrust' }, beidi: { armor: 'light', weapon: 'ji', arm: 'thrust', fur: 1 }, qishe: { armor: 'none', weapon: 'bow', arm: 'shoot', quiver: 1 },
   lead: { armor: 'heavy', weapon: 'jian', arm: 'chop', cloak: 1 }, driver: { armor: 'light', weapon: 'reins', arm: 'none' },
