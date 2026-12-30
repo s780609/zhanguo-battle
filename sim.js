@@ -37,13 +37,25 @@ const chargeOf = (A, D, dir) => { const c = A.charge || 2; return D.arm === 'pol
 
 /* 地形：一條彎曲山谷，兩側是山 */
 const wave = (x, z) => Math.sin(x * .07 + z * .05) + Math.sin(x * .13 - z * .09 + 2) * .6 + Math.sin(z * .21 + x * .03) * .3;
-const river = x => 7 * Math.sin(x / 34), FORDS = [-36, 34], fordAt = x => Math.max(...FORDS.map(f => 1 - smooth(10, 15, Math.abs(x - f))));
+const river = x => 7 * Math.sin(x / 34), FORDS = [-44, 44], fordAt = x => Math.max(...FORDS.map(f => 1 - smooth(13, 18, Math.abs(x - f))));
+/* 自由會戰的戰場大小（從中心到邊界）。界內大致平坦，出了邊界才隆起成山坡 */
+const FIELD = { x: 130, z: 150 }, rim = (x, z) => smooth(4, 62, Math.hypot(Math.max(0, Math.abs(x) - FIELD.x), Math.max(0, Math.abs(z) - FIELD.z)));
+/* 樹林：每片是一個橢圓 [x, z, 半寬, 半深]，都在界內、走得進去，兩軍各半對稱。wood() 在林中是 1，林緣漸減到 0。馬陵沒有。
+   林中（GROVE）：步兵和車騎的速度乘上 foot、cav；衝鋒加成只剩 charge 成，也不再必中；落進林中的箭有 cover 的機會被樹擋掉 */
+const WOODS = {
+  plain: [[-106, 12, 19, 58], [106, -12, 19, 58], [-24, 21, 15, 12], [24, -21, 15, 12]],
+  pass: [[-102, 92, 20, 40], [102, -92, 20, 40], [102, 92, 20, 40], [-102, -92, 20, 40], [-84, 0, 36, 20], [84, 0, 36, 20]],
+  river: [[-106, 72, 19, 48], [106, -72, 19, 48], [106, 72, 19, 48], [-106, -72, 19, 48], [2, 30, 13, 9], [-2, -30, 13, 9]],
+};
+const GROVE = { foot: .85, cav: .5, charge: .35, cover: .45 };
+const wood = (x, z) => { let k = 0; for (const [a, b, rx, rz] of MAP.woods || []) { const d = Math.hypot((x - a) / rx, (z - b) / rz); if (d < 1.06) k = Math.max(k, 1 - smooth(.9, 1.06, d)); } return k; };
+const woodSpeed = (T, x, z) => 1 - (1 - (T.cav ? GROVE.cav : GROVE.foot)) * wood(x, z), woodCharge = (c, k) => 1 + (c - 1) * (1 - (1 - GROVE.charge) * k);
 const MAPS = {
   maling: { road: z => 8 * Math.sin(z / 36) + 3 * Math.sin(z / 17 + 1), height: valley },
-  plain: { road: () => 0, height: (x, z) => wave(x * .6, z * .6) * .8 + 5.5 * Math.exp(-((x + 46) ** 2 + (z - 4) ** 2) / 620) + 4.5 * Math.exp(-((x - 52) ** 2 + (z + 8) ** 2) / 520) + smooth(96, 150, Math.hypot(x, z * .8)) * (16 + wave(x, z) * 4) },
-  pass: { road: () => 0, height: (x, z) => { const k = Math.exp(-((z / 34) ** 2)), d = Math.abs(x - 5 * Math.sin(z / 20)); return wave(x, z) * .25 + k * smooth(15, 34, d) * (13 + wave(x, z) * 1.3) + smooth(80, 135, Math.abs(x)) * 20; } },
-  river: { road: () => 0,
-    height: (x, z) => { const k = 1 - smooth(6, 13, Math.abs(z - river(x))); return (wave(x * .7, z * .7) * .4 + .5) * (1 - k) - k * (2 - 1.2 * fordAt(x)) + smooth(92, 150, Math.hypot(x, z * .8)) * (14 + wave(x, z) * 4); },
+  plain: { woods: WOODS.plain, road: () => 0, height: (x, z) => wave(x * .6, z * .6) * .8 + 5.5 * Math.exp(-((x + 60) ** 2 + (z + 6) ** 2) / 700) + 5.5 * Math.exp(-((x - 60) ** 2 + (z - 6) ** 2) / 700) + rim(x, z) * (16 + wave(x, z) * 4) },
+  pass: { woods: WOODS.pass, road: () => 0, height: (x, z) => { const k = Math.exp(-((z / 34) ** 2)), d = Math.abs(x - 5 * Math.sin(z / 20)); return wave(x, z) * .25 + k * smooth(15, 34, d) * (13 + wave(x, z) * 1.3) + rim(x, z) * 20; } },
+  river: { woods: WOODS.river, road: () => 0,
+    height: (x, z) => { const k = 1 - smooth(6, 13, Math.abs(z - river(x))); return (wave(x * .7, z * .7) * .4 + .5) * (1 - k) - k * (2 - 1.2 * fordAt(x)) + rim(x, z) * (14 + wave(x, z) * 4); },
     deep: (x, z) => Math.abs(z - river(x)) < 9 ? 1 - fordAt(x) : 0,
     /* 目標在對岸時，先繞到最近的淺灘 */
     route(x, z, gx, gz) { const s = Math.sign(z - river(x)); if (s === Math.sign(gz - river(gx))) return null;
@@ -132,7 +144,7 @@ function fieldArmy(id, side, picks) {
   while (melee.length) line(melee.splice(0, any ? 4 : 5)); while (shots.length) line(shots.splice(0, any ? 2 : 3)); while (cav.length) line(cav.splice(0, 4));
   const G = { type: 'qi', name: S.general, n: 32, files: 11, general: S.general, x: 0 }; G.w = G.files * TYPES.qi.gap; G.d = Math.ceil(G.n / G.files) * TYPES.qi.gap; rows.push([G]);
   const half = Math.max(...rows.map(r => r.reduce((s, u) => s + u.w + 2, -2) / 2)), deep = rows.map(r => Math.max(...r.map(u => u.d)));
-  const total = Math.max(deep.reduce((s, d) => s + d + 3, -3), ...wings.map(c => c.reduce((s, u) => s + u.d + 3, -3))), z0 = clamp(101 - total, 22, 55);
+  const total = Math.max(deep.reduce((s, d) => s + d + 3, -3), ...wings.map(c => c.reduce((s, u) => s + u.d + 3, -3))), z0 = clamp(FIELD.z - 4 - total, 40, 60);
   const put = (u, z) => out.push({ type: u.type, name: u.name, n: u.n, files: u.files, dx: u.x * f, z: (z + u.d / 2) * f, face, state: id, ...(u.general ? { general: u.general } : {}) });
   let z = z0; rows.forEach((r, i) => { for (const u of r) put(u, z); z += deep[i] + 3; });
   wings.forEach((c, i) => { let z = z0; for (const u of c) { u.x = (half + 3 + u.w / 2) * (i ? -1 : 1); put(u, z); z += u.d + 3; } });
@@ -140,7 +152,7 @@ function fieldArmy(id, side, picks) {
   return { side, units: out };
 }
 const fieldScenario = (a, b, map, opt = {}) => { const budget = opt.budget || BUDGETS[1], picks = opt.picks || [];
-  return { field: true, map, budget, names: [STATES[a].name, STATES[b].name], states: [a, b], bounds: { x0: -84, x1: 84, z0: -104, z1: 104 }, armies: [fieldArmy(a, 0, picks[0] || autoPicks(a, budget)), fieldArmy(b, 1, picks[1] || autoPicks(b, budget))] }; };
+  return { field: true, map, budget, names: [STATES[a].name, STATES[b].name], states: [a, b], bounds: { x0: -FIELD.x, x1: FIELD.x, z0: -FIELD.z, z1: FIELD.z }, armies: [fieldArmy(a, 0, picks[0] || autoPicks(a, budget)), fieldArmy(b, 1, picks[1] || autoPicks(b, budget))] }; };
 
 function slotPos(i, n, x, z, a, files, gap) {
   const ranks = Math.ceil(n / files), rank = Math.floor(i / files);
@@ -178,7 +190,7 @@ function createBattle(sc) {
       if (army.column) z -= depth / 2 + army.space;
     }
   }
-  w.total = [0, 1].map(t => w.men.filter(m => m.u.side === t).length);
+  w.total = [0, 1].map(t => w.men.filter(m => m.u.side === t).length); w.power = [0, 1].map(t => strength(w, t)); w.broken = [0, 0];
   return w;
 }
 
@@ -225,7 +237,7 @@ function stepUnit(w, u) {
   u.cx = sx / n; u.cz = sz / n; u.busy = busy;
   u.stress *= Math.exp(-DT * PACE.calm);
   const firm = u.general && u.men.some(m => m.lead) ? PACE.guard : 1;      // 主將還在，親衛不輕易退
-  u.morale = clamp(100 - ((1 - n / u.n0) * PACE.loss + Math.min(u.stress, PACE.cap)) * firm, 0, 100);
+  u.morale = clamp(100 - ((1 - n / u.n0) * PACE.loss + Math.min(u.stress, PACE.cap)) * firm - w.broken[u.side], 0, 100);
   u.low = u.morale < PACE.routAt ? u.low + DT : 0;          // 士氣見底要撐過幾秒才會真的潰逃
   if (!u.rout && u.low > PACE.routHold) {
     u.rout = true; u.routT = 0; u.march = false; u.goal = u.foe = null; w.events.push({ k: 'rout', u });
@@ -260,7 +272,7 @@ function stepUnit(w, u) {
   } else if (u.goal) { gx = u.goal.x; gz = u.goal.z; } else return;
   const via = busy < 3 && MAP.route && MAP.route(u.x, u.z, gx, gz), end = !via; if (via) [gx, gz] = via;
   const dx = gx - u.x, dz = gz - u.z, d = Math.hypot(dx, dz), lag = Math.hypot(u.x - u.cx, u.z - u.cz);
-  const v = (u.foe && busy > 2 ? .7 : T.speed * PACE.move * .88) * (lag > (T.big ? 9 : 4.5) ? .3 : 1) * u.slow * DT;
+  const v = (u.foe && busy > 2 ? .7 : T.speed * PACE.move * .88) * (lag > (T.big ? 9 : 4.5) ? .3 : 1) * u.slow * (MAP.woods ? woodSpeed(T, u.x, u.z) : 1) * DT;
   if (d <= v) { u.x = gx; u.z = gz; if (end) { u.goal = null; const q = u.queue && u.queue.shift(); if (q) orderMove(w, u, q.x, q.z, q.a, 0, true); } } else { u.x += dx / d * v; u.z += dz / d * v; }
 }
 
@@ -294,9 +306,10 @@ function strike(w, m, o, again) {
   const A = m.u.T, D = o.u.T, dir = side3(o, m.x, m.z), up = clamp((m.h - o.h) * 7, -12, 12);
   const wet = MAP.deep, merit = m.u.state === 'qin' ? Math.min(10, w.merit[m.u.side] / 16) : 0;
   const ch = clamp(35 + A.atk + merit - (wet ? wet(m.x, m.z) * 10 - wet(o.x, o.z) * 14 : 0) + up + (m.lead ? 25 : 0) - D.def * [1, .4, .2][dir], 8, 92);
-  const rush = A.cav && m.v > 4.5, charge = rush ? chargeOf(A, D, dir) : 1, braced = rush && charge < (A.charge || 2);
+  const rush = A.cav && m.v > 4.5, trees = rush && MAP.woods ? Math.max(wood(m.x, m.z), wood(o.x, o.z)) : 0;
+  const charge = rush ? woodCharge(chargeOf(A, D, dir), trees) : 1, braced = rush && charge < (A.charge || 2) - .2;
   m.swing = 1; m.cd = PACE.swing * (.8 + Math.random() * .4);
-  if (Math.random() * 100 > ch && (!rush || braced)) return;                 // 衝鋒必中，除非撞上正面架好的槍矛
+  if (Math.random() * 100 > ch && (!rush || braced)) return;                 // 衝鋒必中，除非撞上正面架好的槍矛，或在樹林裡
   if (rush) o.u.stress += 32 * charge * (A.big ? 3 : 1) / o.u.n0;
   hurt(w, o, PACE.melee * A.dmg * (.8 + Math.random() * .4) * (1 - D.armor) * charge * edge(A, D), dir, 'melee');
   if (o.hp <= 0) w.merit[m.u.side]++;
@@ -310,6 +323,7 @@ function shoot(w, m, v) {
   m.u.ammo--; m.swing = 1; m.cd = PACE.reload * (.85 + Math.random() * .3); m.a = Math.atan2(o.z - m.z, o.x - m.x); w.log.shots++; w.events.push({ k: 'shot' });
 }
 function land(w, r) {
+  if (MAP.woods && Math.random() < GROVE.cover * wood(r.x, r.z)) return;      // 被樹擋掉
   let best = null, bd = 1.0;
   for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
     const c = w.cells.get(key(r.x + i * CELL, r.z + j * CELL)); if (!c) continue;
@@ -322,6 +336,7 @@ function land(w, r) {
   w.log.hits++; hurt(w, best, r.dmg * (.8 + Math.random() * .4) * (1 - D.armor * .5) * (best.lead ? .6 : 1), dir, 'arrow');
   w.events.push({ k: 'hit', x: best.x, z: best.z, h: best.h });
 }
+const strength = (w, side) => { let k = 0; for (const m of w.men) if (m.u.side === side && !m.u.rout) k += m.hp; return k; };
 /* 自由會戰的敵將：先整隊推進，接近後步兵接戰，騎兵和戰車繞側面找弩兵 */
 function command(w, side) {
   const mine = w.units.filter(u => u.side === side && u.cmd && !u.rout && u.men.length), foes = w.units.filter(u => u.side !== side && !u.rout && u.men.length); if (!mine.length || !foes.length) return;
@@ -334,8 +349,8 @@ function command(w, side) {
     if (u.general) { if (w.t - C.go > 32 || lost > 1) { const v = nearestFoe(w, u, true); if (v) orderAttack(w, u, v); } continue; }
     if (u.T.cav && !u.T.kite) {
       if (u.goal) { const v = nearestFoe(w, u); if (v && dist(u, v) < 22) orderAttack(w, u, v); continue; }
-      const t = foes.filter(v => v.T.range && !v.T.cav && !v.T.mixed).sort((a, b) => dist(u, a) - dist(u, b))[0] || nearestFoe(w, u, true);
-      if (!u.flanked && w.sc.map !== 'pass') { u.flanked = true; const sx = u.cx < 0 ? -1 : 1; orderMove(w, u, sx * 66, t.cz - f * 4, side ? Math.PI / 2 : -Math.PI / 2); } else orderAttack(w, u, t);
+      const t = foes.filter(v => v.T.range && !v.T.cav && !v.T.mixed).sort((a, b) => dist(u, a) + 60 * wood(a.cx, a.cz) - dist(u, b) - 60 * wood(b.cx, b.cz))[0] || nearestFoe(w, u, true);
+      if (!u.flanked && w.sc.map !== 'pass') { u.flanked = true; const sx = u.cx < 0 ? -1 : 1; orderMove(w, u, sx * 80, t.cz - f * 4, side ? Math.PI / 2 : -Math.PI / 2); } else orderAttack(w, u, t);
       continue;
     }
     const v = nearestFoe(w, u, !u.T.range); if (v) orderAttack(w, u, v);
@@ -351,7 +366,7 @@ function moveMan(m, tx, tz, sp) {
   const dx = tx - m.x, dz = tz - m.z, d = Math.hypot(dx, dz); if (d < .06) return d;
   let v = Math.min(sp * DT, d * .16);
   const nx = m.x + dx / d * v, nz = m.z + dz / d * v, nh = height(nx, nz);
-  const slope = (nh - m.h) / v, f = clamp(1 - slope * .75, .4, 1.15) * m.u.slow * (MAP.deep ? 1 - .6 * MAP.deep(m.x, m.z) : 1);
+  const slope = (nh - m.h) / v, f = clamp(1 - slope * .75, .4, 1.15) * m.u.slow * (MAP.deep ? 1 - .6 * MAP.deep(m.x, m.z) : 1) * (MAP.woods ? woodSpeed(m.u.T, m.x, m.z) : 1);
   m.x += dx / d * v * f; m.z += dz / d * v * f; return d;
 }
 
@@ -366,7 +381,9 @@ function step(w) {
   w.alive = alive; w.trapped = trapped; w.ratio = (alive[0] / w.total[0]) / Math.max(.01, alive[1] / w.total[1]);
   for (const m of w.men) if (m.foe) m.foe.att++;
   for (const u of w.units) if (u.men.length) stepUnit(w, u);
-  if (w.sc.field && w.tick % 30 === 0) for (const s of [0, 1]) command(w, s);
+  if (w.sc.field && w.tick % 30 === 0) { for (const s of [0, 1]) command(w, s);
+    /* 收尾：兵力（以生命計，不算潰逃的）剩不到一成半，對方又有兩倍半以上，殘部每秒多掉 4 點士氣，免得滿場追幾輛戰車 */
+    const p = [strength(w, 0), strength(w, 1)]; for (const s of [0, 1]) w.broken[s] = p[s] < w.power[s] * .15 && p[1 - s] > p[s] * 2.5 ? w.broken[s] + 4 : Math.max(0, w.broken[s] - 4); }
 
   if (!w.sprung) outer: for (const u of w.units) if (u.side === 0 && u.hidden) for (const v of w.units) if (v.side && v.men.length) {
     const lead = v.men[0], see = u.goal ? 44 : 24;
@@ -420,7 +437,7 @@ function step(w) {
 
   const b = w.sc.bounds; let changed = false;
   for (const m of w.men) {
-    if (m.u.rout) { if (m.z < b.z0 - 55 || m.z > b.z1 + 30 || Math.abs(m.x) > 105) m.gone = true; }
+    if (m.u.rout) { if (m.z < b.z0 - 55 || m.z > b.z1 + 30 || Math.abs(m.x) > Math.max(105, b.x1 + 21)) m.gone = true; }
     else if (!m.u.march) { m.x = clamp(m.x, b.x0, b.x1); if (m.u.side === 0 || w.sc.field) m.z = clamp(m.z, b.z0, b.z1); }      // 自由會戰兩軍都不能出界；馬陵的魏軍是從界外走進來的
     m.h = height(m.x, m.z); const v = Math.hypot(m.x - m.px, m.z - m.pz) / DT; m.v += (v - m.v) * .2; m.walk += v * DT * (m.u.T.cav ? 1.5 : 2.6);
     if (m.hp <= 0 || m.gone) { removeMan(m); changed = true; }
@@ -434,4 +451,4 @@ function battleResult(w) {
   const units = s => w.units.filter(u => u.side === s).map(u => ({ type: u.type, name: u.name, start: u.n0, left: u.men.length, routed: u.rout, general: u.general, generalAlive: u.general ? u.men.some(m => m.lead) : null }));
   return { winner: w.over === 'win' ? 0 : w.over === 'lose' ? 1 : null, seconds: Math.round(w.t), trapped: w.trappedAt || 0, armies: [units(0), units(1)] };
 }
-if (typeof module !== 'undefined') module.exports = { BUDGETS, MAX_UNITS, roster, armyCost, autoPicks, unitSize, edge, chargeOf, COUNTER, GUARD, COST, STATES, FIELDS, fieldScenario, setMap, DT, TYPES, MALING, createBattle, step, spring, orderMove, orderAttack, orderHold, nearestFoe, battleResult, height, road };
+if (typeof module !== 'undefined') module.exports = { BUDGETS, MAX_UNITS, roster, armyCost, autoPicks, unitSize, edge, chargeOf, COUNTER, GUARD, COST, STATES, FIELDS, fieldScenario, setMap, FIELD, WOODS, GROVE, wood, woodCharge, DT, TYPES, MALING, createBattle, step, spring, orderMove, orderAttack, orderHold, nearestFoe, battleResult, height, road };

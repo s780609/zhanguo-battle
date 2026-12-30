@@ -41,7 +41,7 @@ const SHOTS = {
   pass: async () => { await field('chu', 'han', 'pass'); await begin(); },
   river: async () => { await field('qi', 'yan', 'river'); await begin(); await look({ unit: 0, cam: { x: 20, z: 0, d: 70, yaw: .5 } }); await frames(3); },
   maling: async () => { await btn(1); await btn(0); await idle(); },
-  border: async () => { await field(); await begin(); await g(() => Object.assign(window.__game.C, { x: 60, z: 78, d: 60, yaw: 2.3, tilt: 0 })); await frames(4); },
+  border: async () => { await field(); await begin(); await g(() => Object.assign(window.__game.C, { x: 106, z: 124, d: 60, yaw: 2.3, tilt: 0 })); await frames(4); },
   portrait: { size: [390, 844], run: async () => { await field(); await begin(); await look({ unit: 2, cam: { d: 30, yaw: 2.6 } }); await frames(2); await zoomIn(); } },
 };
 /* 自由會戰的選兵：清空、買到沒錢、退一隊改買別的、回佈陣畫面、換軍費、開戰 */
@@ -108,9 +108,17 @@ SHOTS['fix-aim'] = async () => {                                        // 放�
     if (!man) return done('找不到剛放箭的人'); requestAnimationFrame(() => requestAnimationFrame(() => done(man.aimT > w.t ? 'ok' : '放箭後一步才畫，沒有進入舉弩姿勢'))); }));
   assert.strictEqual(ok, 'ok');
 };
+/* 樹林走得進去：派一隊進林子，隊伍卡要顯示「林中」；全選時每個人腳下都要有圈（以前超過 700 人就不畫） */
+SHOTS.woods = async () => {
+  await field('wei', 'qin'); assert((await page.textContent('#tm')).includes('樹林'), '地圖說明沒有提到樹林'); await begin();
+  const r = await g(() => { const G = window.__game, w = G.w, [x, z] = WOODS.plain[1], u = w.units[0]; for (const v of w.units) if (v.side) v.cmd = false; orderMove(w, u, x, z + 20); let n = 0; while (u.goal && n++ < 6000) { step(w); w.events.length = 0; } Object.assign(G.C, { x: u.cx, z: u.cz, d: 46, yaw: .5, tilt: 0 }); G.S.clear(); G.S.add(u); return wood(u.cx, u.cz); });
+  assert(r > .9, '隊伍沒有走進樹林：' + r); await frames(4); assert((await page.textContent('.card[data-i="0"] small')).includes('林中'), '隊伍卡沒有顯示「林中」：' + await page.textContent('.card[data-i="0"] small'));
+  await page.click('#all'); await frames(3); const [rings, men] = await g(() => { let k = 0; window.__game.scene.traverse(o => { if (o.isInstancedMesh && o.geometry.type === 'RingGeometry' && o.geometry.parameters.innerRadius === .72) k = o.count; }); return [k, window.__game.w.units.filter(u => u.side === 0 && !u.rout).reduce((s, u) => s + u.men.length, 0)]; });
+  assert.strictEqual(rings, men, `全選 ${men} 人，只畫了 ${rings} 個圈`); await g(() => { const G = window.__game; G.S.clear(); G.S.add(G.w.units[0]); }); await frames(3);
+};
 const CHECKS = {};                                                    // 名稱 → 截圖後跑的檢查
 const envInfo = () => g(() => window.__game.env.userData);
-for (const n of ['field', 'pass', 'river', 'maling']) CHECKS[n] = async i => { const e = await envInfo(); assert(e.grass >= 1000, `戰場上只有 ${e.grass} 叢草`); assert(e.border >= 20, `戰場邊界沒有標出來（界樁 ${e.border}）`); assert(e.sky && e.hills, '沒有天空球或遠山'); assert(e.trees >= 4, `樹只有 ${e.trees} 種形狀`); assert(i.tris < 600000 * (e.shadows ? 2 : 1), `${i.tris} 個三角形，超過預算`); };
+for (const n of ['field', 'pass', 'river', 'maling']) CHECKS[n] = async i => { const e = await envInfo(); assert(e.grass >= 1000, `戰場上只有 ${e.grass} 叢草`); assert(e.border >= 20, `戰場邊界沒有標出來（界樁 ${e.border}）`); assert(e.sky && e.hills, '沒有天空球或遠山'); assert(e.trees >= 4, `樹只有 ${e.trees} 種形狀`); assert(n === 'maling' || (e.wooded >= 150 && e.stray === 0), `界內的樹要全部長在樹林裡：林中 ${e.wooded} 棵，林外 ${e.stray} 棵`); assert(i.tris < 600000 * (e.shadows ? 2 : 1), `${i.tris} 個三角形，超過預算`); };
 CHECKS.close = i => assert.strictEqual(i.d, 6, `滾輪拉到底，鏡頭距離應該是 6，實際是 ${i.d}`);
 CHECKS.portrait = CHECKS.close;
 module.exports = { SHOTS, CHECKS, g: (...a) => g(...a), frames, info, field, begin, look, zoomIn, fight, page: () => page };
@@ -136,9 +144,10 @@ const extra = path.join(__dirname, 'shots-extra.js'); if (fs.existsSync(extra)) 
     page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
     await page.route(u => !u.href.startsWith('http://localhost'), r => r.abort());
     await page.route('**/three.min.js', r => r.fulfill({ body: three, contentType: 'text/javascript' }));
+    const broke = new Promise((_, no) => page.once('pageerror', e => no(new Error('頁面載入時出錯：' + e.message)))); broke.catch(() => {});      // 載入就壞的話馬上失敗，不要等到逾時
     try {
-      if (S.url) { await page.goto(`http://localhost:${PORT}/${S.url}`); await page.waitForFunction(() => window.__ready, null, { timeout: 60000 }); await run(); await page.screenshot({ path: path.join(OUT, n + '.png') }); assert(!errors.length, '頁面有錯誤：\n' + errors.join('\n')); console.log(`ok   ${n}`); await page.close(); continue; }
-      await page.goto(`http://localhost:${PORT}/index.html?debug`); await page.waitForFunction(() => window.__game && !document.getElementById('load'), null, { timeout: 60000 }); await frames(3);
+      if (S.url) { await page.goto(`http://localhost:${PORT}/${S.url}`); await Promise.race([broke, page.waitForFunction(() => window.__ready, null, { timeout: 60000 })]); await run(); await page.screenshot({ path: path.join(OUT, n + '.png') }); assert(!errors.length, '頁面有錯誤：\n' + errors.join('\n')); console.log(`ok   ${n}`); await page.close(); continue; }
+      await page.goto(`http://localhost:${PORT}/index.html?debug`); await Promise.race([broke, page.waitForFunction(() => window.__game && !document.getElementById('load'), null, { timeout: 60000 })]); await frames(3);
       await run(); await frames(2); const i = await info(); await page.screenshot({ path: path.join(OUT, n + '.png') });
       if (CHECKS[n]) await CHECKS[n](i);
       assert(!errors.length, '頁面有錯誤：\n' + errors.join('\n'));

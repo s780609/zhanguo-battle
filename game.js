@@ -3,7 +3,7 @@ const $ = i => document.getElementById(i), cv = $('cv');
 const still = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const R = new THREE.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' });
 R.setPixelRatio(Math.min(2, devicePixelRatio || 1));
-const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(45, 1, .3, 700);
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(45, 1, .3, 900);
 scene.background = new THREE.Color(); scene.fog = new THREE.Fog(0, 130, 400);
 const hemi = new THREE.HemisphereLight(), sun = new THREE.DirectionalLight(); scene.add(hemi, sun, sun.target);
 R.shadowMap.type = THREE.PCFSoftShadowMap; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0006; sun.shadow.normalBias = .04;
@@ -26,12 +26,13 @@ const TZ = MALING.tree.z; setMap('maling'); const TX = road(TZ) + 5.5, TH = heig
 let env = null, envId = null, sky = null;
 /* 畫質兩檔。高：陰影貼圖；低：腳下圓斑、草叢四分之一。觸控裝置預設低。切換只改繪製設定，不動戰況 */
 let quality = matchMedia('(pointer:coarse)').matches ? 'low' : 'high';
+const REACH = { x: 80, z0: -125, z1: 105, d: 190 };      // 鏡頭能走多遠、拉多高，buildEnv 依地圖設定
 function applyQuality() {
   const hi = quality === 'high'; R.shadowMap.enabled = sun.castShadow = hi; blob.visible = !hi;
   const gm = env && env.userData.grassMesh; if (gm) gm.count = hi ? gm.userData.full : Math.ceil(gm.userData.full / 4); if (env) env.userData.shadows = hi;
   scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); document.getElementById('qual').textContent = '畫質：' + (hi ? '高' : '低');
 }
-const GRASS = 16000, hash = (x, z) => { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); };
+const GRASS = 20000, hash = (x, z) => { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); };
 const grassMat = new THREE.MeshLambertMaterial({ vertexColors: true }), skyMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }), farMat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
 const rutMat = new THREE.MeshBasicMaterial({ color: 0x1c120c, transparent: true, opacity: .17, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 const borderMat = new THREE.MeshBasicMaterial({ color: 0xb23423, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
@@ -40,10 +41,10 @@ waterMat.onBeforeCompile = s => { s.uniforms.uTime = ANIM_TIME; s.vertexShader =
 function buildEnv(id) {
   if (envId === id) return; envId = id; seed = 11; setMap(id); if (env) { scene.remove(env); env.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); if (o.material && o.material.userData.own) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); }
   env = new THREE.Group(); scene.add(env); const K = LOOK[id], mal = id === 'maling';
-  scene.background.set(K.sky); scene.fog.color.set(K.sky); hemi.color.set(K.hemi[0]); hemi.groundColor.set(K.hemi[1]); hemi.intensity = K.hemi[2]; sun.color.set(K.sun[0]); sun.intensity = K.sun[1]; SUN.set(K.sun[2], K.sun[3], K.sun[4]).normalize(); LR.crossVectors(UP, SUN).normalize(); LU.crossVectors(SUN, LR); blob.material.opacity = K.blob;
-  const X0 = -141, X1 = 141, Z0 = mal ? -240 : -201, Z1 = mal ? 210 : 201, c = new THREE.Color(), t = new THREE.Color();
+  scene.background.set(K.sky); scene.fog.color.set(K.sky); scene.fog.near = mal ? 130 : 180; scene.fog.far = mal ? 400 : 500; Object.assign(REACH, mal ? { x: 80, z0: -125, z1: 105, d: 190 } : { x: 128, z0: -148, z1: 178, d: 230 }); hemi.color.set(K.hemi[0]); hemi.groundColor.set(K.hemi[1]); hemi.intensity = K.hemi[2]; sun.color.set(K.sun[0]); sun.intensity = K.sun[1]; SUN.set(K.sun[2], K.sun[3], K.sun[4]).normalize(); LR.crossVectors(UP, SUN).normalize(); LU.crossVectors(SUN, LR); blob.material.opacity = K.blob;
+  const X1 = mal ? 141 : 200, X0 = -X1, Z0 = mal ? -240 : -220, Z1 = mal ? 210 : 220, c = new THREE.Color(), t = new THREE.Color();
   const BD = (mal ? MALING : fieldScenario('qin', 'wei', id)).bounds, outside = (x, z) => Math.max(BD.x0 - x, x - BD.x1, BD.z0 - z, z - BD.z1);      // 部隊走不出去的範圍
-  const pathX = z => mal ? road(z) : id === 'pass' ? 5 * Math.sin(z / 20) : id === 'river' ? (z > 0 ? 34 : -36) + Math.sin(z / 22) * 4 : 9 * Math.sin(z / 40);
+  const pathX = z => mal ? road(z) : id === 'pass' ? 5 * Math.sin(z / 20) : id === 'river' ? (z > 0 ? FORDS[1] : FORDS[0]) + Math.sin(z / 22) * 4 : 9 * Math.sin(z / 40);
   const steepAt = (x, z) => Math.hypot(height(x + 1, z) - height(x - 1, z), height(x, z + 1) - height(x, z - 1)) / 2;
   const col = (x, z) => {                     // 地面顏色，逐頂點算；同一點永遠同色，相鄰三角形才接得起來
     const h = height(x, z), steep = steepAt(x, z), d = Math.abs(x - pathX(z));
@@ -51,11 +52,12 @@ function buildEnv(id) {
     else { c.set(K.floor).lerp(t.set(K.high), clamp(smooth(1.5, 7, h) + Math.sin(x * .09 + 1) * Math.sin(z * .07) * .4, 0, 1)); c.lerp(t.set(K.rock), smooth(.3, .75, steep));
       c.lerp(t.set(K.path), (1 - smooth(2.5, 5, d + Math.sin(z * .3) * .7)) * .8);
       if (id === 'river') c.lerp(t.set(0xc2b282), 1 - smooth(8, 14, Math.abs(z - river(x)) + Math.sin(x * .4) * .8)); }
+    const wd = wood(x, z); if (wd) c.lerp(t.set(K.high).multiplyScalar(.62), wd * .6);      // 林地顏色深一階，遠看也分得出範圍
     const o = smooth(0, 2.5, outside(x, z)); if (o) c.lerp(t.set(K.sky), o * .16).multiplyScalar(1 - o * .24);      // 界外壓暗、偏霧色
     c.offsetHSL(0, 0, (Math.sin(x * .07 + 1) * Math.sin(z * .06) * .6 + Math.sin(x * .23 + z * .31) * .25 + (hash(x, z) - .5) * .6) * .026); return c;
   };
-  /* 地面：戰場範圍內 1.5 公尺一格，外圍 3 公尺。細格邊界上的奇數點取兩側平均，和粗格才接得上、不會裂縫 */
-  const FX = 90, FZ0 = mal ? -168 : -114, FZ1 = 114, P = [], C = [];
+  /* 地面：戰場範圍內細格（馬陵 1.5 公尺、自由會戰 2 公尺），外圍粗一倍。細格邊界上的奇數點取兩側平均，和粗格才接得上、不會裂縫 */
+  const FINE = mal ? 1.5 : 2, FX = mal ? 90 : 136, FZ1 = mal ? 114 : 156, FZ0 = mal ? -168 : -156, P = [], C = [];
   const grid = (x0, x1, z0, z1, S, fine) => {
     const nx = Math.round((x1 - x0) / S), nz = Math.round((z1 - z0) / S), W = nx + 1, H = new Float32Array(W * (nz + 1)), K3 = new Float32Array(W * (nz + 1) * 3);
     for (let i = 0; i <= nx; i++) for (let j = 0; j <= nz; j++) { const x = x0 + i * S, z = z0 + j * S, k = i + j * W, m = col(x, z); K3[k * 3] = m.r; K3[k * 3 + 1] = m.g; K3[k * 3 + 2] = m.b;
@@ -63,14 +65,14 @@ function buildEnv(id) {
     for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const x = x0 + i * S, z = z0 + j * S; if (!fine && x >= -FX && x + S <= FX && z >= FZ0 && z + S <= FZ1) continue;
       for (const [a, b] of [[0, 0], [0, 1], [1, 0], [1, 0], [0, 1], [1, 1]]) { const k = i + a + (j + b) * W; P.push(x + a * S, H[k], z + b * S); C.push(K3[k * 3], K3[k * 3 + 1], K3[k * 3 + 2]); } }
   };
-  grid(-FX, FX, FZ0, FZ1, 1.5, true); grid(X0, X1, Z0, Z1, 3, false);
+  grid(-FX, FX, FZ0, FZ1, FINE, true); grid(X0, X1, Z0, Z1, FINE * 2, false);
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals(); const land = new THREE.Mesh(g, lam); land.receiveShadow = true; env.add(land);
   const far = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1400).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: K.floor })); far.material.userData.own = true; far.position.y = -4; env.add(far);       // 地圖外一路鋪到霧裡，遠山才不會懸空
   sky = new THREE.Mesh(skyGeo(K.top, K.sky), skyMat); sky.renderOrder = -10; sky.frustumCulled = false; env.add(sky);
   env.add(new THREE.Mesh(hillsGeo(c.set(K.sky).lerp(t.set(K.rock), .38).multiplyScalar(.92).getHex(), id.length), farMat));
   { const P = []; for (const s of [-1, 1]) for (let z = Z0 + 20; z < Z1 - 20; z += 2) { if (id === 'river' && Math.abs(z) < 14) continue; const q = [[z, -.17], [z + 2, -.17], [z, .17], [z, .17], [z + 2, -.17], [z + 2, .17]]; for (const [zz, o] of q) { const x = pathX(zz) + s * .9 + o + Math.sin(zz * .21) * .12; P.push(x, height(x, zz) + .05, zz); } }
     const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); const ruts = new THREE.Mesh(rg, rutMat); ruts.renderOrder = 1; env.add(ruts); }      // 路上的兩道車轍
-  const men = mal ? createBattle(MALING).men.filter(m => m.u.side === 0) : [], W1 = new THREE.Color(1, 1, 1), info = env.userData = { grass: 0, trees: 0, sky: true, hills: true, border: 0 };
+  const men = mal ? createBattle(MALING).men.filter(m => m.u.side === 0) : [], W1 = new THREE.Color(1, 1, 1), info = env.userData = { grass: 0, trees: 0, sky: true, hills: true, border: 0, wooded: 0, stray: 0 };
   { /* 戰場邊界：貼地一圈紅漆界線，每十二公尺一根掛紅布的界樁 */
     const P = [], posts = [], edges = [[BD.x0, BD.z0, 1, 0, BD.x1 - BD.x0], [BD.x1, BD.z0, 0, 1, BD.z1 - BD.z0], [BD.x1, BD.z1, -1, 0, BD.x1 - BD.x0], [BD.x0, BD.z1, 0, -1, BD.z1 - BD.z0]];
     for (const [x0, z0, dx, dz, len] of edges) { const n = Math.round(len / 1.5), s = len / n, at = (i, o) => { const x = x0 + dx * s * i + dz * o, z = z0 + dz * s * i - dx * o; return [x, height(x, z) + .07, z]; };
@@ -92,19 +94,23 @@ function buildEnv(id) {
     [...'龐涓死于此樹之下'].forEach((ch, i) => k.fillText(ch, 32, 34 + i * 63));
     const s1 = new THREE.Mesh(new THREE.PlaneGeometry(.8, 5.4), new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(cc) })); s1.material.userData.own = true; s1.position.set(TX, TH + 3.6, TZ + .9); s1.rotation.x = -.05; const s2 = s1.clone(); s2.position.z = TZ - .9; s2.rotation.set(.05, Math.PI, 0); env.add(s1, s2);
   } else {
-    trees(id === 'pass' ? 330 : 420, () => { const x = -138 + rnd() * 276, z = -195 + rnd() * 390, out = Math.abs(x) > 88 || Math.abs(z) > 112, h = height(x, z); if (id === 'pass' && Math.abs(z) < 38 && Math.abs(x) > 34) { if (rnd() < .3) return [x, z, .7 + rnd() * .6]; return; } if (!out) { if (h > 4.6 && id === 'plain' && rnd() < .12) return [x, z, .7 + rnd() * .5]; return; } if (Math.sin(x * .06) + Math.sin(z * .05 + 1) < -.2) return; return [x, z, .8 + rnd() * .8]; }, id === 'pass' ? .12 : .28);
-    rocks(id === 'plain' ? 60 : 170, () => { const x = -120 + rnd() * 240, z = -150 + rnd() * 300; if (id === 'river') { const d = Math.abs(z - river(x)); if (d < 7.5 || d > 13 || fordAt(x) > .1) return; return [x, z, .4 + rnd() * rnd() * 1.6]; } if (id === 'pass') { const d = Math.abs(x - 5 * Math.sin(z / 20)); if (Math.abs(z) > 44 || d < 17 || d > 40) return; return [x, z, .5 + rnd() * rnd() * 3]; } if (Math.abs(x) < 80 && Math.abs(z) < 100 && rnd() < .8) return; return [x, z, .4 + rnd() * 1.3]; });
+    /* 界內的樹只長在 WOODS 裡，看到樹就知道有林中效果；界外的山坡只零星種一些 */
+    const area = WOODS[id].map(([, , rx, rz]) => Math.PI * rx * rz), total = area.reduce((s, a) => s + a, 0), set = [], inWood = Math.min(420, Math.round(total / 30));
+    trees(inWood, () => { let k = rnd() * total, i = 0; while (k > area[i] && i < area.length - 1) k -= area[i++]; const [a, b, rx, rz] = WOODS[id][i], q = Math.sqrt(rnd()) * .97, th = rnd() * Math.PI * 2, x = a + Math.cos(th) * rx * q, z = b + Math.sin(th) * rz * q;
+      if (set.some(p => Math.hypot(p[0] - x, p[1] - z) < 3.6) || (id === 'river' && Math.abs(z - river(x)) < 11)) return; set.push([x, z]); wood(x, z) > .3 ? info.wooded++ : info.stray++; return [x, z, .75 + rnd() * .6]; }, id === 'pass' ? .15 : .45);
+    trees(90, () => { const x = X0 + 8 + rnd() * (X1 - X0 - 16), z = Z0 + 8 + rnd() * (Z1 - Z0 - 16); return outside(x, z) < 9 ? null : [x, z, .8 + rnd() * .8]; }, .2);
+    rocks(id === 'plain' ? 60 : 170, () => { const x = (rnd() - .5) * 2 * (BD.x1 + 35), z = (rnd() - .5) * 2 * (BD.z1 + 40); if (id === 'river') { const d = Math.abs(z - river(x)); if (d < 7.5 || d > 13 || fordAt(x) > .1) return; return [x, z, .4 + rnd() * rnd() * 1.6]; } if (id === 'pass') { const d = Math.abs(x - 5 * Math.sin(z / 20)); if (Math.abs(z) > 44 || d < 17 || d > 40) return; return [x, z, .5 + rnd() * rnd() * 3]; } if (outside(x, z) < 0 && rnd() < .8) return; return [x, z, .4 + rnd() * 1.3]; });
     if (id === 'river') {                    // 河面跟著河道彎，淺灘顏色淺，岸邊一圈白沫；起伏在頂點著色器裡
-      const wg = new THREE.PlaneGeometry(290, 44, 116, 12).rotateX(-Math.PI / 2), p = wg.attributes.position, WC = [];
+      const wg = new THREE.PlaneGeometry(400, 44, 160, 12).rotateX(-Math.PI / 2), p = wg.attributes.position, WC = [];
       for (let i = 0; i < p.count; i++) { const x = p.getX(i), dz = p.getZ(i); p.setZ(i, dz + river(x)); c.set(0x4f8e9c).lerp(t.set(0x9fcac2), fordAt(x) * .8).lerp(t.set(0xe6f2ea), smooth(6.8, 8.6, Math.abs(dz) + Math.sin(x * .9) * .5) * .75); WC.push(c.r, c.g, c.b); }
       wg.setAttribute('color', new THREE.Float32BufferAttribute(WC, 3)); const wa = new THREE.Mesh(wg, waterMat); wa.position.y = -.5; wa.renderOrder = 1; env.add(wa);
     }
   }
   /* 地面細節：草叢、碎石、野花。路上、水裡、陡坡不長 */
-  const wild = () => { const x = -100 + rnd() * 200, z = FZ0 - 8 + rnd() * (FZ1 - FZ0 + 16); if (Math.abs(x - pathX(z)) < 3.4 || (id === 'river' && Math.abs(z - river(x)) < 9.5) || steepAt(x, z) > .55) return; return [x, z]; };
+  const wild = () => { const x = (rnd() - .5) * 2 * (FX + 10), z = FZ0 - 8 + rnd() * (FZ1 - FZ0 + 16); if (Math.abs(x - pathX(z)) < 3.4 || (id === 'river' && Math.abs(z - river(x)) < 9.5) || steepAt(x, z) > .55) return; return [x, z]; };
   const tint = new THREE.Color(K.grass), gr = put(grassGeo(), GRASS, () => { const p = wild(); if (!p || (id === 'pass' && rnd() < .45)) return; return [p[0], p[1], .8 + rnd() * 1.1, col(p[0], p[1]).clone().lerp(tint, id === 'pass' ? .3 : .5).multiplyScalar(.96 + rnd() * .3)]; }, grassMat, 0, false);
   gr.userData.full = info.grass = gr.count; env.userData.grassMesh = gr; applyQuality();
-  put(rockGeo(1), 520, () => { const x = -100 + rnd() * 200, z = FZ0 + rnd() * (FZ1 - FZ0); return [x, z, .07 + rnd() * .14, col(x, z).clone().multiplyScalar(.8 + rnd() * .5)]; }, lam, .03, false);
+  put(rockGeo(1), 520, () => { const x = (rnd() - .5) * 2 * (FX + 10), z = FZ0 + rnd() * (FZ1 - FZ0); return [x, z, .07 + rnd() * .14, col(x, z).clone().multiplyScalar(.8 + rnd() * .5)]; }, lam, .03, false);
   if (!mal && id !== 'pass') { const F = [0xf4efe0, 0xf0d36a, 0xd9b8e0]; put(flowerGeo(), 700, () => { const p = wild(); if (!p || Math.sin(p[0] * .11) + Math.sin(p[1] * .09 + 2) < .3) return; return [p[0], p[1], .9 + rnd() * .6, new THREE.Color(F[Math.floor(rnd() * 3)]).multiplyScalar(.42)]; }, grassMat, 0, false); }
 }
 const glow = glowTexture(), pts = (n, size, op) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); const p = new THREE.Points(g, new THREE.PointsMaterial({ map: glow, size, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); p.frustumCulled = false; scene.add(p); return p; };
@@ -113,7 +119,8 @@ const flame = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, blending: T
 
 /* ---- 貼地圖形、箭 ---- */
 const flat = (geo, color, op, n) => { const m = new THREE.InstancedMesh(geo.rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), n); m.frustumCulled = false; m.count = 0; scene.add(m); return m; };
-const blob = flat(new THREE.CircleGeometry(1, 8), 0x1c0f22, .42, 700), rings = flat(new THREE.RingGeometry(.72, .98, 12), 0xffffff, .95, 700), goals = flat(new THREE.RingGeometry(.5, .72, 8), 0xffe2a0, .9, 700), dots = flat(new THREE.CircleGeometry(1, 7), 0xffe2a0, .9, 400), hotDots = flat(new THREE.CircleGeometry(1, 7), 0xff3a22, .95, 400);
+const CROWD = 2400;                      // 兩軍全部的人都要有影子和圈
+const blob = flat(new THREE.CircleGeometry(1, 8), 0x1c0f22, .42, CROWD), rings = flat(new THREE.RingGeometry(.72, .98, 12), 0xffffff, .95, CROWD), goals = flat(new THREE.RingGeometry(.5, .72, 8), 0xffe2a0, .9, CROWD), dots = flat(new THREE.CircleGeometry(1, 7), 0xffe2a0, .9, 400), hotDots = flat(new THREE.CircleGeometry(1, 7), 0xff3a22, .95, 400);
 const lay = (I, k, x, z, h, sx, sz, lift = .09) => { const e = I.instanceMatrix.array, o = k * 16, gx = (height(x + .6, z) - h) / .6, gz = (height(x, z + .6) - h) / .6; e[o] = sx; e[o + 1] = gx * sx; e[o + 2] = 0; e[o + 3] = 0; e[o + 4] = 0; e[o + 5] = 1; e[o + 6] = 0; e[o + 7] = 0; e[o + 8] = 0; e[o + 9] = gz * sz; e[o + 10] = sz; e[o + 11] = 0; e[o + 12] = x; e[o + 13] = h + lift; e[o + 14] = z; e[o + 15] = 1; };
 const boltG = new THREE.BoxGeometry(1.25, .07, .07), bolts = new THREE.InstancedMesh(boltG, new THREE.MeshBasicMaterial({ color: 0xfff0c8 }), 340), stuck = new THREE.InstancedMesh(boltG, new THREE.MeshLambertMaterial({ color: 0xb89b6c }), 320); let stuckN = 0;
 [bolts, stuck].forEach(m => { m.frustumCulled = false; m.count = 0; scene.add(m); });
@@ -148,7 +155,7 @@ const C = { x: 0, z: 0, d: 100, yaw: 0, tilt: 0 }; let tween = null;
 const NEAR = 6, near = () => smooth(NEAR, 30, C.d), mix = (a, b, k) => a + (b - a) * k;      // near()：0 是拉到最近，1 是距離 30 以上
 const pitch = () => clamp(mix(.21, .68 + smooth(30, 170, C.d) * .34, near()) + C.tilt, mix(.12, .28, near()), 1.45);   // 30 以內俯角放平，最近約 12 度
 function setCam() {
-  C.x = clamp(C.x, -80, 80); C.z = clamp(C.z, -125, 105); C.d = clamp(C.d, NEAR, 190);
+  C.x = clamp(C.x, -REACH.x, REACH.x); C.z = clamp(C.z, REACH.z0, REACH.z1); C.d = clamp(C.d, NEAR, REACH.d);
   const p = pitch(), n = near(), gh = height(C.x, C.z), y = mix(gh + 1.3, gh * .6 + 1, n), k = Math.cos(p) * C.d; cam.position.set(C.x + Math.sin(C.yaw) * k, y + Math.sin(p) * C.d, C.z + Math.cos(C.yaw) * k);
   const g = height(cam.position.x, cam.position.z) + mix(1.1, 4, n); if (cam.position.y < g) cam.position.y = g; cam.lookAt(C.x, y, C.z); cam.updateMatrixWorld(); if (sky) sky.position.copy(cam.position);
   /* 陰影貼圖只罩住鏡頭附近：範圍隨距離分幾級，中心往鏡頭前方推一些。
@@ -158,7 +165,7 @@ function setCam() {
   V.set(C.x - Math.sin(C.yaw) * half * .3, gh, C.z - Math.cos(C.yaw) * half * .3); const a = Math.round(V.dot(LR) / tex) * tex, b = Math.round(V.dot(LU) / tex) * tex, d = V.dot(SUN);
   sun.target.position.set(LR.x * a + LU.x * b + SUN.x * d, LR.y * a + LU.y * b + SUN.y * d, LR.z * a + LU.z * b + SUN.z * d); sun.position.copy(sun.target.position).addScaledVector(SUN, 280); sun.target.updateMatrixWorld();
 }
-const view = () => w.sc.field ? { x: 0, z: 34, d: cam.aspect < .8 ? 150 : 112, yaw: 0 } : cam.aspect < .8 ? { x: 0, z: 14, d: 152, yaw: 0 } : { x: 0, z: 14, d: 108, yaw: 0 };
+const view = () => w.sc.field ? { x: 0, z: 56, d: cam.aspect < .8 ? 165 : 130, yaw: 0 } : cam.aspect < .8 ? { x: 0, z: 14, d: 152, yaw: 0 } : { x: 0, z: 14, d: 108, yaw: 0 };
 const fly = (to, s) => { tween = { from: { ...C }, to: { tilt: 0, ...to }, t: 0, s: still ? .01 : s }; };
 function size() { const W = innerWidth, H = innerHeight; R.setSize(W, H, false); cam.aspect = W / H; cam.fov = W < H ? 54 : 42; cam.updateProjectionMatrix(); }
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
@@ -259,7 +266,7 @@ const up = e => {
   ui();
 };
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); document.addEventListener('contextmenu', e => e.preventDefault()); cv.addEventListener('pointerleave', () => { mouse = null; });
-cv.addEventListener('wheel', e => { e.preventDefault(); if (state !== 'play') return; tween = null; const p = ground(e.clientX, e.clientY), d0 = C.d; C.d = clamp(C.d * Math.exp(clamp(e.deltaY, -120, 120) * .0016), NEAR, 190); if (p) { const k = 1 - C.d / d0; C.x += (p.x - C.x) * k; C.z += (p.z - C.z) * k; } }, { passive: false });
+cv.addEventListener('wheel', e => { e.preventDefault(); if (state !== 'play') return; tween = null; const p = ground(e.clientX, e.clientY), d0 = C.d; C.d = clamp(C.d * Math.exp(clamp(e.deltaY, -120, 120) * .0016), NEAR, REACH.d); if (p) { const k = 1 - C.d / d0; C.x += (p.x - C.x) * k; C.z += (p.z - C.z) * k; } }, { passive: false });
 const keys = {}, goTo = u => fly({ x: u.cx, z: u.cz + 4, d: 55, yaw: C.yaw, tilt: C.tilt }, .5); let lastNum = { t: 0 };
 addEventListener('keydown', e => {
   if (state !== 'play') return; const btn = e.target.tagName === 'BUTTON' && e.target.matches(':focus-visible');
@@ -313,13 +320,14 @@ let lastPick = null;
 function army() { panel('編制部隊', '', null, [['完成', setup], ['預設編制', () => { pick3.army = null; lastPick = null; enlist(); }]], true, true); $('note').hidden = true; enlist(); }
 function enlist() {
   const mine = muster(), left = pick3.budget - armyCost(mine), n = Object.values(mine).reduce((a, b) => a + b, 0), S = STATES[pick3.a]; save();
-  Object.assign(C, { tilt: 0, x: 0, z: cam.aspect < .8 ? 150 : 128, d: cam.aspect < .8 ? 150 : 100, yaw: 0 });      // 鏡頭對著陣後，讓整支軍隊落在面板上方
+  Object.assign(C, { tilt: 0, x: 0, z: Math.min(...w.men.filter(m => m.u.side === 0).map(m => m.z)) + (cam.aspect < .8 ? 112 : 90), d: cam.aspect < .8 ? 150 : 100, yaw: 0 });      // 鏡頭對著陣後，讓整支軍隊落在面板上方
   $('am').innerHTML = `剩 <b>${left.toLocaleString()} 金</b>，已編 <b>${n}／${MAX_UNITS}</b> 隊。${S.general}的主將隊不花錢${S.extra ? '，另有一隊不花錢的後戟' : ''}。`;
   $('ar').innerHTML = roster(pick3.a).map(t => { const T = TYPES[t], c = mine[t] || 0;
     return `<b class="${t === S.elite ? 'on' : ''}">${T.name}</b><span>${COST[t][0]} 金・${unitSize(t)} ${T.big ? '車' : T.cav ? '騎' : '人'}</span><button data-t="${t}" data-d="-1" aria-label="減一隊${T.name}" ${c ? '' : 'disabled'}>−</button><output>${c}</output><button data-t="${t}" data-d="1" aria-label="加一隊${T.name}" ${n < MAX_UNITS && COST[t][0] <= left ? '' : 'disabled'}>＋</button>`; }).join('');
   $('ad').innerHTML = lastPick ? `<b>${TYPES[lastPick].name}</b>　${DESC[lastPick]}` : '點加減號配兵。開戰後步兵排前、弓弩在後、車騎在兩翼，佈陣可以再調。';
 }
 $('ar').onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; audio(); const t = b.dataset.t, mine = { ...myArmy() }; mine[t] = Math.max(0, (mine[t] || 0) + +b.dataset.d); pick3.army = mine; lastPick = t; enlist(); };
+const WOOD_TEXT = '樹林走得進去：車騎慢一半、衝鋒打折，步兵稍慢，射進去的箭擋掉四成多。';
 function choose() {
   const { a, b, map } = pick3, A = STATES[a], B = STATES[b], mine = muster(); save();
   const u = w.units.find(u => u.side === 0 && u.type === A.elite) || w.units.find(u => u.side === 0), cav = u.T.cav, yaw = Math.PI + .55, k = cam.aspect < .8 ? 9 : 5; Object.assign(C, { tilt: 0, x: u.cx + Math.sin(yaw) * k, z: u.cz + Math.cos(yaw) * k, d: cav ? 34 : 27, yaw });
@@ -327,7 +335,7 @@ function choose() {
   row('pa', a, null); row('pb', b, a); $('pm').innerHTML = Object.entries(FIELDS).map(([k, F]) => `<button data-k="${k}" aria-pressed="${k === map}">${F.name}</button>`).join('');
   $('pg').innerHTML = BUDGETS.map(v => `<button data-k="${v}" aria-pressed="${v === pick3.budget}">${v.toLocaleString()} 金</button>`).join('');
   $('tg').textContent = (Object.keys(mine).filter(t => mine[t]).map(t => `${TYPES[t].name} ${mine[t]}`).join('、') || '只帶主將隊') + `。花了 ${armyCost(mine).toLocaleString()} 金，敵軍用同樣的軍費。`;
-  $('ta').innerHTML = `<b>${A.trait}</b>${A.text}`; $('tb').innerHTML = `<b>${B.trait}</b>${B.text}`; $('tm').textContent = FIELDS[map].text;
+  $('ta').innerHTML = `<b>${A.trait}</b>${A.text}`; $('tb').innerHTML = `<b>${B.trait}</b>${B.text}`; $('tm').textContent = FIELDS[map].text + WOOD_TEXT;
 }
 $('setup').onclick = e => { const k = e.target.dataset.k; if (!k) return; const id = e.target.parentNode.id; if (id === 'pa') { if (k === pick3.b) pick3.b = pick3.a; if (k !== pick3.a) pick3.army = null; pick3.a = k; } else if (id === 'pb') pick3.b = k; else if (id === 'pg') { pick3.budget = +k; if (pick3.army && armyCost(pick3.army) > pick3.budget) pick3.army = null; } else pick3.map = k; choose(); };
 function begin() { multi = lineMode = false; $('keys').hidden = true; if (state !== 'title') build(); state = 'play'; paused = false; attacked = false; $('panel').hidden = true; $('top').hidden = $('hud').hidden = false; fly(view(), 2); if (w.sc.field) { drum(2); tell(`${w.sc.names[1]}軍開始推進。先佈陣，或直接全軍出擊。`, 7); } else tell('魏軍正沿山道走來。先別動，他們還沒發現你。', 6); ui(); }
@@ -347,7 +355,7 @@ function ui() {
   let t = msgT > 0 ? msg : null;
   if (!t) { if (paused) t = '暫停中，可以照常下令。'; else if (F) t = null; else if (!SP) t = head.cz > 22 ? '龐涓快到白樹下了，再往前就會撞見堵口的戟兵！' : w.trapped > w.total[1] * .12 ? '前鋒已經入谷，後隊還在外面。再等等？' : '魏軍正沿山道走來。先別動，他們還沒發現你。'; else if (!attacked && w.units.some(u => u.side && u.wait <= 0 && !u.rout && u.men.length)) t = '魏軍開始反撲。按「全軍出擊」，或自己派兵擋住他們。'; }
   $('say').hidden = !t; if (t && $('say').textContent !== t) $('say').textContent = t;
-  for (const c of cards) { const u = c.u, n = u.men.length; c.setAttribute('aria-pressed', S.has(u)); c.classList.toggle('out', u.rout || !n); c.children[2].textContent = !n ? '離場' : u.rout ? '潰逃' : u.hidden ? `埋伏 ${n}` : u.morale < PACE.waver ? `動搖 ${n}` : u.busy > 2 ? `交戰 ${n}` : u.T.range && u.ammo <= 0 ? `箭盡 ${n}` : n; c.children[3].style.width = (n ? u.morale : 0) + '%'; }
+  for (const c of cards) { const u = c.u, n = u.men.length; c.setAttribute('aria-pressed', S.has(u)); c.classList.toggle('out', u.rout || !n); c.children[2].textContent = !n ? '離場' : u.rout ? '潰逃' : u.hidden ? `埋伏 ${n}` : u.morale < PACE.waver ? `動搖 ${n}` : u.busy > 2 ? `交戰 ${n}` : u.T.range && u.ammo <= 0 ? `箭盡 ${n}` : wood(u.cx, u.cz) > .5 ? `林中 ${n}` : n; c.children[3].style.width = (n ? u.morale : 0) + '%'; }
 }
 const DESC = { ji: '長戟剋騎兵和戰車，正面架得住衝鋒，觸及長。怕刀兵近身。', dao: '持刀近戰，剋槍矛步兵，觸及短。怕騎兵。', dun: '大盾擋箭，頂得住正面，殺傷低。怕騎兵。', nu: '遠程主力，近戰很弱。被近身纏住就放不了箭，怕騎兵。', jiji: '持劍，攻擊犀利，剋槍矛步兵；落下風容易潰散。', wuzu: '重甲持盾執戟，不易潰散，剋騎兵。', ruishi: '輕甲長劍，剋槍矛步兵，斬首累積軍功。', xijia: '甲堅盾厚持劍，適合頂正面。', jinnu: '射程最遠，怕近身、怕騎兵。', beidi: '衝鋒最猛，不易潰散。剋刀兵和弩兵，怕槍矛。', qishe: '邊跑邊射，會自動拉開距離。', che: '衝鋒能同時打倒多人。剋刀兵和弩兵，怕槍矛。', qi: '機動快，剋刀兵和弩兵，別正面衝槍矛。' };
 function info() {
@@ -397,7 +405,7 @@ function draw(al, dt) {
     else {
       const run = Math.min(1, m.v / 2.2); A[q] = m.walk + m.off * 6; A[q + 1] = run * (m.u.T.cav ? -.62 : .62); A[q + 2] = m.swing;
       if (m.swing > .4) m.aimT = w.t + 3.5; m.gd = (m.gd || 0) + ((m.foe || m.aimT > w.t ? 1 : 0) - (m.gd || 0)) * Math.min(1, dt * 6); A[q + 3] = m.gd;       // 戒備：眼前有敵人，或剛放過箭
-      if (nb < 700) lay(blob, nb++, x + .55, z - .12, height(x + .55, z - .12), m.u.T.big ? 3.6 : m.u.T.cav ? 1.9 : 1.15, m.u.T.big ? 2.2 : m.u.T.cav ? .8 : .5);
+      if (nb < CROWD) lay(blob, nb++, x + .55, z - .12, height(x + .55, z - .12), m.u.T.big ? 3.6 : m.u.T.cav ? 1.9 : 1.15, m.u.T.big ? 2.2 : m.u.T.cav ? .8 : .5);
       if (w.sc.torch && m.u.side && m.id % 4 === 0 && nt < 90) { const c = Math.cos(m.a), s = Math.sin(m.a), y = h + (m.u.T.cav ? 3.3 : 2.6); tp[nt * 3] = hp[nt * 3] = x + c * .5 + s * .4; tp[nt * 3 + 1] = hp[nt * 3 + 1] = y + Math.sin(time * 11 + m.id) * .06; tp[nt * 3 + 2] = hp[nt * 3 + 2] = z + s * .5 - c * .4; hp[nt * 3 + 1] -= 1.2; nt++; }
     }
     const c = Math.cos(m.a), s = Math.sin(m.a), cf = Math.cos(f), sf = Math.sin(f), k = 1.12 * (m.lead ? 1.12 : 1);
@@ -406,8 +414,8 @@ function draw(al, dt) {
   for (const I of meshes) { I.instanceMatrix.needsUpdate = true; I.geometry.attributes.aAnim.needsUpdate = true; }
   blob.count = nb; blob.instanceMatrix.needsUpdate = true; [torch, halo].forEach(p => { p.geometry.setDrawRange(0, nt); p.geometry.attributes.position.needsUpdate = true; });
   let n = 0, nd = 0, nh = 0; const us = state === 'play' ? picked() : [];
-  for (const u of us) { const r = u.T.big ? 3.4 : u.T.cav ? 1.7 : 1.05; for (const m of u.men) if (n < 700) lay(rings, n++, m.x, m.z, m.h, r, r, .13); } rings.count = n; rings.instanceMatrix.needsUpdate = true;
-  n = 0; const ghost = (u, x, z, a, f) => { const k = u.T.big ? 3 : 1.1, N = u.men.length; for (let i = 0; i < N && n < 700; i++) { const [p, q] = slotPos(i, N, x, z, a, f, u.T.gap); lay(goals, n++, p, q, height(p, q), k, k, .16); } };
+  for (const u of us) { const r = u.T.big ? 3.4 : u.T.cav ? 1.7 : 1.05; for (const m of u.men) if (n < CROWD) lay(rings, n++, m.x, m.z, m.h, r, r, .13); } rings.count = n; rings.instanceMatrix.needsUpdate = true;
+  n = 0; const ghost = (u, x, z, a, f) => { const k = u.T.big ? 3 : 1.1, N = u.men.length; for (let i = 0; i < N && n < CROWD; i++) { const [p, q] = slotPos(i, N, x, z, a, f, u.T.gap); lay(goals, n++, p, q, height(p, q), k, k, .16); } };
   const trail = (x0, z0, x1, z1, red) => { const L = Math.hypot(x1 - x0, z1 - z0), c = Math.floor(L / 3.2); for (let i = 1; i < c; i++) { const x = x0 + (x1 - x0) * i / c, z = z0 + (z1 - z0) * i / c; if (red ? nh < 400 : nd < 400) lay(red ? hotDots : dots, red ? nh++ : nd++, x, z, height(x, z), .42, .42, .2); } };
   if (plan) for (const o of plan) ghost(o.u, o.x, o.z, o.a, o.f);
   for (const u of us) { if (u.goal && !u.kiting) { if (!plan) ghost(u, u.goal.x, u.goal.z, u.a, u.files); trail(u.cx, u.cz, u.goal.x, u.goal.z); let p = u.goal; for (const q of u.queue || []) { trail(p.x, p.z, q.x, q.z); p = q; } } else if (u.foe && u.busy < 3) trail(u.cx, u.cz, u.foe.cx, u.foe.cz, true); }

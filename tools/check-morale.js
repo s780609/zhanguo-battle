@@ -71,6 +71,12 @@ assert(!hold({ pick: general, loss: .7, stress: HEAVY, killLead: true }), '主�
   const w = createBattle(MALING); for (const u of w.units) assert.strictEqual(u.n0, u.general ? (u.side ? 36 : 44) : 92, `馬陵的「${u.name}」人數是 ${u.n0}`); apart(w, '馬陵');
   const amb = w.units.filter(u => u.side === 0 && !u.general && u.name !== '堵口'); for (const u of amb) for (const m of u.men) assert(Math.abs(m.x - require('../sim.js').road(m.z)) > 20, `馬陵：伏兵「${u.name}」站到谷底路上了`); }
 
+{ /* 收尾：只剩一點殘兵、對方還有大軍時，殘部會自己崩潰，不必滿場追；雙方都殘時不套用 */
+  const last = foes => { seed = 9; const w = createBattle(fieldScenario('qin', 'wei', 'plain')), mine = w.units.find(u => u.side === 1 && u.type === 'che');
+    for (const u of w.units) if (u.side ? u !== mine : !foes && !u.general) { for (const m of u.men) m.gone = true; } for (const m of mine.men.slice(6)) m.gone = true; for (const u of w.units) u.cmd = false;
+    for (let i = 0; i < 40 / DT; i++) { step(w); w.events.length = 0; } return mine; };
+  const lost = last(true); assert(lost.rout || !lost.men.length, '六輛戰車面對整支敵軍，四十秒後應該崩潰'); assert(!last(false).rout, '雙方都只剩殘部時不該自動崩潰'); }
+
 { /* 節奏：固定亂數下電腦互打三場取平均，不能太快打完，也不能拖到打不完（單看一場起伏太大） */
   let sum = 0; for (const sd of [20, 21, 22]) { seed = sd; const w = createBattle(fieldScenario('wei', 'qin', 'plain')); for (const u of w.units) u.cmd = true;
     let n = 0; while (!w.over && n++ < 20 * 60 / DT) { step(w); w.events.length = 0; } assert(w.over, '打了二十分鐘還沒分出勝負'); sum += w.t; }
