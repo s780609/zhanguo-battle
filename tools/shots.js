@@ -49,6 +49,8 @@ SHOTS.poses = { url: 'tools/lineup.html?state=wei', size: [1600, 520], run: asyn
   const k = Object.keys(shots); for (let i = 0; i < k.length; i++) for (let j = i + 1; j < k.length; j++) assert(!shots[k[i]].equals(shots[k[j]]), `姿勢 ${k[i]} 和 ${k[j]} 畫出來一模一樣`);
 } };
 const CHECKS = {};                                                    // 名稱 → 截圖後跑的檢查
+CHECKS.close = i => assert.strictEqual(i.d, 6, `滾輪拉到底，鏡頭距離應該是 6，實際是 ${i.d}`);
+CHECKS.portrait = CHECKS.close;
 module.exports = { SHOTS, CHECKS, g: (...a) => g(...a), frames, info, field, begin, look, zoomIn, fight, page: () => page };
 const extra = path.join(__dirname, 'shots-extra.js'); if (fs.existsSync(extra)) require(extra);
 

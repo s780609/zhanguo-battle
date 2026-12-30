@@ -91,7 +91,7 @@ function man({ kind, pal, state, up = 0, seated = false, lead = false, still = f
   L.push(cyl(.215, .185, .2, 0, 1.36 + y, 0, torso, 0, 7, 0, 0, .74), lit(cyl(.19, .178, .13, 0, 1.2 + y, 0, torso, 0, 7, 0, 0, .74, true), A === 'none' ? .86 : 1.35), cyl(.178, .175, .1, 0, 1.09 + y, 0, torso, 0, 7, 0, 0, .74, true));   // 胸：三段深淺色帶
   L.push(cyl(.185, .185, .055, 0, 1.035 + y, 0, pal.trim, 0, 7, 0, 0, .76, true), box(.05, .06, .07, .15, 1.035 + y, 0, BRONZE));                                  // 腰帶、帶鉤
   L.push(cyl(.09, .2, .07, 0, 1.49 + y, 0, K.bare ? SKIN : pal.cloth, 0, 6, 0, 0, .74, true), cyl(.062, .07, .1, 0, 1.56 + y, 0, SKIN, 0, 5, 0, 0, 1, true));
-  L.push(ball(.125, .01, 1.7 + y, 0, SKIN, 0, 1.12, .95), box(.045, .06, .085, .1, 1.61 + y, 0, HAIR), ...headgear(state, y, lead));
+  L.push(ball(.125, .01, 1.7 + y, 0, SKIN, 0, 1.12, .95), box(.03, .05, .07, .1, 1.6 + y, 0, 0x33241c), ...headgear(state, y, lead));     // 鬍鬚只用一小塊色塊暗示
   if (K.fur) L.push(box(.1, .2, .5, -.13, 1.4 + y, 0, FUR), box(.3, .07, .2, 0, 1.47 + y, .22, FUR), box(.3, .07, .2, 0, 1.47 + y, -.22, FUR));                     // 毛皮披肩
   if (K.cloak) L.push(box(.05, .95, .56, -.2, 1 + y, 0, pal.cloth, 0, -.13), box(.055, .06, .58, -.265, .54 + y, 0, pal.trim, 0, -.13));
   const armPart = { thrust: P.armThrust, chop: P.armChop, sweep: P.armSweep, shoot: P.armShoot, none: 0 }[K.arm], two = K.arm === 'sweep' || K.arm === 'shoot';

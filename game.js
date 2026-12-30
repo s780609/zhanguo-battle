@@ -3,7 +3,7 @@ const $ = i => document.getElementById(i), cv = $('cv');
 const still = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const R = new THREE.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' });
 R.setPixelRatio(Math.min(2, devicePixelRatio || 1));
-const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(45, 1, 1, 700);
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(45, 1, .3, 700);
 scene.background = new THREE.Color(); scene.fog = new THREE.Fog(0, 130, 400);
 const hemi = new THREE.HemisphereLight(), sun = new THREE.DirectionalLight(); scene.add(hemi, sun);
 const fire = new THREE.PointLight(0xff8a35, 0, 60, 1.6); scene.add(fire);
@@ -95,11 +95,12 @@ function build() {
 
 /* ---- 鏡頭 ---- */
 const C = { x: 0, z: 0, d: 100, yaw: 0, tilt: 0 }; let tween = null;
-const pitch = () => clamp(.68 + smooth(30, 170, C.d) * .34 + C.tilt, .28, 1.45);
+const NEAR = 6, near = () => smooth(NEAR, 30, C.d), mix = (a, b, k) => a + (b - a) * k;      // near()：0 是拉到最近，1 是距離 30 以上
+const pitch = () => clamp(mix(.21, .68 + smooth(30, 170, C.d) * .34, near()) + C.tilt, mix(.12, .28, near()), 1.45);   // 30 以內俯角放平，最近約 12 度
 function setCam() {
-  C.x = clamp(C.x, -80, 80); C.z = clamp(C.z, -125, 105); C.d = clamp(C.d, 18, 190);
-  const p = pitch(), y = height(C.x, C.z) * .6 + 1, k = Math.cos(p) * C.d; cam.position.set(C.x + Math.sin(C.yaw) * k, y + Math.sin(p) * C.d, C.z + Math.cos(C.yaw) * k);
-  const g = height(cam.position.x, cam.position.z) + 4; if (cam.position.y < g) cam.position.y = g; cam.lookAt(C.x, y, C.z); cam.updateMatrixWorld();
+  C.x = clamp(C.x, -80, 80); C.z = clamp(C.z, -125, 105); C.d = clamp(C.d, NEAR, 190);
+  const p = pitch(), n = near(), gh = height(C.x, C.z), y = mix(gh + 1.3, gh * .6 + 1, n), k = Math.cos(p) * C.d; cam.position.set(C.x + Math.sin(C.yaw) * k, y + Math.sin(p) * C.d, C.z + Math.cos(C.yaw) * k);
+  const g = height(cam.position.x, cam.position.z) + mix(1.1, 4, n); if (cam.position.y < g) cam.position.y = g; cam.lookAt(C.x, y, C.z); cam.updateMatrixWorld();
 }
 const view = () => w.sc.field ? { x: 0, z: 34, d: cam.aspect < .8 ? 150 : 112, yaw: 0 } : cam.aspect < .8 ? { x: 0, z: 14, d: 152, yaw: 0 } : { x: 0, z: 14, d: 108, yaw: 0 };
 const fly = (to, s) => { tween = { from: { ...C }, to: { tilt: 0, ...to }, t: 0, s: still ? .01 : s }; };
@@ -194,7 +195,7 @@ const up = e => {
   ui();
 };
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); document.addEventListener('contextmenu', e => e.preventDefault()); cv.addEventListener('pointerleave', () => { mouse = null; });
-cv.addEventListener('wheel', e => { e.preventDefault(); if (state !== 'play') return; tween = null; const p = ground(e.clientX, e.clientY), d0 = C.d; C.d = clamp(C.d * Math.exp(clamp(e.deltaY, -120, 120) * .0016), 18, 190); if (p) { const k = 1 - C.d / d0; C.x += (p.x - C.x) * k; C.z += (p.z - C.z) * k; } }, { passive: false });
+cv.addEventListener('wheel', e => { e.preventDefault(); if (state !== 'play') return; tween = null; const p = ground(e.clientX, e.clientY), d0 = C.d; C.d = clamp(C.d * Math.exp(clamp(e.deltaY, -120, 120) * .0016), NEAR, 190); if (p) { const k = 1 - C.d / d0; C.x += (p.x - C.x) * k; C.z += (p.z - C.z) * k; } }, { passive: false });
 const keys = {}, goTo = u => fly({ x: u.cx, z: u.cz + 4, d: 55, yaw: C.yaw, tilt: C.tilt }, .5); let lastNum = { t: 0 };
 addEventListener('keydown', e => {
   if (state !== 'play') return; const btn = e.target.tagName === 'BUTTON' && e.target.matches(':focus-visible');
@@ -279,7 +280,7 @@ function drawTags() {
   const topH = $('top').hidden ? 0 : $('meter').getBoundingClientRect().bottom;
   w.units.forEach((u, i) => {
     const e = tags[i], n = u.men.length; if (!n || state !== 'play') { e.style.display = 'none'; return; }
-    const s = toScreen(u.cx, height(u.cx, u.cz) + 7.4, u.cz); if (!s || s[0] < -30 || s[0] > innerWidth + 30 || s[1] < topH + 16 || s[1] > innerHeight) { e.style.display = 'none'; return; }
+    const s = toScreen(u.cx, height(u.cx, u.cz) + mix(3.2, 7.4, near()), u.cz); if (!s || s[0] < -30 || s[0] > innerWidth + 30 || s[1] < topH + 16 || s[1] > innerHeight) { e.style.display = 'none'; return; }
     e.style.display = ''; e.style.transform = `translate(${s[0].toFixed(1)}px,${s[1].toFixed(1)}px) translate(-50%,-100%)`; const t = u.name + (u.rout ? ' 潰逃' : u.morale < PACE.waver ? ` 動搖 ${n}` : ' ' + n); if (e.t !== t) { e.t = t; e.firstChild.textContent = t; } e.lastChild.style.width = u.morale + '%'; e.className = 'tag' + (u.rout ? ' out' : '') + (S.has(u) ? ' sel' : u === hoverU ? ' hov' : '');
   });
 }
