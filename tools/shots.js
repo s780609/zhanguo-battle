@@ -48,6 +48,17 @@ SHOTS.poses = { url: 'tools/lineup.html?state=wei', size: [1600, 520], run: asyn
   const shots = {}; for (const set of ['foot', 'horse']) for (const pose of ['idle', 'guard', 'wind', 'strike', 'walk']) { await page.goto(`http://localhost:${PORT}/tools/lineup.html?state=wei&pose=${pose}&set=${set}`); await page.waitForFunction(() => window.__ready); shots[set + pose] = await page.screenshot(); }
   const k = Object.keys(shots); for (let i = 0; i < k.length; i++) for (let j = i + 1; j < k.length; j++) assert(!shots[k[i]].equals(shots[k[j]]), `姿勢 ${k[i]} 和 ${k[j]} 畫出來一模一樣`);
 } };
+/* 戰鬥中切換畫質：戰況不能重置、選取要留著、陰影要真的關掉 */
+SHOTS.quality = async () => {
+  await field(); await begin(); await page.click('.card[data-i="0"]'); await page.click('#pause'); await frames(2);
+  const snap = () => g(() => { const G = window.__game; window.__w0 ??= G.w; return { same: window.__w0 === G.w, t: G.w.t, sel: document.querySelector('.card[data-i="0"]').getAttribute('aria-pressed'), shadow: G.R.shadowMap.enabled, grass: G.env.userData.grassMesh.count, text: document.getElementById('qual').textContent }; });
+  await g(() => { const w = window.__game.w; for (let i = 0; i < 90; i++) step(w); }); const a = await snap(); assert.strictEqual(a.text, '畫質：高'); assert.strictEqual(a.shadow, true, '高畫質應該開陰影');
+  await page.click('#qual'); await frames(3); const b = await snap();
+  assert.strictEqual(b.text, '畫質：低'); assert(b.same && b.t === a.t, '切換畫質把戰況重置了'); assert.strictEqual(b.sel, 'true', '切換畫質後選取的部隊不見了'); assert.strictEqual(b.shadow, false, '低畫質應該關陰影'); assert(b.grass * 4 <= a.grass + 4, `低畫質草叢應為四分之一：${a.grass} → ${b.grass}`);
+  assert.strictEqual(await g(() => localStorage.getItem('zhanguo.quality')), 'low', '畫質沒有存到本機');
+  await page.click('#qual'); await frames(3); const c = await snap(); assert(c.shadow && c.grass === a.grass, '切回高畫質沒有恢復');
+};
+SHOTS['quality-touch'] = { touch: true, run: async () => { const q = await g(() => document.getElementById('qual').textContent); assert.strictEqual(q, '畫質：低', '觸控裝置預設應該是低畫質'); } };
 const CHECKS = {};                                                    // 名稱 → 截圖後跑的檢查
 const envInfo = () => g(() => window.__game.env.userData);
 for (const n of ['field', 'pass', 'river', 'maling']) CHECKS[n] = async i => { const e = await envInfo(); assert(e.grass >= 1000, `戰場上只有 ${e.grass} 叢草`); assert(e.sky && e.hills, '沒有天空球或遠山'); assert(e.trees >= 4, `樹只有 ${e.trees} 種形狀`); assert(i.tris < 600000 * (e.shadows ? 2 : 1), `${i.tris} 個三角形，超過預算`); };
@@ -65,7 +76,7 @@ const extra = path.join(__dirname, 'shots-extra.js'); if (fs.existsSync(extra)) 
   const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }); let bad = 0;
   for (const n of names) {
     const S = SHOTS[n], size = S.size || [1280, 800], run = S.run || S; errors = [];
-    page = await browser.newPage({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: SCALE, hasTouch: !!S.touch });
+    page = await browser.newPage({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: SCALE, hasTouch: !!S.touch, isMobile: !!S.touch });
     page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
     await page.route(u => !u.href.startsWith('http://localhost'), r => r.abort());
     await page.route('**/three.min.js', r => r.fulfill({ body: three, contentType: 'text/javascript' }));

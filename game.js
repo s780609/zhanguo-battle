@@ -5,7 +5,9 @@ const R = new THREE.WebGLRenderer({ canvas: cv, antialias: true, powerPreference
 R.setPixelRatio(Math.min(2, devicePixelRatio || 1));
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(45, 1, .3, 700);
 scene.background = new THREE.Color(); scene.fog = new THREE.Fog(0, 130, 400);
-const hemi = new THREE.HemisphereLight(), sun = new THREE.DirectionalLight(); scene.add(hemi, sun);
+const hemi = new THREE.HemisphereLight(), sun = new THREE.DirectionalLight(); scene.add(hemi, sun, sun.target);
+R.shadowMap.type = THREE.PCFSoftShadowMap; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0006; sun.shadow.normalBias = .04;
+const SUN = new THREE.Vector3(0, 1, 0), depthMat = soldierDepthMaterial(); let shHalf = 0;
 const fire = new THREE.PointLight(0xff8a35, 0, 60, 1.6); scene.add(fire);
 
 let w, all = [], meshes = [], hoverU = null, state = 'title', paused = false, rate = 1, lineMode = false, multi = false, sound = true, acc = 0, last = 0, uiT = 0, msg = null, msgT = 0, time = 0, attacked = false;
@@ -22,6 +24,13 @@ const LOOK = {
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), Sc = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 const TZ = MALING.tree.z; setMap('maling'); const TX = road(TZ) + 5.5, TH = height(TX, TZ), lam = new THREE.MeshLambertMaterial({ vertexColors: true });
 let env = null, envId = null, sky = null;
+/* 畫質兩檔。高：陰影貼圖；低：腳下圓斑、草叢四分之一。觸控裝置預設低。切換只改繪製設定，不動戰況 */
+let quality = matchMedia('(pointer:coarse)').matches ? 'low' : 'high';
+function applyQuality() {
+  const hi = quality === 'high'; R.shadowMap.enabled = sun.castShadow = hi; blob.visible = !hi;
+  const gm = env && env.userData.grassMesh; if (gm) gm.count = hi ? gm.userData.full : Math.ceil(gm.userData.full / 4); if (env) env.userData.shadows = hi;
+  scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); document.getElementById('qual').textContent = '畫質：' + (hi ? '高' : '低');
+}
 const GRASS = 16000, hash = (x, z) => { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); };
 const grassMat = new THREE.MeshLambertMaterial({ vertexColors: true }), skyMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }), farMat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
 const rutMat = new THREE.MeshBasicMaterial({ color: 0x1c120c, transparent: true, opacity: .17, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
@@ -30,7 +39,7 @@ waterMat.onBeforeCompile = s => { s.uniforms.uTime = ANIM_TIME; s.vertexShader =
 function buildEnv(id) {
   if (envId === id) return; envId = id; seed = 11; setMap(id); if (env) { scene.remove(env); env.traverse(o => o.geometry && o.geometry.dispose()); }
   env = new THREE.Group(); scene.add(env); const K = LOOK[id], mal = id === 'maling';
-  scene.background.set(K.sky); scene.fog.color.set(K.sky); hemi.color.set(K.hemi[0]); hemi.groundColor.set(K.hemi[1]); hemi.intensity = K.hemi[2]; sun.color.set(K.sun[0]); sun.intensity = K.sun[1]; sun.position.set(K.sun[2], K.sun[3], K.sun[4]); blob.material.opacity = K.blob;
+  scene.background.set(K.sky); scene.fog.color.set(K.sky); hemi.color.set(K.hemi[0]); hemi.groundColor.set(K.hemi[1]); hemi.intensity = K.hemi[2]; sun.color.set(K.sun[0]); sun.intensity = K.sun[1]; SUN.set(K.sun[2], K.sun[3], K.sun[4]).normalize(); blob.material.opacity = K.blob;
   const X0 = -141, X1 = 141, Z0 = mal ? -240 : -201, Z1 = mal ? 210 : 201, c = new THREE.Color(), t = new THREE.Color();
   const pathX = z => mal ? road(z) : id === 'pass' ? 5 * Math.sin(z / 20) : id === 'river' ? (z > 0 ? 34 : -36) + Math.sin(z / 22) * 4 : 9 * Math.sin(z / 40);
   const steepAt = (x, z) => Math.hypot(height(x + 1, z) - height(x - 1, z), height(x, z + 1) - height(x, z - 1)) / 2;
@@ -84,7 +93,7 @@ function buildEnv(id) {
   /* 地面細節：草叢、碎石、野花。路上、水裡、陡坡不長 */
   const wild = () => { const x = -100 + rnd() * 200, z = FZ0 - 8 + rnd() * (FZ1 - FZ0 + 16); if (Math.abs(x - pathX(z)) < 3.4 || (id === 'river' && Math.abs(z - river(x)) < 9.5) || steepAt(x, z) > .55) return; return [x, z]; };
   const tint = new THREE.Color(K.grass), gr = put(grassGeo(), GRASS, () => { const p = wild(); if (!p || (id === 'pass' && rnd() < .45)) return; return [p[0], p[1], .8 + rnd() * 1.1, col(p[0], p[1]).clone().lerp(tint, id === 'pass' ? .3 : .5).multiplyScalar(.96 + rnd() * .3)]; }, grassMat, 0, false);
-  gr.userData.full = info.grass = gr.count; env.userData.grassMesh = gr;
+  gr.userData.full = info.grass = gr.count; env.userData.grassMesh = gr; applyQuality();
   put(rockGeo(1), 520, () => { const x = -100 + rnd() * 200, z = FZ0 + rnd() * (FZ1 - FZ0); return [x, z, .07 + rnd() * .14, col(x, z).clone().multiplyScalar(.8 + rnd() * .5)]; }, lam, .03, false);
   if (!mal && id !== 'pass') { const F = [0xf4efe0, 0xf0d36a, 0xd9b8e0]; put(flowerGeo(), 700, () => { const p = wild(); if (!p || Math.sin(p[0] * .11) + Math.sin(p[1] * .09 + 2) < .3) return; return [p[0], p[1], .9 + rnd() * .6, new THREE.Color(F[Math.floor(rnd() * 3)]).multiplyScalar(.42)]; }, grassMat, 0, false); }
 }
@@ -111,13 +120,13 @@ function build() {
   for (const m of all) { const k = m.u.type + m.u.state + (m.lead ? 'L' : ''); (by[k] ||= []).push(m); }
   for (const k in by) {
     const a = by[k], g = (geoCache[k] ||= soldierGeo(a[0].u.type, a[0].u.state, a[0].lead)).clone(); g.setAttribute('aAnim', new THREE.InstancedBufferAttribute(new Float32Array(a.length * 4), 4));
-    const I = new THREE.InstancedMesh(g, soldierMat, a.length); I.frustumCulled = false; I.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(I); meshes.push(I);
+    const I = new THREE.InstancedMesh(g, soldierMat, a.length); I.frustumCulled = false; I.castShadow = I.receiveShadow = true; I.customDepthMaterial = depthMat; I.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(I); meshes.push(I);
     a.forEach((m, i) => { m.I = I; m.i = i; m.done = false; m.off = (m.id * 7919 % 100) / 100; });
   }
   for (const u of w.units) {
     const f = new THREE.Group(), tex = flagTexture(u.general ? u.general[0] : w.sc.names[u.side], u.state), s = u.general ? 1.35 : 1;
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(.06, .06, 6.4, 5), new THREE.MeshLambertMaterial({ color: 0x3a241c })); pole.position.y = 3.2;
-    const cloth = new THREE.Mesh(new THREE.PlaneGeometry(1.7 * s, 2.5 * s), new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide, emissive: 0x3a2a24 })); cloth.position.set(.9 * s, 5.3, 0); f.add(pole, cloth); f.u = u; f.cloth = cloth; scene.add(f); flags.push(f);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(.06, .06, 6.4, 5), new THREE.MeshLambertMaterial({ color: 0x3a241c })); pole.position.y = 3.2; pole.castShadow = true;
+    const cloth = new THREE.Mesh(new THREE.PlaneGeometry(1.7 * s, 2.5 * s), new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide, emissive: 0x3a2a24 })); cloth.position.set(.9 * s, 5.3, 0); cloth.castShadow = true; f.add(pole, cloth); f.u = u; f.cloth = cloth; scene.add(f); flags.push(f);
   }
   $('tags').innerHTML = w.units.map(u => `<div class="tag" style="--c:${PAL[u.state].ui}"><span></span><i></i></div>`).join(''); tags = [...$('tags').children];
   const mine = w.units.filter(u => u.side === 0); $('cards').innerHTML = '<button id="all" aria-label="全選">全</button>' + mine.map((u, i) => `<button class="card" style="--c:${PAL[u.state].ui}" data-i="${i}"><em>${i + 1}</em><b>${u.name}</b><small></small><i></i></button>`).join(''); cards = [...$('cards').querySelectorAll('.card')]; cards.forEach((c, i) => c.u = mine[i]); $('cards').style.gridTemplateColumns = `auto repeat(${mine.length},minmax(0,1fr))`;
@@ -132,6 +141,11 @@ function setCam() {
   C.x = clamp(C.x, -80, 80); C.z = clamp(C.z, -125, 105); C.d = clamp(C.d, NEAR, 190);
   const p = pitch(), n = near(), gh = height(C.x, C.z), y = mix(gh + 1.3, gh * .6 + 1, n), k = Math.cos(p) * C.d; cam.position.set(C.x + Math.sin(C.yaw) * k, y + Math.sin(p) * C.d, C.z + Math.cos(C.yaw) * k);
   const g = height(cam.position.x, cam.position.z) + mix(1.1, 4, n); if (cam.position.y < g) cam.position.y = g; cam.lookAt(C.x, y, C.z); cam.updateMatrixWorld(); if (sky) sky.position.copy(cam.position);
+  /* 陰影貼圖只罩住鏡頭附近：範圍隨距離分幾級，中心往鏡頭前方推一些，並對齊貼圖格，移動時影子邊緣才不會閃 */
+  const half = [45, 70, 120].find(h => h >= C.d * 1.15) || 120, tex = half * 2 / 2048, sc = sun.shadow.camera;
+  if (half !== shHalf) { shHalf = half; sc.left = sc.bottom = -half; sc.right = sc.top = half; sc.near = 1; sc.far = 560; sc.updateProjectionMatrix(); }
+  const sx = Math.round((C.x - Math.sin(C.yaw) * half * .3) / tex) * tex, sz = Math.round((C.z - Math.cos(C.yaw) * half * .3) / tex) * tex;
+  sun.target.position.set(sx, gh, sz); sun.position.set(sx + SUN.x * 280, gh + SUN.y * 280, sz + SUN.z * 280); sun.target.updateMatrixWorld();
 }
 const view = () => w.sc.field ? { x: 0, z: 34, d: cam.aspect < .8 ? 150 : 112, yaw: 0 } : cam.aspect < .8 ? { x: 0, z: 14, d: 152, yaw: 0 } : { x: 0, z: 14, d: 108, yaw: 0 };
 const fly = (to, s) => { tween = { from: { ...C }, to: { tilt: 0, ...to }, t: 0, s: still ? .01 : s }; };
@@ -258,7 +272,8 @@ $('line').onclick = () => { lineMode = !lineMode; if (lineMode) { multi = false;
 $('pause').onclick = () => { paused = !paused; ui(); };
 $('fast').onclick = () => { rate = rate === 1 ? 2 : rate === 2 ? .5 : 1; ui(); };
 $('again').onclick = () => begin(); $('menu').onclick = () => menu();
-const save = () => window.claude?.hot?.snapshot?.(() => ({ sound, pick: { ...pick3 } }));
+const save = () => window.claude?.hot?.snapshot?.(() => ({ sound, quality, pick: { ...pick3 } }));
+$('qual').onclick = () => { quality = quality === 'high' ? 'low' : 'high'; applyQuality(); try { localStorage.setItem('zhanguo.quality', quality); } catch { /* 沙箱裡可能不給存 */ } save(); };
 $('snd').onclick = () => { sound = !sound; $('snd').textContent = '音效：' + (sound ? '開' : '關'); save(); };
 let acts = [];
 function panel(h, p, list, btns, setup) {
@@ -291,7 +306,7 @@ function finish() {
 function ui() {
   const SP = w.sprung, F = w.sc.field, [A, B] = w.sc.names, mer = s => w.units.some(u => u.side === s && u.state === 'qin') ? ` <i>軍功 +${Math.floor(Math.min(10, w.merit[s] / 8))}</i>` : '', wei = w.alive ? w.alive[1] : w.total[1], qi = w.alive ? w.alive[0] : w.total[0], head = w.units.find(u => u.general === '龐涓');
   $('main').textContent = SP ? '全軍出擊' : '放箭'; $('hold').disabled = $('line').disabled = !picked().length; $('multi').setAttribute('aria-pressed', multi);
-  $('line').setAttribute('aria-pressed', lineMode); $('pause').setAttribute('aria-pressed', paused); $('pause').textContent = paused ? '繼續' : '暫停'; $('fast').setAttribute('aria-pressed', rate !== 1); $('fast').textContent = rate + ' 倍速'; $('again').hidden = $('menu').hidden = $('help').hidden = !paused; if (!paused) $('keys').hidden = true; info();
+  $('line').setAttribute('aria-pressed', lineMode); $('pause').setAttribute('aria-pressed', paused); $('pause').textContent = paused ? '繼續' : '暫停'; $('fast').setAttribute('aria-pressed', rate !== 1); $('fast').textContent = rate + ' 倍速'; $('again').hidden = $('menu').hidden = $('help').hidden = $('qual').hidden = !paused; if (!paused) $('keys').hidden = true; info();
   $('ml').innerHTML = SP ? `${A} ${qi}${mer(0)}` : `已入伏 ${w.trapped} 人`; $('mr').innerHTML = SP ? `${mer(1)} ${wei} ${B}` : `<i>魏軍共 ${w.total[1]} 人</i>`;
   $('mb').style.width = (SP ? qi / Math.max(1, qi + wei) : w.trapped / w.total[1]) * 100 + '%'; $('mb').style.background = SP ? '#' + PAL[w.sc.states[0]].cloth.toString(16).padStart(6, '0') : ''; $('bar').style.background = SP ? '#' + PAL[w.sc.states[1]].cloth.toString(16).padStart(6, '0') : '';
   let t = msgT > 0 ? msg : null;
@@ -379,7 +394,8 @@ function frame(t) {
 }
 if (location.search.includes('debug')) window.__game = { C, R, S, scene, get w() { return w; }, get env() { return env; }, state: () => state, get busy() { return !!tween; } };   // 只給 tools/shots.js 用
 const start = d => {
-  if (d && d.sound === false) { sound = false; $('snd').textContent = '音效：關'; } if (d && d.pick && STATES[d.pick.a]) Object.assign(pick3, d.pick);
+  if (d && d.sound === false) { sound = false; $('snd').textContent = '音效：關'; }
+  let q = null; try { q = localStorage.getItem('zhanguo.quality'); } catch { /* 沒有本機儲存就用預設 */ } q ||= d && d.quality; if (q === 'high' || q === 'low') quality = q; applyQuality(); if (d && d.pick && STATES[d.pick.a]) Object.assign(pick3, d.pick);
   size(); addEventListener('resize', size); menu(); $('load').remove(); requestAnimationFrame(frame);
 };
 const boot = () => window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
