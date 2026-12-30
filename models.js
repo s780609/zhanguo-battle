@@ -145,21 +145,43 @@ function soldierGeo(type, state, lead) {
   if (type === 'qi' || type === 'beidi' || type === 'qishe') return merge([...horse(pal, lead ? 0xe9e0d0 : { yan: 0xb9a68c, zhao: 0x8a5a30, wei: 0x5b3420, qin: 0x3a2a22 }[state] || 0x74492b), ...man({ kind: type, pal, state, up: .65, seated: true, lead })]);
   return merge(man({ kind: type, pal, state }));
 }
-/* 士兵動作在頂點著色器裡算：走路擺腿、出手前刺 */
-function soldierMaterial() {
-  const m = new THREE.MeshLambertMaterial({ vertexColors: true });
-  m.onBeforeCompile = s => {
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
-      attribute float aPart; attribute vec3 aAnim;
-      vec3 turn(vec3 p, float py, float a){ float c=cos(a), s=sin(a); p.y-=py; return vec3(c*p.x-s*p.y, s*p.x+c*p.y+py, p.z); }`)
-      .replace('#include <begin_vertex>', `vec3 transformed = position; float sw = sin(aAnim.x)*aAnim.y;
-      if(aPart>.5&&aPart<1.5) transformed=turn(transformed,.86,sw); else if(aPart>1.5&&aPart<2.5) transformed=turn(transformed,.86,-sw);
-      else if(aPart>2.5&&aPart<3.5){ transformed=turn(transformed,1.4,-aAnim.z*.55); transformed.x+=aAnim.z*.5; }
-      else if(aPart>3.5&&aPart<4.5) transformed=turn(transformed,1.,sw*1.2); else if(aPart>5.5&&aPart<6.5) transformed=turn(transformed,.72,-aAnim.x*.7); else if(aPart>4.5) transformed=turn(transformed,1.,-sw*1.2);
-      transformed.y += abs(cos(aAnim.x))*aAnim.y*.09;`);
-  };
-  return m;
-}
+/* 士兵動作全在頂點著色器裡算，每個零件繞自己的關節（aJ）轉。
+   aAnim = (步伐相位, 移動量 0–0.62；騎乘與戰車給負值, 出手進度 1→0, 戒備 0–1) */
+const ANIM_TIME = { value: 0 };                // 每幀由 game.js 更新，待機呼吸用
+const animChunk = [`#include <common>
+  attribute float aPart; attribute vec4 aAnim; attribute vec4 aJ; uniform float uTime;
+  vec3 pit(vec3 p, vec2 c, float a){ float k=cos(a), s=sin(a); p.xy-=c; return vec3(k*p.x-s*p.y+c.x, s*p.x+k*p.y+c.y, p.z); }
+  vec3 yaw(vec3 p, vec2 c, float a){ float k=cos(a), s=sin(a); p.x-=c.x; p.z-=c.y; return vec3(k*p.x+s*p.z+c.x, p.y, -s*p.x+k*p.z+c.y); }
+  float bump(float a, float b, float c, float d, float t){ return smoothstep(a,b,t)*(1.-smoothstep(c,d,t)); }`,
+`vec3 transformed = position;
+  {
+    float ph=aAnim.x, mv=abs(aAnim.y), rider=step(aAnim.y,-.0001), gd=aAnim.w, t=1.-aAnim.z, hit=step(.001,aAnim.z);
+    float wind=hit*bump(0.,.2,.26,.46,t), strike=hit*bump(.26,.46,.62,1.,t);      // 蓄力，然後出手
+    float sw=sin(ph)*mv*.75, kn=cos(ph)*mv*1.5, br=sin(uTime*1.7+ph*2.3)*(1.-min(1.,mv*4.));
+    vec2 J=aJ.xy, K=aJ.xy-vec2(0.,aJ.w); int P=int(aPart+.5);
+    if(P==1) transformed=pit(transformed,J,sw);                                   // 大腿
+    else if(P==2) transformed=pit(transformed,J,-sw);
+    else if(P==11){ transformed=pit(transformed,K,-max(0.,kn)); transformed=pit(transformed,J,sw); }      // 小腿：往前擺時彎膝
+    else if(P==12){ transformed=pit(transformed,K,-max(0.,-kn)); transformed=pit(transformed,J,-sw); }
+    else if(P==3){ transformed=pit(transformed,J,-gd*1.15-strike*.22-sw*.12*(1.-gd)); transformed.x+=strike*.7-wind*.22; }   // 長兵：放平、前刺
+    else if(P==7){ transformed=pit(transformed,J,gd*.45+wind*1.2-strike-sw*.5*(1.-gd)); transformed.x+=strike*.22; }       // 劍：舉起、劈下
+    else if(P==8){ transformed=pit(transformed,J,mix(.45,-.15,gd)+wind*.45-strike*.85); transformed=yaw(transformed,vec2(J.x,aJ.z),strike*1.25-wind); }   // 雙手長劍：橫掃
+    else if(P==9){ float k=hit*bump(0.,.08,.15,.6,t); transformed=pit(transformed,J,-.55*(1.-gd)+k*.16); transformed.x-=k*.1; transformed.y+=gd*.06; }   // 弩、弓：平端、放箭後座
+    else if(P==10) transformed=pit(transformed,J,-sw*1.1+gd*.85);                 // 空著的手：反向擺，戒備時前伸
+    else if(P==14){ transformed.y+=gd*.13+abs(sw)*.04; transformed.x+=gd*.07; transformed.z+=gd*.1; }     // 盾：戒備時舉高護身
+    else if(P==13) transformed=pit(transformed,J,sin(ph*2.)*mv*.1);               // 馬頸點頭
+    else if(P==4) transformed=pit(transformed,J,sw*1.6);                          // 馬腿：對角兩組交錯
+    else if(P==5) transformed=pit(transformed,J,-sw*1.6);
+    else if(P==15){ transformed=pit(transformed,K,-max(0.,kn)*.9); transformed=pit(transformed,J,sw*1.6); }
+    else if(P==16){ transformed=pit(transformed,K,-max(0.,-kn)*.9); transformed=pit(transformed,J,-sw*1.6); }
+    else if(P==6) transformed=pit(transformed,J,-ph*.7);                          // 車輪
+    if(rider>.5) transformed.y+=abs(cos(ph))*mv*.09;
+    else { transformed.y-=(1.-cos(sw))*.9; if(P!=1&&P!=2&&P!=11&&P!=12) transformed.y+=br*.006; }          // 步幅大時身體下沉，後腳才踩得到地
+  }`];
+const animate = m => { m.onBeforeCompile = s => { s.uniforms.uTime = ANIM_TIME; s.vertexShader = s.vertexShader.replace('#include <common>', animChunk[0]).replace('#include <begin_vertex>', animChunk[1]); }; return m; };
+function soldierMaterial() { return animate(new THREE.MeshLambertMaterial({ vertexColors: true })); }
+/* 陰影貼圖用：套同一段動作，影子才會跟著揮砍和走路 */
+function soldierDepthMaterial() { return animate(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking })); }
 function pineGeo() { return merge([cyl(.16, .26, 2, 0, 1, 0, 0x4a3328, 0, 5), cyl(0, 1.9, 2.6, 0, 2.7, 0, 0x2f4a42, 0, 7), cyl(0, 1.5, 2.3, .06, 4.1, 0, 0x3a5a4a, 0, 7), cyl(0, 1, 2, 0, 5.5, .05, 0x4a6b52, 0, 7)]); }
 function rockGeo() { return merge([{ geo: new THREE.IcosahedronGeometry(1, 0).scale(1.2, .75, 1), color: 0x8b7c80 }]); }
 function flagTexture(ch, state) {

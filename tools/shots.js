@@ -43,6 +43,11 @@ const SHOTS = {
 for (const s of STATES) SHOTS['setup-' + s] = async () => { await field(s, s === 'qin' ? 'wei' : 'qin'); };
 /* 模型排排站：lineup-<國>[-<姿勢>[-<foot|horse>[-<front|side|back>]]]，用 tools/lineup.html，不進遊戲 */
 const lineup = n => { const [, state, pose = 'idle', set = 'foot', view = 'front'] = n.split('-'); return { url: `tools/lineup.html?state=${state}&pose=${pose}&set=${set}&view=${view}`, size: [1600, 520], run: async () => {} }; };
+/* 姿勢檢查：待機、戒備、蓄力、出手、走路五張排排站必須兩兩不同，否則動作著色器沒有作用 */
+SHOTS.poses = { url: 'tools/lineup.html?state=wei', size: [1600, 520], run: async () => {
+  const shots = {}; for (const set of ['foot', 'horse']) for (const pose of ['idle', 'guard', 'wind', 'strike', 'walk']) { await page.goto(`http://localhost:${PORT}/tools/lineup.html?state=wei&pose=${pose}&set=${set}`); await page.waitForFunction(() => window.__ready); shots[set + pose] = await page.screenshot(); }
+  const k = Object.keys(shots); for (let i = 0; i < k.length; i++) for (let j = i + 1; j < k.length; j++) assert(!shots[k[i]].equals(shots[k[j]]), `姿勢 ${k[i]} 和 ${k[j]} 畫出來一模一樣`);
+} };
 const CHECKS = {};                                                    // 名稱 → 截圖後跑的檢查
 module.exports = { SHOTS, CHECKS, g: (...a) => g(...a), frames, info, field, begin, look, zoomIn, fight, page: () => page };
 const extra = path.join(__dirname, 'shots-extra.js'); if (fs.existsSync(extra)) require(extra);
@@ -61,7 +66,7 @@ const extra = path.join(__dirname, 'shots-extra.js'); if (fs.existsSync(extra)) 
     await page.route(u => !u.href.startsWith('http://localhost'), r => r.abort());
     await page.route('**/three.min.js', r => r.fulfill({ body: three, contentType: 'text/javascript' }));
     try {
-      if (S.url) { await page.goto(`http://localhost:${PORT}/${S.url}`); await page.waitForFunction(() => window.__ready, null, { timeout: 60000 }); await page.screenshot({ path: path.join(OUT, n + '.png') }); assert(!errors.length, '頁面有錯誤：\n' + errors.join('\n')); console.log(`ok   ${n}`); await page.close(); continue; }
+      if (S.url) { await page.goto(`http://localhost:${PORT}/${S.url}`); await page.waitForFunction(() => window.__ready, null, { timeout: 60000 }); await run(); await page.screenshot({ path: path.join(OUT, n + '.png') }); assert(!errors.length, '頁面有錯誤：\n' + errors.join('\n')); console.log(`ok   ${n}`); await page.close(); continue; }
       await page.goto(`http://localhost:${PORT}/index.html?debug`); await page.waitForFunction(() => window.__game && !document.getElementById('load'), null, { timeout: 60000 }); await frames(3);
       await run(); await frames(2); const i = await info(); await page.screenshot({ path: path.join(OUT, n + '.png') });
       if (CHECKS[n]) await CHECKS[n](i);

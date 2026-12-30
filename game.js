@@ -79,7 +79,7 @@ function build() {
   w = createBattle(scen); all = w.men.slice(); const by = {};
   for (const m of all) { const k = m.u.type + m.u.state + (m.lead ? 'L' : ''); (by[k] ||= []).push(m); }
   for (const k in by) {
-    const a = by[k], g = (geoCache[k] ||= soldierGeo(a[0].u.type, a[0].u.state, a[0].lead)).clone(); g.setAttribute('aAnim', new THREE.InstancedBufferAttribute(new Float32Array(a.length * 3), 3));
+    const a = by[k], g = (geoCache[k] ||= soldierGeo(a[0].u.type, a[0].u.state, a[0].lead)).clone(); g.setAttribute('aAnim', new THREE.InstancedBufferAttribute(new Float32Array(a.length * 4), 4));
     const I = new THREE.InstancedMesh(g, soldierMat, a.length); I.frustumCulled = false; I.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(I); meshes.push(I);
     a.forEach((m, i) => { m.I = I; m.i = i; m.done = false; m.off = (m.id * 7919 % 100) / 100; });
   }
@@ -305,14 +305,16 @@ function events() {
   w.events.length = 0; if (shots) hiss(1900, .8, Math.min(.35, .05 + shots * .02), .35); if (hits && time - clashT > .09) { clashT = time; hiss(3600 + Math.random() * 2500, 5, .16, .09); }
 }
 function draw(al, dt) {
+  ANIM_TIME.value = time;
   let nb = 0, nt = 0; const tp = torch.geometry.attributes.position.array, hp = halo.geometry.attributes.position.array;
   for (const m of all) {
-    if (m.done) continue; const e = m.I.instanceMatrix.array, o = m.i * 16, A = m.I.geometry.attributes.aAnim.array, q = m.i * 3;
+    if (m.done) continue; const e = m.I.instanceMatrix.array, o = m.i * 16, A = m.I.geometry.attributes.aAnim.array, q = m.i * 4;
     if (m.gone) { e.fill(0, o, o + 16); m.done = true; continue; }
     const x = m.px + (m.x - m.px) * al, z = m.pz + (m.z - m.pz) * al; let h = m.ph + (m.h - m.ph) * al, f = 0;
-    if (m.dead) { m.fall = Math.min(1, (m.fall || 0) + dt * 2.6); f = m.fall * m.fall * (m.off > .5 ? 1.5 : -1.5); h += m.fall * (m.u.T.cav ? .1 : .22); if (m.fall === 1) m.done = true; A[q + 1] = 0; A[q + 2] = 0; }
+    if (m.dead) { m.fall = Math.min(1, (m.fall || 0) + dt * 2.6); f = m.fall * m.fall * (m.off > .5 ? 1.5 : -1.5); h += m.fall * (m.u.T.cav ? .1 : .22); if (m.fall === 1) m.done = true; A[q + 1] = 0; A[q + 2] = 0; A[q + 3] = 0; }
     else {
-      const run = Math.min(1, m.v / 2.2), idle = Math.sin(time * 1.6 + m.off * 9) * .02; A[q] = m.walk + m.off * 6; A[q + 1] = run * .62; A[q + 2] = Math.sin(m.swing * Math.PI) + idle;
+      const run = Math.min(1, m.v / 2.2); A[q] = m.walk + m.off * 6; A[q + 1] = run * (m.u.T.cav ? -.62 : .62); A[q + 2] = m.swing;
+      if (m.swing > .9) m.aimT = time + 3.5; m.gd = (m.gd || 0) + ((m.foe || m.aimT > time ? 1 : 0) - (m.gd || 0)) * Math.min(1, dt * 6); A[q + 3] = m.gd;       // 戒備：眼前有敵人，或剛放過箭
       if (nb < 700) lay(blob, nb++, x + .55, z - .12, height(x + .55, z - .12), m.u.T.big ? 3.6 : m.u.T.cav ? 1.9 : 1.15, m.u.T.big ? 2.2 : m.u.T.cav ? .8 : .5);
       if (w.sc.torch && m.u.side && m.id % 4 === 0 && nt < 90) { const c = Math.cos(m.a), s = Math.sin(m.a), y = h + (m.u.T.cav ? 3.3 : 2.6); tp[nt * 3] = hp[nt * 3] = x + c * .5 + s * .4; tp[nt * 3 + 1] = hp[nt * 3 + 1] = y + Math.sin(time * 11 + m.id) * .06; tp[nt * 3 + 2] = hp[nt * 3 + 2] = z + s * .5 - c * .4; hp[nt * 3 + 1] -= 1.2; nt++; }
     }
