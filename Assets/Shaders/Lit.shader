@@ -4,10 +4,12 @@ Shader "Zhanguo/Lit"
     Properties
     {
         _Up ("法線朝上", Range(0, 1)) = 0
+        _Cull ("剔除", Float) = 2
     }
     SubShader
     {
         Tags { "RenderType" = "Opaque" "Queue" = "Geometry" }
+        Cull [_Cull]
 
         Pass
         {
@@ -42,6 +44,7 @@ Shader "Zhanguo/Lit"
             {
                 v2f o;
                 UNITY_INITIALIZE_OUTPUT(v2f, o);
+                v.vertex.xyz += ZgWind(v.vertex.xyz, v.color.a);
                 o.pos = UnityObjectToClipPos(v.vertex);
                 float3 n = normalize(lerp(UnityObjectToWorldNormal(v.normal), float3(0, 1, 0), _Up));
                 o.color = v.color.rgb;
@@ -67,13 +70,21 @@ Shader "Zhanguo/Lit"
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile_shadowcaster
-            #include "UnityCG.cginc"
+            #include "Zhanguo.cginc"
+
+            struct appdata
+            {
+                float4 vertex : POSITION;
+                float3 normal : NORMAL;
+                fixed4 color : COLOR;
+            };
 
             struct v2f { V2F_SHADOW_CASTER; };
 
-            v2f vert(appdata_base v)
+            v2f vert(appdata v)
             {
                 v2f o;
+                v.vertex.xyz += ZgWind(v.vertex.xyz, v.color.a);      // 要和上面一樣，影子才跟得上
                 TRANSFER_SHADOW_CASTER_NORMALOFFSET(o)
                 return o;
             }

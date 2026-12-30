@@ -30,10 +30,13 @@ namespace Zhanguo.Art
 
         private static Vtx Make(V3 p, V3 n, Rgb c, byte a) => new Vtx { X = (float)p.X, Y = (float)p.Y, Z = (float)-p.Z, Nx = (float)n.X, Ny = (float)n.Y, Nz = (float)-n.Z, R = B(c.R), G = B(c.G), B = B(c.B), A = a };
 
+        /// <summary>靜物的 A 是「多不會動」：255 不動，0 是風吹時晃得最大。</summary>
+        private static byte Still(MeshData m, int k) => m.Sway.Count == 0 ? (byte)255 : B(1 - Math.Min(1, m.Sway[k]));
+
         public static Vtx[] Still(MeshData m)
         {
             var v = new Vtx[m.P.Count];
-            for (int i = 0; i < v.Length; i++) { int k = Src(i); v[i] = Make(m.P[k], m.N[k], m.C[k], 255); }
+            for (int i = 0; i < v.Length; i++) { int k = Src(i); v[i] = Make(m.P[k], m.N[k], m.C[k], Still(m, k)); }
             return v;
         }
 
@@ -59,7 +62,7 @@ namespace Zhanguo.Art
                 int k = Src(i);
                 V3 p = m.P[k], q = m.N[k];
                 Rgb t = m.C[k];
-                to.Add(Make(Turn(p.X * s.Size, p.Y * s.Tall, p.Z * s.Size) + new V3(s.X, s.Y, s.Z), Turn(q.X / s.Size, q.Y / s.Tall, q.Z / s.Size).Normalized, new Rgb(t.R * s.Tint.R, t.G * s.Tint.G, t.B * s.Tint.B), 255));
+                to.Add(Make(Turn(p.X * s.Size, p.Y * s.Tall, p.Z * s.Size) + new V3(s.X, s.Y, s.Z), Turn(q.X / s.Size, q.Y / s.Tall, q.Z / s.Size).Normalized, new Rgb(t.R * s.Tint.R, t.G * s.Tint.G, t.B * s.Tint.B), Still(m, k)));
             }
         }
     }

@@ -10,7 +10,7 @@ namespace Zhanguo.Tests
     [TestFixture]
     public class FigureTests
     {
-        private static Vtx[] Pine => Packing.Still(Props.Pine(0));
+        private static Vtx[] Pine => Packing.Still(Scenery.Pine(0));
 
         /// <summary>Unity 是左手座標、順時針為正面：(b-a)×(c-a) 要和法線同向，不然整個模型會變透明。</summary>
         [Test]
@@ -29,7 +29,7 @@ namespace Zhanguo.Tests
         private static Vtx[] Planted()
         {
             var to = new List<Vtx>();
-            Packing.Plant(to, Props.Pine(0), new Spot { X = 10, Y = 2, Z = 30, Turn = 1, Size = 2, Tall = 3, Tint = new Rgb(1, 1, 1) });
+            Packing.Plant(to, Scenery.Pine(0), new Spot { X = 10, Y = 2, Z = 30, Turn = 1, Size = 2, Tall = 3, Tint = new Rgb(1, 1, 1) });
             return to.ToArray();
         }
 

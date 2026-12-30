@@ -37,7 +37,7 @@ namespace Zhanguo.EditorTools
     {
         private const string ScenePath = "Assets/Scenes/Main.unity", Generated = "Assets/Resources/Generated";
         /// <summary>產生的東西有變就加一，開專案時才會重做，不會留著舊材質。</summary>
-        private const int Edition = 5;
+        private const int Edition = 6;
         private const string Stamp = Generated + "/edition.txt";
         private const string DefaultOutputPath = "build/StandaloneWindows64/ZhanguoBattle.exe";
 
@@ -59,7 +59,9 @@ namespace Zhanguo.EditorTools
             Directory.CreateDirectory(Generated);
             Material("Soldier", "Zhanguo/Soldier").enableInstancing = true;
             Material("Lit", "Zhanguo/Lit");
-            Material("Grass", "Zhanguo/Lit").SetFloat("_Up", 1);
+            Material grass = Material("Grass", "Zhanguo/Lit");
+            grass.SetFloat("_Up", 1);
+            grass.SetFloat("_Cull", (float)CullMode.Off);
             Material("Cloth", "Zhanguo/Cloth");
             const BlendMode one = BlendMode.One, zero = BlendMode.Zero, src = BlendMode.SrcAlpha, rest = BlendMode.OneMinusSrcAlpha;
             Plain("Sky", one, zero, 1000, write: false, fog: false, cull: CullMode.Off);

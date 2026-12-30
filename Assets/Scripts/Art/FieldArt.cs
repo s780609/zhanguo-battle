@@ -30,7 +30,8 @@ namespace Zhanguo.Art
 
     public sealed class Planting
     {
-        public MeshData Mesh;
+        /// <summary>Far 是遠處用的簡化版，沒有就一直用 Mesh。</summary>
+        public MeshData Mesh, Far;
         public List<Spot> Spots = new List<Spot>();
         public bool Shadow, Grass;
     }
@@ -184,9 +185,9 @@ namespace Zhanguo.Art
         }
 
         /// <summary>批次擺放。pick 回傳 null 就重抽。</summary>
-        private void Put(MeshData mesh, int n, Func<(double X, double Z, double Size, Rgb? Tint)?> pick, double sink = .15, bool shadow = true, bool grass = false)
+        private void Put(MeshData mesh, int n, Func<(double X, double Z, double Size, Rgb? Tint)?> pick, double sink = .15, bool shadow = true, bool grass = false, MeshData far = null)
         {
-            var set = new Planting { Mesh = mesh, Shadow = shadow, Grass = grass };
+            var set = new Planting { Mesh = mesh, Far = far, Shadow = shadow, Grass = grass };
             for (int i = 0; i < n * 12 && set.Spots.Count < n; i++)
             {
                 var p = pick();
@@ -201,13 +202,14 @@ namespace Zhanguo.Art
 
         private void Trees(int n, Func<(double, double, double, Rgb?)?> pick, double leafy)
         {
-            for (int v = 0; v < 3; v++) Put(Art.Props.Pine(v), (int)Math.Round(n * (1 - leafy) / 3), pick);
-            for (int v = 0; v < 2; v++) Put(Art.Props.Leaf(v), (int)Math.Round(n * leafy / 2), pick);
+            for (int v = 0; v < Scenery.Pines; v++) Put(Scenery.Pine(v), (int)Math.Round(n * (1 - leafy) / Scenery.Pines), pick, far: Scenery.Pine(v, true));
+            int kinds = Map.HasRiver ? Scenery.Leaves : Scenery.Leaves - 1;      // 柳樹只長在河邊那張圖
+            for (int v = 0; v < kinds; v++) Put(Scenery.Leaf(v), (int)Math.Round(n * leafy / kinds), pick, far: Scenery.Leaf(v, true));
         }
 
         private void Rocks(int n, Func<(double, double, double, Rgb?)?> pick)
         {
-            for (int v = 0; v < 3; v++) Put(Art.Props.Rock(v), (int)Math.Round(n / 3.0), pick);
+            for (int v = 0; v < Scenery.Rocks; v++) Put(Scenery.Rock(v), (int)Math.Round(n / (double)Scenery.Rocks), pick, far: Scenery.Rock(v, true));
         }
 
         /// <summary>白樹的位置，龐涓死在這棵樹下。</summary>
@@ -239,8 +241,7 @@ namespace Zhanguo.Art
                 Props.Add(new Piece { Shape = Shape.Cylinder(.3, .38, 5.5, 6).RotZ(1.35 + rnd.Next() * .3).RotY((rnd.Next() - .5) * 1.1).Move(x, Map.Height(x, z) + .4 + i % 3 * .3, z), Color = 0x6b4a34 });
             }
             V3 t = WhiteTree(Map);
-            foreach (Piece p in new[] { Piece.Cyl(.45, .85, 7, 0, 3.5, 0, 0xe9dcc0, 0, 8), Piece.Cyl(.12, .3, 4, 1.1, 7.6, 0, 0x6b5140, 0, 5, -.7), Piece.Cyl(.1, .28, 4.2, -1, 7.8, .3, 0x6b5140, 0, 5, .6), Piece.Cyl(.08, .2, 3, .1, 8.6, -.8, 0x6b5140, 0, 5, 0, -.5) })
-                Props.Add(p.Shift(t.X, t.Y, t.Z));
+            Plants.Add(new Planting { Mesh = Scenery.White(), Shadow = true, Spots = { new Spot { X = t.X, Y = t.Y, Z = t.Z, Size = 1, Tall = 1, Tint = new Rgb(1, 1, 1) } } });
         }
 
         private void PlantField(double x1, double z0, double z1)
@@ -323,27 +324,58 @@ namespace Zhanguo.Art
             }
             var tint = new Rgb(Look.Grass);
             bool pass = Map.Id == "pass";
-            Put(Art.Props.Grass(), 20000, () =>
+            for (int v = 0; v < Scenery.Grasses; v++)
             {
-                var p = Wild();
-                if (p == null || (pass && rnd.Next() < .45)) return null;
-                double size = .8 + rnd.Next() * 1.1;
-                return (p.Value.X, p.Value.Z, size, Ground(p.Value.X, p.Value.Z).Lerp(tint, pass ? .3 : .5) * (.96 + rnd.Next() * .3));
-            }, 0, false, true);
-            Put(Art.Props.Rock(1), 520, () =>
+                bool high = v == 1;
+                Put(Scenery.Grass(v), high ? 6000 : 15000, () =>
+                {
+                    var p = Wild();
+                    if (p == null || (pass && rnd.Next() < .45)) return null;
+                    (double x, double z) = p.Value;
+                    // 草一片一片長：長草聚在幾塊，短草到處有但疏密不同
+                    double thick = Math.Sin(x * .083 + 2) * Math.Sin(z * .071) + Math.Sin(x * .21 + z * .17) * .4;
+                    if (high ? thick < .3 : thick < .05 && rnd.Next() > .14) return null;
+                    return (x, z, .85 + rnd.Next() * (high ? .5 : .9), Ground(x, z).Lerp(tint, pass ? .3 : .5) * (.96 + rnd.Next() * .3));
+                }, 0, false, true);
+            }
+            Undergrowth();
+            Put(Scenery.Rock(2, true), 520, () =>
             {
                 double x = (rnd.Next() - .5) * 2 * (fx + 10), z = fz0 + rnd.Next() * (fz1 - fz0), size = .07 + rnd.Next() * .14;
                 return (x, z, size, Ground(x, z) * (.8 + rnd.Next() * .5));
             }, .03, false);
             if (mal || pass) return;
             int[] f = { 0xf4efe0, 0xf0d36a, 0xd9b8e0 };
-            Put(Art.Props.Flower(), 700, () =>
+            Put(Scenery.Flower(), 900, () =>
             {
                 var p = Wild();
                 if (p == null || Math.Sin(p.Value.X * .11) + Math.Sin(p.Value.Z * .09 + 2) < .3) return null;
                 double size = .9 + rnd.Next() * .6;
                 return (p.Value.X, p.Value.Z, size, new Rgb(f[(int)(rnd.Next() * 3)]) * .42);
             }, 0, false, true);
+        }
+
+        /// <summary>樹林裡的灌木、蕨、樹樁、倒木，河邊的蘆葦。灌木和樹一樣，界內只長在樹林裡。</summary>
+        private void Undergrowth()
+        {
+            Func<(double, double, double, Rgb?)?> In(double low, double more, bool tint) => () =>
+            {
+                double x = (rnd.Next() - .5) * 2 * fx, z = fz0 + rnd.Next() * (fz1 - fz0);
+                bool wood = mal ? Math.Abs(x - Map.Road(z)) > Map.HalfWidth(z) + 20 : Map.Wood(x, z) > .3;
+                if (!wood || Steep(x, z) > .7 || (Map.HasRiver && Math.Abs(z - Map.River(x)) < 11)) return null;
+                return (x, z, low + rnd.Next() * more, tint ? Ground(x, z).Lerp(new Rgb(Look.Grass), .6) * (.9 + rnd.Next() * .3) : (Rgb?)null);
+            };
+            for (int v = 0; v < Scenery.Bushes; v++) Put(Scenery.Bush(v), 150, In(.7, .8, false), .05);
+            Put(Scenery.Fern(), 900, In(.8, .8, true), 0, false, true);
+            Put(Scenery.Stump(), 26, In(.8, .5, false), .02);
+            Put(Scenery.Log(), 30, In(.8, .5, false), .04);
+            if (Map.HasRiver)
+                Put(Scenery.Reed(), 1300, () =>
+                {
+                    double x = (rnd.Next() - .5) * 2 * (fx + 10), side = rnd.Next() < .5 ? -1 : 1, z = Map.River(x) + side * (7.2 + rnd.Next() * 2.6);
+                    if (Map.FordAt(x) > .1 || Math.Sin(x * .19) + Math.Sin(x * .07 + side) < -.1) return null;
+                    return (x, z, .75 + rnd.Next() * .5, new Rgb(0x8f9a55) * (.85 + rnd.Next() * .3));
+                }, .1, false, true);
         }
     }
 }

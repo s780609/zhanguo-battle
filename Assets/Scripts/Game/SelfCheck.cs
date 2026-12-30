@@ -60,6 +60,10 @@ namespace Zhanguo.Game
             game.Look(front.Cx, front.Cz, 24, .5);
             yield return new WaitForSecondsRealtime(1);
             yield return Shot("4-melee");
+            Grove wood = game.W.Map.Woods[0];
+            game.Look(wood.X + wood.Rx, wood.Z, 26, .8);
+            yield return new WaitForSecondsRealtime(1);
+            yield return Shot("5-woods");
             File.WriteAllText(Path.Combine(folder, "result.txt"), problem ?? $"ok，{SystemInfo.graphicsDeviceName}，{SystemInfo.graphicsDeviceType}");
             Application.Quit(problem == null ? 0 : 1);
         }

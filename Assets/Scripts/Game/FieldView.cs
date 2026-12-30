@@ -19,7 +19,12 @@ namespace Zhanguo.Game
         private readonly Transform root;
         private readonly Light sun;
         private readonly Material lit = Kit.Load("Lit"), grass = Kit.Load("Grass"), sky = Kit.Load("Sky"), far = Kit.Load("Far"), floor = Kit.Load("Floor"), line = Kit.Load("Line"), ruts = Kit.Load("Ruts"), water = Kit.Load("Water"), cloth = Kit.Load("Cloth");
-        private readonly List<GameObject> lush = new List<GameObject>();
+        private const float Fine = 95, Blades = 170;      // 樹石多近換成精細的、草多遠就不畫
+
+        private sealed class Patch { public Vector2 At; public GameObject Near, Far; public bool Grass, Lush; }
+
+        private readonly List<Patch> patches = new List<Patch>();
+        private bool best = true;
         private readonly List<Object> owned = new List<Object>();
         private GameObject field;
         private Transform dome;
@@ -72,12 +77,12 @@ namespace Zhanguo.Game
             if (field != null) Object.Destroy(field);
             foreach (Object o in owned) Object.Destroy(o);
             owned.Clear();
-            lush.Clear();
+            patches.Clear();
         }
 
         private void Plant(Transform t, List<Planting> plants)
         {
-            var chunks = new Dictionary<(int, int, int), List<Vtx>>();
+            var chunks = new Dictionary<(int, int, int), (List<Vtx> Near, List<Vtx> Far)>();
             foreach (Planting p in plants)
                 for (int i = 0; i < p.Spots.Count; i++)
                 {
@@ -85,14 +90,20 @@ namespace Zhanguo.Game
                     int kind = p.Grass ? (p.Spots.Count > 1000 && i * 4 >= p.Spots.Count ? 3 : 2) : p.Shadow ? 0 : 1;
                     Spot s = p.Spots[i];
                     var key = (Mathf.FloorToInt((float)s.X / Chunk), Mathf.FloorToInt((float)s.Z / Chunk), kind);
-                    if (!chunks.TryGetValue(key, out List<Vtx> v)) chunks[key] = v = new List<Vtx>();
-                    Packing.Plant(v, p.Mesh, s);
+                    if (!chunks.TryGetValue(key, out var v)) chunks[key] = v = (new List<Vtx>(), new List<Vtx>());
+                    Packing.Plant(v.Near, p.Mesh, s);
+                    if (kind == 0) Packing.Plant(v.Far, p.Far ?? p.Mesh, s);
                 }
-            foreach (KeyValuePair<(int, int, int), List<Vtx>> e in chunks)
+            foreach (var e in chunks)
             {
                 int kind = e.Key.Item3;
-                GameObject o = Kit.Show(t, "Plants", Own(Kit.Still(e.Value)), kind >= 2 ? grass : lit, kind == 0);
-                if (kind == 3) lush.Add(o);
+                Material m = kind >= 2 ? grass : lit;
+                patches.Add(new Patch
+                {
+                    At = new Vector2((e.Key.Item1 + .5f) * Chunk, -(e.Key.Item2 + .5f) * Chunk), Grass = kind >= 2, Lush = kind == 3,
+                    Near = Kit.Show(t, "Plants", Own(Kit.Still(e.Value.Near)), m, kind == 0),
+                    Far = e.Value.Far.Count == 0 ? null : Kit.Show(t, "Plants far", Own(Kit.Still(e.Value.Far)), m, true),
+                });
             }
         }
 
@@ -167,13 +178,21 @@ namespace Zhanguo.Game
         public void SetQuality(bool high)
         {
             sun.shadows = high ? LightShadows.Soft : LightShadows.None;
-            foreach (GameObject o in lush) o.SetActive(high);
+            best = high;
         }
 
         public void Follow(Vector3 eye, float distance)
         {
             if (dome != null) dome.position = eye;
             QualitySettings.shadowDistance = Mathf.Clamp(distance * 2.2f, 60, 260);      // 只罩住鏡頭附近，拉近時影子才夠細
+            foreach (Patch p in patches)
+            {
+                var to = new Vector2(Mathf.Max(0, Mathf.Abs(eye.x - p.At.x) - Chunk / 2f), Mathf.Max(0, Mathf.Abs(eye.z - p.At.y) - Chunk / 2f));
+                float d = new Vector3(to.x, eye.y * .8f, to.y).magnitude;
+                bool near = p.Grass ? d < Blades && (best || !p.Lush) : p.Far == null || d < (best ? Fine : Fine / 2);
+                if (p.Near.activeSelf != near) p.Near.SetActive(near);
+                if (p.Far != null && p.Far.activeSelf == near) p.Far.SetActive(!near);
+            }
         }
     }
 }

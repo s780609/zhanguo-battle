@@ -33,6 +33,14 @@ float ZgFogAt(float4 clip)
     return smoothstep(_ZgFogRange.x, _ZgFogRange.y, clip.w);
 }
 
+// 風：一陣一陣掃過戰場，still 是頂點顏色的 a，1 不動
+float3 ZgWind(float3 world, float still)
+{
+    float t = _ZgTime, gust = .55 + .45 * sin(t * .5 - world.x * .03 + world.z * .02);
+    float k = (1 - still) * gust;
+    return float3(sin(t * 1.7 - world.x * .16 + world.z * .1) + .35 * sin(t * 4.1 + world.x * .9 + world.y), 0, .6 * sin(t * 1.3 + world.z * .19)) * k * .3;
+}
+
 // ---- 士兵動作。座標：x 向前、y 向上、z 向右手邊 ----
 float3 ZgPitch(float3 p, float2 c, float a)
 {

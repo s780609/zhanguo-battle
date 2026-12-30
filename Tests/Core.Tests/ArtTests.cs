@@ -13,22 +13,16 @@ namespace Zhanguo.Tests
     {
         private static MeshData Make(string name)
         {
-            int v = name[name.Length - 1] - '0';
-            if (name.StartsWith("pine")) return Props.Pine(v);
-            if (name.StartsWith("rock")) return Props.Rock(v);
-            if (name.StartsWith("leaf")) return Props.Leaf(v);
-            if (name == "grass") return Props.Grass();
-            if (name == "flower") return Props.Flower();
             if (name == "hills") return Props.Hills(0x94845f, 5);
             string[] n = name.Split('-');
             return Soldiers.Build(n[0] == "lead" ? "qi" : n[0], n[1], n[0] == "lead");
         }
 
-        /// <summary>每個模型的頂點數、座標、顏色、關節都要和網頁版相同。武卒改用 Blender 模型，天空球的頂點排法不同，不比。</summary>
+        /// <summary>每個模型的頂點數、座標、顏色、關節都要和網頁版相同。武卒改用 Blender 模型、樹石草木重做過（見 SceneryTests），天空球的頂點排法不同，不比。</summary>
         [Test]
         public void Models_match_the_web_version()
         {
-            foreach (JsonProperty g in Golden.Data.GetProperty("meshes").EnumerateObject().Where(g => g.Name != "wuzu-wei" && g.Name != "sky"))
+            foreach (JsonProperty g in Golden.Data.GetProperty("meshes").EnumerateObject().Where(g => g.Name != "wuzu-wei" && g.Name != "sky" && !new[] { "pine", "leaf", "rock", "grass", "flower" }.Any(g.Name.StartsWith)))
             {
                 MeshData m = Make(g.Name);
                 double Sum(int n, Func<int, double> f) { double q = 0; for (int i = 0; i < n; i++) q += f(i) * (1 + i % 7); return q; }

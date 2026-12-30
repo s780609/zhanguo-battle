@@ -216,6 +216,8 @@ namespace Zhanguo.Art
         public readonly List<Rgb> C = new List<Rgb>();
         /// <summary>零件編號，沒有動作的模型是空的。</summary>
         public readonly List<float> Part = new List<float>();
+        /// <summary>風吹時搖晃的幅度，0 到 1；不會動的模型是空的。</summary>
+        public readonly List<float> Sway = new List<float>();
         /// <summary>關節位置和膝蓋距離，長度和 Part 相同。</summary>
         public readonly List<(V3 J, double Knee)> Joint = new List<(V3, double)>();
 
