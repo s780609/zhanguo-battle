@@ -252,6 +252,10 @@ def main():
             bm.transform(o.matrix_world)
             mats = [m.name for m in o.data.materials]
             col = bm.verts.layers.float_color['Bake']
+            for v in bm.verts:      # 遊戲裡沒有金屬反光和漆面高光，照底色直接畫會太暗，和秦軍的黑甲分不開
+                lacquer = any(mats[f.material_index] in PLATES | {'lacing'} for f in v.link_faces)
+                gain = (3.2, 2.1, 2.1) if lacquer else (1.5, 1.5, 1.5)
+                v[col] = (*(c * k for c, k in zip(v[col][:3], gain)), 1)
             bm.normal_update()
             center = sum((v.co for v in bm.verts), bm.verts[:][0].co * 0) / len(bm.verts)
             if not o.name.startswith('Pauldron'):
