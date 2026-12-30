@@ -3,6 +3,9 @@
 類似 Total War 的戰國時代即時戰術遊戲，Three.js r128，純靜態網頁，沒有建置步驟。
 用任何靜態伺服器開 `index.html` 即可（例如 `npx serve .`）。
 
+線上版由 GitHub Pages 從 `main` 分支根目錄發佈：https://s780609.github.io/zhanguo-battle/ 。
+根目錄的 `.nojekyll` 是告訴 Pages 不要跑 Jekyll，檔案原樣發佈，部署比較快。
+
 ## 檔案
 
 | 檔案 | 內容 |
