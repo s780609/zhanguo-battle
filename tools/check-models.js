@@ -1,0 +1,28 @@
+/* 逐一產生所有模型，檢查三角形預算與必要的頂點屬性。需要先在 tools/ 下 npm install */
+const assert = require('assert'), fs = require('fs'), path = require('path');
+const THREE = require('three'), { TYPES, STATES } = require('../sim.js');
+const NAMES = ['PAL', 'PART', 'MODEL_BUDGET', 'soldierGeo', 'pineGeo', 'leafGeo', 'rockGeo', 'grassGeo', 'flowerGeo', 'skyGeo', 'hillsGeo'];
+const src = ['models.js', 'scenery.js'].filter(f => fs.existsSync(path.join(__dirname, '..', f))).map(f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')).join('\n');
+const G = new Function('THREE', src + '\nreturn {' + NAMES.map(n => `${n}: typeof ${n} === 'undefined' ? undefined : ${n}`).join(',') + '}')(THREE);
+const tris = g => g.attributes.position.count / 3;
+const minY = g => { const p = g.attributes.position; let m = 1e9; for (let i = 0; i < p.count; i++) m = Math.min(m, p.getY(i)); return m; };
+const maxY = g => { const p = g.attributes.position; let m = -1e9; for (let i = 0; i < p.count; i++) m = Math.max(m, p.getY(i)); return m; };
+const parts = g => new Set(g.attributes.aPart.array);
+const BUDGET = G.MODEL_BUDGET || { foot: 700, horse: 1300, che: 4000 };
+const cls = t => TYPES[t].big ? 'che' : TYPES[t].cav ? 'horse' : 'foot';
+const seen = {};
+for (const type of Object.keys(TYPES)) for (const state of Object.keys(STATES)) for (const lead of [false, true]) {
+  if (lead && type !== 'qi') continue;                       // 主將一律是騎兵隊的領頭
+  const id = `${type}/${state}${lead ? '/主將' : ''}`, g = G.soldierGeo(type, state, lead), n = tris(g), c = cls(type);
+  assert(n <= BUDGET[c], `${id} 有 ${n} 個三角形，超過 ${c} 的上限 ${BUDGET[c]}`);
+  for (const a of ['position', 'normal', 'color', 'aPart']) assert(g.attributes[a], `${id} 缺少 ${a}`);
+  assert(minY(g) >= -.06, `${id} 最低點 ${minY(g).toFixed(3)} 低於地面`);
+  for (const v of g.attributes.position.array) assert(Number.isFinite(v), `${id} 有不是數字的座標`);
+  (seen[c] ||= []).push(n); seen[id] = g;
+}
+module.exports = { G, THREE, tris, minY, maxY, parts, seen, TYPES, STATES };
+if (require.main === module) {
+  const extra = path.join(__dirname, 'check-models-extra.js'); if (fs.existsSync(extra)) require(extra);
+  for (const c of ['foot', 'horse', 'che']) console.log(`${c}: ${Math.min(...seen[c])}–${Math.max(...seen[c])} 個三角形（上限 ${BUDGET[c]}）`);
+  console.log('models ok');
+}

@@ -343,6 +343,7 @@ function frame(t) {
   if (msgT > 0) msgT -= d; if ((uiT += d) > .1) { uiT = 0; hover(); if (state === 'play') ui(); }
   setCam(); draw(paused || state === 'title' ? 1 : acc / DT, d); drawTags(); R.render(scene, cam);
 }
+if (location.search.includes('debug')) window.__game = { C, R, S, scene, get w() { return w; }, state: () => state, get busy() { return !!tween; } };   // 只給 tools/shots.js 用
 const start = d => {
   if (d && d.sound === false) { sound = false; $('snd').textContent = '音效：關'; } if (d && d.pick && STATES[d.pick.a]) Object.assign(pick3, d.pick);
   size(); addEventListener('resize', size); menu(); $('load').remove(); requestAnimationFrame(frame);

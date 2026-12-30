@@ -1,0 +1,71 @@
+/* 用無頭瀏覽器開遊戲、截固定畫面、順便跑幾項檢查。只給開發用。
+   用法：node tools/shots.js [名稱...]，不給名稱就全部跑。圖片寫到 tools/out/。
+   需要 Playwright 與 Chromium；three.min.js 從 tools/node_modules 提供，不連 CDN。 */
+const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), assert = require('assert');
+const ROOT = path.join(__dirname, '..'), OUT = path.join(__dirname, 'out'), PORT = 8137, SCALE = +process.env.SCALE || 1;
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
+const STATES = ['qin', 'chu', 'qi', 'yan', 'zhao', 'wei', 'han'];
+
+let page, errors;
+const g = (fn, arg) => page.evaluate(fn, arg);
+const frames = n => g(n => new Promise(r => { const f = () => --n < 0 ? r() : requestAnimationFrame(f); f(); }), n);
+const idle = async () => { await page.waitForFunction(() => !window.__game.busy, null, { timeout: 120000 }); await frames(3); };
+const btn = i => page.click(`#btns button[data-i="${i}"]`);
+async function field(a = 'wei', b = 'qin', map = 'plain') {          // 進自由會戰的佈陣畫面
+  await btn(0); await page.click(`#pa button[data-k="${a}"]`); await page.click(`#pb button[data-k="${b}"]`); await page.click(`#pm button[data-k="${map}"]`); await frames(3);
+}
+const begin = async () => { await btn(0); await idle(); };
+const look = (o) => g(o => { const G = window.__game, u = G.w.units[o.unit ?? 0]; Object.assign(G.C, { x: u.cx, z: u.cz, tilt: 0 }, o.cam); }, o);
+async function zoomIn() {                                             // 滾輪拉到底
+  const v = page.viewportSize(); await page.mouse.move(v.width / 2, v.height / 2);
+  for (let i = 0; i < 40; i++) { await page.mouse.wheel(0, -120); } await frames(3);
+}
+async function fight() {                                              // 全軍出擊，直接推進模擬到雙方都有傷亡，鏡頭移到交戰處
+  await page.click('#main');
+  const where = await g(() => { const w = window.__game.w; let n = 0; while (!(w.log.kills[0] > 3 && w.log.kills[1] > 3) && n++ < 6000 && !w.over) step(w);
+    const hot = w.men.filter(m => m.swing > 0 && !m.dead && !m.u.T.range), c = hot.length ? hot : w.men; return { x: c.reduce((t, m) => t + m.x, 0) / c.length, z: c.reduce((t, m) => t + m.z, 0) / c.length, kills: w.log.kills }; });
+  assert(where.kills[0] > 0 && where.kills[1] > 0, '打不起來：' + JSON.stringify(where.kills));
+  await g(p => Object.assign(window.__game.C, { x: p.x, z: p.z, d: 17, yaw: .6, tilt: 0 }), where); await frames(4);
+}
+const info = () => g(() => { const r = window.__game.R.info.render; return { tris: r.triangles, calls: r.calls, d: window.__game.C.d }; });
+
+const SHOTS = {
+  menu: async () => {},
+  field: async () => { await field(); await begin(); },
+  squad: async () => { await field(); await begin(); await look({ unit: 2, cam: { d: 24, yaw: 2.6 } }); await frames(3); },
+  close: async () => { await field(); await begin(); await look({ unit: 2, cam: { d: 30, yaw: 2.6 } }); await frames(2); await zoomIn(); },
+  melee: async () => { await field(); await begin(); await fight(); },
+  pass: async () => { await field('chu', 'han', 'pass'); await begin(); },
+  river: async () => { await field('qi', 'yan', 'river'); await begin(); await look({ unit: 0, cam: { x: 20, z: 0, d: 70, yaw: .5 } }); await frames(3); },
+  maling: async () => { await btn(1); await btn(0); await idle(); },
+  portrait: { size: [390, 844], run: async () => { await field(); await begin(); await look({ unit: 2, cam: { d: 30, yaw: 2.6 } }); await frames(2); await zoomIn(); } },
+};
+for (const s of STATES) SHOTS['setup-' + s] = async () => { await field(s, s === 'qin' ? 'wei' : 'qin'); };
+const CHECKS = {};                                                    // 名稱 → 截圖後跑的檢查
+module.exports = { SHOTS, CHECKS, g: (...a) => g(...a), frames, info, field, begin, look, zoomIn, fight, page: () => page };
+const extra = path.join(__dirname, 'shots-extra.js'); if (fs.existsSync(extra)) require(extra);
+
+(async () => {
+  const names = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(SHOTS);
+  for (const n of names) assert(SHOTS[n], '沒有這個畫面：' + n);
+  fs.mkdirSync(OUT, { recursive: true });
+  const three = fs.readFileSync(path.join(__dirname, 'node_modules/three/build/three.min.js'));
+  const srv = http.createServer((q, s) => { const f = path.join(ROOT, decodeURIComponent(q.url.split('?')[0])); fs.readFile(f, (e, d) => { s.writeHead(e ? 404 : 200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' }); s.end(e ? '' : d); }); }).listen(PORT);
+  const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }); let bad = 0;
+  for (const n of names) {
+    const S = SHOTS[n], size = S.size || [1280, 800], run = S.run || S; errors = [];
+    page = await browser.newPage({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: SCALE, hasTouch: !!S.touch });
+    page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
+    await page.route(u => !u.href.startsWith('http://localhost'), r => r.abort());
+    await page.route('**/three.min.js', r => r.fulfill({ body: three, contentType: 'text/javascript' }));
+    try {
+      await page.goto(`http://localhost:${PORT}/index.html?debug`); await page.waitForFunction(() => window.__game && !document.getElementById('load'), null, { timeout: 60000 }); await frames(3);
+      await run(); await frames(2); const i = await info(); await page.screenshot({ path: path.join(OUT, n + '.png') });
+      if (CHECKS[n]) await CHECKS[n](i);
+      assert(!errors.length, '頁面有錯誤：\n' + errors.join('\n'));
+      console.log(`ok   ${n}  ${i.tris} 個三角形、${i.calls} 次繪製、距離 ${i.d.toFixed(1)}`);
+    } catch (e) { bad++; console.log(`FAIL ${n}  ${e.message.split('\n').slice(0, 6).join('\n     ')}${errors.length ? '\n     ' + errors.slice(0, 4).join('\n     ') : ''}`); }
+    await page.close();
+  }
+  await browser.close(); srv.close(); if (bad) process.exit(1); console.log('shots ok');
+})();

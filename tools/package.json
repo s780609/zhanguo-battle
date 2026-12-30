@@ -1,0 +1,12 @@
+{
+  "name": "zhanguo-battle-tools",
+  "private": true,
+  "description": "開發用的檢查腳本，玩遊戲不需要安裝。截圖另需 Playwright 與 Chromium。",
+  "scripts": {
+    "check": "node check-sim.js && node check-models.js",
+    "shots": "node shots.js"
+  },
+  "devDependencies": {
+    "three": "0.128.0"
+  }
+}
