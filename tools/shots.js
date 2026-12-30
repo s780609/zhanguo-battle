@@ -46,18 +46,20 @@ const SHOTS = {
 };
 /* 自由會戰的選兵：清空、買到沒錢、退一隊改買別的、回佈陣畫面、換軍費、開戰 */
 const own = () => g(() => window.__game.w.units.filter(u => u.side === 0 && !u.general).map(u => u.type).sort().join());
-const tap = async (t, d, max = 12) => { let n = 0; for (; n < max; n++) { const b = await page.$(`#ar button[data-t="${t}"][data-d="${d}"]:not(:disabled)`); if (!b) break; await b.click(); } await frames(2); return n; };
+const tap = async (t, d, max = 12) => { const sel = `#ar button[data-t="${t}"][data-d="${d}"]:not(:disabled)`; let n = 0;
+  if (max === 1) { await page.click(sel); n = 1; } else n = await g(([sel, max]) => { let n = 0, b; while (n < max && (b = document.querySelector(sel))) { b.click(); n++; } return n; }, [sel, max]);      // 連按在頁面裡一次按完，不必每下都等畫面重畫
+  await frames(2); return n; };
 const fits = async () => { const r = await page.evaluate(() => { const b = document.querySelector('#panel>div').getBoundingClientRect(); return [b.top, b.bottom, innerHeight]; }); assert(r[0] >= 0 && r[1] <= r[2] + 1, '畫面裝不下，內容被切掉：' + r.map(Math.round)); };
 SHOTS.army = async () => {
   await field('qin', 'wei'); const auto = await own(); assert.strictEqual(auto.split(',').length, 10, '預設編制應該是十隊：' + auto);
   await btn(1); await frames(2); assert(await page.isVisible('#army'), '按「編制部隊」沒有進到編制畫面'); assert(!(await page.isVisible('#setup')));
   for (const t of ['ji', 'dao', 'dun', 'nu', 'qi', 'che', 'ruishi']) await tap(t, -1); assert.strictEqual(await own(), '', '全部減掉後應該只剩主將隊'); assert((await page.textContent('#am')).includes('1,500'), '清空後應該剩 1,500 金：' + await page.textContent('#am'));
-  assert.strictEqual(await tap('che', 1), 5, '1,500 金應該剛好買五隊戰車'); assert.strictEqual(await own(), 'che,che,che,che,che'); assert.strictEqual(await page.$('#ar button[data-d="1"]:not(:disabled)'), null, '錢花完了，所有加號都該停用');
-  await tap('che', -1, 1); assert.strictEqual(await tap('ji', 1), 3, '退一隊戰車的 300 金應該能買三隊戟兵'); assert.strictEqual(await own(), 'che,che,che,che,ji,ji,ji');
+  assert.strictEqual(await tap('che', 1), 6, '1,500 金應該剛好買六隊戰車'); assert.strictEqual(await own(), 'che,che,che,che,che,che'); assert.strictEqual(await page.$('#ar button[data-d="1"]:not(:disabled)'), null, '錢花完了，所有加號都該停用');
+  await tap('che', -1, 1); assert.strictEqual(await tap('ji', 1), 2, '退一隊戰車的 250 金應該能買兩隊戟兵'); assert.strictEqual(await own(), 'che,che,che,che,che,ji,ji');
   assert.strictEqual(await page.$('#ar button[data-t="wuzu"]'), null, '秦軍不該能選魏國的武卒'); await fits();
-  await btn(0); await frames(2); assert(await page.isVisible('#setup'), '按「完成」應該回到佈陣畫面'); assert.strictEqual(await own(), 'che,che,che,che,ji,ji,ji', '回佈陣畫面後編制不該變'); assert(/戰車\s*4/.test(await page.textContent('#tg')), '佈陣畫面要列出我的編制：' + await page.textContent('#tg'));
-  await page.click('#pg button[data-k="2000"]'); await frames(2); assert.strictEqual(await own(), 'che,che,che,che,ji,ji,ji', '加軍費不該動到我的編制');
-  await page.click('#pg button[data-k="1000"]'); await frames(2); assert.strictEqual((await own()).split(',').length, 6, '軍費降到 1,000 金裝不下原編制，應該回到預設編制：' + await own());
+  await btn(0); await frames(2); assert(await page.isVisible('#setup'), '按「完成」應該回到佈陣畫面'); assert.strictEqual(await own(), 'che,che,che,che,che,ji,ji', '回佈陣畫面後編制不該變'); assert(/戰車\s*5/.test(await page.textContent('#tg')), '佈陣畫面要列出我的編制：' + await page.textContent('#tg'));
+  await page.click('#pg button[data-k="1800"]'); await frames(2); assert.strictEqual(await own(), 'che,che,che,che,che,ji,ji', '加軍費不該動到我的編制');
+  await page.click('#pg button[data-k="1000"]'); await frames(2); assert.strictEqual(await own(), await g(() => Object.entries(autoPicks('qin', 1000)).flatMap(([t, n]) => Array(n).fill(t)).sort().join()), '軍費降到 1,000 金裝不下原編制，應該回到預設編制');
   await page.click('#pg button[data-k="1500"]'); await btn(1); await tap('nu', -1); await tap('che', -1); await tap('nu', 1, 2); await frames(2);
 };
 SHOTS['army-portrait'] = { size: [390, 844], run: async () => { await field('chu', 'qin'); await fits(); await btn(1); await frames(2); await fits(); assert((await page.textContent('#am')).includes('後戟'), '楚軍要說明多一隊不花錢的後戟'); await btn(1); await frames(2); await btn(0); await begin(); assert.strictEqual(await page.locator('#cards .card').count(), 12, '楚軍十隊加後戟加主將應該有十二張隊伍卡');
