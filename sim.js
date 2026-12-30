@@ -4,8 +4,8 @@
 const DT = 1 / 30, CELL = 5;
 /* 節奏旋鈕：想更快或更慢，改這裡 */
 /* 士氣 = 100 − 折損比例 × loss − min(壓力, cap)，低於 routAt 並撐不過 routHold 秒就潰逃。
-   壓力最大時約折損四成三才會潰；完全沒壓力要折損近八成。主將還在的將軍隊，折損與壓力都只算 guard 成，親衛生命是 guardHp 倍。 */
-const PACE = { melee: .3, swing: 2, bolt: .66, reload: 7.5, move: .86, calm: .09, loss: 105, cap: 38, routAt: 17, routHold: 5, waver: 42, rallyDist: 30, rallyWait: 7, guard: .6, guardHp: 1.5 };
+   壓力最大時約折損六成才會潰；完全沒壓力要折損九成。主將還在的將軍隊，折損與壓力都只算 guard 成，親衛生命是 guardHp 倍。 */
+const PACE = { melee: .2, swing: 2.3, bolt: .5, reload: 8.5, move: .78, calm: .09, loss: 95, cap: 28, routAt: 14, routHold: 5, waver: 42, rallyDist: 30, rallyWait: 7, guard: .6, guardHp: 1.5 };
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const angDiff = d => Math.atan2(Math.sin(d), Math.cos(d));
@@ -61,27 +61,27 @@ const MALING = {
   trap: { z0: -62, z1: 60 }, tree: { z: 40 },
   armies: [
     { side: 0, units: [
-      { type: 'nu', name: '左弩', n: 46, files: 16, dx: -31, z: 2, face: 0 },
-      { type: 'nu', name: '右弩', n: 46, files: 16, dx: 31, z: 8, face: Math.PI },
-      { type: 'jiji', name: '技擊', n: 46, files: 11, dx: -37, z: -27, face: 0 },
-      { type: 'ji', name: '右戟', n: 46, files: 11, dx: 37, z: -20, face: Math.PI },
-      { type: 'ji', name: '堵口', n: 46, files: 13, dx: 0, z: 70, face: -Math.PI / 2 },
-      { type: 'qi', name: '田忌', n: 22, files: 8, dx: -2, z: 88, face: -Math.PI / 2, general: '田忌' },
+      { type: 'nu', name: '左弩', n: 92, files: 16, dx: -34.2, z: 2, face: 0 },
+      { type: 'nu', name: '右弩', n: 92, files: 16, dx: 34.2, z: 8, face: Math.PI },
+      { type: 'jiji', name: '技擊', n: 92, files: 11, dx: -41, z: -27, face: 0 },
+      { type: 'ji', name: '右戟', n: 92, files: 11, dx: 41, z: -20, face: Math.PI },
+      { type: 'ji', name: '堵口', n: 92, files: 13, dx: 0, z: 70, face: -Math.PI / 2 },
+      { type: 'qi', name: '田忌', n: 44, files: 8, dx: -2, z: 89, face: -Math.PI / 2, general: '田忌' },
     ] },
     { side: 1, column: true, head: -70, space: 5, units: [
-      { type: 'qi', name: '龐涓', n: 18, files: 3, general: '龐涓' },
-      { type: 'wuzu', name: '武卒一', n: 46, files: 5 },
-      { type: 'wuzu', name: '武卒二', n: 46, files: 5 },
-      { type: 'ji', name: '魏戟一', n: 46, files: 5 },
-      { type: 'nu', name: '魏弩', n: 46, files: 5 },
-      { type: 'ji', name: '魏戟二', n: 46, files: 5 },
+      { type: 'qi', name: '龐涓', n: 36, files: 6, general: '龐涓' },
+      { type: 'wuzu', name: '武卒一', n: 92, files: 10 },
+      { type: 'wuzu', name: '武卒二', n: 92, files: 10 },
+      { type: 'ji', name: '魏戟一', n: 92, files: 10 },
+      { type: 'nu', name: '魏弩', n: 92, files: 10 },
+      { type: 'ji', name: '魏戟二', n: 92, files: 10 },
     ] },
   ],
 };
 
 /* 七國 */
 const STATES = {
-  qin:  { name: '秦', general: '白起', elite: 'ruishi', mount: 'che', trait: '軍功授爵', text: '銳士輕甲長劍。近戰每斬八人，全軍攻擊加一，最多加十。' },
+  qin:  { name: '秦', general: '白起', elite: 'ruishi', mount: 'che', trait: '軍功授爵', text: '銳士輕甲長劍。近戰每斬十六人，全軍攻擊加一，最多加十。' },
   chu:  { name: '楚', general: '項燕', elite: 'xijia', mount: 'che', trait: '帶甲百萬', text: '犀甲兵甲堅盾厚。比別國多帶一隊戟兵，但行動較慢。', extra: true, slow: .9 },
   qi:   { name: '齊', general: '田單', elite: 'jiji', mount: 'qi', trait: '技擊之士', text: '技擊攻擊犀利。佔優勢時士氣很穩，落下風就容易潰散。' },
   yan:  { name: '燕', general: '樂毅', elite: 'beidi', mount: 'che', trait: '北地騎兵', text: '北地騎兵衝鋒最猛，也不易潰散。步兵沒有特色，要靠騎兵決勝。' },
@@ -90,16 +90,16 @@ const STATES = {
   han:  { name: '韓', general: '暴鳶', elite: 'jinnu', mount: 'qi', trait: '天下勁弩', text: '勁弩射程最遠、最準。近戰很弱，要有人擋在前面。' },
 };
 const FIELDS = { plain: { name: '平原', text: '左右各有一座小丘，佔高處有利。' }, pass: { name: '狹道', text: '中間兩山夾一口，人多也展不開。' }, river: { name: '渡河', text: '只有兩處淺灘好走，在深水裡很吃虧。' } };
-const FOOT = 40, HORSE_N = { beidi: 28, qishe: 28 };        // 步兵每隊人數一律相同，精銳的代價以後放在造價
+const FOOT = 80, HORSE_N = { beidi: 56, qishe: 56 };        // 步兵每隊人數一律相同，精銳的代價以後放在造價。隊伍寬度照舊，人多了往縱深排
 function fieldArmy(id, side) {
   const S = STATES[id], E = TYPES[S.elite], f = side ? -1 : 1, face = side ? Math.PI / 2 : -Math.PI / 2, out = [];
   const add = (type, name, n, files, x, z, extra) => out.push({ type, name, n, files, dx: x * f, z: z * f, face, state: id, ...extra });
-  add('ji', '左戟', FOOT, 11, -13, 62); add('ji', '右戟', FOOT, 11, 13, 62); if (S.extra) add('ji', '後戟', FOOT, 11, 0, 84);
+  add('ji', '左戟', FOOT, 11, -13, 62); add('ji', '右戟', FOOT, 11, 13, 62); if (S.extra) add('ji', '後戟', FOOT, 11, 0, 86);
   const en = HORSE_N[S.elite] || FOOT, horse = E.cav, shot = E.range && !E.mixed && !horse;
-  add(S.elite, '左' + E.name, en, horse ? 7 : shot ? 14 : 10, horse ? -48 : shot ? -19 : -38, shot ? 74 : 64); add(S.elite, '右' + E.name, en, horse ? 7 : shot ? 14 : 10, horse ? 48 : shot ? 19 : 38, shot ? 74 : 64);
-  add('nu', '弩兵', FOOT, 20, 0, shot ? 84 : 74);
-  if (S.mount === 'che') add('che', '戰車', 6, 3, horse ? 26 : 62, horse ? 80 : 70); else add('qi', '騎兵', 20, 7, horse ? 27 : 60, horse ? 80 : 70);
-  add('qi', S.general, 16, 8, 0, S.extra ? 97 : 93, { general: S.general });
+  add(S.elite, '左' + E.name, en, horse ? 7 : shot ? 14 : 10, horse ? -50 : shot ? -19 : -38, shot ? 76 : 64); add(S.elite, '右' + E.name, en, horse ? 7 : shot ? 14 : 10, horse ? 50 : shot ? 19 : 38, shot ? 76 : 64);
+  add('nu', '弩兵', FOOT, 20, 0, shot ? 87 : 74);
+  if (S.mount === 'che') add('che', '戰車', 12, 3, horse ? 29 : 62, horse ? 87 : 70); else add('qi', '騎兵', 40, 7, horse ? 29 : 60, horse ? 87 : 70);
+  add('qi', S.general, 32, 11, 0, S.extra ? 99 : shot ? 98 : 93, { general: S.general });
   return { side, units: out };
 }
 const fieldScenario = (a, b, map) => ({ field: true, map, names: [STATES[a].name, STATES[b].name], states: [a, b], bounds: { x0: -84, x1: 84, z0: -104, z1: 104 }, armies: [fieldArmy(a, 0), fieldArmy(b, 1)] });
@@ -195,7 +195,7 @@ function stepUnit(w, u) {
   }
   if (u.rout) {                                          // 逃遠了，還有足夠的人，就重整一次
     u.routT += DT; const f = nearestFoe(w, u);
-    if (!u.rallied && u.routT > PACE.rallyWait && n > u.n0 * .3 && n > 8 && (!f || dist(u, f) > PACE.rallyDist)) {
+    if (!u.rallied && u.routT > PACE.rallyWait && n > u.n0 * .2 && n > 5 && (!f || dist(u, f) > PACE.rallyDist)) {
       u.rout = false; u.rallied = true; u.low = 0; u.stress = Math.min(u.stress, 8); u.x = u.cx; u.z = u.cz; u.files = Math.min(u.files, Math.max(3, Math.ceil(n / 3)));
       if (f) u.a = Math.atan2(f.cz - u.cz, f.cx - u.cx); assignSlots(u); w.events.push({ k: 'rally', u });
     }
@@ -254,7 +254,7 @@ function hurt(w, o, dmg, dir, by) {
 }
 function strike(w, m, o, again) {
   const A = m.u.T, D = o.u.T, dir = side3(o, m.x, m.z), up = clamp((m.h - o.h) * 7, -12, 12);
-  const wet = MAP.deep, merit = m.u.state === 'qin' ? Math.min(10, w.merit[m.u.side] / 8) : 0;
+  const wet = MAP.deep, merit = m.u.state === 'qin' ? Math.min(10, w.merit[m.u.side] / 16) : 0;
   const ch = clamp(35 + A.atk + merit - (wet ? wet(m.x, m.z) * 10 - wet(o.x, o.z) * 14 : 0) + up + (m.lead ? 25 : 0) - D.def * [1, .4, .2][dir], 8, 92);
   const charge = A.cav && m.v > 4.5 ? A.charge || 2 : 1;
   m.swing = 1; m.cd = PACE.swing * (.8 + Math.random() * .4);
@@ -383,7 +383,7 @@ function step(w) {
   const b = w.sc.bounds; let changed = false;
   for (const m of w.men) {
     if (m.u.rout) { if (m.z < b.z0 - 55 || m.z > b.z1 + 30 || Math.abs(m.x) > 105) m.gone = true; }
-    else if (!m.u.march) { m.x = clamp(m.x, b.x0, b.x1); if (m.u.side === 0) m.z = clamp(m.z, b.z0, b.z1); }
+    else if (!m.u.march) { m.x = clamp(m.x, b.x0, b.x1); if (m.u.side === 0 || w.sc.field) m.z = clamp(m.z, b.z0, b.z1); }      // 自由會戰兩軍都不能出界；馬陵的魏軍是從界外走進來的
     m.h = height(m.x, m.z); const v = Math.hypot(m.x - m.px, m.z - m.pz) / DT; m.v += (v - m.v) * .2; m.walk += v * DT * (m.u.T.cav ? 1.5 : 2.6);
     if (m.hp <= 0 || m.gone) { removeMan(m); changed = true; }
   }

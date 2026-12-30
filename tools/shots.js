@@ -38,6 +38,7 @@ const SHOTS = {
   pass: async () => { await field('chu', 'han', 'pass'); await begin(); },
   river: async () => { await field('qi', 'yan', 'river'); await begin(); await look({ unit: 0, cam: { x: 20, z: 0, d: 70, yaw: .5 } }); await frames(3); },
   maling: async () => { await btn(1); await btn(0); await idle(); },
+  border: async () => { await field(); await begin(); await g(() => Object.assign(window.__game.C, { x: 60, z: 78, d: 60, yaw: 2.3, tilt: 0 })); await frames(4); },
   portrait: { size: [390, 844], run: async () => { await field(); await begin(); await look({ unit: 2, cam: { d: 30, yaw: 2.6 } }); await frames(2); await zoomIn(); } },
 };
 for (const s of STATES) SHOTS['setup-' + s] = async () => { await field(s, s === 'qin' ? 'wei' : 'qin'); };
@@ -87,7 +88,7 @@ SHOTS['fix-aim'] = async () => {                                        // 放�
 };
 const CHECKS = {};                                                    // 名稱 → 截圖後跑的檢查
 const envInfo = () => g(() => window.__game.env.userData);
-for (const n of ['field', 'pass', 'river', 'maling']) CHECKS[n] = async i => { const e = await envInfo(); assert(e.grass >= 1000, `戰場上只有 ${e.grass} 叢草`); assert(e.sky && e.hills, '沒有天空球或遠山'); assert(e.trees >= 4, `樹只有 ${e.trees} 種形狀`); assert(i.tris < 600000 * (e.shadows ? 2 : 1), `${i.tris} 個三角形，超過預算`); };
+for (const n of ['field', 'pass', 'river', 'maling']) CHECKS[n] = async i => { const e = await envInfo(); assert(e.grass >= 1000, `戰場上只有 ${e.grass} 叢草`); assert(e.border >= 20, `戰場邊界沒有標出來（界樁 ${e.border}）`); assert(e.sky && e.hills, '沒有天空球或遠山'); assert(e.trees >= 4, `樹只有 ${e.trees} 種形狀`); assert(i.tris < 600000 * (e.shadows ? 2 : 1), `${i.tris} 個三角形，超過預算`); };
 CHECKS.close = i => assert.strictEqual(i.d, 6, `滾輪拉到底，鏡頭距離應該是 6，實際是 ${i.d}`);
 CHECKS.portrait = CHECKS.close;
 module.exports = { SHOTS, CHECKS, g: (...a) => g(...a), frames, info, field, begin, look, zoomIn, fight, page: () => page };

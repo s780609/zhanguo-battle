@@ -34,6 +34,7 @@ function applyQuality() {
 const GRASS = 16000, hash = (x, z) => { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); };
 const grassMat = new THREE.MeshLambertMaterial({ vertexColors: true }), skyMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }), farMat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
 const rutMat = new THREE.MeshBasicMaterial({ color: 0x1c120c, transparent: true, opacity: .17, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+const borderMat = new THREE.MeshBasicMaterial({ color: 0xb23423, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
 const waterMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: .78, depthWrite: false });
 waterMat.onBeforeCompile = s => { s.uniforms.uTime = ANIM_TIME; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;').replace('#include <begin_vertex>', 'vec3 transformed = position; transformed.y += sin(position.x*.3+uTime*1.2)*.05 + sin(position.z*.7+position.x*.11+uTime*.8)*.04;'); };
 function buildEnv(id) {
@@ -41,6 +42,7 @@ function buildEnv(id) {
   env = new THREE.Group(); scene.add(env); const K = LOOK[id], mal = id === 'maling';
   scene.background.set(K.sky); scene.fog.color.set(K.sky); hemi.color.set(K.hemi[0]); hemi.groundColor.set(K.hemi[1]); hemi.intensity = K.hemi[2]; sun.color.set(K.sun[0]); sun.intensity = K.sun[1]; SUN.set(K.sun[2], K.sun[3], K.sun[4]).normalize(); LR.crossVectors(UP, SUN).normalize(); LU.crossVectors(SUN, LR); blob.material.opacity = K.blob;
   const X0 = -141, X1 = 141, Z0 = mal ? -240 : -201, Z1 = mal ? 210 : 201, c = new THREE.Color(), t = new THREE.Color();
+  const BD = (mal ? MALING : fieldScenario('qin', 'wei', id)).bounds, outside = (x, z) => Math.max(BD.x0 - x, x - BD.x1, BD.z0 - z, z - BD.z1);      // 部隊走不出去的範圍
   const pathX = z => mal ? road(z) : id === 'pass' ? 5 * Math.sin(z / 20) : id === 'river' ? (z > 0 ? 34 : -36) + Math.sin(z / 22) * 4 : 9 * Math.sin(z / 40);
   const steepAt = (x, z) => Math.hypot(height(x + 1, z) - height(x - 1, z), height(x, z + 1) - height(x, z - 1)) / 2;
   const col = (x, z) => {                     // 地面顏色，逐頂點算；同一點永遠同色，相鄰三角形才接得起來
@@ -49,6 +51,7 @@ function buildEnv(id) {
     else { c.set(K.floor).lerp(t.set(K.high), clamp(smooth(1.5, 7, h) + Math.sin(x * .09 + 1) * Math.sin(z * .07) * .4, 0, 1)); c.lerp(t.set(K.rock), smooth(.3, .75, steep));
       c.lerp(t.set(K.path), (1 - smooth(2.5, 5, d + Math.sin(z * .3) * .7)) * .8);
       if (id === 'river') c.lerp(t.set(0xc2b282), 1 - smooth(8, 14, Math.abs(z - river(x)) + Math.sin(x * .4) * .8)); }
+    const o = smooth(0, 2.5, outside(x, z)); if (o) c.lerp(t.set(K.sky), o * .16).multiplyScalar(1 - o * .24);      // 界外壓暗、偏霧色
     c.offsetHSL(0, 0, (Math.sin(x * .07 + 1) * Math.sin(z * .06) * .6 + Math.sin(x * .23 + z * .31) * .25 + (hash(x, z) - .5) * .6) * .026); return c;
   };
   /* 地面：戰場範圍內 1.5 公尺一格，外圍 3 公尺。細格邊界上的奇數點取兩側平均，和粗格才接得上、不會裂縫 */
@@ -67,7 +70,14 @@ function buildEnv(id) {
   env.add(new THREE.Mesh(hillsGeo(c.set(K.sky).lerp(t.set(K.rock), .38).multiplyScalar(.92).getHex(), id.length), farMat));
   { const P = []; for (const s of [-1, 1]) for (let z = Z0 + 20; z < Z1 - 20; z += 2) { if (id === 'river' && Math.abs(z) < 14) continue; const q = [[z, -.17], [z + 2, -.17], [z, .17], [z, .17], [z + 2, -.17], [z + 2, .17]]; for (const [zz, o] of q) { const x = pathX(zz) + s * .9 + o + Math.sin(zz * .21) * .12; P.push(x, height(x, zz) + .05, zz); } }
     const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); const ruts = new THREE.Mesh(rg, rutMat); ruts.renderOrder = 1; env.add(ruts); }      // 路上的兩道車轍
-  const men = mal ? createBattle(MALING).men.filter(m => m.u.side === 0) : [], W1 = new THREE.Color(1, 1, 1), info = env.userData = { grass: 0, trees: 0, sky: true, hills: true };
+  const men = mal ? createBattle(MALING).men.filter(m => m.u.side === 0) : [], W1 = new THREE.Color(1, 1, 1), info = env.userData = { grass: 0, trees: 0, sky: true, hills: true, border: 0 };
+  { /* 戰場邊界：貼地一圈紅漆界線，每十二公尺一根掛紅布的界樁 */
+    const P = [], posts = [], edges = [[BD.x0, BD.z0, 1, 0, BD.x1 - BD.x0], [BD.x1, BD.z0, 0, 1, BD.z1 - BD.z0], [BD.x1, BD.z1, -1, 0, BD.x1 - BD.x0], [BD.x0, BD.z1, 0, -1, BD.z1 - BD.z0]];
+    for (const [x0, z0, dx, dz, len] of edges) { const n = Math.round(len / 1.5), s = len / n, at = (i, o) => { const x = x0 + dx * s * i + dz * o, z = z0 + dz * s * i - dx * o; return [x, height(x, z) + .07, z]; };
+      for (let i = 0; i < n; i++) P.push(...at(i, -.22), ...at(i + 1, -.22), ...at(i, .22), ...at(i, .22), ...at(i + 1, -.22), ...at(i + 1, .22));
+      for (let i = 0, m = Math.round(len / 12); i < m; i++) { const x = x0 + dx * len / m * i, z = z0 + dz * len / m * i, h = height(x, z); posts.push(cyl(.09, .13, 1.9, x, h + .85, z, 0x4a3324, 0, 5), box(.2, .12, .2, x, h + 1.84, z, 0xb23423), box(dx ? .5 : .04, .32, dx ? .04 : .5, x + dx * .3, h + 1.5, z + dz * .3, 0xb23423)); info.border++; } }
+    const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); const line = new THREE.Mesh(bg, borderMat); line.renderOrder = 1; env.add(line);
+    const pm = new THREE.Mesh(merge(posts), lam); pm.castShadow = pm.receiveShadow = true; env.add(pm); }
   /* 批次擺放：pick() 回傳 [x, z, 大小, 顏色]，回傳空值就重抽 */
   const put = (geo, n, pick, mat = lam, sink = .15, shadow = true) => { const I = new THREE.InstancedMesh(geo, mat, n); let k = 0; for (let i = 0; i < n * 12 && k < n; i++) { const p = pick(); if (!p) continue; Q.setFromAxisAngle(UP, rnd() * 7); I.setColorAt(k, p[3] || c.copy(W1).multiplyScalar(.86 + rnd() * .24)); I.setMatrixAt(k++, M.compose(V.set(p[0], height(p[0], p[1]) - sink, p[1]), Q, Sc.set(p[2], p[2] * (.85 + rnd() * .4), p[2]))); } I.count = k; I.frustumCulled = false; I.castShadow = shadow; I.receiveShadow = true; env.add(I); return I; };
   const trees = (n, pick, leafy) => { for (let v = 0; v < 3; v++) { put(pineGeo(v), Math.round(n * (1 - leafy) / 3), pick); info.trees++; } if (leafy) for (let v = 0; v < 2; v++) { put(leafGeo(v), Math.round(n * leafy / 2), pick); info.trees++; } };
