@@ -32,6 +32,7 @@
 | `tools/arena` | 電腦互打很多場，看平衡、戰鬥時間、傷亡：`dotnet run -c Release --project tools/arena -- 1`；加 `ai 84` 是驗收敵將，讓它帶同樣的兵打舊版 AI |
 | `Tests/Core.Tests` | 規則和模型的測試：`dotnet test Tests/Core.Tests`，不用裝 Unity |
 | `tools/build_text.py` | 改了介面文字或旗上的字就要重跑，產生字型、旗字、游標、圖示 |
+| `tools/build_sounds.py` | 從 0 A.D. 的錄音剪出音效和音樂，放進 `Assets/Resources/Sound` |
 | `docs/models.md` | 做新士兵模型的說明：檔名、格式、零件編號 |
 | `tools/wuzu/build_wuzu.py` | 把魏武卒 Blender 模型轉成遊戲用的檔案 |
 | `index.html`、`*.js`、其餘 `tools/` | 舊的網頁版。規則測試的標準答案 `golden.json` 由 `tools/golden.js` 從它算出來 |
@@ -48,6 +49,18 @@ python tools/wuzu/build_wuzu.py wei_wuzu.blend Assets/Resources/Art/wuzu.bytes
 ```
 
 需要 Python 3.13 和 `pip install bpy==5.3.1 numpy`，約半分鐘。輸出三級精細度：近看 2.2 萬個三角形、三張臉輪流用；中距離 5 千；遠看 1.6 千。
+
+## 音效
+
+錄音和音樂都改自開源遊戲 0 A.D.（Wildfire Games，CC BY-SA 3.0）。出處、做過的修改和授權寫在 `Assets/Resources/Sound/LICENSE.txt`，打包時會一起放進 zip（`音效授權.txt`），主選單也有註明。這份授權要求保留出處，改作也要用相同授權。
+
+要重做時，先下載 0 A.D. 版本 `61a3b9507d974084e6badb88a0826bd89a6d5b8b` 的 `binaries/data/mods/public/audio`，再跑（需要 `numpy` 和 `ffmpeg`）：
+
+```bash
+python tools/build_sounds.py <audio 資料夾>
+```
+
+`Sounds.cs` 播放：短音效照距離和左右；混戰、人聲、馬蹄、行軍是一直循環的聲音，大小由 `Hearing.cs` 依鏡頭附近有多少人在打、在跑來算。
 
 ## 已定案的設計
 
@@ -89,6 +102,8 @@ python tools/wuzu/build_wuzu.py wei_wuzu.blend Assets/Resources/Art/wuzu.bytes
   先整隊再打：車騎拉到外側，對面有車騎就把槍矛放兩端。接戰後挑剋得動的對手，車騎繞側面和背後，車騎不正面撞槍矛，主將護著弩兵，弩兵被逼近會後退，快垮的隊伍退下來喘口氣。
   難度分平庸、老練、名將，只差在反應快慢（4、2.5、0.9 秒想一次）、看走眼的程度，和會不會上面這些細活，數值沒有加成。
 - 兵器搆得到才打得到：兩隊頂住時的間距照兵器長短算（`Blocked`），戰車、馬匹身體大，從邊緣量（`Bulk`）。`LineTests` 會把十種兵兩兩對打，確認每一種組合都真的互相打到。
+- 打擊感：車騎衝鋒會撞倒人（騎兵撞倒面前和身邊 2.3 公尺內的步兵，戰車 3 公尺），倒下 1.1 到 1.8 秒，這段時間不能打也不能擋；撞上槍矛則不會。
+  挨打會縮一下，擋下會舉盾或架開並冒火星，陣亡的人照受力方向倒下。奔跑的車騎揚起塵土，在河裡是水花；拉近看時，附近撞上的那一下鏡頭會微微震動。
 - 武卒的弩：射程 45 公尺（弩兵 78），每人兩支箭。敵人靠近時停下來射，近到 22 公尺就收弩換戈；下令跑步進攻就不停下來射。其他規則都把武卒當步兵。
 - 將軍隊：主將還在時折損與壓力只算六成，幾乎不會潰逃；親衛用 `Units.Guard` 那組數值（生命 230、防 44、甲 0.34，一般騎兵是 150、28、0.12）。主將陣亡後回到一般規則。
 - 推擠時戰車的重量是其他人馬的二十倍，騎兵和步兵擠上來，讓開的是他們。

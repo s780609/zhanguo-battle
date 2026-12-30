@@ -52,9 +52,11 @@ namespace Zhanguo.Game
         private TroopView troops;
         private FlagView flags;
         private Quads marks, glow, bolts, stuck;
+        private Dust dust;
         private double acc;
-        private float now, uiTime, endTime;
+        private float now, uiTime, endTime, shake;
         private bool flame;
+        private Color32 dustColor;
 
         private struct Ping { public double X, Z; public bool Hot; public float T; }
         private struct Spark { public Vector3 P; public float Life; }
@@ -93,7 +95,8 @@ namespace Zhanguo.Game
             glow = new Quads(root, "Glow", Kit.Load("Glow"), 300);
             bolts = new Quads(root, "Bolts", Kit.Load("Bolt"), 700);
             stuck = new Quads(root, "Stuck", Kit.Load("Bolt"), 700);
-            Sounds = new Sounds(gameObject) { On = PlayerPrefs.GetInt("zhanguo.sound", 1) == 1 };
+            dust = new Dust(root);
+            Sounds = new Sounds(gameObject) { On = PlayerPrefs.GetInt("zhanguo.sound", 1) == 1, Music = PlayerPrefs.GetInt("zhanguo.music", 1) == 1 };
             Controls = new Controls(this);
             hud = new Hud(this, gameObject);
             hud.Menu();
@@ -115,6 +118,7 @@ namespace Zhanguo.Game
             PlayerPrefs.SetString("zhanguo.pick", JsonUtility.ToJson(Pick));
             PlayerPrefs.SetInt("zhanguo.high", High ? 1 : 0);
             PlayerPrefs.SetInt("zhanguo.sound", Sounds.On ? 1 : 0);
+            PlayerPrefs.SetInt("zhanguo.music", Sounds.Music ? 1 : 0);
             PlayerPrefs.Save();
         }
 
@@ -146,6 +150,7 @@ namespace Zhanguo.Game
         {
             field.Show(Scen.Map, High);
             cam.backgroundColor = Kit.Hex(field.Look.Sky);
+            dustColor = Color.Lerp(Kit.Hex(field.Look.Path), Color.white, .15f);
             bool mal = !Scen.Field;
             Rig.ReachX = mal ? 80 : 128; Rig.ReachZ0 = mal ? -125 : -148; Rig.ReachZ1 = mal ? 105 : 178; Rig.ReachD = mal ? 190 : 230;
             W = new Battle(Scen);
@@ -155,6 +160,9 @@ namespace Zhanguo.Game
             pings.Clear();
             sparks.Clear();
             landed.Clear();
+            dust.Clear();
+            Sounds.Reset();
+            shake = 0;
             Hover = null;
             Plan = null;
             Message = null;
@@ -173,7 +181,7 @@ namespace Zhanguo.Game
             Paused = false;
             hud.Fight();
             FlyTo(0, Scen.Field ? 56 : 14, Scen.Field ? 130 : 108, 0, 0, 2);
-            if (Scen.Field) { Sounds.Drums(2); Tell($"{Scen.Names[1]}軍開始推進。先佈陣，或直接全軍出擊。", 7); }
+            if (Scen.Field) { Sounds.Horn(0); Sounds.Drums(2); Tell($"{Scen.Names[1]}軍開始推進。先佈陣，或直接全軍出擊。", 7); }
             else Tell("魏軍正沿山道走來。先別動，他們還沒發現你。", 6);
         }
 
@@ -198,6 +206,7 @@ namespace Zhanguo.Game
             rows.Add(("用時", $"{s / 60} 分 {s % 60} 秒"));
             double share = lost / (double)W.Total[0];
             hud.Result(!win ? "敗退" : share < .38 ? "大勝" : share < .58 ? "得勝" : "慘勝", text, rows);
+            if (win) Sounds.Horn(2);
             Sounds.Drums(win ? 3 : 1);
         }
 
@@ -272,6 +281,7 @@ namespace Zhanguo.Game
             if (!W.Sprung) { W.Spring(true); return; }
             Attacked = true;
             Orders.AllOut(W);
+            Sounds.Horn(1);
             Sounds.Drums(2);
         }
 
@@ -322,6 +332,8 @@ namespace Zhanguo.Game
             Rig.Place(W.Map, out double x, out double y, out double z, out double look);
             cam.transform.position = new Vector3((float)x, (float)y, -(float)z);
             cam.transform.LookAt(new Vector3((float)Rig.X, (float)look, -(float)Rig.Z));
+            shake = Mathf.MoveTowards(shake, 0, dt * 2.5f);
+            if (shake > 0) cam.transform.position += new Vector3(Mathf.Sin(now * 71) * .6f, Mathf.Sin(now * 93), 0) * shake * shake * .09f;
             field.Follow(cam.transform.position, (float)Rig.D);
         }
 
@@ -380,7 +392,8 @@ namespace Zhanguo.Game
                 Hover = Phase == Phase.Play ? Controls.UnderMouse() : null;
                 if (Phase == Phase.Play) hud.Refresh();
             }
-            Sounds.Update();
+            Sounds.Listen(Rig.X, Rig.Z, Rig.D, cam.transform.right);
+            Sounds.Update(W, Phase, Paused, dt);
             if (Keyboard.current?.f11Key.wasPressedThisFrame == true) FullScreen();
             MoveCamera(dt);
             Draw(Paused || Phase == Phase.Title ? 1 : (float)(acc / Pace.Dt), dt);
@@ -389,14 +402,15 @@ namespace Zhanguo.Game
 
         private void Events()
         {
-            int shots = 0, hits = 0;
             foreach (BattleEvent e in W.Events)
                 switch (e.Kind)
                 {
-                    case EventKind.Shot: shots++; break;
-                    case EventKind.Hit:
+                    case EventKind.Crash:
+                        dust.Burst(W.Map, e.X, e.Z);
+                        if (Rig.D < 70) shake = Mathf.Max(shake, (float)Hearing.Near(Rig.X, Rig.Z, Rig.D, e.X, e.Z));      // 拉近看才會震
+                        break;
+                    case EventKind.Parry:      // 兵器、盾牌碰出火星
                     case EventKind.Block:
-                        hits++;
                         if (sparks.Count < 80) sparks.Add(new Spark { P = new Vector3((float)e.X, (float)e.H + 1.4f, -(float)e.Z), Life = 1 });
                         break;
                     case EventKind.Stick:
@@ -416,8 +430,8 @@ namespace Zhanguo.Game
                         break;
                     case EventKind.General: Tell($"{e.U.General}陣亡，{Scen.Names[e.U.Side]}軍士氣大跌！", 6); Sounds.Drums(2); break;
                 }
+            Sounds.Fight(W.Events);
             W.Events.Clear();
-            Sounds.Fight(shots, hits);
         }
 
         /// <summary>貼著地面坡度放一個圓或環。</summary>
@@ -485,6 +499,7 @@ namespace Zhanguo.Game
             }
             marks.Flush();
             glow.Flush();
+            dust.Draw(W, cam, dustColor, Phase == Phase.Title || Paused ? 0 : dt * (float)Rate);
 
             bolts.Clear();
             foreach (Arrow r in W.Arrows)

@@ -14,7 +14,6 @@ namespace Zhanguo.Game
         private const string WoodText = "樹林走得進去：車騎慢一半、衝鋒打折，步兵稍慢，射進去的箭擋掉四成多。";
 
         private VisualElement menus, page;
-        private Button soundButton;
         private string lastPick;
 
         private void MakeMenus()
@@ -86,10 +85,8 @@ namespace Zhanguo.Game
                 b.style.fontSize = 19;
                 b.style.minHeight = 52;
             }
-            soundButton = Btn(page, "", () => { game.Sounds.On = !game.Sounds.On; game.Save(); SoundText(); });
-            soundButton.style.marginTop = 8;
-            soundButton.style.backgroundColor = Color.clear;
-            SoundText();
+            Switch("音效", () => game.Sounds.On, v => game.Sounds.On = v);
+            Switch("音樂", () => game.Sounds.Music, v => game.Sounds.Music = v);
             Visible(menus, true);
             Visible(top, false);
             Visible(hud, false);
@@ -98,7 +95,15 @@ namespace Zhanguo.Game
             return body;
         }
 
-        private void SoundText() => soundButton.text = "音效：" + (game.Sounds.On ? "開" : "關");
+        private void Switch(string name, Func<bool> now, Action<bool> set)
+        {
+            Button b = null;
+            void Text() => b.text = $"{name}：{(now() ? "開" : "關")}";
+            b = Btn(page, "", () => { set(!now()); game.Save(); Text(); });
+            b.style.marginTop = 8;
+            b.style.backgroundColor = Color.clear;
+            Text();
+        }
 
         private void Note(string more = "")
         {
@@ -114,7 +119,7 @@ namespace Zhanguo.Game
             VisualElement b = Page("戰國", null, false, ("自由會戰", Fresh), ("馬陵之戰", Story), ("離開遊戲", game.Quit));
             Rows(b, How);
             b.style.marginBottom = 6;
-            Note("第 " + Application.version + " 版。");
+            Note("第 " + Application.version + " 版。音效和音樂改自 0 A.D.（Wildfire Games），授權 CC BY-SA 3.0。");
         }
 
         private void Story()

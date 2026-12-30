@@ -11,7 +11,7 @@ Shader "Zhanguo/Plain"
         _Fogged ("受霧影響", Float) = 1
         _Wave ("水面起伏", Float) = 0
         _Alpha ("不透明度", Float) = 1
-        _Shape ("0 整片、1 圓或環、2 火光", Float) = 0
+        _Shape ("0 整片、1 圓或環、2 火光、3 塵土", Float) = 0
     }
     SubShader
     {
@@ -62,6 +62,14 @@ Shader "Zhanguo/Plain"
                 fixed4 c = i.color;
                 c.a *= _Alpha;
                 float r = length(i.uv.xy), e = max(fwidth(r), .001);
+                if (_Shape > 2.5)
+                {
+                    // 塵土：中間濃、邊緣散開
+                    float k = saturate(1 - r);
+                    c.a *= k * k * (3 - 2 * k);
+                    c.rgb = lerp(c.rgb, _ZgFog.rgb, i.uv.w);
+                    return c;
+                }
                 if (_Shape > 1.5)
                 {
                     // 火光：中心亮黃，往外轉橘、轉暗

@@ -73,6 +73,7 @@ jobs:
           sudo chown -R "$(id -u):$(id -g)" build      # 容器裡是用 root 建的
           mkdir game
           cp -r "$(dirname "$(find build -name ZhanguoBattle.exe | head -1)")" game/ZhanguoBattle
+          cp Assets/Resources/Sound/LICENSE.txt game/ZhanguoBattle/音效授權.txt      # CC BY-SA 要跟著檔案走
           rm -rf game/ZhanguoBattle/*DoNotShip* game/ZhanguoBattle/*ButDontShipItWithYourGame*
       - uses: actions/upload-artifact@v7
         with: { name: game, path: game, retention-days: 7 }

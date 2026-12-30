@@ -58,7 +58,7 @@ float ZgBump(float a, float b, float c, float d, float t)
 float3 ZgAnimate(float3 p, float4 joint, float part, float4 anim)
 {
     p.z = -p.z;      // Unity 的 z 和模型相反，算完再轉回去
-    float ph = anim.x, mv = abs(anim.y), rider = step(anim.y, -.0001), gd = saturate(anim.w), aim = saturate(-anim.w), t = 1 - anim.z, hit = step(.001, anim.z);
+    float ph = anim.x, mv = abs(anim.y), rider = step(anim.y, -.0001), gd = saturate(anim.w), gu = saturate(anim.w - 1), aim = saturate(-anim.w), t = 1 - anim.z, hit = step(.001, anim.z);
     float wind = hit * ZgBump(0, .2, .26, .46, t), strike = hit * ZgBump(.26, .46, .62, 1, t);      // 蓄力，然後出手
     float sw = sin(ph) * mv * .75, kn = cos(ph) * mv * 1.5, br = sin(_ZgTime * 1.7 + ph * 2.3) * (1 - min(1, mv * 4));
     float2 J = joint.xy, K = joint.xy - float2(0, joint.w);
@@ -70,9 +70,9 @@ float3 ZgAnimate(float3 p, float4 joint, float part, float4 anim)
     else if (P == 12) { p = ZgPitch(p, K, -max(0, -kn)); p = ZgPitch(p, J, -sw); }
     else if (P == 17) p = ZgPitch(p, J, sw * .5);                            // 腿裙：跟著大腿擺一半
     else if (P == 18) p = ZgPitch(p, J, -sw * .5);
-    else if (P == 3) { p = ZgPitch(p, J, -gd * 1.15 - strike * .22 - sw * .12 * (1 - gd)); p.x += strike * .7 - wind * .22; }      // 長兵：放平、前刺
-    else if (P == 7) { p = ZgPitch(p, J, gd * .45 + wind * 1.2 - strike - sw * .5 * (1 - gd)); p.x += strike * .22; }      // 劍：舉起、劈下
-    else if (P == 8) { p = ZgPitch(p, J, lerp(.45, -.15, gd) + wind * .45 - strike * .85); p = ZgYaw(p, float2(J.x, joint.z), strike * 1.25 - wind); }      // 雙手長劍：橫掃
+    else if (P == 3) { p = ZgPitch(p, J, -gd * 1.15 + gu * .5 - strike * .22 - sw * .12 * (1 - gd)); p.x += strike * .7 - wind * .22; }      // 長兵：放平、前刺
+    else if (P == 7) { p = ZgPitch(p, J, gd * .45 + gu * .6 + wind * 1.2 - strike - sw * .5 * (1 - gd)); p.x += strike * .22; }      // 劍：舉起、劈下
+    else if (P == 8) { p = ZgPitch(p, J, lerp(.45, -.15, gd) + gu * .7 + wind * .45 - strike * .85); p = ZgYaw(p, float2(J.x, joint.z), strike * 1.25 - wind); }      // 雙手長劍：橫掃
     else if (P == 9) { float k = hit * ZgBump(0, .08, .15, .6, t); p = ZgPitch(p, J, -.55 * (1 - gd) + k * .16); p.x -= k * .1; p.y += gd * .06; }      // 弩、弓：平端、後座
     else if (P == 19)                                                        // 武卒的弩：提在手上、端平放箭、近戰時揹在背後
     {
@@ -83,7 +83,7 @@ float3 ZgAnimate(float3 p, float4 joint, float part, float4 anim)
         p = lerp(lerp(hand, up, aim), back, smoothstep(.2, .9, gd));
     }
     else if (P == 10) p = ZgPitch(p, J, lerp(-sw * 1.1 + gd * .85, 1.35, aim));               // 空著的手：反向擺，戒備時前伸
-    else if (P == 14) { p.y += gd * .13 + abs(sw) * .04; p.x += gd * .07; p.z += gd * .1; }      // 盾：戒備時舉高護身
+    else if (P == 14) { p.y += gd * .13 + gu * .2 + abs(sw) * .04; p.x += gd * .07 + gu * .12; p.z += gd * .1; }      // 盾：戒備時舉高護身，擋下一擊時再往上頂
     else if (P == 13) p = ZgPitch(p, J, sin(ph * 2) * mv * .1);              // 馬頸點頭
     else if (P == 4) p = ZgPitch(p, J, sw * 1.6);                           // 馬腿：對角兩組交錯
     else if (P == 5) p = ZgPitch(p, J, -sw * 1.6);

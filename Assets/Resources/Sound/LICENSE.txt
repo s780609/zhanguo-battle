@@ -1,0 +1,23 @@
+戰國會戰的音效與音樂
+====================
+
+這個資料夾裡的所有 .ogg 檔都改自開源遊戲 0 A.D. 的錄音與音樂。
+
+原作者：Wildfire Games  https://www.wildfiregames.com/
+原始檔案：https://github.com/0ad/0ad （binaries/data/mods/public/audio，版本 61a3b9507d974084e6badb88a0826bd89a6d5b8b）
+授權：Creative Commons Attribution-ShareAlike 3.0 (CC BY-SA 3.0)  https://creativecommons.org/licenses/by-sa/3.0/
+
+做過的修改：剪短、調整音量和音高、濾掉雜訊，並把很多段短錄音疊成一片混戰聲、馬蹄聲、腳步聲、吶喊和齊射。
+音樂只調整了音量並重新壓縮。用到哪些原檔、怎麼處理，都寫在 tools/build_sounds.py。
+這些改作同樣以 CC BY-SA 3.0 授權，可以自由使用、修改、散布，但要保留這份說明並用相同授權。
+
+音樂：
+  music_menu      Eastern_Dreams
+  music_battle1   Taiko_1
+  music_battle2   Taiko_2
+
+0 A.D. 致謝名單中的作曲：Omri Lahav、Allan Brown、Sam Gossner、Boris Hansen、Jeff Willet、Mike Skalandunas、Shlomi Nogay。
+0 A.D. 致謝名單中的音效：Damian Kastbauer、Carsten Rojahn、Mike Stanton、Evan Bogunia、Kaitlynn Hegarty、Marcio Durón、Matt Sherman、
+Pat Mclelland、Shawn Anthony Poxleitner、Ryan Davies、Sam Assoum、Sam Gossner、Ron Lacy、LAVS、Pureon、DynamiteSoundBytes（Nolan, Tony, and Lucas）。
+
+程式碼和其他素材不受這份授權影響。

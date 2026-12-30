@@ -44,6 +44,7 @@ namespace Zhanguo.Game
         {
             yield return new WaitForSecondsRealtime(3);
             yield return Shot("1-menu");
+            if (game.Sounds.Missing.Count > 0) Fail("音效沒有打包進去：" + string.Join("、", game.Sounds.Missing));
             game.Load(Army.Field("wei", "qin", "plain", 1500, null));
             game.Begin();
             Orders.AllOut(game.W);

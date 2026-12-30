@@ -12,12 +12,33 @@ using Zhanguo.Game;
 
 namespace Zhanguo.EditorTools
 {
+    /// <summary>音樂邊放邊讀，循環的聲音留在記憶體裡解壓，短音效先解壓好。</summary>
+    internal sealed class SoundImport : AssetPostprocessor
+    {
+        private void OnPreprocessAudio()
+        {
+            if (!assetPath.Contains("/Resources/Sound/")) return;
+            var importer = (AudioImporter)assetImporter;
+            string name = Path.GetFileName(assetPath);
+            bool music = name.StartsWith("music_");
+            importer.forceToMono = !music;
+            AudioImporterSampleSettings s = importer.defaultSampleSettings;
+            s.loadType = music ? AudioClipLoadType.Streaming : name.StartsWith("loop_") || name.StartsWith("air_") ? AudioClipLoadType.CompressedInMemory : AudioClipLoadType.DecompressOnLoad;
+            s.compressionFormat = AudioCompressionFormat.Vorbis;
+            s.quality = .6f;
+            importer.defaultSampleSettings = s;
+        }
+    }
+
     /// <summary>
     /// 產生不收進版本庫的東西：場景、材質、介面設定。第一次打開專案時自動執行，建置前也會重做一次。
     /// </summary>
     public static class ProjectSetup
     {
         private const string ScenePath = "Assets/Scenes/Main.unity", Generated = "Assets/Resources/Generated";
+        /// <summary>產生的東西有變就加一，開專案時才會重做，不會留著舊材質。</summary>
+        private const int Edition = 5;
+        private const string Stamp = Generated + "/edition.txt";
         private const string DefaultOutputPath = "build/StandaloneWindows64/ZhanguoBattle.exe";
 
         [InitializeOnLoadMethod]
@@ -26,7 +47,7 @@ namespace Zhanguo.EditorTools
             if (Application.isBatchMode) return;
             EditorApplication.delayCall += () =>
             {
-                if (File.Exists(ScenePath) && File.Exists(Generated + "/Panel.asset")) return;
+                if (File.Exists(ScenePath) && File.Exists(Stamp) && File.ReadAllText(Stamp) == Edition.ToString()) return;
                 Prepare();
                 EditorSceneManager.OpenScene(ScenePath);
             };
@@ -52,9 +73,11 @@ namespace Zhanguo.EditorTools
             water.SetFloat("_Wave", 1);
             Plain("Mark", src, rest, 2920, write: false, offset: -3, cull: CullMode.Off).SetFloat("_Shape", 1);
             Plain("Glow", one, one, 3100, write: false, fog: false, cull: CullMode.Off).SetFloat("_Shape", 2);
+            Plain("Dust", src, rest, 3000, write: false, cull: CullMode.Off).SetFloat("_Shape", 3);
             MakePanel();
             AssetDatabase.SaveAssets();
             MakeScene();
+            File.WriteAllText(Stamp, Edition.ToString());
         }
 
         private static Material Material(string name, string shader)
