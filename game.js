@@ -122,7 +122,7 @@ const aim = (I, k, x, y, z, dx, dy, dz) => { Q.setFromUnitVectors(AX, D3.set(dx,
 
 /* ---- 部隊 ---- */
 const geoCache = {}, soldierMat = soldierMaterial(), poleGeo = new THREE.CylinderGeometry(.06, .06, 6.4, 5), poleMat = new THREE.MeshLambertMaterial({ color: 0x3a241c }); let flags = [], tags = [], cards = [];
-let scen = MALING; const pick3 = { a: 'qi', b: 'qin', map: 'plain' };
+let scen = MALING; const pick3 = { a: 'qi', b: 'qin', map: 'plain', budget: BUDGETS[1], army: null };      // army 是我方編制（兵種 → 隊數），null 表示用預設編制
 function build() {
   buildEnv(scen.map);
   meshes.forEach(m => { scene.remove(m); m.geometry.dispose(); m.dispose(); }); flags.forEach(f => { scene.remove(f); f.cloth.geometry.dispose(); f.cloth.material.map.dispose(); f.cloth.material.dispose(); }); meshes = []; flags = [];      // 每次重建都要把上一批還給顯示卡 stuckN = 0; stuck.count = 0; sparks = [];
@@ -139,7 +139,7 @@ function build() {
     const cloth = new THREE.Mesh(new THREE.PlaneGeometry(1.7 * s, 2.5 * s), new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide, emissive: 0x3a2a24 })); cloth.position.set(.9 * s, 5.3, 0); cloth.castShadow = true; f.add(pole, cloth); f.u = u; f.cloth = cloth; scene.add(f); flags.push(f);
   }
   $('tags').innerHTML = w.units.map(u => `<div class="tag" style="--c:${PAL[u.state].ui}"><span></span><i></i></div>`).join(''); tags = [...$('tags').children];
-  const mine = w.units.filter(u => u.side === 0); $('cards').innerHTML = '<button id="all" aria-label="全選">全</button>' + mine.map((u, i) => `<button class="card" style="--c:${PAL[u.state].ui}" data-i="${i}"><em>${i + 1}</em><b>${u.name}</b><small></small><i></i></button>`).join(''); cards = [...$('cards').querySelectorAll('.card')]; cards.forEach((c, i) => c.u = mine[i]); $('cards').style.gridTemplateColumns = `auto repeat(${mine.length},minmax(0,1fr))`;
+  const mine = w.units.filter(u => u.side === 0); $('cards').innerHTML = '<button id="all" aria-label="全選">全</button>' + mine.map((u, i) => `<button class="card" style="--c:${PAL[u.state].ui}" data-i="${i}"><em>${i + 1}</em><b>${u.name}</b><small></small><i></i></button>`).join(''); cards = [...$('cards').querySelectorAll('.card')]; cards.forEach((c, i) => c.u = mine[i]); $('cards').style.setProperty('--n', mine.length); $('cards').style.setProperty('--h', Math.ceil(mine.length / 2)); $('cards').classList.toggle('two', mine.length > 6);      // 窄螢幕上超過六隊就排兩列
   S.clear(); hoverU = null; plan = null; pings = []; acc = 0; attacked = false; msg = null; fire.intensity = 0; flame.visible = false;
 }
 
@@ -295,25 +295,41 @@ const save = () => window.claude?.hot?.snapshot?.(() => ({ sound, quality, pick:
 $('qual').onclick = () => { quality = quality === 'high' ? 'low' : 'high'; applyQuality(); try { localStorage.setItem('zhanguo.quality', quality); } catch { /* 沙箱裡可能不給存 */ } save(); };
 $('snd').onclick = () => { sound = !sound; $('snd').textContent = '音效：' + (sound ? '開' : '關'); save(); };
 let acts = [];
-function panel(h, p, list, btns, setup) {
-  $('ph').textContent = h; $('ph').className = setup ? 'small' : ''; $('pp').textContent = p; $('pp').hidden = !p; $('pl').innerHTML = (list || []).map(([a, b]) => `<li><b>${a}</b>${b}</li>`).join(''); $('pl').hidden = !list; $('setup').hidden = !setup;
+function panel(h, p, list, btns, setup, army) {
+  $('ph').textContent = h; $('ph').className = setup ? 'small' : ''; $('pp').textContent = p; $('pp').hidden = !p; $('pl').innerHTML = (list || []).map(([a, b]) => `<li><b>${a}</b>${b}</li>`).join(''); $('pl').hidden = !list; $('setup').hidden = !setup || !!army; $('army').hidden = !army;
   acts = btns.map(b => b[1]); $('btns').innerHTML = btns.map((b, i) => `<button data-i="${i}" class="${i ? '' : 'go'}">${b[0]}</button>`).join(''); $('panel').className = setup ? 'set' : ''; $('panel').hidden = false; $('top').hidden = $('hud').hidden = true;
 }
 $('btns').onclick = e => { const b = e.target.closest('button'); if (b) { audio(); acts[b.dataset.i](); } };
 const how = () => touch ? [['點隊伍', '選取；「多選」可加選、框選'], ['點地面、敵軍', '移動，或進攻'], ['長按後拖曳', '拉出陣線的寬度和朝向'], ['拖曳、雙指', '移動視角，縮放和旋轉']]
-  : [['左鍵、拖框', '選取部隊，Shift 加選，Ctrl+A 全選'], ['右鍵', '移動或進攻，Shift 排多個目的地'], ['右鍵拖曳', '拉出陣線的寬度和朝向'], ['WASD、QE', '移動、旋轉視角，滾輪縮放，中鍵轉動'], ['1–7', '選隊伍，連按兩下飛過去'], ['空白鍵、H', '暫停，固守']];
+  : [['左鍵、拖框', '選取部隊，Shift 加選，Ctrl+A 全選'], ['右鍵', '移動或進攻，Shift 排多個目的地'], ['右鍵拖曳', '拉出陣線的寬度和朝向'], ['WASD、QE', '移動、旋轉視角，滾輪縮放，中鍵轉動'], ['1–9', '選隊伍，連按兩下飛過去'], ['空白鍵、H', '暫停，固守']];
 function load(sc) { C.tilt = 0; scen = sc; state = 'title'; paused = false; tween = null; build(); }
 function menu() { load(MALING); Object.assign(C, cam.aspect < .8 ? { x: 2, z: -62, d: 74, yaw: .55 } : { x: 2, z: -66, d: 62, yaw: .55 }); panel('戰國', '', how(), [['自由會戰', setup], ['馬陵之戰', story]]); $('note').hidden = false; }
 function story() { panel('馬陵之戰', '公元前 341 年，魏將龐涓率精銳日夜追趕齊軍，黃昏時走進馬陵山道。你指揮孫臏埋伏在兩側的齊軍。等他們走得夠深，再下令放箭。', null, [['開始埋伏', begin], ['返回', menu]]); }
-function setup() { panel('自由會戰', '', null, [['開戰', begin], ['返回', menu]], true); $('note').hidden = true; choose(); }
+function setup() { panel('自由會戰', '', null, [['開戰', begin], ['編制部隊', army], ['返回', menu]], true); $('note').hidden = true; choose(); }
+/* 我方編制：自己配過就用自己的，否則用預設編制。muster 照目前的選擇重新排出兩軍。 */
+const myArmy = () => pick3.army || autoPicks(pick3.a, pick3.budget);
+function muster() { const mine = myArmy(); load(fieldScenario(pick3.a, pick3.b, pick3.map, { budget: pick3.budget, picks: [mine, null] })); return mine; }
+let lastPick = null;
+function army() { panel('編制部隊', '', null, [['完成', setup], ['預設編制', () => { pick3.army = null; lastPick = null; enlist(); }]], true, true); $('note').hidden = true; enlist(); }
+function enlist() {
+  const mine = muster(), left = pick3.budget - armyCost(mine), n = Object.values(mine).reduce((a, b) => a + b, 0), S = STATES[pick3.a]; save();
+  Object.assign(C, { tilt: 0, x: 0, z: cam.aspect < .8 ? 150 : 128, d: cam.aspect < .8 ? 150 : 100, yaw: 0 });      // 鏡頭對著陣後，讓整支軍隊落在面板上方
+  $('am').innerHTML = `剩 <b>${left.toLocaleString()} 金</b>，已編 <b>${n}／${MAX_UNITS}</b> 隊。${S.general}的主將隊不花錢${S.extra ? '，另有一隊不花錢的後戟' : ''}。`;
+  $('ar').innerHTML = roster(pick3.a).map(t => { const T = TYPES[t], c = mine[t] || 0;
+    return `<b class="${t === S.elite ? 'on' : ''}">${T.name}</b><span>${COST[t][0]} 金・${unitSize(t)} ${T.big ? '車' : T.cav ? '騎' : '人'}</span><button data-t="${t}" data-d="-1" aria-label="減一隊${T.name}" ${c ? '' : 'disabled'}>−</button><output>${c}</output><button data-t="${t}" data-d="1" aria-label="加一隊${T.name}" ${n < MAX_UNITS && COST[t][0] <= left ? '' : 'disabled'}>＋</button>`; }).join('');
+  $('ad').innerHTML = lastPick ? `<b>${TYPES[lastPick].name}</b>　${DESC[lastPick]}` : '點加減號配兵。開戰後步兵排前、弓弩在後、車騎在兩翼，佈陣可以再調。';
+}
+$('ar').onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; audio(); const t = b.dataset.t, mine = { ...myArmy() }; mine[t] = Math.max(0, (mine[t] || 0) + +b.dataset.d); pick3.army = mine; lastPick = t; enlist(); };
 function choose() {
-  const { a, b, map } = pick3, A = STATES[a], B = STATES[b]; load(fieldScenario(a, b, map)); save();
-  const u = w.units[2], cav = u.T.cav, yaw = Math.PI + .55, k = cam.aspect < .8 ? 9 : 5; Object.assign(C, { tilt: 0, x: u.cx + Math.sin(yaw) * k, z: u.cz + Math.cos(yaw) * k, d: cav ? 34 : 27, yaw });
+  const { a, b, map } = pick3, A = STATES[a], B = STATES[b], mine = muster(); save();
+  const u = w.units.find(u => u.side === 0 && u.type === A.elite) || w.units.find(u => u.side === 0), cav = u.T.cav, yaw = Math.PI + .55, k = cam.aspect < .8 ? 9 : 5; Object.assign(C, { tilt: 0, x: u.cx + Math.sin(yaw) * k, z: u.cz + Math.cos(yaw) * k, d: cav ? 34 : 27, yaw });
   const row = (id, cur, off) => { $(id).innerHTML = Object.entries(STATES).map(([k, S]) => `<button data-k="${k}" style="--c:${PAL[k].ui}" aria-pressed="${k === cur}" aria-label="${S.name}" ${k === off ? 'disabled' : ''}>${S.name}</button>`).join(''); };
   row('pa', a, null); row('pb', b, a); $('pm').innerHTML = Object.entries(FIELDS).map(([k, F]) => `<button data-k="${k}" aria-pressed="${k === map}">${F.name}</button>`).join('');
+  $('pg').innerHTML = BUDGETS.map(v => `<button data-k="${v}" aria-pressed="${v === pick3.budget}">${v.toLocaleString()} 金</button>`).join('');
+  $('tg').textContent = (Object.keys(mine).filter(t => mine[t]).map(t => `${TYPES[t].name} ${mine[t]}`).join('、') || '只帶主將隊') + `。花了 ${armyCost(mine).toLocaleString()} 金，敵軍用同樣的軍費。`;
   $('ta').innerHTML = `<b>${A.trait}</b>${A.text}`; $('tb').innerHTML = `<b>${B.trait}</b>${B.text}`; $('tm').textContent = FIELDS[map].text;
 }
-$('setup').onclick = e => { const k = e.target.dataset.k; if (!k) return; const id = e.target.parentNode.id; if (id === 'pa') { if (k === pick3.b) pick3.b = pick3.a; pick3.a = k; } else if (id === 'pb') pick3.b = k; else pick3.map = k; choose(); };
+$('setup').onclick = e => { const k = e.target.dataset.k; if (!k) return; const id = e.target.parentNode.id; if (id === 'pa') { if (k === pick3.b) pick3.b = pick3.a; if (k !== pick3.a) pick3.army = null; pick3.a = k; } else if (id === 'pb') pick3.b = k; else if (id === 'pg') { pick3.budget = +k; if (pick3.army && armyCost(pick3.army) > pick3.budget) pick3.army = null; } else pick3.map = k; choose(); };
 function begin() { multi = lineMode = false; $('keys').hidden = true; if (state !== 'title') build(); state = 'play'; paused = false; attacked = false; $('panel').hidden = true; $('top').hidden = $('hud').hidden = false; fly(view(), 2); if (w.sc.field) { drum(2); tell(`${w.sc.names[1]}軍開始推進。先佈陣，或直接全軍出擊。`, 7); } else tell('魏軍正沿山道走來。先別動，他們還沒發現你。', 6); ui(); }
 function finish() {
   state = 'end'; const r = battleResult(w), tot = w.total, lost = w.log.kills[1], f = lost / tot[0], win = r.winner === 0, F = w.sc.field, [A, B] = w.sc.names, pj = r.armies[1].some(u => u.generalAlive === false), mg = r.armies[0].some(u => u.generalAlive === false), eg = w.units.find(u => u.side && u.general).general;
@@ -414,7 +430,8 @@ function frame(t) {
 if (location.search.includes('debug')) window.__game = { C, R, S, scene, cam, sun, get w() { return w; }, get env() { return env; }, state: () => state, get busy() { return !!tween; } };   // 只給 tools/shots.js 用
 const start = d => {
   if (d && d.sound === false) { sound = false; $('snd').textContent = '音效：關'; }
-  let q = null; try { q = localStorage.getItem('zhanguo.quality'); } catch { /* 沒有本機儲存就用預設 */ } q ||= d && d.quality; if (q === 'high' || q === 'low') quality = q; applyQuality(); if (d && d.pick && STATES[d.pick.a]) Object.assign(pick3, d.pick);
+  let q = null; try { q = localStorage.getItem('zhanguo.quality'); } catch { /* 沒有本機儲存就用預設 */ } q ||= d && d.quality; if (q === 'high' || q === 'low') quality = q; applyQuality(); if (d && d.pick && STATES[d.pick.a] && STATES[d.pick.b] && FIELDS[d.pick.map]) { const p = d.pick, r = roster(p.a), ok = p.army && typeof p.army === 'object' && Object.entries(p.army).every(([t, n]) => r.includes(t) && Number.isInteger(n) && n >= 0) && Object.values(p.army).reduce((s, n) => s + n, 0) <= MAX_UNITS;
+    Object.assign(pick3, { a: p.a, b: p.b, map: p.map, budget: BUDGETS.includes(p.budget) ? p.budget : BUDGETS[1], army: null }); if (ok && armyCost(p.army) <= pick3.budget) pick3.army = p.army; }
   size(); addEventListener('resize', size); menu(); $('load').remove(); requestAnimationFrame(frame);
 };
 const boot = () => window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});

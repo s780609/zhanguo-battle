@@ -97,19 +97,50 @@ const STATES = {
   han:  { name: '韓', general: '暴鳶', elite: 'jinnu', mount: 'qi', trait: '天下勁弩', text: '勁弩射程最遠、最準。近戰很弱，要有人擋在前面。' },
 };
 const FIELDS = { plain: { name: '平原', text: '左右各有一座小丘，佔高處有利。' }, pass: { name: '狹道', text: '中間兩山夾一口，人多也展不開。' }, river: { name: '渡河', text: '只有兩處淺灘好走，在深水裡很吃虧。' } };
-const FOOT = 80, HORSE_N = { beidi: 56, qishe: 56 };        // 步兵每隊人數一律相同，精銳的代價以後放在造價。隊伍寬度照舊，人多了往縱深排
-function fieldArmy(id, side) {
-  const S = STATES[id], E = TYPES[S.elite], f = side ? -1 : 1, face = side ? Math.PI / 2 : -Math.PI / 2, out = [];
-  const add = (type, name, n, files, x, z, extra) => out.push({ type, name, n, files, dx: x * f, z: z * f, face, state: id, ...extra });
-  add('dun', '盾兵', FOOT, 11, 0, 60); add('ji', '戟兵', FOOT, 11, -24, 62); add('dao', '刀兵', FOOT, 11, 24, 62); if (S.extra) add('ji', '後戟', FOOT, 11, 0, 86);
-  const en = HORSE_N[S.elite] || FOOT, horse = E.cav, shot = E.range && !E.mixed && !horse;
-  add(S.elite, '左' + E.name, en, horse ? 7 : shot ? 14 : 10, horse ? -50 : shot ? -19 : -48, shot ? 76 : 64); add(S.elite, '右' + E.name, en, horse ? 7 : shot ? 14 : 10, horse ? 50 : shot ? 19 : 48, shot ? 76 : 64);
-  add('nu', '弩兵', FOOT, 20, 0, shot ? 87 : 74);
-  if (S.mount === 'che') add('che', '戰車', 12, 3, horse ? 29 : 69, horse ? 87 : 72); else add('qi', '騎兵', 40, 7, horse ? 29 : 69, horse ? 87 : 72);
-  add('qi', S.general, 32, 11, 0, S.extra ? 99 : shot ? 98 : 93, { general: S.general });
+/* 自由會戰的選兵：給一筆預算，照 COST 的招募價自己配。可選六種一般兵加本國特色兵，最多 MAX_UNITS 隊；主將隊免費必帶。
+   步兵每隊人數一律相同，精銳貴在造價。隊伍寬度固定，人多往縱深排。 */
+const FOOT = 80, MAX_UNITS = 10, BUDGETS = [1000, 1500, 2000], NUM = '一二三四五六七八九十';
+const unitSize = t => TYPES[t].big ? 12 : t === 'qi' ? 40 : TYPES[t].cav ? 56 : FOOT;
+const roster = id => ['ji', 'dao', 'dun', 'nu', 'qi', 'che', STATES[id].elite];
+const armyCost = p => Object.entries(p).reduce((s, [t, n]) => s + COST[t][0] * n, 0);
+/* 電腦的編制，也是「預設編制」：先湊齊各兵種，錢還夠就把重複的一般兵換成特色兵或車騎 */
+function autoPicks(id, budget) {
+  const S = STATES[id], order = ['dun', 'ji', 'dao', S.elite, 'nu', S.mount, S.elite, 'nu', 'ji', 'dao', S.elite, S.mount, 'dun'], p = {}; let left = budget, n = 0;
+  for (let pass = 0; pass < 3; pass++) for (const t of order) if (n < MAX_UNITS && COST[t][0] <= left) { p[t] = (p[t] || 0) + 1; left -= COST[t][0]; n++; }
+  /* 隊數滿了錢還有剩：先把重複的一般兵升成特色兵，再把重複的隊伍換成更貴的車騎，直到換不動。每種一般兵至少留一隊，特色兵至少留三隊（本來不到三隊就全留），車騎合計最多四隊（特色兵是騎兵的國家五隊）、非特色的每種最多三隊。 */
+  const cap = TYPES[S.elite].cav ? 5 : 4, cavs0 = () => Object.keys(p).reduce((s, t) => s + (TYPES[t].cav ? p[t] : 0), 0);
+  for (const from of ['ji', 'dao', 'nu', 'dun']) { const d = COST[S.elite][0] - COST[from][0]; while (p[from] > 1 && d > 0 && d <= left && !(TYPES[S.elite].cav && cavs0() >= cap)) { p[from]--; p[S.elite]++; left -= d; } }      // 先把重複的一般兵升成特色兵
+  const keep = Math.min(3, p[S.elite] || 0), cavs = () => Object.keys(p).reduce((s, t) => s + (TYPES[t].cav ? p[t] : 0), 0);
+  for (let k = 0; k < 40; k++) { let best = null;
+    for (const from of ['dun', 'dao', 'ji', 'nu', S.elite, 'qi']) for (const to of [S.elite, S.mount, 'qi', 'che']) { const d = COST[to][0] - COST[from][0];
+      if (to === from || d <= 0 || d > left || !(p[from] > (from === S.elite ? keep : 1))) continue;
+      if (TYPES[to].cav && (to !== S.elite && (p[to] || 0) >= 3 || !TYPES[from].cav && cavs() >= cap)) continue;
+      if (!best || d > best.d) best = { from, to, d }; }
+    if (!best) break; p[best.from]--; p[best.to] = (p[best.to] || 0) + 1; left -= best.d; }
+  return p;
+}
+/* 把一份編制排成陣：近戰步兵在前，弓弩在後，車騎放兩翼（步兵排不下才自己成排），主將殿後。全部以我方座標算，敵方鏡射。 */
+function fieldArmy(id, side, picks) {
+  const S = STATES[id], f = side ? -1 : 1, face = side ? Math.PI / 2 : -Math.PI / 2, out = [], list = [];
+  for (const t of roster(id)) for (let i = 0; i < (picks[t] || 0) && list.length < MAX_UNITS; i++) list.push({ type: t });
+  const seen = {}; for (const u of list) { const all = list.filter(v => v.type === u.type).length; seen[u.type] = (seen[u.type] || 0) + 1; u.name = TYPES[u.type].name + (all > 1 ? NUM[seen[u.type] - 1] : ''); }
+  if (S.extra) list.push({ type: 'ji', name: '後戟' });
+  for (const u of list) { const T = TYPES[u.type]; u.n = unitSize(u.type); u.files = T.big ? 3 : T.cav ? 7 : T.arm === 'bow' ? 20 : 11; u.w = u.files * T.gap; u.d = Math.ceil(u.n / u.files) * T.gap; }
+  const melee = list.filter(u => !TYPES[u.type].cav && TYPES[u.type].arm !== 'bow'), shots = list.filter(u => TYPES[u.type].arm === 'bow'), cav = list.filter(u => TYPES[u.type].cav);
+  const wings = [cav.splice(0, 1), cav.splice(0, 1)]; wings[0].push(...cav.splice(0, 1)); wings[1].push(...cav.splice(0, 1));      // 前四隊車騎分到左右兩翼，各自前後疊；再多的排在中央
+  const rows = [], any = wings[0].length > 0, line = us => { let x = -us.reduce((s, u) => s + u.w + 2, -2) / 2; for (const u of us) { u.x = x + u.w / 2; x += u.w + 2; } rows.push(us); };
+  while (melee.length) line(melee.splice(0, any ? 4 : 5)); while (shots.length) line(shots.splice(0, any ? 2 : 3)); while (cav.length) line(cav.splice(0, 4));
+  const G = { type: 'qi', name: S.general, n: 32, files: 11, general: S.general, x: 0 }; G.w = G.files * TYPES.qi.gap; G.d = Math.ceil(G.n / G.files) * TYPES.qi.gap; rows.push([G]);
+  const half = Math.max(...rows.map(r => r.reduce((s, u) => s + u.w + 2, -2) / 2)), deep = rows.map(r => Math.max(...r.map(u => u.d)));
+  const total = Math.max(deep.reduce((s, d) => s + d + 3, -3), ...wings.map(c => c.reduce((s, u) => s + u.d + 3, -3))), z0 = clamp(101 - total, 22, 55);
+  const put = (u, z) => out.push({ type: u.type, name: u.name, n: u.n, files: u.files, dx: u.x * f, z: (z + u.d / 2) * f, face, state: id, ...(u.general ? { general: u.general } : {}) });
+  let z = z0; rows.forEach((r, i) => { for (const u of r) put(u, z); z += deep[i] + 3; });
+  wings.forEach((c, i) => { let z = z0; for (const u of c) { u.x = (half + 3 + u.w / 2) * (i ? -1 : 1); put(u, z); z += u.d + 3; } });
+  out.push(out.splice(out.findIndex(u => u.general), 1)[0]);      // 主將隊排在名單最後
   return { side, units: out };
 }
-const fieldScenario = (a, b, map) => ({ field: true, map, names: [STATES[a].name, STATES[b].name], states: [a, b], bounds: { x0: -84, x1: 84, z0: -104, z1: 104 }, armies: [fieldArmy(a, 0), fieldArmy(b, 1)] });
+const fieldScenario = (a, b, map, opt = {}) => { const budget = opt.budget || BUDGETS[1], picks = opt.picks || [];
+  return { field: true, map, budget, names: [STATES[a].name, STATES[b].name], states: [a, b], bounds: { x0: -84, x1: 84, z0: -104, z1: 104 }, armies: [fieldArmy(a, 0, picks[0] || autoPicks(a, budget)), fieldArmy(b, 1, picks[1] || autoPicks(b, budget))] }; };
 
 function slotPos(i, n, x, z, a, files, gap) {
   const ranks = Math.ceil(n / files), rank = Math.floor(i / files);
@@ -403,4 +434,4 @@ function battleResult(w) {
   const units = s => w.units.filter(u => u.side === s).map(u => ({ type: u.type, name: u.name, start: u.n0, left: u.men.length, routed: u.rout, general: u.general, generalAlive: u.general ? u.men.some(m => m.lead) : null }));
   return { winner: w.over === 'win' ? 0 : w.over === 'lose' ? 1 : null, seconds: Math.round(w.t), trapped: w.trappedAt || 0, armies: [units(0), units(1)] };
 }
-if (typeof module !== 'undefined') module.exports = { edge, chargeOf, COUNTER, GUARD, COST, STATES, FIELDS, fieldScenario, setMap, DT, TYPES, MALING, createBattle, step, spring, orderMove, orderAttack, orderHold, nearestFoe, battleResult, height, road };
+if (typeof module !== 'undefined') module.exports = { BUDGETS, MAX_UNITS, roster, armyCost, autoPicks, unitSize, edge, chargeOf, COUNTER, GUARD, COST, STATES, FIELDS, fieldScenario, setMap, DT, TYPES, MALING, createBattle, step, spring, orderMove, orderAttack, orderHold, nearestFoe, battleResult, height, road };
