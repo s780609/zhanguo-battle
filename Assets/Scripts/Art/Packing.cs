@@ -102,9 +102,8 @@ namespace Zhanguo.Art
             }
             else
             {
-                double run = Math.Min(1, M.V / 2.2);
                 Step = (float)(M.Walk + off * 6);
-                Move = (float)(run * (cav ? -.62 : .62));
+                Move = (float)(Gait(M.V, M.U.T.Speed) * (cav ? -1 : 1));
                 Swing = (float)M.Swing;
                 if (M.Swing > .4) aimUntil = now + 3.5;
                 double want = M.Foe != null || aimUntil > now ? 1 : 0;      // 戒備：眼前有敵人，或剛放過箭
@@ -117,7 +116,14 @@ namespace Zhanguo.Art
             Px = (float)x; Py = (float)h; Pz = (float)-z;
         }
 
-        /// <summary>武卒用哪一級模型：0 最細。k 是離鏡頭的公尺數。</summary>
+        /// <summary>步幅：走路約 .5，全力跑約 1。著色器在 .65 以上改成跑步的姿勢。</summary>
+        private static double Gait(double v, double top)
+        {
+            double k = v / top, walk = .5;
+            return k < walk ? k / walk * .5 : Math.Min(1.05, .5 + (k - walk) / .4 * .5);
+        }
+
+        /// <summary>有模型檔的用哪一級：0 最細。k 是離鏡頭的公尺數。</summary>
         public static int Detail(double k, bool high) => high ? (k < 16 ? 0 : k < 50 ? 1 : 2) : k < 18 ? 1 : 2;
     }
 }

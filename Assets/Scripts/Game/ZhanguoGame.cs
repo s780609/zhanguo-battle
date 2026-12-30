@@ -232,10 +232,25 @@ namespace Zhanguo.Game
             Exposed();
         }
 
-        internal void AttackUnit(List<Unit> us, Unit foe)
+        /// <summary>改成跑步時，再亮一次剛才的落點。</summary>
+        internal void PingAgain()
+        {
+            foreach (Unit u in Picked) if (u.Goal != null) PingAt(u.Goal.Value.X, u.Goal.Value.Z);
+        }
+
+        /// <summary>選取的隊伍在走和跑之間切換：有人在走就全部跑。</summary>
+        internal void Run()
+        {
+            List<Unit> us = Picked.Where(u => u.Goal != null || u.Foe != null).ToList();
+            if (us.Count == 0) { Tell("先下令移動或進攻，再切換跑步。", 3); return; }
+            bool run = us.Any(u => !u.Run);
+            foreach (Unit u in us) Orders.Run(u, run);
+        }
+
+        internal void AttackUnit(List<Unit> us, Unit foe, bool run)
         {
             if (!W.Sprung) { Tell("還沒放箭。先按「放箭」發動伏擊。", 4); return; }
-            Orders.Attack(W, us, foe);
+            Orders.Attack(W, us, foe, run);
             PingAt(foe.Cx, foe.Cz, true);
         }
 
@@ -502,7 +517,7 @@ namespace Zhanguo.Game
                 if (u.Goal != null && !u.Kiting)
                 {
                     Goal g = u.Goal.Value;
-                    if (Plan == null) Ghost(u, g.X, g.Z, u.A, u.Files);
+                    if (Plan == null) Ghost(u, g.X, g.Z, g.A, u.Files);
                     Trail(u.Cx, u.Cz, g.X, g.Z, Gold);
                     foreach (Goal q in u.Queue) { Trail(g.X, g.Z, q.X, q.Z, Gold); g = q; }
                 }

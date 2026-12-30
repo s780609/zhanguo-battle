@@ -1,0 +1,274 @@
+using System;
+using System.Collections.Generic;
+
+namespace Zhanguo.Core
+{
+    /// <summary>命令和行軍：陣形怎麼走、怎麼轉，士兵怎麼跟上，怎麼脫離戰鬥。</summary>
+    public sealed partial class Battle
+    {
+        private const double Quarter = 1.75;      // 去向和朝向差這麼多弧度，才算往後走
+
+        /* ---- 命令 ---- */
+
+        /// <summary>a 是到了以後的朝向，沒給就朝行進的方向。</summary>
+        public void OrderMove(Unit u, double x, double z, double? a = null, int files = 0, bool next = false, bool run = false)
+        {
+            if (u.Rout) return;
+            if (u.Goal == null || u.Foe != null) Leave(u);
+            u.Kiting = false;
+            if (!next) u.Queue.Clear();
+            Center(u, 5);
+            Bounds2 b = Sc.Bounds;
+            x = M.Clamp(x, b.X0 + 4, b.X1 - 4); z = M.Clamp(z, b.Z0 + 4, b.Z1 - 4);
+            double d = M.Hyp(x - u.X, z - u.Z), way = d < .5 ? u.A : M.Atan2(z - u.Z, x - u.X), face = a ?? way;
+            u.Foe = null; u.March = false; u.Run = run;
+            u.Goal = new Goal(x, z, face);
+            u.Back = !u.T.Cav && !run && d < 12 && Off(way, face) > Quarter && Off(u.A, face) < 1;
+            if (files <= 0) return;
+            u.Files = (int)M.Clamp(files, 3, Math.Max(3, (u.Men.Count + 1) / 2));
+            AssignSlots(u);
+        }
+
+        public void OrderAttack(Unit u, Unit foe, bool run = false)
+        {
+            if (u.Rout || foe.Rout) return;
+            if (u.Busy > 2 && !Fighting(u, foe)) Leave(u);
+            u.Goal = null; u.Queue.Clear(); u.Kiting = u.Back = false; u.Foe = foe; u.March = false; u.Run = run;
+        }
+
+        public void OrderHold(Unit u)
+        {
+            if (u.Rout) return;
+            u.Queue.Clear(); u.Kiting = u.Run = u.Back = false; u.Break = 0; u.Goal = null; u.Foe = null; u.X = u.Cx; u.Z = u.Cz;
+            AssignSlots(u);
+        }
+
+        private static double Off(double a, double b) => Math.Abs(M.AngDiff(a - b));
+
+        /// <summary>陣形的定位點離實際的人太遠，就拉回來。</summary>
+        private static void Center(Unit u, double far)
+        {
+            if (M.Hyp(u.X - u.Cx, u.Z - u.Cz) > far) { u.X = u.Cx; u.Z = u.Cz; }
+        }
+
+        private static bool Fighting(Unit u, Unit foe)
+        {
+            foreach (Man m in u.Men) if (m.Foe != null && m.Foe.U == foe) return true;
+            return false;
+        }
+
+        /// <summary>正在肉搏的隊伍不能說走就走：先面向敵人邊擋邊退幾秒。旁邊有友軍也在打，就快得多。</summary>
+        private void Leave(Unit u)
+        {
+            if (u.Busy < 3 || u.Break > 0) return;
+            u.Break = u.T.Cav ? Pace.BreakCav : Pace.BreakFoot;
+            foreach (Unit v in Units)
+                if (v != u && v.Side == u.Side && v.Live && v.Busy > 2 && v.Break <= 0 && u.Dist(v) < 35) { u.Break *= Pace.Cover; break; }
+        }
+
+        /* ---- 陣形 ---- */
+
+        /// <summary>這一隊現在的步速（每秒公尺）。</summary>
+        private static double Stride(Unit u) => u.T.Speed * (u.Running ? Pace.Run : u.T.Cav ? Pace.WalkCav : Pace.Walk);
+
+        private void Tire(Unit u, int busy, bool going)
+        {
+            if (u.Tired >= 1) u.Spent = true; else if (u.Tired < Pace.Spent) u.Spent = false;
+            double k = u.Running ? (1 + u.T.Armor) / (u.T.Cav ? Pace.RunCav : Pace.RunFoot) : busy > 2 ? 1 / Pace.Fight : -1 / (going ? Pace.RestWalk : Pace.RestStand);
+            u.Tired = M.Clamp(u.Tired + k * Dt, 0, 1);
+        }
+
+        /// <summary>轉向：角度小就慢慢偏，角度大就重新排位、原地轉身，再往前走。</summary>
+        private static void Steer(Unit u, double way)
+        {
+            double off = M.AngDiff(way - u.A);
+            if (Math.Abs(off) > .35) { u.A = way; AssignSlots(u); }
+            else u.A += M.Clamp(off, -.4 * Dt, .4 * Dt);
+        }
+
+        private void Advance(Unit u, int busy)
+        {
+            UnitType t = u.T;
+            int n = u.Men.Count;
+            bool was = u.Running;
+            u.Running = false;
+            if (u.Wait > 0) { u.Wait -= Dt; if (busy == 0) return; }
+            if (u.March)
+            {
+                // 沿山道行軍
+                u.MarchZ += 3.1 * Dt; u.Z = u.MarchZ; u.X = Map.Road(u.Z); u.A = Map.RoadAngle(u.Z);
+                return;
+            }
+            if (u.Foe != null && (u.Foe.Rout || u.Foe.Men.Count == 0)) OrderHold(u);
+            if ((u.Ai || u.Auto) && Sprung && (u.Think -= Dt) < 0)
+            {
+                u.Think = 1;
+                Unit f = u.Foe == null ? NearestFoe(u, true) : null;
+                if (f != null)
+                {
+                    if (u.Ai && t.Range <= 0 && u.Files < 8) { u.Files = Math.Min(10, (int)Math.Ceiling(Math.Sqrt(n * 1.6))); AssignSlots(u); }
+                    OrderAttack(u, f);
+                }
+            }
+            if (t.Kite && u.Ammo > 0 && Tick % 15 == 0 && !u.Stand && (u.Goal == null || u.Kiting)) Kite(u);
+            if (u.Break > 0)
+            {
+                u.Break -= Dt;
+                Unit f = NearestFoe(u);
+                Tire(u, busy, true);
+                if (f == null) { u.Break = 0; return; }
+                double k = Math.Max(.1, u.Dist(f)), v = Stride(u) * .45 * Dt;
+                Center(u, 3);
+                u.X += (u.Cx - f.Cx) / k * v; u.Z += (u.Cz - f.Cz) / k * v;
+                return;
+            }
+            bool attack = u.Foe != null;
+            double gx, gz;
+            if (attack)
+            {
+                gx = u.Foe.Cx; gz = u.Foe.Cz;
+                if (t.Range > 0 && u.Ammo > 0 && u.Dist(u.Foe) < t.Range * .8)
+                {
+                    if (busy < 3) Steer(u, M.Atan2(gz - u.Cz, gx - u.Cx));
+                    u.X += (u.Cx - u.X) * .02; u.Z += (u.Cz - u.Z) * .02;
+                    Tire(u, busy, false);
+                    return;
+                }
+            }
+            else if (u.Goal != null) { gx = u.Goal.Value.X; gz = u.Goal.Value.Z; }
+            else { Tire(u, busy, false); return; }
+            bool via = busy < 3 && Map.Detour(u.X, u.Z, gx, gz, out double vx, out double vz) && Set(ref gx, vx) && Set(ref gz, vz);
+            double dx = gx - u.X, dz = gz - u.Z, d = M.Hyp(dx, dz), lag = M.Hyp(u.X - u.Cx, u.Z - u.Cz);
+            bool rush = attack && u.Dist(u.Foe) < (t.Cav ? Pace.ChargeCav : Pace.ChargeFoot);
+            u.Running = (u.Run || rush) && !u.Spent && !(attack && busy > 2 && !was);
+            Tire(u, busy, true);
+            if (u.Spent) u.Running = false;
+            if (!u.Back && d > .5 && !(attack && busy > 2)) Steer(u, attack && !via ? M.Atan2(gz - u.Cz, gx - u.Cx) : M.Atan2(dz, dx));
+            double step = (attack && busy > 2 ? .7 : Stride(u) * (u.Back ? Pace.BackStep : 1)) * (lag > (t.Big ? 7 : t.Cav ? 5 : 3) ? .3 : 1) * u.Slow * Map.WoodSpeed(t, u.X, u.Z) * Dt;
+            if (d > step) { u.X += dx / d * step; u.Z += dz / d * step; return; }
+            u.X = gx; u.Z = gz;
+            if (via || attack) return;
+            double face = u.Goal.Value.A;
+            u.Goal = null; u.Back = false;
+            if (u.Queue.Count > 0) { Goal q = u.Queue[0]; u.Queue.RemoveAt(0); OrderMove(u, q.X, q.Z, q.A, 0, true, u.Run); return; }
+            bool turn = Off(face, u.A) > .35;
+            u.A = face; u.Run = false;
+            if (turn) AssignSlots(u);
+        }
+
+        private static bool Set(ref double to, double v) { to = v; return true; }
+
+        /// <summary>騎射：敵人靠近就拉開。</summary>
+        private void Kite(Unit u)
+        {
+            Unit f = NearestFoe(u);
+            if (f == null || f.T.Cav || u.Dist(f) >= 25) return;
+            Bounds2 b = Sc.Bounds;
+            double k = M.Hyp(u.Cx - f.Cx, u.Cz - f.Cz);
+            if (k == 0) k = 1;
+            double ax = u.Cx + (u.Cx - f.Cx) / k * 26, az = u.Cz + (u.Cz - f.Cz) / k * 26, dz = u.Cz - f.Cz;
+            if (ax < b.X0 + 8 || ax > b.X1 - 8) az += (dz < 0 ? -1 : 1) * 22;
+            if (az < b.Z0 + 8 || az > b.Z1 - 8) ax += (u.Cx > 0 ? -1 : 1) * 40;
+            OrderMove(u, M.Clamp(ax, b.X0 + 8, b.X1 - 8), M.Clamp(az, b.Z0 + 8, b.Z1 - 8), null, 0, false, true);
+            u.Kiting = true;
+        }
+
+        /* ---- 士兵 ---- */
+
+        /// <summary>離站位這麼近就不必轉身，挪一下就好。</summary>
+        private static double Slip(UnitType t) => t.Big ? 1.4 : t.Cav ? 1 : .6;
+
+        /// <summary>
+        /// 往目標走一步。free 是可以橫著、倒著走（肉搏、倒退時）；否則人要先轉過去才走，馬和車只能往前，邊走邊轉。
+        /// </summary>
+        private double MoveMan(Man m, double tx, double tz, double speed, bool free)
+        {
+            UnitType t = m.U.T;
+            double dx = tx - m.X, dz = tz - m.Z, d = M.Hyp(dx, dz);
+            if (d < .06) return d;
+            double v = Math.Min(speed * Dt, d * .16);
+            dx /= d; dz /= d;
+            if (!free)
+            {
+                double off = Off(M.Atan2(dz, dx), m.A);
+                if (d <= Slip(t)) { if (off > .8) v = Math.Min(v, .8 * Dt); }
+                else if (t.Cav) { v *= off < .5 ? 1 : Math.Max(.2, M.Cos(off)); dx = M.Cos(m.A); dz = M.Sin(m.A); }
+                else if (off > 1) v = Math.Min(v, .5 * Dt);
+            }
+            double nh = Map.Height(m.X + dx * v, m.Z + dz * v), slope = (nh - m.H) / v;
+            double f = M.Clamp(1 - slope * .75, .4, 1.15) * m.U.Slow * (Map.HasRiver ? 1 - .6 * Map.Deep(m.X, m.Z) : 1) * Map.WoodSpeed(t, m.X, m.Z);
+            m.X += dx * v * f; m.Z += dz * v * f;
+            return d;
+        }
+
+        /// <summary>轉身。馬和戰車轉得慢。</summary>
+        private static void Turn(Man m, double face)
+        {
+            double off = M.AngDiff(face - m.A), most = (m.U.T.Big ? 1 : m.U.T.Cav ? 2.2 : 6) * Dt;
+            m.A += M.Clamp(off * .2, -most, most);
+        }
+
+        private void StepMen(Unit u)
+        {
+            int n = u.Men.Count;
+            UnitType t = u.T;
+            bool moving = u.Goal != null || u.Break > 0, ranged = t.Range > 0 && u.Ammo > 0;
+            double sight = u.March || u.Hidden ? 0 : moving ? t.Reach : u.Foe != null && !ranged ? 9.5 : u.Busy > 2 ? 5.5 : 4, ex = 0, ez = 0;
+            if (u.Rout)
+            {
+                Unit f = NearestFoe(u);
+                if (f != null) { ex = u.Cx - f.Cx; ez = u.Cz - f.Cz; Norm(ref ex, ref ez); }
+                double hz = u.Cz + (u.Side == 1 ? -14 : 14);
+                ex += (Map.Road(hz) - u.Cx) * .06; ez += u.Side == 1 ? -1.3 : 1.3;
+                Norm(ref ex, ref ez);
+            }
+            Unit mark = null;
+            if (ranged && u.Fire && (!moving || t.Kite) && u.Break <= 0 && Sprung && u.Wait <= 0 && u.Busy < Math.Max(3, n * .12))
+            {
+                // 被近身纏住（一成多的人在肉搏）就放不了箭
+                if (u.Foe != null && u.Dist(u.Foe) < t.Range) mark = u.Foe;
+                else { Unit f = NearestFoe(u); if (f != null && u.Dist(f) < t.Range) mark = f; }
+                if (mark != null && u.Foe == null && !moving && u.Busy < 3)
+                {
+                    double want = M.Atan2(mark.Cz - u.Cz, mark.Cx - u.Cx);
+                    if (Off(want, u.A) > 1.15) { u.A = want; AssignSlots(u); }
+                }
+            }
+            double pace = Stride(u) * 1.25 + .3;
+            for (int i = 0; i < n; i++)
+            {
+                Man m = u.Men[i];
+                m.Cd -= Dt; m.Swing = Math.Max(0, m.Swing - Dt * 3);
+                if (u.Rout) { m.Foe = null; Turn(m, M.Atan2(ez, ex)); MoveMan(m, m.X + ex * 9, m.Z + ez * 9, t.Speed * 1.15, false); continue; }
+                if (m.Foe != null && (m.Foe.Hp <= 0 || m.Foe.Gone)) m.Foe = null;
+                if ((m.Id + Tick) % 7 == 0) m.Foe = sight > 0 ? FindFoe(m, sight) : null;
+                double? look = null;
+                double tx = 0, tz = 0, sp = pace;
+                if (m.Foe != null)
+                {
+                    double dx = m.Foe.X - m.X, dz = m.Foe.Z - m.Z, dd = M.Hyp(dx, dz);
+                    look = M.Atan2(dz, dx);
+                    if (dd < t.Reach + (m.Foe.U.T.Cav ? .5 : 0))
+                    {
+                        if (m.Cd <= 0) Strike(m, m.Foe, false);
+                        if (!moving) { Turn(m, look.Value); continue; }
+                    }
+                    tx = m.Foe.X; tz = m.Foe.Z; sp = t.Speed * (t.Cav ? Pace.Run : .62);
+                }
+                else if (mark != null && m.Cd <= 0) Shoot(m, mark);
+                if (m.Foe == null || moving) SlotPos(i, n, u.X, u.Z, u.A, u.Files, t.Gap, out tx, out tz);
+                bool facing = u.Back || u.Break > 0;      // 面向敵人倒退
+                double d = MoveMan(m, tx, tz, sp, facing || (m.Foe != null && !moving && !t.Cav));
+                if (moving && !facing) look = null;      // 走開的時候看路，不回頭
+                Turn(m, look ?? (d > Slip(t) && !facing ? M.Atan2(tz - m.Z, tx - m.X) : mark != null ? M.Atan2(mark.Cz - m.Z, mark.Cx - m.X) : u.A));
+            }
+        }
+
+        private static void Norm(ref double x, ref double z)
+        {
+            double l = M.Hyp(x, z);
+            if (l == 0) l = 1;
+            x /= l; z /= l;
+        }
+    }
+}

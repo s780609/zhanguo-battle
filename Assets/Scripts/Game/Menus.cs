@@ -28,7 +28,7 @@ namespace Zhanguo.Game
             page.style.width = Length.Percent(100); page.style.maxWidth = 460;
         }
 
-        private static readonly (string, string)[] How = { ("左鍵、拖框", "選取部隊，Shift 加選，Ctrl+A 全選"), ("右鍵", "移動或進攻，Shift 排多個目的地"), ("右鍵拖曳", "拉出陣線的寬度和朝向"), ("WASD、QE", "移動、旋轉視角，滾輪縮放，中鍵轉動"), ("1–9", "選隊伍，連按兩下飛過去"), ("空白鍵、H", "暫停，固守"), ("F11", "全螢幕、視窗") };
+        private static readonly (string, string)[] How = { ("左鍵、拖框", "選取部隊，Shift 加選，Ctrl+A 全選"), ("右鍵", "移動或進攻，Shift 排多個目的地"), ("連按兩下右鍵", "用跑的。R 鍵切換走和跑，跑步耗體力"), ("右鍵拖曳", "拉出陣線的寬度和朝向"), ("WASD、QE", "移動、旋轉視角，滾輪縮放，中鍵轉動"), ("1–9", "選隊伍，連按兩下飛過去"), ("空白鍵、H", "暫停，固守"), ("F11", "全螢幕、視窗") };
 
         private void Rows(VisualElement parent, IEnumerable<(string, string)> rows)
         {
@@ -37,7 +37,7 @@ namespace Zhanguo.Game
                 VisualElement r = Row(parent);
                 r.style.paddingTop = r.style.paddingBottom = 3;
                 Label k = Text(r, a, 15, bold), v = Text(r, b, 15, plain);
-                k.style.width = 105;
+                k.style.width = 118;
                 k.style.color = Gilt;
                 v.style.flexShrink = 1;
                 v.style.whiteSpace = WhiteSpace.Normal;

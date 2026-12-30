@@ -31,7 +31,14 @@ namespace Zhanguo.Core
     public static class Pace
     {
         public const double Dt = 1.0 / 30;
-        public const double Melee = .2, Swing = 2.3, Bolt = .5, Reload = 8.5, Move = .78, Calm = .09;
+        public const double Melee = .2, Swing = 2.3, Bolt = .5, Reload = 8.5, Calm = .09;
+        // 步伐：每秒公尺數是兵種的 Speed 乘上這些。Speed 是全力奔跑的速度。
+        public const double Walk = .5, WalkCav = .37, Run = .9, BackStep = .5;
+        // 體力：連續跑幾秒會累垮、近戰幾秒、站著和走路幾秒恢復。Spent 以下才能再跑。
+        public const double RunFoot = 38, RunCav = 55, Fight = 170, RestStand = 70, RestWalk = 200, Spent = .55;
+        public const double TiredHit = 10, TiredSlow = .3;
+        // 攻擊時離多近開始衝；脫離戰鬥要幾秒，有友軍在旁邊接戰就乘 Cover
+        public const double ChargeFoot = 24, ChargeCav = 48, BreakFoot = 4, BreakCav = 2, Cover = .5;
         // 士氣 = 100 − 折損比例 × Loss − min(壓力, Cap)，低於 RoutAt 並撐不過 RoutHold 秒就潰逃。
         // 壓力最大時約折損六成才會潰；完全沒壓力要折損九成。主將還在的將軍隊，折損與壓力都只算 Guard 成。
         public const double Loss = 95, Cap = 28, RoutAt = 14, RoutHold = 5, Waver = 42, RallyDist = 30, RallyWait = 7, Guard = .6;

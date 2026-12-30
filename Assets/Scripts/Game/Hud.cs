@@ -21,7 +21,7 @@ namespace Zhanguo.Game
         private readonly Font plain = Kit.Font("NotoSansTC-Regular"), bold = Kit.Font("NotoSansTC-Bold"), serif = Kit.Font("NotoSerifTC-Black");
         private readonly VisualElement root, tagLayer, box, info, keys, top, bar, barFill, hud, cards;
         private readonly Label left, right, say;
-        private readonly Button main, hold, pause, fast, help, quality, again, menu, screen;
+        private readonly Button main, hold, run, pause, fast, help, quality, again, menu, screen;
         private readonly List<Tag> tags = new List<Tag>();
         private readonly List<CardView> cardViews = new List<CardView>();
         private readonly Texture2D sword;
@@ -115,6 +115,7 @@ namespace Zhanguo.Game
             main.style.fontSize = 18;
             main.style.paddingLeft = main.style.paddingRight = 22;
             hold = Act("固守", game.Hold);
+            run = Act("跑步", game.Run);
             pause = Act("暫停", () => game.Paused = !game.Paused);
             fast = Act("1 倍速", () => game.Rate = game.Rate == 1 ? 2 : game.Rate == 2 ? .5 : 1);
             help = Act("操作說明", ShowKeys);
@@ -316,6 +317,8 @@ namespace Zhanguo.Game
             bool sprung = w.Sprung, any = game.Picked.Count > 0;
             main.text = sprung ? "全軍出擊" : "放箭";
             Enable(hold, any);
+            Enable(run, any);
+            Pressed(run, game.Picked.Any(u => u.Run && (u.Goal != null || u.Foe != null)));
             Pressed(pause, game.Paused);
             pause.text = game.Paused ? "繼續" : "暫停";
             Pressed(fast, game.Rate != 1);
@@ -344,7 +347,7 @@ namespace Zhanguo.Game
                 bool on = game.Selected.Contains(u);
                 Border(c.Box, 2, on ? Color.white : Color.clear);
                 c.Box.style.backgroundColor = u.Rout || n == 0 ? Gone : Kit.Hex(Palette.Of[u.State].Ui);
-                c.State.text = n == 0 ? "離場" : u.Rout ? "潰逃" : u.Hidden ? $"埋伏 {n}" : u.Morale < Pace.Waver ? $"動搖 {n}" : u.Busy > 2 ? $"交戰 {n}" : u.T.Range > 0 && u.Ammo <= 0 ? $"箭盡 {n}" : w.Map.Wood(u.Cx, u.Cz) > .5 ? $"林中 {n}" : n.ToString();
+                c.State.text = n == 0 ? "離場" : u.Rout ? "潰逃" : u.Hidden ? $"埋伏 {n}" : u.Morale < Pace.Waver ? $"動搖 {n}" : u.Break > 0 ? $"脫戰 {n}" : u.Busy > 2 ? $"交戰 {n}" : u.T.Range > 0 && u.Ammo <= 0 ? $"箭盡 {n}" : w.Map.Wood(u.Cx, u.Cz) > .5 ? $"林中 {n}" : n.ToString();
                 c.Bar.style.width = Length.Percent(n > 0 ? (float)u.Morale : 0);
             }
             Info();
@@ -374,6 +377,7 @@ namespace Zhanguo.Game
             var rows = new List<(string, string)> { ("攻擊", $"{t.Atk}"), ("防禦", $"{t.Def}"), ("減傷", $"{Math.Round(t.Armor * 100)}%"), ("速度", $"{t.Speed}") };
             if (t.Range > 0) { rows.Add(("射程", $"{t.Range}")); rows.Add(("箭", $"{Math.Max(0, u.Ammo)}")); }
             rows.Add(("士氣", $"{Math.Round(u.Morale)}"));
+            rows.Add(("體力", u.Spent ? "力竭" : u.Tired < .3 ? "充沛" : u.Tired < .6 ? "微喘" : "疲憊"));
             rows.Add(("招募", $"{hire}"));
             rows.Add(("維護", $"{keep}"));
             string title = $"{game.Scen.Names[u.Side]} {u.Name}", count = $"{u.Men.Count} / {u.N0}", about = u.General != null ? "親衛重甲耐打，主將還在就幾乎不退。主將陣亡，全軍士氣大跌。" : Units.About[u.Type];

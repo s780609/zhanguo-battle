@@ -63,6 +63,7 @@ float3 ZgAnimate(float3 p, float4 joint, float part, float4 anim)
     float sw = sin(ph) * mv * .75, kn = cos(ph) * mv * 1.5, br = sin(_ZgTime * 1.7 + ph * 2.3) * (1 - min(1, mv * 4));
     float2 J = joint.xy, K = joint.xy - float2(0, joint.w);
     int P = (int)(part + .5);
+    float run = saturate((mv - .6) / .3);      // 跑步：身體前傾、騰空、手臂擺得大
     if (P == 1) p = ZgPitch(p, J, sw);                                      // 大腿
     else if (P == 2) p = ZgPitch(p, J, -sw);
     else if (P == 11) { p = ZgPitch(p, K, -max(0, kn)); p = ZgPitch(p, J, sw); }      // 小腿：往前擺時彎膝
@@ -81,10 +82,11 @@ float3 ZgAnimate(float3 p, float4 joint, float part, float4 anim)
     else if (P == 15) { p = ZgPitch(p, K, -max(0, kn) * .9); p = ZgPitch(p, J, sw * 1.6); }
     else if (P == 16) { p = ZgPitch(p, K, -max(0, -kn) * .9); p = ZgPitch(p, J, -sw * 1.6); }
     else if (P == 6) p = ZgPitch(p, J, -ph * .7);                           // 車輪
-    if (rider > .5) p.y += abs(cos(ph)) * mv * .09;
+    if (rider > .5) { p.y += abs(cos(ph)) * mv * .1; if (P != 4 && P != 5 && P != 15 && P != 16 && P != 6) p = ZgPitch(p, float2(0, 1.1), sin(ph) * .06 * run); }      // 奔馳時前後起伏
     else
     {
-        p.y -= (1 - cos(sw)) * .9;      // 步幅大時身體下沉，後腳才踩得到地
+        if (P != 1 && P != 2 && P != 11 && P != 12 && P != 17 && P != 18) p = ZgPitch(p, float2(0, .9), -.2 * run);
+        p.y += lerp(-(1 - cos(sw)) * .9, abs(cos(ph)) * .11 - .1, run);      // 走路步幅大時身體下沉，後腳才踩得到地；跑步時兩步之間騰空
         if (P != 1 && P != 2 && P != 11 && P != 12) p.y += br * .006;
     }
     p.z = -p.z;

@@ -73,6 +73,21 @@ namespace Zhanguo.Tests
             Assert.That(f.Hidden, Is.False, "屍體留在場上");
         }
 
+        /// <summary>_Anim 的移動量：走路小、跑步大，著色器靠它分出兩種步伐。倒退時腳步相位倒著走。</summary>
+        [Test]
+        public void Walking_and_running_look_different()
+        {
+            foreach (string type in new[] { "ji", "che" })
+            {
+                Man m = Field().Men.First(q => q.U.Type == type);
+                float Move(double speed) { var f = new Figure(m); m.V = speed; f.Update(1, .03, 0); return Math.Abs(f.Move); }
+                bool cav = m.U.T.Cav;
+                Assert.That(Move(0), Is.Zero);
+                Assert.That(Move(cav ? 2.7 : 1.7), Is.InRange(.3, .6));
+                Assert.That(Move(cav ? 6.6 : 3.1), Is.InRange(.85, 1.1));
+            }
+        }
+
         [Test]
         public void Close_ups_use_the_finest_model()
         {

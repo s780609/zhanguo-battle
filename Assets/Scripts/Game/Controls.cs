@@ -28,7 +28,8 @@ namespace Zhanguo.Game
         private Gesture g;
         private Vector2? mouse;
         private Unit lastTap, lastNumber;
-        private float tapTime, numberTime;
+        private float tapTime, numberTime, orderTime;
+        private Vector2 orderAt;
 
         public Controls(ZhanguoGame game) { this.game = game; }
 
@@ -123,7 +124,12 @@ namespace Zhanguo.Game
 
         private void Order(List<Unit> us, Unit at, Vector2 p, bool queue)
         {
-            if (at != null && at.Side == 1) game.AttackUnit(us, at);
+            // 連按兩下右鍵就用跑的。第一下已經下過令，第二下只要改步伐
+            bool twice = Time.unscaledTime - orderTime < .4f && (p - orderAt).magnitude < 14;
+            orderTime = Time.unscaledTime;
+            orderAt = p;
+            if (at != null && at.Side == 1) game.AttackUnit(us, at, twice);
+            else if (twice) { foreach (Unit u in us) Orders.Run(u, true); game.PingAgain(); }
             else if (game.Ground(p, out double x, out double z)) game.MoveTo(us, x, z, queue);
         }
 
@@ -176,6 +182,7 @@ namespace Zhanguo.Game
             game.Rig.Yaw += turn * dt * 1.4;
             if (k.spaceKey.wasPressedThisFrame || k.pKey.wasPressedThisFrame) game.Paused = !game.Paused;
             if (k.hKey.wasPressedThisFrame || k.backspaceKey.wasPressedThisFrame) game.Hold();
+            if (k.rKey.wasPressedThisFrame) game.Run();
             if (k.escapeKey.wasPressedThisFrame) { game.Plan = null; game.Selected.Clear(); }
             int n = -1;
             for (int i = 0; i < 9; i++) if (k[Key.Digit1 + i].wasPressedThisFrame) n = i;

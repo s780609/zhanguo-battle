@@ -23,27 +23,37 @@ namespace Zhanguo.Core
 
         private static void Free(Unit u) => u.Auto = u.Stand = false;
 
-        /// <summary>整群移動，保持彼此的相對位置。queue 為真就排在現有目的地後面。</summary>
-        public static void Move(Battle w, List<Unit> us, double x, double z, bool queue)
+        /// <summary>走或跑。站著的隊伍不變。</summary>
+        public static void Run(Unit u, bool run)
+        {
+            if (u.Rout || u.Goal == null && u.Foe == null) return;
+            u.Run = run;
+            if (run) u.Back = false;
+        }
+
+        /// <summary>整群移動，保持彼此的相對位置，到了就面向去的方向；短距離後退則維持原本的朝向。queue 為真就排在現有目的地後面。</summary>
+        public static void Move(Battle w, List<Unit> us, double x, double z, bool queue, bool run = false)
         {
             var at = new List<Goal>();
             foreach (Unit u in us)
-                at.Add(queue && u.Queue.Count > 0 ? u.Queue[u.Queue.Count - 1] : queue && u.Goal != null ? u.Goal.Value : new Goal(u.Cx, u.Cz));
-            double cx = at.Average(p => p.X), cz = at.Average(p => p.Z);
-            double turn = M.Hyp(x - cx, z - cz) > 5 ? M.AngDiff(M.Atan2(z - cz, x - cx) - MeanAngle(us)) : 0;
+                at.Add(queue && u.Queue.Count > 0 ? u.Queue[u.Queue.Count - 1] : queue && u.Goal != null ? u.Goal.Value : new Goal(u.Cx, u.Cz, u.A));
+            double cx = at.Average(p => p.X), cz = at.Average(p => p.Z), far = M.Hyp(x - cx, z - cz), mean = M.Atan2(at.Sum(p => M.Sin(p.A)), at.Sum(p => M.Cos(p.A)));
+            double turn = far > 5 ? M.AngDiff(M.Atan2(z - cz, x - cx) - mean) : 0;
+            if (far < 12 && !run && Math.Abs(turn) > 1.75 && us.All(u => !u.T.Cav)) turn = 0;
+            // 往回走時各隊的左右位置不變，免得互相穿過去
             double rot = Math.Abs(turn) < 2.1 ? turn : 0, c = M.Cos(rot), s = M.Sin(rot);
             for (int i = 0; i < us.Count; i++)
             {
                 Unit u = us[i];
-                double ox = at[i].X - cx, oz = at[i].Z - cz, tx = x + ox * c - oz * s, tz = z + ox * s + oz * c, a = u.A + rot;
+                double ox = at[i].X - cx, oz = at[i].Z - cz, tx = x + ox * c - oz * s, tz = z + ox * s + oz * c, a = at[i].A + turn;
                 Free(u);
-                if (queue && u.Goal != null) u.Queue.Add(new Goal(tx, tz, a)); else w.OrderMove(u, tx, tz, a);
+                if (queue && u.Goal != null) { u.Queue.Add(new Goal(tx, tz, a)); u.Run |= run; } else w.OrderMove(u, tx, tz, a, 0, false, run);
             }
         }
 
-        public static void Attack(Battle w, List<Unit> us, Unit foe)
+        public static void Attack(Battle w, List<Unit> us, Unit foe, bool run = false)
         {
-            foreach (Unit u in us) { Free(u); w.OrderAttack(u, foe); }
+            foreach (Unit u in us) { Free(u); w.OrderAttack(u, foe, run); }
         }
 
         public static void Hold(Battle w, List<Unit> us)
@@ -100,9 +110,9 @@ namespace Zhanguo.Core
             return result;
         }
 
-        public static void Apply(Battle w, List<LineSlot> plan)
+        public static void Apply(Battle w, List<LineSlot> plan, bool run = false)
         {
-            foreach (LineSlot o in plan) { Free(o.U); w.OrderMove(o.U, o.X, o.Z, o.A, o.Files); }
+            foreach (LineSlot o in plan) { Free(o.U); w.OrderMove(o.U, o.X, o.Z, o.A, o.Files, false, run); }
         }
     }
 }

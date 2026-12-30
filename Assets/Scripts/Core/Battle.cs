@@ -28,6 +28,12 @@ namespace Zhanguo.Core
         public string Type, Name, State, General;
         public UnitType T;
         public double X, Z, A, Cx, Cz, Stress, Morale = 100, Wait, Slow = 1, Think, Low, RoutT, MarchZ;
+        /// <summary>疲勞，0 是精神飽滿，1 是跑不動。</summary>
+        public double Tired;
+        /// <summary>還要幾秒才脫離得了戰鬥。</summary>
+        public double Break;
+        /// <summary>Run：下令用跑的。Running：現在真的在跑（累垮了或還沒動就不是）。Back：面向敵人倒退。</summary>
+        public bool Run, Running, Back, Spent;
         public List<Man> Men = new List<Man>();
         public Goal? Goal;
         public readonly List<Goal> Queue = new List<Goal>();
@@ -67,7 +73,7 @@ namespace Zhanguo.Core
     /// <summary>
     /// 戰鬥模擬核心：不碰畫面。建構後每 1/30 秒呼叫 Step()，結束後用 Result() 取回倖存者。
     /// </summary>
-    public sealed class Battle
+    public sealed partial class Battle
     {
         private const double Dt = Pace.Dt;
         private const int Cell = 5, GridN = 400;
@@ -157,35 +163,6 @@ namespace Zhanguo.Core
 
         /* ---- 命令 ---- */
 
-        public void OrderMove(Unit u, double x, double z, double? a = null, int files = 0, bool next = false)
-        {
-            if (u.Rout) return;
-            u.Kiting = false;
-            if (!next) u.Queue.Clear();
-            if (M.Hyp(u.X - u.Cx, u.Z - u.Cz) > 5) { u.X = u.Cx; u.Z = u.Cz; }
-            Bounds2 b = Sc.Bounds;
-            u.Foe = null;
-            u.Goal = new Goal(M.Clamp(x, b.X0 + 4, b.X1 - 4), M.Clamp(z, b.Z0 + 4, b.Z1 - 4));
-            if (a != null) u.A = a.Value;
-            if (files > 0) u.Files = (int)M.Clamp(files, 3, Math.Max(3, (u.Men.Count + 1) / 2));
-            AssignSlots(u);
-        }
-
-        public void OrderAttack(Unit u, Unit foe)
-        {
-            if (u.Rout || foe.Rout) return;
-            u.Goal = null; u.Queue.Clear(); u.Kiting = false; u.Foe = foe; u.March = false;
-            u.A = M.Atan2(foe.Cz - u.Cz, foe.Cx - u.Cx);
-            AssignSlots(u);
-        }
-
-        public void OrderHold(Unit u)
-        {
-            if (u.Rout) return;
-            u.Queue.Clear(); u.Kiting = false; u.Goal = null; u.Foe = null; u.X = u.Cx; u.Z = u.Cz;
-            AssignSlots(u);
-        }
-
         public Unit NearestFoe(Unit u, bool spread = false)
         {
             Unit best = null;
@@ -271,64 +248,7 @@ namespace Zhanguo.Core
                 }
                 return;
             }
-            UnitType t = u.T;
-            if (u.Wait > 0) { u.Wait -= Dt; if (busy == 0) return; }
-            if (u.March)
-            {
-                // 沿山道行軍
-                u.MarchZ += 3.1 * Dt; u.Z = u.MarchZ; u.X = Map.Road(u.Z); u.A = Map.RoadAngle(u.Z);
-                return;
-            }
-            if (u.Foe != null && (u.Foe.Rout || u.Foe.Men.Count == 0)) { u.Foe = null; OrderHold(u); }
-            if ((u.Ai || u.Auto) && Sprung && (u.Think -= Dt) < 0)
-            {
-                u.Think = 1;
-                Unit f = u.Foe == null ? NearestFoe(u, true) : null;
-                if (f != null)
-                {
-                    if (u.Ai && t.Range <= 0 && u.Files < 8) u.Files = Math.Min(10, (int)Math.Ceiling(Math.Sqrt(n * 1.6)));
-                    OrderAttack(u, f);
-                }
-            }
-            if (t.Kite && u.Ammo > 0 && Tick % 15 == 0 && !u.Stand && (u.Goal == null || u.Kiting)) Kite(u);
-            double gx, gz;
-            if (u.Foe != null)
-            {
-                gx = u.Foe.Cx; gz = u.Foe.Cz;
-                double want = M.Atan2(gz - u.Cz, gx - u.Cx);
-                if (busy < 3 && Math.Abs(M.AngDiff(want - u.A)) > .3) { u.A = want; AssignSlots(u); }
-                if (t.Range > 0 && u.Ammo > 0 && u.Dist(u.Foe) < t.Range * .8) { u.X += (u.Cx - u.X) * .02; u.Z += (u.Cz - u.Z) * .02; return; }
-            }
-            else if (u.Goal != null) { gx = u.Goal.Value.X; gz = u.Goal.Value.Z; }
-            else return;
-            bool via = busy < 3 && Map.Detour(u.X, u.Z, gx, gz, out double vx, out double vz) && Set(ref gx, vx) && Set(ref gz, vz);
-            double dx = gx - u.X, dz = gz - u.Z, d = M.Hyp(dx, dz), lag = M.Hyp(u.X - u.Cx, u.Z - u.Cz);
-            double step = (u.Foe != null && busy > 2 ? .7 : t.Speed * Pace.Move * .88) * (lag > (t.Big ? 9 : 4.5) ? .3 : 1) * u.Slow * Map.WoodSpeed(t, u.X, u.Z) * Dt;
-            if (d <= step)
-            {
-                u.X = gx; u.Z = gz;
-                if (via) return;
-                u.Goal = null;
-                if (u.Queue.Count > 0) { Goal q = u.Queue[0]; u.Queue.RemoveAt(0); OrderMove(u, q.X, q.Z, q.A, 0, true); }
-            }
-            else { u.X += dx / d * step; u.Z += dz / d * step; }
-        }
-
-        private static bool Set(ref double to, double v) { to = v; return true; }
-
-        /// <summary>騎射：敵人靠近就拉開。</summary>
-        private void Kite(Unit u)
-        {
-            Unit f = NearestFoe(u);
-            if (f == null || f.T.Cav || u.Dist(f) >= 25) return;
-            Bounds2 b = Sc.Bounds;
-            double k = M.Hyp(u.Cx - f.Cx, u.Cz - f.Cz);
-            if (k == 0) k = 1;
-            double ax = u.Cx + (u.Cx - f.Cx) / k * 26, az = u.Cz + (u.Cz - f.Cz) / k * 26, dz = u.Cz - f.Cz;
-            if (ax < b.X0 + 8 || ax > b.X1 - 8) az += (dz < 0 ? -1 : 1) * 22;
-            if (az < b.Z0 + 8 || az > b.Z1 - 8) ax += (u.Cx > 0 ? -1 : 1) * 40;
-            u.Goal = new Goal(M.Clamp(ax, b.X0 + 8, b.X1 - 8), M.Clamp(az, b.Z0 + 8, b.Z1 - 8));
-            u.Kiting = true; u.Foe = null;
+            Advance(u, busy);
         }
 
         private Man FindFoe(Man m, double sight)
@@ -382,12 +302,12 @@ namespace Zhanguo.Core
             UnitType a = m.U.T, d = o.U.T;
             int dir = SideOf(o, m.X, m.Z);
             double up = M.Clamp((m.H - o.H) * 7, -12, 12), merit = m.U.State == "qin" ? Math.Min(10, Merit[m.U.Side] / 16.0) : 0;
-            double ch = M.Clamp(35 + a.Atk + merit - (Map.Deep(m.X, m.Z) * 10 - Map.Deep(o.X, o.Z) * 14) + up + (m.Lead ? 25 : 0) - d.Def * DefByDir[dir], 8, 92);
+            double ch = M.Clamp(35 + a.Atk + merit - m.U.Tired * Pace.TiredHit - (Map.Deep(m.X, m.Z) * 10 - Map.Deep(o.X, o.Z) * 14) + up + (m.Lead ? 25 : 0) - d.Def * DefByDir[dir], 8, 92);
             bool rush = a.Cav && m.V > 4.5;
             double trees = rush ? Math.Max(Map.Wood(m.X, m.Z), Map.Wood(o.X, o.Z)) : 0;
             double charge = rush ? Map.WoodCharge(Counter.ChargeOf(a, d, dir), trees) : 1;
             bool braced = rush && charge < a.Charge - .2;
-            m.Swing = 1; m.Cd = Pace.Swing * (.8 + random() * .4);
+            m.Swing = 1; m.Cd = Pace.Swing * (.8 + random() * .4) * (1 + m.U.Tired * Pace.TiredSlow) * (m.U.Break > 0 ? 1.6 : 1);
             if (random() * 100 > ch && (!rush || braced)) return;      // 衝鋒必中，除非撞上正面架好的槍矛，或在樹林裡
             if (rush) o.U.Stress += 32 * charge * (a.Big ? 3 : 1) / o.U.N0;
             Hurt(o, Pace.Melee * a.Dmg * (.8 + random() * .4) * (1 - d.Armor) * charge * Counter.Edge(a, d), dir, false);
@@ -512,16 +432,6 @@ namespace Zhanguo.Core
             a.RemoveAt(k);
         }
 
-        private double MoveMan(Man m, double tx, double tz, double speed)
-        {
-            double dx = tx - m.X, dz = tz - m.Z, d = M.Hyp(dx, dz);
-            if (d < .06) return d;
-            double v = Math.Min(speed * Dt, d * .16), nh = Map.Height(m.X + dx / d * v, m.Z + dz / d * v), slope = (nh - m.H) / v;
-            double f = M.Clamp(1 - slope * .75, .4, 1.15) * m.U.Slow * (Map.HasRiver ? 1 - .6 * Map.Deep(m.X, m.Z) : 1) * Map.WoodSpeed(m.U.T, m.X, m.Z);
-            m.X += dx / d * v * f; m.Z += dz / d * v * f;
-            return d;
-        }
-
         public void Step()
         {
             T += Dt; Tick++;
@@ -575,7 +485,9 @@ namespace Zhanguo.Core
                 m.H = Map.Height(m.X, m.Z);
                 double v = M.Hyp(m.X - m.Px, m.Z - m.Pz) / Dt;
                 m.V += (v - m.V) * .2;
-                m.Walk += v * Dt * (m.U.T.Cav ? 1.5 : 2.6);
+                // 腳步相位：走路步子小、踏得密；倒退時倒著算
+                double ahead = (m.X - m.Px) * M.Cos(m.A) + (m.Z - m.Pz) * M.Sin(m.A);
+                m.Walk += (ahead < 0 ? -v : v) * Dt * (m.U.T.Cav ? 1.5 : m.V > m.U.T.Speed * .68 ? 2.6 : 3.4);
                 if (m.Hp <= 0 || m.Gone) { RemoveMan(m); changed = true; }
             }
             if (changed) Men.RemoveAll(m => m.Hp <= 0 || m.Gone);
@@ -601,67 +513,6 @@ namespace Zhanguo.Core
                     if (M.Hyp(lead.X - u.Cx, lead.Z - u.Cz) < see || u.Dist(v) < see) { Spring(false); return; }
                 }
             }
-        }
-
-        private void StepMen(Unit u)
-        {
-            int n = u.Men.Count;
-            UnitType t = u.T;
-            bool moving = u.Goal != null, ranged = t.Range > 0 && u.Ammo > 0;
-            double sight = u.March || u.Hidden ? 0 : moving ? t.Reach : u.Foe != null && !ranged ? 9.5 : u.Busy > 2 ? 5.5 : 4, ex = 0, ez = 0;
-            if (u.Rout)
-            {
-                Unit f = NearestFoe(u);
-                if (f != null) { ex = u.Cx - f.Cx; ez = u.Cz - f.Cz; Norm(ref ex, ref ez); }
-                double hz = u.Cz + (u.Side == 1 ? -14 : 14);
-                ex += (Map.Road(hz) - u.Cx) * .06; ez += u.Side == 1 ? -1.3 : 1.3;
-                Norm(ref ex, ref ez);
-            }
-            Unit mark = null;
-            if (ranged && u.Fire && (!moving || t.Kite) && Sprung && u.Wait <= 0 && u.Busy < Math.Max(3, n * .12))
-            {
-                // 被近身纏住（一成多的人在肉搏）就放不了箭
-                if (u.Foe != null && u.Dist(u.Foe) < t.Range) mark = u.Foe;
-                else { Unit f = NearestFoe(u); if (f != null && u.Dist(f) < t.Range) mark = f; }
-                if (mark != null && u.Foe == null && !moving && u.Busy < 3)
-                {
-                    double want = M.Atan2(mark.Cz - u.Cz, mark.Cx - u.Cx);
-                    if (Math.Abs(M.AngDiff(want - u.A)) > 1.15) { u.A = want; AssignSlots(u); }
-                }
-            }
-            for (int i = 0; i < n; i++)
-            {
-                Man m = u.Men[i];
-                m.Cd -= Dt; m.Swing = Math.Max(0, m.Swing - Dt * 3);
-                if (u.Rout) { m.Foe = null; MoveMan(m, m.X + ex * 9, m.Z + ez * 9, t.Speed * 1.15); m.A += M.AngDiff(M.Atan2(ez, ex) - m.A) * .2; continue; }
-                if (m.Foe != null && (m.Foe.Hp <= 0 || m.Foe.Gone)) m.Foe = null;
-                if ((m.Id + Tick) % 7 == 0) m.Foe = sight > 0 ? FindFoe(m, sight) : null;
-                double? look = null;
-                double tx = 0, tz = 0, sp = t.Speed * Pace.Move * 1.25;
-                if (m.Foe != null)
-                {
-                    double dx = m.Foe.X - m.X, dz = m.Foe.Z - m.Z, dd = M.Hyp(dx, dz);
-                    look = M.Atan2(dz, dx);
-                    if (dd < t.Reach + (m.Foe.U.T.Cav ? .5 : 0))
-                    {
-                        if (m.Cd <= 0) Strike(m, m.Foe, false);
-                        if (!moving) { m.A += M.AngDiff(look.Value - m.A) * .3; continue; }
-                    }
-                    tx = m.Foe.X; tz = m.Foe.Z; sp = t.Speed * Pace.Move * (t.Cav ? 1 : .8);
-                }
-                else if (mark != null && m.Cd <= 0) Shoot(m, mark);
-                if (m.Foe == null || moving) SlotPos(i, n, u.X, u.Z, u.A, u.Files, t.Gap, out tx, out tz);
-                double d = MoveMan(m, tx, tz, sp);
-                double face = look ?? (d > 1.6 ? M.Atan2(tz - m.Z, tx - m.X) : mark != null ? M.Atan2(mark.Cz - m.Z, mark.Cx - m.X) : u.A);
-                m.A += M.AngDiff(face - m.A) * .16;
-            }
-        }
-
-        private static void Norm(ref double x, ref double z)
-        {
-            double l = M.Hyp(x, z);
-            if (l == 0) l = 1;
-            x /= l; z /= l;
         }
 
         /// <summary>人和人不重疊。戰車重得多：人和馬擠上來，讓開的是他們。</summary>
