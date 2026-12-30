@@ -33,14 +33,17 @@
 | `Tests/Core.Tests` | 規則和模型的測試：`dotnet test Tests/Core.Tests`，不用裝 Unity |
 | `tools/build_text.py` | 改了介面文字或旗上的字就要重跑，產生字型、旗字、游標、圖示 |
 | `tools/build_sounds.py` | 從 0 A.D. 的錄音剪出音效和音樂，放進 `Assets/Resources/Sound` |
-| `docs/models.md` | 做新士兵模型的說明：檔名、格式、零件編號 |
+| `docs/models.md` | 士兵模型的說明：怎麼更新、怎麼組、檔案格式 |
+| `tools/models` | 把各兵種的 Blender 模型轉成遊戲用的檔案 |
 | `tools/wuzu/build_wuzu.py` | 把魏武卒 Blender 模型轉成遊戲用的檔案 |
 | `index.html`、`*.js`、其餘 `tools/` | 舊的網頁版。規則測試的標準答案 `golden.json` 由 `tools/golden.js` 從它算出來 |
 
 - 戰鬥每 1/30 秒推進一次，同樣的亂數種子會打出同一場。移動和近戰已經和網頁版不同；網頁版只用來對照編制、地形和模型。
 - 規則的座標是 x 向東、z 向南；Unity 的 z 向北，只在 `Packing`、`Figure` 和畫面層轉換。
 
-## 魏武卒模型
+## 士兵模型
+
+各兵種見 `docs/models.md`。魏武卒是分開轉的：
 
 原始檔在 `s780609/cover-shooter` 的 `art-source/wei-wuzu/`。模型更新後：
 

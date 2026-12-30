@@ -21,6 +21,8 @@ namespace Zhanguo.Game
 
             public Batch(Mesh mesh) { this.mesh = mesh; }
 
+            public void Drop() => Object.Destroy(mesh);
+
             public void Add(Figure f)
             {
                 int page = n / Most, i = n % Most;
@@ -57,8 +59,19 @@ namespace Zhanguo.Game
         public void Muster(Battle w)
         {
             men.Clear();
+            // 一種模型七到十一 MB，這場用不到的先丟掉，換國家打很多場才不會一直累積
+            var now = new HashSet<string>();
+            foreach (Man m in w.Men) now.Add(Key(m.U.Type, m.U.State, m.Lead));
+            foreach (string old in new List<string>(Models.Keys))
+            {
+                if (now.Contains(old)) continue;
+                foreach (Batch[] faces in Models[old]) foreach (Batch b in faces) b.Drop();
+                Models.Remove(old);
+            }
             foreach (Man m in w.Men) men.Add((new Figure(m), Model(m.U.Type, m.U.State, m.Lead)));
         }
+
+        private static string Key(string type, string state, bool lead) => $"{type}-{state}-{lead}";
 
         private static byte[] Bytes(string name)
         {
@@ -66,10 +79,10 @@ namespace Zhanguo.Game
             return file == null ? null : file.bytes;
         }
 
-        /// <summary>[精細度][臉]。有 Blender 模型檔的由近到遠三級、最多三張臉；用程式拼的只有一個。</summary>
+        /// <summary>[精細度][臉]：由近到遠三級、最多三張臉。</summary>
         private static Batch[][] Model(string type, string state, bool lead)
         {
-            string key = $"{type}-{state}-{lead}";
+            string key = Key(type, state, lead);
             if (Models.TryGetValue(key, out Batch[][] b)) return b;
             return Models[key] = ModelFile.Load(type, state, lead, Bytes).ConvertAll(l => l.ConvertAll(m => new Batch(Kit.Moving(m))).ToArray()).ToArray();
         }

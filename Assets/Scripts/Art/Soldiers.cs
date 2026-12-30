@@ -71,9 +71,11 @@ namespace Zhanguo.Art
             Palette pal = Palette.Of[state];
             if (type == "che") return Chariot(pal, state);
             if (type != "qi" && type != "beidi" && type != "qishe") return MeshData.Merge(Man(type, pal, state));
-            int coat = lead ? 0xe9e0d0 : state == "yan" ? 0xb9a68c : state == "zhao" ? 0x8a5a30 : state == "wei" ? 0x5b3420 : state == "qin" ? 0x3a2a22 : 0x74492b;
-            return MeshData.Merge(Horse(pal, coat, true).Concat(Man(type, pal, state, .65, true, lead)));
+            return MeshData.Merge(Horse(pal, Coat(state, lead), true).Concat(Man(type, pal, state, .65, true, lead)));
         }
+
+        /// <summary>馬毛的顏色，主將騎白馬。</summary>
+        public static int Coat(string state, bool lead) => lead ? 0xe9e0d0 : state == "yan" ? 0xb9a68c : state == "zhao" ? 0x8a5a30 : state == "wei" ? 0x5b3420 : state == "qin" ? 0x3a2a22 : 0x74492b;
 
         private static V3 V(double x, double y, double z) => new V3(x, y, z);
 

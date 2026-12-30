@@ -1,0 +1,764 @@
+"""第二步：把烘好色的原始模型組成各兵種，減成三級精細度，寫成遊戲的 .bytes。
+
+用法：python build_units.py <bake.py 的輸出資料夾> <輸出資料夾> 兵種...（all 是全部）
+需要 Python 3.13 和 bpy：pip install bpy==5.3.1 numpy
+
+- 原始模型在 s780609/cover-shooter 的 art-source/warring-states：同一副骨架，身體、甲、武器都是分開的零件。
+- 姿勢照原作 soldier_core.py 的算法擺（骨頭的旋轉以 T-pose 的世界軸表示），動作由著色器再轉。
+- 衣、甲、飾邊、馬毛不存顏色，只存染色代號和深淺，七國的顏色由遊戲載入時染（ModelFile.cs）。
+- 頭上的國別飾物也由遊戲加，這裡只記下頭頂的位置。
+格式 WUZ5 見 docs/models.md。
+"""
+import math
+import os
+import struct
+import sys
+
+import bpy  # 要先載入，bmesh 和 mathutils 才找得到
+import bmesh
+import numpy as np
+from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
+
+BODY, LEG_L, LEG_R, THRUST, LEG_A, LEG_B, WHEEL, CHOP, SWEEP, SHOOT, OFF, SHIN_L, SHIN_R, NECK, SHIELD, SHIN_A, SHIN_B, TASSET_L, TASSET_R = range(19)
+NONE, CLOTH, DARK, PLATE, TRIM, COAT = range(6)
+DYE = {**dict.fromkeys(['robe', 'lacq_red', 'pad', 'x_cloth'], CLOTH), **dict.fromkeys(['trous', 'khaki', 'lacq_blk', 'x_dark'], DARK),
+       **dict.fromkeys(['lacing', 'helm_d', 'cap', 'cham_l', 'x_plate'] + [a + b for a in ('bz', 'hide', 'hb') for b in '123'], PLATE),
+       **dict.fromkeys(['bz_rim', 'hide_rim', 'hb_rim', 'bz_lace', 'hb_lace', 'headband', 'x_trim'], TRIM), 'skin_horse': COAT}
+PLATES = {a + b for a in ('bz', 'hide', 'hb') for b in '123'}
+CORDS = {'bz_lace', 'hb_lace', 'string', 'cord', 'wcord', 'fletch'}
+EYES = {'eye_white', 'iris', 'pupil', 'h_eye'}
+SKIN = {'skin', 'skin_A', 'skin_B', 'skin_C'}
+
+
+# ---------------------------------------------------------------- 讀原始檔
+
+class Piece:
+    """一個零件：頂點（T-pose 世界座標）、三角形、材質、顏色、骨頭權重。"""
+
+    def __init__(self, name, v, t, m, mats, c, w):
+        self.name, self.v, self.t, self.m, self.mats, self.c, self.w = name, v, t, m, mats, c, w
+        self.part, self.joint, self.weight = BODY, None, 1.0
+
+
+def load(folder, blend, names):
+    bpy.ops.wm.open_mainfile(filepath=os.path.join(folder, blend + '.blend'))
+    rig = next(o for o in bpy.data.objects if o.type == 'ARMATURE')
+    rig.data.pose_position = 'REST'
+    bpy.context.view_layer.update()
+    bones = {b.name: (rig.matrix_world @ b.head_local, b.parent.name if b.parent else None) for b in rig.data.bones}
+    out = []
+    for name in names:
+        o = bpy.data.objects[name]
+        me = o.data
+        me.calc_loop_triangles()
+        n, k = len(me.vertices), len(me.loop_triangles)
+        v, t, m, c = np.empty(n * 3), np.empty(k * 3, int), np.empty(k, int), np.empty(n * 4)
+        me.vertices.foreach_get('co', v)
+        me.loop_triangles.foreach_get('vertices', t)
+        me.loop_triangles.foreach_get('material_index', m)
+        me.color_attributes['Bake'].data.foreach_get('color', c)
+        mw = np.array(o.matrix_world)
+        v = v.reshape(-1, 3) @ mw[:3, :3].T + mw[:3, 3]
+        w = {}
+        if o.parent_type == 'BONE':
+            w[o.parent_bone] = np.ones(n)
+        else:
+            groups = [g.name for g in o.vertex_groups]
+            for i, q in enumerate(me.vertices):
+                for g in q.groups:
+                    if g.weight > .001:
+                        w.setdefault(groups[g.group], np.zeros(n))[i] = g.weight
+        out.append(Piece(name, v, t.reshape(-1, 3), m, [x.name for x in me.materials], c.reshape(-1, 4)[:, :3], w))
+    return bones, out
+
+
+# ---------------------------------------------------------------- 姿勢（算法同原作 soldier_core.py）
+
+I3 = Matrix.Identity(3)
+def Rx(a): return Matrix.Rotation(math.radians(a), 3, 'X')
+def Ry(a): return Matrix.Rotation(math.radians(a), 3, 'Y')
+def Rz(a): return Matrix.Rotation(math.radians(a), 3, 'Z')
+
+
+class Pose(dict):
+    def __init__(self, bones):
+        self.bones = bones
+
+    def fk(self):
+        out = {}
+        def get(n):
+            if n not in out:
+                h, par = self.bones[n]
+                m = Matrix.Translation(h) @ self.get(n, I3).to_4x4() @ Matrix.Translation(-h)
+                if n + '_loc' in self:
+                    m = Matrix.Translation(self[n + '_loc']) @ m
+                out[n] = get(par) @ m if par else m
+            return out[n]
+        for n in self.bones:
+            get(n)
+        return out
+
+    def above(self, n):
+        return self.fk()[self.bones[n][1]].to_3x3()
+
+    def point(self, n, rest, world):
+        self[n] = Vector(rest).normalized().rotation_difference(self.above(n).inverted() @ Vector(world).normalized()).to_matrix()
+
+    def orient(self, n, ra, wa, rb, wb):
+        def f(a, b):
+            a, b = Vector(a).normalized(), Vector(b)
+            b = (b - b.project(a)).normalized()
+            return Matrix((a, b, a.cross(b))).transposed()
+        self[n] = self.above(n).inverted() @ f(wa, wb) @ f(ra, rb).transposed()
+
+    def world(self, n, q):
+        r = self.above(n)
+        self[n] = r.inverted() @ q @ r @ self.get(n, I3)
+
+    def arm(self, s, upper, fore, grip):
+        x = '.L' if s > 0 else '.R'
+        self.point('upper_arm' + x, (s, 0, 0), upper)
+        self.orient('forearm' + x, (s, 0, 0), fore, (0, -1, 0), grip)
+        self.point('hand' + x, (0, -1, 0), grip)
+        return self
+
+    def roll(self, n, rest, target):
+        m = self.fk()[n].to_3x3()
+        z = (m @ Vector((0, -1, 0))).normalized()
+        a, t = m @ Vector(rest), Vector(target)
+        a, t = (a - z * a.dot(z)).normalized(), (t - z * t.dot(z)).normalized()
+        self.world(n, Matrix.Rotation(math.atan2(z.dot(a.cross(t)), a.dot(t)), 3, z))
+        return self
+
+
+def stand(b, spread=6.0, toe=10.0):
+    p = Pose(b)
+    p['hips_loc'] = Vector((0, 0, -.84 * (1 - math.cos(math.radians(spread)))))
+    p['thigh.L'], p['thigh.R'] = Ry(-spread), Ry(spread)
+    p['foot.L'], p['foot.R'] = Ry(spread) @ Rz(toe), Ry(-spread) @ Rz(-toe)
+    return p
+
+
+def hang(p, s):
+    return p.arm(s, (s * .17, .02, -1), (s * .11, -.12, -1), (0, -1, -.12))
+
+
+def pole(p):
+    """長兵：戒備時著色器會把整隻手往後轉 66 度把戟放平，所以立著的時候手肘要先往前抬。"""
+    return p.arm(-1, (-.28, -.62, -.80), (-.22, -.72, .66), (0, 0, 1)).roll('prop.R', (0, 0, 1), (-1, 0, 0))
+
+
+def blade(p):
+    return p.arm(-1, (-.24, -.02, -1), (-.2, -.95, -.12), (.02, -.42, .9)).roll('prop.R', (1, 0, 0), (0, -1, 0))
+
+
+def two_edge(p):      # 銳士：長劍舉在身前偏右
+    return p.arm(-1, (-.2, -.2, -1), (.1, -.95, .1), (-.05, -.38, .92)).roll('prop.R', (1, 0, 0), (0, -1, 0))
+
+
+def shield(p):
+    return p.arm(1, (.26, -.10, -1), (.16, -.62, -.70), (-1, .04, .10)).roll('prop.L', (1, 0, 0), (.10, -1, 0))
+
+
+def aim_nu(p):
+    return p.arm(-1, (-.38, -.42, -.82), (.30, -.88, .36), (.02, -1, .03)).roll('prop.R', (1, 0, 0), (0, 0, 1)).arm(1, (.02, -.80, -.60), (-.40, -.80, .42), (-1, 0, .1))
+
+
+def aim_bow(p):
+    return p.arm(1, (.30, -1, .02), (.05, -1, .04), (0, 0, 1)).arm(-1, (-.55, -.55, -.60), (.70, -.72, .42), (0, 0, 1))
+
+
+def rein(p, s=1):
+    return p.arm(s, (s * .16, -.12, -1), (-s * .22, -.90, -.05), (-s * .3, -.25, 1))
+
+
+def drive(p):
+    for s in (1, -1):
+        p.arm(s, (s * .20, -.20, -1), (-s * .16, -1, .16), (0, -.25, 1))
+    return p
+
+
+def sit(b):
+    p = Pose(b)
+    p['hips_loc'] = Vector((0, .02, -.785))
+    for s, x in ((1, '.L'), (-1, '.R')):
+        p['thigh' + x] = Ry(-s * 40) @ Rx(-50) @ Rz(s * 30)
+        p['shin' + x] = Rx(64)
+        p['foot' + x] = Rx(-14) @ Rz(s * 8)
+        p['tasset' + x] = Ry(-s * 6) @ Rx(24)
+    p['flap_front'], p['flap_back'], p['spine'] = Rx(-58), Rx(50), Rx(3)
+    return p
+
+
+def apply(pieces, fk, move=None):
+    for p in pieces:
+        v, total = np.zeros_like(p.v), np.zeros(len(p.v))
+        for b, w in p.w.items():
+            m = np.array(fk[b])
+            v += (p.v @ m[:3, :3].T + m[:3, 3]) * w[:, None]
+            total += w
+        p.v = v / np.maximum(total, 1e-6)[:, None]
+        if move is not None:
+            m = np.array(move)
+            p.v = p.v @ m[:3, :3].T + m[:3, 3]
+
+
+# ---------------------------------------------------------------- 另外做的零件
+
+def solid(name, v, t, mat, color, bone, part=BODY):
+    v = np.array(v, float)
+    p = Piece(name, v, np.array(t, int), np.zeros(len(t), int), [mat], np.tile(np.array(color, float), (len(v), 1)), {bone: np.ones(len(v))})
+    p.part = part
+    return p
+
+
+def grid(name, f, nu, nv, mat, color, bone, two=True):
+    v = [f(i / nu, j / nv) for j in range(nv + 1) for i in range(nu + 1)]
+    t = []
+    for j in range(nv):
+        for i in range(nu):
+            a, b = j * (nu + 1) + i, (j + 1) * (nu + 1) + i
+            t += [(a, b, a + 1), (a + 1, b, b + 1)]
+    if two:
+        n = len(v)
+        v = v + v
+        t += [(a + n, c + n, b + n) for a, b, c in t]
+    return solid(name, v, t, mat, color, bone)
+
+
+def lathe(name, ring, axis, center, mat, color, bone, seg=20):
+    """繞軸轉出來的東西：ring 是 (沿軸的位置, 半徑)。"""
+    a = Vector(axis).normalized()
+    u = a.orthogonal().normalized()
+    w = a.cross(u)
+    v = [Vector(center) + a * x + (u * math.cos(k * math.tau / seg) + w * math.sin(k * math.tau / seg)) * r for x, r in ring for k in range(seg)]
+    t = []
+    for i in range(len(ring) - 1):
+        for k in range(seg):
+            p, q = i * seg + k, i * seg + (k + 1) % seg
+            t += [(p, q, p + seg), (q, q + seg, p + seg)]
+    return solid(name, [tuple(q) for q in v], t, mat, color, bone)
+
+
+def fur(name, center, size, bone, seed):
+    """毛皮：表面起伏的一團。"""
+    bm = bmesh.new()
+    bmesh.ops.create_icosphere(bm, subdivisions=3, radius=1)
+    r = np.random.default_rng(seed)
+    v = []
+    for q in bm.verts:
+        k = 1 + r.uniform(-.10, .13)
+        v.append(tuple(center[i] + q.co[i] * size[i] * k for i in range(3)))
+    p = solid(name, v, [[q.index for q in f.verts] for f in bm.faces], 'fur', (.50, .42, .31), bone)
+    p.c = p.c * r.uniform(.7, 1.15, len(v))[:, None]
+    return p
+
+
+def cloak(seated):
+    """披風：從兩肩往下，騎馬時搭在馬臀上。骨架是 T-pose，胸骨不轉，所以直接用世界座標。"""
+    def f(u, v):
+        a = (u - .5) * 2
+        wide = .21 + .17 * v
+        fold = .018 * math.sin(u * 19) * (.25 + v)
+        y = .135 + .05 * v + fold - .06 * a * a * (1 - v)
+        z = 1.43 - .03 * a * a - .72 * v
+        if seated:
+            y += .42 * v * v
+            z += .12 * v * v
+        return (a * wide, y, z)
+    c = grid('Cloak', f, 14, 12, 'x_cloth', (.5, .5, .5), 'chest')
+    hem = c.v[:, 2] < c.v[:, 2].min() + (.14 if seated else .08)
+    c.mats = ['x_cloth', 'x_trim']
+    c.m = hem[c.t].all(axis=1).astype(int)
+    c.c = c.c * (.8 + .4 * (np.sin((c.v[:, 0] / .3 + .5) * 19) * .5 + .5))[:, None]
+    return c
+
+
+# ---------------------------------------------------------------- 組兵種
+
+TRUNK = ['Torso_Chest', 'Torso_Abdomen', 'Hips_Belt']
+ARMS = [n + s for n in ('UpperArm', 'Forearm', 'Hand', 'Fingers', 'Thumb') for s in ('.L', '.R')]
+LEGS = [n + s for n in ('Thigh', 'Shin') for s in ('.L', '.R')]
+FEET = ['Foot.L', 'Foot.R', 'Wrap.L', 'Wrap.R']
+SKIRT = ['Tasset.L', 'Tasset.R', 'Flap_Front', 'Flap_Back']
+QIN = ['QinTasset.L', 'QinTasset.R', 'QinFlap_Front', 'QinFlap_Back', 'QinCollar', 'QinBrow', 'QinBracer.L', 'QinBracer.R']
+SHOULDER = ['Pauldron.L', 'Pauldron.R']
+HEADS = ['Head_A', 'Head_B', 'Head_C']
+BUZU = TRUNK + ARMS + LEGS + HEADS
+RIDER = TRUNK + ARMS + LEGS + SKIRT + HEADS + ['CavBoot.L', 'CavBoot.R']
+
+
+def human_part(name, right, left, seated):
+    base, side = (name[:-2], name[-1]) if name[-2:] in ('.L', '.R') else (name, '')
+    if base in ('UpperArm', 'Forearm', 'Hand', 'Fingers', 'Thumb', 'Pauldron', 'QinBracer'):
+        if base == 'Pauldron' and side == 'L' and left in (SHIELD, BODY):
+            return BODY
+        if base == 'UpperArm' and side == 'L' and left == SHIELD:
+            return BODY      # 盾只會平移，上臂和披膊留在肩上，肩膀才不會冒出一截袖子
+        return left if side == 'L' else right
+    if base in ('Long_Sword', 'Long_Ji', 'Ge_Long', 'Spear', 'Ji_Halberd', 'Crossbow'):
+        return right
+    if base in ('Shield', 'Bow', 'Round'):
+        return left
+    if seated:
+        return BODY
+    if base == 'Thigh':
+        return LEG_L if side == 'L' else LEG_R
+    if base in ('Shin', 'Foot', 'Wrap', 'QinGreave', 'CavBoot'):
+        return SHIN_L if side == 'L' else SHIN_R
+    if base in ('Tasset', 'QinTasset'):
+        return TASSET_L if side == 'L' else TASSET_R
+    return BODY
+
+
+GRIP = .82, 1.364      # 握點（T-pose）的 |x| 和 z
+
+
+def longer(p, by, start=.35):
+    """長兵加長：握點往前 start 公尺以外的部分整段推出去，矛頭不變形。"""
+    f = -p.v[:, 1]
+    top = f.max()
+    head = top - .75      # 矛頭和橫枝
+    p.v[:, 1] -= np.clip((f - start) / max(head - start, .01), 0, 1) * by
+
+
+def shorter(p, k, start=.12):
+    f = -p.v[:, 1]
+    p.v[:, 1] = np.where(f > start, -(start + (f - start) * k), p.v[:, 1])
+
+
+def bigger(p, k):
+    c = np.array((-GRIP[0], 0, GRIP[1]))
+    p.v = c + (p.v - c) * k
+
+
+def person(folder, blend, names, pose, right=BODY, left=OFF, seated=False, move=None, edit=None, extra=()):
+    bones, got = load(folder, blend, names)
+    for p in got:
+        if edit and p.name in edit:
+            edit[p.name](p)
+    for p in extra:
+        got.append(p(bones, got) if callable(p) else p)
+    for p in got:
+        if p.part == BODY:
+            p.part = human_part(p.name, right, left, seated)
+    fk = pose(bones).fk()
+    if not seated:      # 長兵的鐏要拄在地上
+        for p in got:
+            if p.name in ('Ji_Halberd', 'Long_Ji', 'Spear', 'Ge_Long'):
+                p.v[:, 1] += (fk['prop.R'] @ bones['prop.R'][0]).z - p.v[:, 1].max()
+    apply(got, fk, move)
+    mv = move or Matrix.Identity(4)
+    def at(b): return game(mv @ fk[b] @ bones[b][0])
+    hip, knee = {s: at('thigh.' + s) for s in 'LR'}, {s: at('shin.' + s) for s in 'LR'}
+    arm = {s: at('upper_arm.' + s) for s in 'LR'}
+    mid = tuple((arm['L'][i] + arm['R'][i]) / 2 for i in range(3))
+    both = right == left == SHOOT
+    joint = {LEG_L: (*hip['L'], 0), TASSET_L: (*hip['L'], 0), SHIN_L: (*hip['L'], hip['L'][1] - knee['L'][1]),
+             LEG_R: (*hip['R'], 0), TASSET_R: (*hip['R'], 0), SHIN_R: (*hip['R'], hip['R'][1] - knee['R'][1]), BODY: (0, 0, 0, 0), SHIELD: (0, 0, 0, 0)}
+    for p in got:
+        p.joint = (*mid, 0) if both and p.part == SHOOT else joint.get(p.part) or (*arm['L' if p.part == left and p.part != right else 'R'], 0)
+    lid = next((p for p in got if p.name in ('Helmet', 'Hair')), None)
+    crown = None
+    if lid is not None:
+        top = mv @ fk['head'] @ Vector((0, .004, float(REST_TOP[lid.name])))
+        crown = (*game(top), 1.0 if lid.name == 'Helmet' else 0.0)
+    return got, crown, {b: mv @ fk[b] @ bones[b][0] for b in ('prop.L', 'prop.R')}
+
+
+REST_TOP = {'Helmet': 1.785, 'Hair': 1.80}
+
+
+def game(p):
+    return (-p[1], p[2], -p[0])
+
+
+HORSE_PARTS = {}
+for _s, _front, _hind in (('L', LEG_A, LEG_B), ('R', LEG_B, LEG_A)):      # A：左前右後，B：右前左後
+    HORSE_PARTS['front' + _s] = (_front, _front + 11, ['f_upper.' + _s, 'f_fore.' + _s], ['f_cannon.' + _s, 'f_pastern.' + _s], 'f_fore.' + _s, 'f_cannon.' + _s)
+    HORSE_PARTS['hind' + _s] = (_hind, _hind + 11, ['h_thigh.' + _s, 'h_gaskin.' + _s], ['h_cannon.' + _s, 'h_pastern.' + _s], 'h_gaskin.' + _s, 'h_cannon.' + _s)
+
+
+def horse(folder, blend, names, move=None):
+    """馬身是一整片蒙皮，照權重切成身體、頸、四條腿的上下段。交界的三角形兩邊都留，轉動時才不會裂開。"""
+    bones, got = load(folder, blend, names)
+    mv = move or Matrix.Identity(4)
+    def at(b): return game(mv @ bones[b][0])
+    zones = [(NECK, ['neck1', 'neck2', 'head'], (*at('neck1'), 0))]
+    for up, low, a, b, hip, knee in HORSE_PARTS.values():
+        j, k = at(hip), at(knee)
+        x = k[0] * .6 + j[0] * .4      # 後腿的飛節在髖的後面，關節取中間，彎起來兩段才接得上
+        zones += [(up, a, (x, j[1], j[2], 0)), (low, b, (x, j[1], j[2], j[1] - k[1]))]
+    out = []
+    for p in got:
+        share = np.array([sum((p.w[b] for b in z[1] if b in p.w), np.zeros(len(p.v))) for z in zones])
+        for i, (part, bs, joint) in enumerate(zones):
+            if part in (LEG_A, LEG_B):      # 大腿根和肩膀大半算身體，只有往下的部分會擺
+                top = [p.w.get(b, 0) for b in bs[:1]]
+                share[i] -= .75 * np.asarray(top[0])
+        rest = 1 - share.sum(0)
+        mv3 = np.array(mv)
+        v = p.v @ mv3[:3, :3].T + mv3[:3, 3]
+        for s, part, joint in [(rest, BODY, (0, 0, 0, 0))] + [(share[i], z[0], z[2]) for i, z in enumerate(zones)]:
+            keep = (s[p.t].max(1) > .22) if p.name == 'Horse' else (s[p.t].mean(1) > .5)
+            if keep.sum() < 4:
+                continue
+            q = Piece(p.name, v, p.t[keep], p.m[keep], p.mats, p.c, {})
+            q.part, q.joint = part, joint
+            out.append(q)
+    return out, {b: mv @ h for b, (h, _) in bones.items()}
+
+
+def chariot(folder):
+    all_ = []
+    bones, got = load(folder, 'chariot', ['Axle', 'Box', 'Pole', 'Reins', 'Wheel.L', 'Wheel.R'])
+    for p in got:
+        p.joint = (0, 0, 0, 0)
+        if p.name.startswith('Wheel'):
+            p.part, p.joint = WHEEL, (*game(bones['wheel.' + p.name[-1]][0]), 0)
+    seat, hitch = {s: bones['seat.' + s][0] for s in 'LCR'}, {s: bones['hitch.' + s][0] for s in 'LR'}
+    floor = seat['C'].z
+    all_ += got
+    # 傘蓋：遠看靠它認出是哪一國的戰車
+    y, top = seat['C'].y + .30, floor + 2.35
+    for p in (lathe('Canopy', [(-.02, .98), (.05, .97), (.30, .02)], (0, 0, 1), (0, y, top), 'x_cloth', (.5, .5, .5), 'root', 16),
+              lathe('Canopy_Under', [(.24, .02), (-.03, .95)], (0, 0, 1), (0, y, top), 'x_dark', (.5, .5, .5), 'root', 16),
+              lathe('Canopy_Rim', [(-.13, .985), (-.02, 1.0), (.03, .985)], (0, 0, 1), (0, y, top), 'x_trim', (.5, .5, .5), 'root', 16),
+              lathe('Canopy_Pole', [(floor - top, .024), (.26, .022)], (0, 0, 1), (0, y, top), 'wood', (.19, .10, .05), 'root', 6)):
+        p.joint = (0, 0, 0, 0)
+        all_.append(p)
+    crowns = []
+    base = TRUNK + ARMS + LEGS + SKIRT + SHOULDER + ['Foot.L', 'Foot.R', 'Helmet']
+    for side, head, pose, more in (('L', 'Head_C', lambda b: aim_nu(stand(b, 5, 8)), ['Quiver', 'Quiver_Strap', 'Crossbow']),
+                                   ('C', 'Head_B', lambda b: drive(stand(b, 5, 8)), []),
+                                   ('R', 'Head_A', lambda b: hang(pole(stand(b)), 1), ['Long_Ji'])):
+        right, left = {'L': (SHOOT, SHOOT), 'C': (BODY, BODY), 'R': (THRUST, BODY)}[side]
+        names = [n for n in base if n not in ('Foot.L', 'Foot.R')] + FEET + [head] + more
+        if side == 'L':
+            names = [n for n in names if n not in SHOULDER + ['Helmet']] + ['Hair']
+        got, crown, _ = person(folder, 'bu_zu', names, pose, right, left, True, Matrix.Translation(seat[side]), {'Long_Ji': lambda p: longer(p, .45)})
+        all_ += got
+        crowns.append(crown)
+    gap = abs(hitch['L'].x - hitch['R'].x)
+    for x, y in ((hitch['L'].x, hitch['L'].y), (hitch['R'].x, hitch['R'].y), (hitch['L'].x + gap * 1.02, hitch['L'].y + .22), (hitch['R'].x - gap * 1.02, hitch['R'].y + .22)):
+        all_ += horse(folder, 'horse', ['Horse', 'Harness', 'Mane', 'Tail'], Matrix.Translation((x, y, 0)))[0]
+    return all_, crowns
+
+
+def rider(folder, armored, names, pose, right, left, **more):
+    """鞍具只有披甲馬的檔案裡有；輕騎拿掉馬甲，鬃毛從另一個檔案借（馬身相同）。"""
+    beast, bones = horse(folder, 'horse_armored', ['Horse', 'Tail', 'Saddle', 'Tack'] + (['Chamfron', 'Crinet', 'Crupper', 'Peytral', 'WrapTail'] if armored else []))
+    if not armored:
+        beast += horse(folder, 'horse', ['Mane'])[0]
+    man, crown, _ = person(folder, 'bu_zu', names, pose, right, left, True, Matrix.Translation(bones['saddle']), **more)
+    return beast + man, [crown]
+
+
+def round_shield(bones, got):
+    s = next(p for p in got if p.name == 'Shield')
+    x, c = s.v[:, 0].max(), s.v.mean(0)
+    got.remove(s)
+    o = (x, c[1], c[2])
+    a = lathe('Round', [(-.045, .02), (-.045, .37), (-.01, .385), (.012, .37), (.012, .30)], (1, 0, 0), o, 'x_trim', (.5, .5, .5), 'prop.L', 24)
+    b = lathe('Round', [(.012, .31), (.035, .15), (.040, .12)], (1, 0, 0), o, 'x_cloth', (.5, .5, .5), 'prop.L', 24)
+    d = lathe('Round', [(.030, .125), (.065, .10), (.09, .05), (.095, .005)], (1, 0, 0), o, 'bronze', (.42, .27, .09), 'prop.L', 16)
+    got += [a, b]
+    return d
+
+
+def make(unit, folder):
+    foot = BUZU + FEET + SKIRT
+    furs = [fur('Fur', (0, .10, 1.40), (.20, .10, .11), 'chest', 1), fur('Fur', (.17, .01, 1.45), (.10, .13, .07), 'chest', 2), fur('Fur', (-.17, .01, 1.45), (.10, .13, .07), 'chest', 3)]
+    sword = {'Long_Sword': lambda p: shorter(p, .80)}
+    if unit == 'ji':
+        names = [n for n in BUZU + SKIRT + SHOULDER + ['Foot.L', 'Foot.R', 'Helmet', 'Scabbard', 'Sword', 'RationBag', 'Ji_Halberd']]
+        got, c, _ = person(folder, 'ji_bing', names, lambda b: hang(pole(stand(b)), 1), THRUST, OFF, edit={'Ji_Halberd': lambda p: longer(p, 1.25)})
+        return got, [c]
+    if unit == 'dao':
+        got, c, _ = person(folder, 'bu_zu', foot + ['Helmet', 'Scabbard', 'Long_Sword'], lambda b: hang(blade(stand(b)), 1), CHOP, OFF, edit=sword)
+        return got, [c]
+    if unit == 'dun':
+        got, c, _ = person(folder, 'bu_zu', foot + SHOULDER + ['Helmet', 'Scabbard', 'Long_Sword', 'Shield'], lambda b: shield(blade(stand(b))), CHOP, SHIELD, edit=sword)
+        return got, [c]
+    if unit == 'xijia':
+        big = {**sword, 'Shield': lambda p: p.v.__setitem__(slice(None), p.v.mean(0) + (p.v - p.v.mean(0)) * np.array((1, 1.18, 1.08)))}
+        got, c, _ = person(folder, 'bu_zu', BUZU + FEET + SHOULDER + ['Helmet', 'Scabbard', 'Long_Sword', 'Shield'] + [n for n in QIN if n not in ('QinBrow', 'QinCollar')], lambda b: shield(blade(stand(b))), CHOP, SHIELD, edit=big)
+        return got, [c]
+    if unit == 'jiji':
+        got, c, _ = person(folder, 'bu_zu', foot + ['Helmet', 'Scabbard', 'Long_Sword', 'Shield'], lambda b: shield(blade(stand(b))), CHOP, SHIELD, edit=sword, extra=[round_shield])
+        return got, [c]
+    if unit == 'nu':
+        got, c, _ = person(folder, 'bu_zu', foot + ['Hair', 'Scabbard', 'Quiver', 'Quiver_Strap', 'Crossbow'], lambda b: aim_nu(stand(b)), SHOOT, SHOOT)
+        return got, [c]
+    if unit == 'jinnu':
+        got, c, _ = person(folder, 'bu_zu', foot + SHOULDER + ['Helmet', 'Scabbard', 'Quiver', 'Quiver_Strap', 'Crossbow'], lambda b: aim_nu(stand(b)), SHOOT, SHOOT, edit={'Crossbow': lambda p: bigger(p, 1.38)})
+        return got, [c]
+    if unit == 'ruishi':
+        got, c, _ = person(folder, 'bu_zu', BUZU + FEET + SHOULDER + QIN + ['QinGreave.L', 'QinGreave.R', 'Helmet', 'Scabbard', 'Long_Sword'], lambda b: hang(two_edge(stand(b)), 1), SWEEP, OFF, edit={'Long_Sword': lambda p: shorter(p, 1.12)})
+        return got, [c]
+    if unit == 'qi':
+        return rider(folder, True, RIDER + SHOULDER + ['Helmet', 'Scabbard', 'Quiver', 'CavBowcase', 'Long_Ji'], lambda b: rein(pole(sit(b))), THRUST, BODY, edit={'Long_Ji': lambda p: longer(p, .25)})
+    if unit == 'beidi':
+        return rider(folder, False, RIDER + ['Helmet', 'Scabbard', 'CavBowcase', 'Spear'], lambda b: rein(pole(sit(b))), THRUST, BODY, edit={'Spear': lambda p: longer(p, .35)}, extra=furs)
+    if unit == 'qishe':
+        return rider(folder, False, RIDER + ['Hair', 'Scabbard', 'Quiver', 'Bow'], lambda b: aim_bow(sit(b)), SHOOT, SHOOT)
+    if unit == 'lead':
+        return rider(folder, True, [n for n in RIDER if n not in SKIRT] + SHOULDER + QIN + ['Helmet', 'Scabbard', 'Long_Sword'], lambda b: rein(blade(sit(b))), CHOP, BODY, extra=[cloak(True)])
+    if unit == 'che':
+        return chariot(folder)
+    raise SystemExit('沒有這個兵種：' + unit)
+
+
+# ---------------------------------------------------------------- 減面
+
+FOOT = [dict(tris=11000, face=4600, faces=3), dict(tris=3000, face=1300, faces=3), dict(tris=1180, face=70, faces=1)]
+MOUNT = [dict(tris=20000, face=4000, faces=3), dict(tris=5600, face=900, faces=3), dict(tris=2100, face=60, faces=1)]
+CAR = [dict(tris=29000, face=6000, faces=1), dict(tris=10000, face=1200, faces=1), dict(tris=3100, face=180, faces=1)]
+SKIP = [set(), {'Reins', 'Harness'}, {'Fingers', 'Thumb', 'Quiver_Strap', 'Sword', 'Reins', 'QinBrow', 'Tack', 'WrapTail', 'Harness'}]
+WEIGHT = [
+    dict(Fingers=1.6, Thumb=1.5, Hand=1.2, Helmet=2, Long_Sword=2, Crossbow=1.5, Horse=2.2, Tail=.6, Mane=.6, Foot=.7, Harness=1.6),
+    dict(Fingers=.35, Thumb=.3, Hand=.5, Helmet=2, Torso_Chest=1.4, Long_Sword=1.6, Crossbow=1.5, Horse=2.6, Tail=.5, Mane=.5, Foot=.5, Wrap=.6, Tack=.5, Hips_Belt=.5, RationBag=.4, Scabbard=.6, Wheel=3.4, Box=1.5),
+    dict(Helmet=2.4, Hair=1.6, Torso_Chest=2.6, UpperArm=1.4, Hand=.4, Horse=3.2, Tail=.5, Mane=.5, Foot=.9, Wrap=.6, Hips_Belt=.4, RationBag=.4, Scabbard=.4, Long_Sword=1.6, Box=1.3, Wheel=3),
+]
+
+
+def base_name(n):
+    return n[:-2] if n[-2:] in ('.L', '.R') else n
+
+
+def islands(t, n):
+    """每個頂點屬於哪一塊（頂點互相連著的算同一塊）。"""
+    label = np.arange(n)
+    while True:
+        low = label[t].min(1)
+        new = label.copy()
+        for k in range(3):
+            np.minimum.at(new, t[:, k], low)
+        if (new == label).all():
+            return label
+        label = new
+
+
+def big_only(v, t, m, size):
+    """遠處看不到的小零件（鉚釘、繩結）直接拿掉，不然減面減不下去。"""
+    label = islands(t, len(v))
+    g, at = np.unique(label[t[:, 0]], return_inverse=True)
+    lo, hi = np.full((len(g), 3), 1e9), np.full((len(g), 3), -1e9)
+    np.minimum.at(lo, at, v[t].min(1))
+    np.maximum.at(hi, at, v[t].max(1))
+    keep = (np.linalg.norm(hi - lo, axis=1) > size)[at]
+    return t[keep], m[keep]
+
+
+def fronts(p):
+    """甲片：每片只留朝外的一面。一片是頂點互相連著的一塊。"""
+    is_plate = np.array([m in PLATES for m in p.mats])[p.m]
+    if not is_plate.any():
+        return p.t, p.m
+    t = p.t[is_plate]
+    label = islands(t, len(p.v))
+    a, b, c = p.v[t[:, 0]], p.v[t[:, 1]], p.v[t[:, 2]]
+    n = np.cross(b - a, c - a)
+    area = np.linalg.norm(n, axis=1)
+    n /= np.maximum(area, 1e-12)[:, None]
+    mid, used = (a + b + c) / 3, np.unique(p.t)
+    out = mid - p.v[used].mean(0)
+    score = area * (np.einsum('ij,ij->i', n, out) > 0)
+    group, keep = label[t[:, 0]], np.zeros(len(t), bool)
+    order = np.lexsort((-score, group))
+    first = np.r_[True, group[order][1:] != group[order][:-1]]
+    best = dict(zip(group[order][first], order[first]))
+    lead = np.array([best[g] for g in group])
+    keep = np.einsum('ij,ij->i', n, n[lead]) > .97
+    return np.r_[t[keep], p.t[~is_plate]], np.r_[p.m[is_plate][keep], p.m[~is_plate]]
+
+
+def reduce(v, t, m, c, target, weld=.0004):
+    """用 Blender 的 Decimate 減面，回傳 (頂點, 三角形, 材質, 顏色)。"""
+    if len(t) == 0:
+        return v, t, m, c
+    used, inv = np.unique(t, return_inverse=True)
+    v, c, t = v[used], c[used], inv.reshape(-1, 3)
+    me = bpy.data.meshes.new('t')
+    me.vertices.add(len(v)); me.vertices.foreach_set('co', v.ravel())
+    me.loops.add(len(t) * 3); me.loops.foreach_set('vertex_index', t.ravel())
+    me.polygons.add(len(t)); me.polygons.foreach_set('loop_start', np.arange(len(t)) * 3)
+    me.polygons.foreach_set('material_index', m)
+    a = me.color_attributes.new('Bake', 'FLOAT_COLOR', 'POINT')
+    a.data.foreach_set('color', np.c_[c, np.ones(len(c))].ravel())
+    me.update()
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=weld)      # 頂點拆開的零件不焊起來減不了面
+    bm.to_mesh(me)
+    bm.free()
+    for _ in range(3):
+        n = len(me.polygons)
+        if n <= target * 1.08:
+            break
+        o = bpy.data.objects.new('t', me)
+        bpy.context.scene.collection.objects.link(o)
+        d = o.modifiers.new('d', 'DECIMATE')
+        d.ratio, d.use_collapse_triangulate = target / n, True
+        new = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+        bpy.data.objects.remove(o)
+        bpy.data.meshes.remove(me)
+        me = new
+        if len(me.polygons) > n * .97:
+            break
+    me.calc_loop_triangles()
+    n, k = len(me.vertices), len(me.loop_triangles)
+    v, t, m, c = np.empty(n * 3), np.empty(k * 3, int), np.empty(k, int), np.empty(n * 4)
+    me.vertices.foreach_get('co', v); me.loop_triangles.foreach_get('vertices', t); me.loop_triangles.foreach_get('material_index', m)
+    me.color_attributes['Bake'].data.foreach_get('color', c)
+    bpy.data.meshes.remove(me)
+    return v.reshape(-1, 3), t.reshape(-1, 3), m, c.reshape(-1, 4)[:, :3]
+
+
+def srgb(c):
+    c = np.clip(c, 0, 1)
+    return np.where(c <= .0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - .055)
+
+
+LUM = np.array((.2126, .7152, .0722))
+
+
+def pack(v, t, m, c, mats, mean, part, joint, joints, smooth=False, paint=False):
+    """寫成檔案裡的三角形。染色的只存深淺（128 是原色），不染的存加亮後的顏色：遊戲沒有反光，照原色會太暗。"""
+    if len(t) == 0:
+        return np.zeros(0, TRI)
+    g = np.c_[-v[:, 1], np.maximum(v[:, 2], 0), -v[:, 0]]      # 減面後的輪緣可能凸到地面下
+    p = g[t]
+    n = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
+    size = np.linalg.norm(n, axis=1)
+    ok = size > 1e-9
+    p, n, t, m = p[ok], (n[ok] / size[ok][:, None]), t[ok], m[ok]
+    if smooth:
+        vn = np.zeros_like(g)
+        for k in range(3):
+            np.add.at(vn, t[:, k], n * size[ok][:, None])
+        vn /= np.maximum(np.linalg.norm(vn, axis=1), 1e-9)[:, None]
+        nn = vn[t]
+    else:
+        nn = np.repeat(n[:, None], 3, 1)
+    dye = np.array([DYE.get(x, NONE) for x in mats])[m]
+    rgb = c[t] if paint else np.repeat(c[t].mean(1)[:, None], 3, 1)
+    gain = np.array([1.5 if x in SKIN or x in EYES else 1.9 for x in mats])[m]
+    plain = srgb(rgb * gain[:, None, None])
+    shade = np.clip((rgb @ LUM / np.array([mean[x] for x in mats])[m][:, None]) ** .6, .3, 1.7)
+    color = np.where(dye[:, None, None] > 0, np.repeat((shade * .46)[:, :, None], 3, 2), plain)
+    out = np.zeros(len(t), TRI)
+    out['j'], out['d'] = joints.setdefault((part, *np.round(joint, 4)), len(joints)), dye
+    out['v']['x'], out['v']['n'], out['v']['c'] = np.round(p * 1e4 / UNIT), np.round(nn * 127), np.round(np.clip(color, 0, 1) * 255)
+    return out
+
+
+UNIT = 2.0
+TRI = np.dtype([('j', 'u1'), ('d', 'u1'), ('v', [('x', '<i2', 3), ('n', 'i1', 3), ('c', 'u1', 3)], 3)])
+
+
+def seen(heads, cover):
+    """臉被冑和衣領蓋住的三角形先丟掉。"""
+    trees = [BVHTree.FromPolygons([tuple(x) for x in p.v], [tuple(int(i) for i in x) for x in p.t]) for p in cover]
+    dirs = [Vector((x, y, z)).normalized() for x in (-1, 0, 1) for y in (-1, 0, 1) for z in (-1, 0, 1) if x or y or z]
+    for h in heads:
+        a, b, c = h.v[h.t[:, 0]], h.v[h.t[:, 1]], h.v[h.t[:, 2]]
+        n = np.cross(b - a, c - a)
+        n /= np.maximum(np.linalg.norm(n, axis=1), 1e-12)[:, None]
+        mid = (a + b + c) / 3
+        # 六萬個三角形逐一測太慢：先抽樣到兩公分的格子，同一格同一個結果
+        key = np.c_[np.round(mid / .006), np.round(n)].astype(int)
+        _, first, back = np.unique(key, axis=0, return_index=True, return_inverse=True)
+        ok = np.array([any(not any(t.ray_cast(Vector(mid[i]) + d * .004, d, .4)[0] for t in trees) for d in dirs if d.dot(Vector(n[i])) > .25) for i in first])
+        keep = ok[back.ravel()]
+        h.t, h.m = h.t[keep], h.m[keep]
+
+
+def convert(unit, folder, out):
+    pieces, crowns = make(unit, folder)
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    lods = CAR if unit == 'che' else MOUNT if unit in ('qi', 'beidi', 'qishe', 'lead') else FOOT
+    heads, rest = [p for p in pieces if p.name.startswith('Head_')], [p for p in pieces if not p.name.startswith('Head_')]
+    if unit == 'che':
+        for h in heads:
+            near = [p for p in rest if p.name in ('Helmet', 'Hair', 'Torso_Chest') and abs(p.v.mean(0)[0] - h.v.mean(0)[0]) < .2]
+            seen([h], near)
+    else:
+        seen(heads, [p for p in rest if p.name in ('Helmet', 'Hair', 'Torso_Chest')])
+    # 同一種材質的平均亮度，染色時當作 1
+    total = {}
+    for p in pieces:
+        for i, m in enumerate(p.mats):
+            q = p.t[p.m == i]
+            if len(q):
+                a = total.setdefault(m, [0, 0])
+                a[0] += float((p.c[q] @ LUM).sum()); a[1] += q.size
+    mean = {m: max(a / n, 1e-4) for m, (a, n) in total.items()}
+    for m in [m for p in pieces for m in p.mats]:
+        mean.setdefault(m, 1)
+    joints, blocks = {}, []
+    for li, lod in enumerate(lods):
+        todo = []
+        for p in rest:
+            b = base_name(p.name)
+            if b in SKIP[li]:
+                continue
+            t, m = (p.t, p.m) if li else fronts(p)
+            drop = {i for i, x in enumerate(p.mats) if (li and x in PLATES and 'lacing' in p.mats) or (x in CORDS and not (li == 0 and x.endswith('_lace')))}
+            keep = ~np.isin(m, list(drop))
+            t, m = t[keep], m[keep]
+            if li and len(t):
+                t, m = big_only(p.v, t, m, .05 if li == 1 else .13)
+            if len(t) < 2:
+                continue
+            c = p.c
+            a = p.v[t]
+            size = np.linalg.norm(np.cross(a[:, 1] - a[:, 0], a[:, 2] - a[:, 0]), axis=1).sum() / 2
+            plate = np.array([x in PLATES for x in p.mats])[m] if li == 0 else np.zeros(len(m), bool)
+            todo.append((p, t, m, c, plate, size ** .5 * WEIGHT[li].get(b, 1)))
+        fixed = sum(int(x[4].sum()) for x in todo)
+        room, w = lod['tris'] - min(fixed, lod['tris'] * .55), sum(x[5] for x in todo)
+        squeeze = min(1, lod['tris'] * .55 / max(fixed, 1))
+        body = []
+        for p, t, m, c, plate, k in todo:
+            chunks = [(t[~plate], m[~plate], max(6, int(room * k / w)))]
+            if plate.any():
+                chunks.append((t[plate], m[plate], max(4, int(plate.sum() * squeeze))))
+            for tt, mm, n in chunks:
+                if len(tt):
+                    v2, t2, m2, c2 = reduce(p.v, tt, mm, c, n)
+                    body.append(pack(v2, t2, m2, c2, p.mats, mean, p.part, p.joint, joints, smooth=p.name in ('Horse',) and li < 2))
+        body = np.concatenate(body)
+        body['v']['c'] = np.clip(body['v']['c'] * (1, 1.1, 1.22)[li], 0, 255)      # 遠處只剩幾個像素，亮一點才分得出國家
+        faces = [np.concatenate([face(h, lod['face'] // (len(heads) if unit == 'che' else 1), li, mean, joints) for h in group])
+                 for group in ([heads] if unit == 'che' else [[h] for h in heads[:lod['faces']]])]
+        blocks.append((body, faces))
+        x = body['v']['x'].reshape(-1, 3) * 1e-4 * UNIT
+        print(f"{unit} 第 {li} 級：身體 {len(body)}（甲片 {fixed}），臉 {[len(f) for f in faces]}，範圍 {x.min(0).round(2)} – {x.max(0).round(2)}", flush=True)
+    data = b'WUZ5' + struct.pack('<fi', UNIT, len(joints)) + b''.join(struct.pack('<5f', *j) for j in joints)
+    data += struct.pack('<i', len(crowns)) + b''.join(struct.pack('<4f', *c) for c in crowns) + struct.pack('<i', len(blocks))
+    for body, faces in blocks:
+        data += struct.pack('<ii', len(faces), len(body)) + body.tobytes() + b''.join(struct.pack('<i', len(f)) + f.tobytes() for f in faces)
+    path = os.path.join(out, unit + '.bytes')
+    open(path, 'wb').write(data)
+    print(path, len(data), '關節', len(joints), flush=True)
+
+
+def face(h, room, li, mean, joints):
+    eye = np.array([x in EYES for x in h.mats])[h.m]
+    got = []
+    if li < 2 and eye.any():      # 眼睛分開減，不然小小的眼珠會先消失
+        v, t, m, c = reduce(h.v, h.t[eye], h.m[eye], h.c, room // 8, .0002)
+        got.append(pack(v, t, m, c, h.mats, mean, BODY, (0, 0, 0, 0), joints, True, True))
+        room -= len(t)
+    v, t, m, c = reduce(h.v, h.t[~eye], h.m[~eye], h.c, room, .0002)
+    got.append(pack(v, t, m, c, h.mats, mean, BODY, (0, 0, 0, 0), joints, True, True))
+    return np.concatenate(got)
+
+
+ALL = ['ji', 'dao', 'dun', 'nu', 'ruishi', 'xijia', 'jiji', 'jinnu', 'qi', 'beidi', 'qishe', 'lead', 'che']
+if __name__ == '__main__':
+    src, dst, *want = sys.argv[1:]
+    for u in ALL if want == ['all'] else want:
+        convert(u, src, dst)

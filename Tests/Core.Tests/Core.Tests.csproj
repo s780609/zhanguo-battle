@@ -20,7 +20,7 @@
     <Compile Include="../../Assets/Scripts/Core/**/*.cs" LinkBase="Core" />
     <Compile Include="../../Assets/Scripts/Art/**/*.cs" LinkBase="Art" />
     <Content Include="golden.json" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="../../Assets/Resources/Art/wuzu.bytes" Link="wuzu.bytes" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../Assets/Resources/Art/*.bytes" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

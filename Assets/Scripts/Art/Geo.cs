@@ -230,6 +230,9 @@ namespace Zhanguo.Art
             for (int i = 0; i < 3; i++) N.Add(n);
         }
 
+        /// <summary>接上另一個會動的模型。</summary>
+        public void Add(MeshData o) { P.AddRange(o.P); N.AddRange(o.N); C.AddRange(o.C); Part.AddRange(o.Part); Joint.AddRange(o.Joint); }
+
         /// <summary>合併零件。朝下的面自動壓暗，沒有陰影時形體也立得起來。</summary>
         public static MeshData Merge(IEnumerable<Piece> pieces)
         {
