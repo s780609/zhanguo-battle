@@ -12,6 +12,8 @@ namespace Zhanguo.Core
         public double Hp, Cd, Swing, Walk, V, Dead;
         public Man Foe;
         public int Att;
+        /// <summary>武卒正端著弩瞄準。</summary>
+        public bool Aim;
         public bool Lead, Gone;
     }
 
@@ -30,6 +32,16 @@ namespace Zhanguo.Core
         public double X, Z, A, Cx, Cz, Stress, Morale = 100, Wait, Slow = 1, Think, Low, RoutT, MarchZ;
         /// <summary>疲勞，0 是精神飽滿，1 是跑不動。</summary>
         public double Tired;
+        /// <summary>正面頂住的敵隊；沒有接觸就是 null。Locked 是接觸的人夠多，陣線卡住了，不能自己往前走。</summary>
+        public Unit Front;
+        public bool Locked;
+        /// <summary>附近有敵隊，走路要看有沒有被擋住。</summary>
+        public bool Close;
+        /// <summary>正面接觸的人數；推擠的速度（每秒公尺，正的是往前推）；衝鋒剩下的衝勁（1 到 0）。</summary>
+        public int Touch;
+        public double Push, Drive;
+        /// <summary>敵人在這一隊前方橫向佔的範圍，超出的幾路可以包抄。</summary>
+        public double SideMin, SideMax;
         /// <summary>還要幾秒才脫離得了戰鬥。</summary>
         public double Break;
         /// <summary>Run：下令用跑的。Running：現在真的在跑（累垮了或還沒動就不是）。Back：面向敵人倒退。</summary>
@@ -251,115 +263,6 @@ namespace Zhanguo.Core
             Advance(u, busy);
         }
 
-        private Man FindFoe(Man m, double sight)
-        {
-            Man best = null;
-            double bs = 1e9;
-            int r = (int)Math.Ceiling(sight / Cell);
-            for (int i = -r; i <= r; i++)
-                for (int j = -r; j <= r; j++)
-                {
-                    List<Man> c = Near(m.X + i * Cell, m.Z + j * Cell);
-                    if (c == null) continue;
-                    foreach (Man o in c)
-                    {
-                        if (o.U.Side == m.U.Side || o.Hp <= 0) continue;
-                        double d = M.Hyp(o.X - m.X, o.Z - m.Z);
-                        if (d > sight || (o.U.Rout && d > m.U.T.Reach + .5)) continue;
-                        double s = d + o.Att * .6;
-                        if (s < bs) { bs = s; best = o; }
-                    }
-                }
-            return best;
-        }
-
-        /// <summary>攻擊從哪邊來：0 正面、1 側面、2 背後。</summary>
-        private static int SideOf(Man o, double x, double z)
-        {
-            double c = M.Cos(M.Atan2(z - o.Z, x - o.X) - (o.U.Rout ? o.A : o.U.A));
-            return c > .45 ? 0 : c > -.55 ? 1 : 2;
-        }
-
-        private void Hurt(Man o, double dmg, int dir, bool arrow)
-        {
-            o.Hp -= dmg;
-            Unit u = o.U;
-            double k = dir == 0 ? 0 : dir == 1 ? 62 : 95, adv = u.Side == 1 ? 1 / ratio : ratio;
-            if (arrow) k = k * .4 + 12;
-            k *= dmg / u.T.Hp * 2.6 * (u.General != null ? .6 : 1);
-            u.Stress += k / u.N0 * u.T.Steady * (u.T.Fickle ? (adv > 1 ? .55 : 1.35) : 1);
-            if (o.Hp > 0 || o.Dead > 0) return;
-            o.Dead = T; Kills[1 - u.Side]++;
-            if (!o.Lead) return;
-            Events.Add(new BattleEvent { Kind = EventKind.General, U = u });
-            foreach (Unit v in Units) if (v.Side == u.Side) v.Stress += (v == u ? 40 : 18) * v.T.Steady;
-        }
-
-        private static readonly double[] DefByDir = { 1, .4, .2 };
-
-        private void Strike(Man m, Man o, bool again)
-        {
-            UnitType a = m.U.T, d = o.U.T;
-            int dir = SideOf(o, m.X, m.Z);
-            double up = M.Clamp((m.H - o.H) * 7, -12, 12), merit = m.U.State == "qin" ? Math.Min(10, Merit[m.U.Side] / 16.0) : 0;
-            double ch = M.Clamp(35 + a.Atk + merit - m.U.Tired * Pace.TiredHit - (Map.Deep(m.X, m.Z) * 10 - Map.Deep(o.X, o.Z) * 14) + up + (m.Lead ? 25 : 0) - d.Def * DefByDir[dir], 8, 92);
-            bool rush = a.Cav && m.V > 4.5;
-            double trees = rush ? Math.Max(Map.Wood(m.X, m.Z), Map.Wood(o.X, o.Z)) : 0;
-            double charge = rush ? Map.WoodCharge(Counter.ChargeOf(a, d, dir), trees) : 1;
-            bool braced = rush && charge < a.Charge - .2;
-            m.Swing = 1; m.Cd = Pace.Swing * (.8 + random() * .4) * (1 + m.U.Tired * Pace.TiredSlow) * (m.U.Break > 0 ? 1.6 : 1);
-            if (random() * 100 > ch && (!rush || braced)) return;      // 衝鋒必中，除非撞上正面架好的槍矛，或在樹林裡
-            if (rush) o.U.Stress += 32 * charge * (a.Big ? 3 : 1) / o.U.N0;
-            Hurt(o, Pace.Melee * a.Dmg * (.8 + random() * .4) * (1 - d.Armor) * charge * Counter.Edge(a, d), dir, false);
-            if (o.Hp <= 0) Merit[m.U.Side]++;
-            if (a.Sweep > 0 && !again)
-            {
-                int k = a.Sweep - 1;
-                List<Man> c = Near(o.X, o.Z);
-                if (c != null)
-                    foreach (Man q in c)
-                        if (k > 0 && q != o && q.U.Side != m.U.Side && q.Hp > 0 && M.Hyp(q.X - m.X, q.Z - m.Z) < a.Reach + 1.2) { k--; Strike(m, q, true); }
-            }
-            Events.Add(new BattleEvent { Kind = EventKind.Hit, X = o.X, Z = o.Z, H = o.H });
-        }
-
-        private void Shoot(Man m, Unit v)
-        {
-            Man o = v.Men[(int)Math.Floor(random() * v.Men.Count)];
-            double d = M.Hyp(o.X - m.X, o.Z - m.Z), life = d / 48 + .12, s = (.45 + d * .026) * m.U.T.Sharp;
-            double tx = o.X + (o.X - o.Px) / Dt * life * .8 + M.Gauss(random) * s, tz = o.Z + (o.Z - o.Pz) / Dt * life * .8 + M.Gauss(random) * s;
-            Arrows.Add(new Arrow { X0 = m.X, Z0 = m.Z, H0 = m.H + 1.5, X = tx, Z = tz, H = Map.Height(tx, tz), Life = life, Arc = .4 + d * .045, Side = m.U.Side, Dmg = m.U.T.Bolt * Pace.Bolt });
-            m.U.Ammo--; m.Swing = 1; m.Cd = Pace.Reload * (.85 + random() * .3); m.A = M.Atan2(o.Z - m.Z, o.X - m.X); Shots++;
-            Events.Add(new BattleEvent { Kind = EventKind.Shot });
-        }
-
-        private void Land(Arrow r)
-        {
-            if (Map.Woods != null && random() < Map.WoodCover * Map.Wood(r.X, r.Z)) return;      // 被樹擋掉
-            Man best = null;
-            double bd = 1;
-            for (int i = -1; i <= 1; i++)
-                for (int j = -1; j <= 1; j++)
-                {
-                    List<Man> c = Near(r.X + i * Cell, r.Z + j * Cell);
-                    if (c == null) continue;
-                    foreach (Man o in c)
-                    {
-                        if (o.U.Side == r.Side || o.Hp <= 0) continue;
-                        double q = M.Hyp(o.X - r.X, o.Z - r.Z) / (o.U.T.Big ? 2.8 : o.U.T.Cav ? 1.4 : 1);
-                        if (q < bd) { bd = q; best = o; }
-                    }
-                }
-            if (best == null) { Events.Add(new BattleEvent { Kind = EventKind.Stick, Arrow = r }); return; }
-            UnitType d = best.U.T;
-            int dir = SideOf(best, r.X0, r.Z0);
-            if (dir == 0 && random() < d.Block) { Events.Add(new BattleEvent { Kind = EventKind.Block, X = best.X, Z = best.Z, H = best.H }); return; }
-            if (Sc.Trap != null && best.H > 8 && random() < .35) { Events.Add(new BattleEvent { Kind = EventKind.Stick, Arrow = r }); return; }      // 山上有林木掩護
-            Hits++;
-            Hurt(best, r.Dmg * (.8 + random() * .4) * (1 - d.Armor * .5) * (best.Lead ? .6 : 1), dir, true);
-            Events.Add(new BattleEvent { Kind = EventKind.Hit, X = best.X, Z = best.Z, H = best.H });
-        }
-
         private double Strength(int side)
         {
             double k = 0;
@@ -406,7 +309,7 @@ namespace Zhanguo.Core
                     double bd = 1e9;
                     foreach (Unit v in foes)
                     {
-                        if (v.T.Range <= 0 || v.T.Cav) continue;
+                        if (!v.T.Archer || v.T.Cav) continue;
                         double d = u.Dist(v) + 60 * Map.Wood(v.Cx, v.Cz);
                         if (d < bd) { bd = d; t = v; }
                     }
@@ -416,7 +319,7 @@ namespace Zhanguo.Core
                     else OrderAttack(u, t);
                     continue;
                 }
-                Unit w = NearestFoe(u, u.T.Range <= 0);
+                Unit w = NearestFoe(u, !u.T.Archer);
                 if (w != null) OrderAttack(u, w);
             }
         }
@@ -453,6 +356,7 @@ namespace Zhanguo.Core
             ratio = Alive[0] / (double)Total[0] / Math.Max(.01, Alive[1] / (double)Total[1]);
             if (ratio == 0) ratio = 1;
             foreach (Man m in Men) if (m.Foe != null) m.Foe.Att++;
+            Contacts();
             foreach (Unit u in Units) if (u.Men.Count > 0) StepUnit(u);
             if (Sc.Field && Tick % 30 == 0)
             {

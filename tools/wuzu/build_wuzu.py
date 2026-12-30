@@ -26,7 +26,7 @@ from mathutils.bvhtree import BVHTree
 
 SRC, OUT = sys.argv[-2], sys.argv[-1]
 TO_GAME = Matrix(((0, -1, 0, 0), (0, 0, 1, 0), (-1, 0, 0, 0), (0, 0, 0, 1)))
-BODY, LEG_L, LEG_R, ARM_THRUST, ARM_OFF, SHIN_L, SHIN_R, TASSET_L, TASSET_R = 0, 1, 2, 3, 10, 11, 12, 17, 18
+BODY, LEG_L, LEG_R, ARM_THRUST, ARM_OFF, SHIN_L, SHIN_R, TASSET_L, TASSET_R, CROSSBOW = 0, 1, 2, 3, 10, 11, 12, 17, 18, 19
 FACES = ['Head_A', 'Head_B', 'Head_C']
 EYE = {'eye_white', 'iris', 'pupil'}
 PLATES = {'lacq1', 'lacq2', 'lacq3'}
@@ -45,7 +45,9 @@ def part_of(name):
     base = name[:-2] if left or right else name
     if name == 'Ge_Halberd' or (left and base in ('UpperArm', 'Forearm', 'Hand', 'Fingers', 'Thumb', 'Pauldron')):
         return ARM_THRUST
-    if name == 'Crossbow' or (right and base in ('UpperArm', 'Forearm', 'Hand', 'Fingers', 'Thumb', 'Pauldron')):
+    if name == 'Crossbow':      # 平常提在右手；放箭時端平，近戰時揹到背上
+        return CROSSBOW
+    if right and base in ('UpperArm', 'Forearm', 'Hand', 'Fingers', 'Thumb', 'Pauldron'):
         return ARM_OFF
     if base == 'Thigh':
         return LEG_L if left else LEG_R
@@ -231,7 +233,7 @@ def main():
     hip = {s: head('thigh.' + s) for s in 'LR'}
     knee = {s: head('shin.' + s) for s in 'LR'}
     arm = {s: head('upper_arm.' + s) for s in 'LR'}
-    joint = {BODY: (0, 0, 0, 0), ARM_THRUST: (*arm['L'], 0), ARM_OFF: (*arm['R'], 0)}
+    joint = {BODY: (0, 0, 0, 0), ARM_THRUST: (*arm['L'], 0), ARM_OFF: (*arm['R'], 0), CROSSBOW: (*arm['R'], 0)}
     for s, a, b, c in (('L', LEG_L, SHIN_L, TASSET_L), ('R', LEG_R, SHIN_R, TASSET_R)):
         joint[a] = joint[c] = (*hip[s], 0)
         joint[b] = (*hip[s], hip[s][1] - knee[s][1])

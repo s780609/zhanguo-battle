@@ -17,7 +17,7 @@ namespace Zhanguo.Core
     {
         private const double Gap = 3;
 
-        public static bool Shooter(Unit u) => u.T.Range > 0 && !u.T.Cav;
+        public static bool Shooter(Unit u) => u.T.Archer && !u.T.Cav;
 
         private static double MeanAngle(List<Unit> us) => M.Atan2(us.Sum(u => M.Sin(u.A)), us.Sum(u => M.Cos(u.A)));
 
@@ -66,7 +66,7 @@ namespace Zhanguo.Core
         {
             foreach (Unit u in w.Units)
             {
-                if (u.Side != 0 || !u.Live || (w.Sc.Field ? u.General != null : u.T.Range > 0)) continue;
+                if (u.Side != 0 || !u.Live || (w.Sc.Field ? u.General != null : u.T.Archer)) continue;
                 u.Stand = false;
                 u.Auto = true;
                 Unit f = w.NearestFoe(u, true);

@@ -18,6 +18,10 @@ namespace Zhanguo.Core
         public bool Fickle;
         public double Range, Bolt, Sharp = 1;
         public int Ammo;
+        /// <summary>弩只是副武器（武卒）：接戰前射一兩輪，近身就換長兵，其他規則都當步兵算。</summary>
+        public bool SideArm => Range > 0 && Arm == Arm.Pole;
+        /// <summary>靠弓弩打仗的隊伍。</summary>
+        public bool Archer => Range > 0 && !SideArm;
         public bool Cav, Kite, Big;
         /// <summary>衝鋒的傷害倍率，只有車騎有。</summary>
         public double Charge = 2;
@@ -31,7 +35,7 @@ namespace Zhanguo.Core
     public static class Pace
     {
         public const double Dt = 1.0 / 30;
-        public const double Melee = .2, Swing = 2.3, Bolt = .5, Reload = 8.5, Calm = .09;
+        public const double Melee = .5, Swing = 2.3, Bolt = .5, Reload = 8.5, Calm = .09;
         // 步伐：每秒公尺數是兵種的 Speed 乘上這些。Speed 是全力奔跑的速度。
         public const double Walk = .5, WalkCav = .37, Run = .9, BackStep = .5;
         // 體力：連續跑幾秒會累垮、近戰幾秒、站著和走路幾秒恢復。Spent 以下才能再跑。
@@ -39,6 +43,10 @@ namespace Zhanguo.Core
         public const double TiredHit = 10, TiredSlow = .3;
         // 攻擊時離多近開始衝；脫離戰鬥要幾秒，有友軍在旁邊接戰就乘 Cover
         public const double ChargeFoot = 24, ChargeCav = 48, BreakFoot = 4, BreakCav = 2, Cover = .5;
+        // 陣線：推擠的最快速度；前排離站位最多幾公尺；長兵器第二排多出來的觸及；包抄的人能離開站位多遠
+        public const double Shove = 1.6, Step = 1.4, SecondRank = 1.5, Wrap = 8;
+        /// <summary>武卒離敵隊多近就收弩換戈（隊伍中心的距離）。</summary>
+        public const double Drop = 22;
         // 士氣 = 100 − 折損比例 × Loss − min(壓力, Cap)，低於 RoutAt 並撐不過 RoutHold 秒就潰逃。
         // 壓力最大時約折損六成才會潰；完全沒壓力要折損九成。主將還在的將軍隊，折損與壓力都只算 Guard 成。
         public const double Loss = 95, Cap = 28, RoutAt = 14, RoutHold = 5, Waver = 42, RallyDist = 30, RallyWait = 7, Guard = .6;
@@ -73,7 +81,7 @@ namespace Zhanguo.Core
             ["nu"] = new UnitType { Name = "弩兵", Arm = Arm.Bow, Hp = 85, Atk = 16, Def = 16, Armor = .05, Dmg = 24, Reach = 1.9, Speed = 3.5, Gap = 2.1, Body = .75, Range = 78, Ammo = 18, Bolt = 74 },
             ["jiji"] = new UnitType { Name = "技擊", Arm = Arm.Blade, Hp = 126, Atk = 49, Def = 40, Armor = .22, Dmg = 38, Reach = 2, Speed = 4.4, Gap = 2, Body = .75, Block = .15, Fickle = true },
             // 七國特色兵
-            ["wuzu"] = new UnitType { Name = "武卒", Arm = Arm.Pole, Hp = 125, Atk = 38, Def = 43, Armor = .38, Dmg = 38, Reach = 2.6, Speed = 3.5, Gap = 2, Body = .78, Block = .4, Steady = .7 },
+            ["wuzu"] = new UnitType { Name = "武卒", Arm = Arm.Pole, Hp = 125, Atk = 38, Def = 43, Armor = .38, Dmg = 38, Reach = 2.6, Speed = 3.5, Gap = 2, Body = .78, Block = .4, Steady = .7, Range = 45, Ammo = 2, Bolt = 60 },
             ["ruishi"] = new UnitType { Name = "銳士", Arm = Arm.Blade, Hp = 122, Atk = 45, Def = 36, Armor = .17, Dmg = 42, Reach = 2.1, Speed = 4.2, Gap = 2.1, Body = .75, Steady = .8 },
             ["xijia"] = new UnitType { Name = "犀甲", Arm = Arm.Blade, Hp = 122, Atk = 35, Def = 45, Armor = .32, Dmg = 34, Reach = 2, Speed = 3.2, Gap = 2, Body = .78, Block = .3 },
             ["jinnu"] = new UnitType { Name = "勁弩", Arm = Arm.Bow, Hp = 85, Atk = 15, Def = 15, Armor = .08, Dmg = 23, Reach = 1.9, Speed = 3.4, Gap = 2.1, Body = .75, Range = 100, Ammo = 11, Bolt = 61, Sharp = .85 },
@@ -100,7 +108,7 @@ namespace Zhanguo.Core
             ["dun"] = "大盾擋箭，頂得住正面，殺傷低。怕騎兵。",
             ["nu"] = "遠程主力，近戰很弱。被近身纏住就放不了箭，怕騎兵。",
             ["jiji"] = "持劍，攻擊犀利，剋槍矛步兵；落下風容易潰散。",
-            ["wuzu"] = "重甲執戈，正面擋得住箭，不易潰散，剋騎兵。",
+            ["wuzu"] = "重甲執戈，正面擋得住箭，不易潰散，剋騎兵。接戰前先放一兩輪弩，每人兩支箭；跑步進攻就直接衝上去。",
             ["ruishi"] = "輕甲長劍，剋槍矛步兵，斬首累積軍功。",
             ["xijia"] = "甲堅盾厚持劍，適合頂正面。",
             ["jinnu"] = "射程最遠，怕近身、怕騎兵。",

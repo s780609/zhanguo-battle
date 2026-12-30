@@ -105,8 +105,8 @@ namespace Zhanguo.Art
                 Step = (float)(M.Walk + off * 6);
                 Move = (float)(Gait(M.V, M.U.T.Speed) * (cav ? -1 : 1));
                 Swing = (float)M.Swing;
-                if (M.Swing > .4) aimUntil = now + 3.5;
-                double want = M.Foe != null || aimUntil > now ? 1 : 0;      // 戒備：眼前有敵人，或剛放過箭
+                if (M.Swing > .4 && !M.Aim) aimUntil = now + 3.5;
+                double want = M.Aim ? -1 : M.Foe != null || aimUntil > now ? 1 : 0;      // 戒備：眼前有敵人，或剛放過箭；負的是武卒端弩瞄準
                 Ready += (float)((want - Ready) * Math.Min(1, dt * 6));
             }
             double c = Math.Cos(M.A) * size, s = Math.Sin(M.A) * size, cf = Math.Cos(f), sf = Math.Sin(f);

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using Zhanguo.Core;
+using static Zhanguo.Tests.Drill;
 
 namespace Zhanguo.Tests
 {
@@ -10,36 +11,6 @@ namespace Zhanguo.Tests
     [TestFixture, Parallelizable(ParallelScope.All)]
     public class MoveTests
     {
-        private static readonly Dictionary<string, int> Picks = new Dictionary<string, int> { ["ji"] = 2, ["dao"] = 2, ["nu"] = 1, ["qi"] = 1, ["che"] = 1 };
-
-        /// <summary>雙方都不會自己動的戰場。</summary>
-        private static Battle Quiet(int seed = 3)
-        {
-            var w = new Battle(Army.Field("wei", "qin", "plain", 1800, Picks, Picks), new Dice(seed).Next);
-            foreach (Unit u in w.Units) { u.Cmd = false; u.Fire = false; }
-            return w;
-        }
-
-        private static Unit Of(Battle w, string type, int side = 0) => w.Units.First(u => u.Side == side && u.Type == type && u.General == null);
-
-        /// <summary>把一隊搬到指定位置，已經站好。</summary>
-        private static void Put(Unit u, double x, double z, double a)
-        {
-            u.X = u.Cx = x; u.Z = u.Cz = z; u.A = a;
-            for (int i = 0; i < u.Men.Count; i++)
-            {
-                Man m = u.Men[i];
-                Battle.SlotPos(i, u.Men.Count, x, z, a, u.Files, u.T.Gap, out m.X, out m.Z);
-                m.Px = m.X; m.Pz = m.Z; m.A = a;
-            }
-        }
-
-        /// <summary>其他隊伍都搬到兩個角落，不擋路。</summary>
-        private static void Clear(Battle w, params Unit[] keep)
-        {
-            foreach (Unit v in w.Units) if (!keep.Contains(v)) Put(v, v.Side == 0 ? 110 : -110, v.Side == 0 ? 130 : -130, v.A);
-        }
-
         /// <summary>這幾秒內，走得動的人裡面朝和去向差超過 limit 的比例。</summary>
         private static double Wrong(Battle w, Unit u, double seconds, double limit)
         {
