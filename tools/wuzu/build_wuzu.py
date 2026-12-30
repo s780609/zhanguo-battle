@@ -3,14 +3,16 @@
 用法：python build_wuzu.py <wei_wuzu.blend> <輸出.bytes>
 需要 Python 3.13 和 bpy：pip install bpy==5.3.1 numpy
 
-原模型 22.8 萬個三角形，幾百人同場畫不動，所以：
+原模型是組件式的：身體約 18 萬個三角形，三張臉各 6 萬，武器分開。幾百人同場畫不動，所以：
 1. 擺成 Stand_Ready 站姿，把程序化材質的底色烘到頂點上。
-2. 甲片（約一千片小方塊）每片只留朝外的一面；遠距離拿掉甲片，改把顏色染到底下的甲殼上。
-3. 其餘零件用 Decimate 減面。
-4. 每個頂點標上零件編號和關節位置，由著色器轉動（和其他士兵同一套，見 Assets/Scripts/Art/Soldiers.cs 的 Part）。
+2. 三張臉（Head_A、B、C）各自減面，和共用的身體分開存；被兜鍪、衣領蓋住的部分先刪掉。
+3. 甲片（約一千片小方塊）每片只留朝外的一面；遠距離拿掉甲片，改把顏色染到底下的甲殼上。
+4. 其餘零件用 Decimate 減面。
+5. 每個頂點標上零件編號和關節位置，由著色器轉動（和其他士兵同一套，見 Assets/Scripts/Art/Soldiers.cs 的 Part）。
 
-輸出格式（小端序）：'WUZ2'、關節數 int32、每個關節（零件編號、xyz、膝蓋距離，5 個 float32）、精細度數量 int32，
-之後每一級：三角形數 int32，每個三角形 31 位元組：顏色 rgb（sRGB，各 1）、零件（1）、三個頂點各為位置（int16×3，單位 0.1 公釐）和法線（int8×3，除以 127）。
+輸出格式（小端序）：'WUZ3'、關節數 int32、每個關節（零件編號、xyz、膝蓋距離，5 個 float32）、精細度數量 int32，
+之後每一級：臉數 int32，接著身體和每張臉各一塊：三角形數 int32，每個三角形 37 位元組：
+零件（1）、三個頂點各為位置（int16×3，單位 0.1 公釐）、法線（int8×3，除以 127）、顏色 rgb（sRGB，各 1）。
 座標和 Soldiers.cs 相同：x 向前、y 向上、z 向右手邊，公尺，逆時針為正面。
 """
 import struct
@@ -19,19 +21,22 @@ import sys
 import bpy  # 要先載入，bmesh 和 mathutils 才找得到
 import bmesh
 import numpy as np
-from mathutils import Matrix, kdtree
+from mathutils import Matrix, Vector, kdtree
+from mathutils.bvhtree import BVHTree
 
 SRC, OUT = sys.argv[-2], sys.argv[-1]
 TO_GAME = Matrix(((0, -1, 0, 0), (0, 0, 1, 0), (-1, 0, 0, 0), (0, 0, 0, 1)))
 BODY, LEG_L, LEG_R, ARM_THRUST, ARM_OFF, SHIN_L, SHIN_R, TASSET_L, TASSET_R = 0, 1, 2, 3, 10, 11, 12, 17, 18
+FACES = ['Head_A', 'Head_B', 'Head_C']
+EYE = {'eye_white', 'iris', 'pupil'}
 PLATES = {'lacq1', 'lacq2', 'lacq3'}
 OMIT = {'Ge_Halberd': {'leather_dark'}, 'Crossbow': {'patina', 'leather_dark'}}      # 纏繩、腳踏環之類的細件，減面後只剩碎片
 # 每一級：總目標、各零件的權重（沒列的是 1）、整個不要的材質
 LODS = [
-    dict(tris=12000, plates=True, drop={'cord', 'string'}, weight={'Head': 5, 'Eyes': 8, 'FaceHair': 3, 'Plume': .5, 'Hips_Belt': .8, 'Fingers.L': 4, 'Fingers.R': 4, 'Hand.L': 2, 'Hand.R': 2, 'Thumb.L': 3, 'Thumb.R': 3, 'Helmet': 2, 'Ge_Halberd': 2.5, 'Crossbow': 1.5}),
-    dict(tris=2600, plates=False, hull={'Plume'}, drop={'cord', 'string', 'pupil', 'iris', 'eye_white', 'fletch'}, weight={'Head': 2, 'Helmet': 2.5, 'FaceHair': .5, 'Plume': .4, 'Fingers.L': .3, 'Fingers.R': .3, 'Thumb.L': .2, 'Thumb.R': .2, 'Hips_Belt': .5, 'Ge_Halberd': 2.5}),
-    dict(tris=1000, plates=False, hull={'Plume', 'Head', 'Quiver', 'Hips_Belt', 'Hand.L', 'Hand.R'}, drop={'cord', 'string', 'pupil', 'iris', 'eye_white', 'fletch'},
-         skip={'Fingers.L', 'Fingers.R', 'Thumb.L', 'Thumb.R', 'Eyes', 'Quiver_Strap', 'Sword', 'FaceHair'}, weight={'Helmet': 5, 'Head': .7, 'Hips_Belt': .4, 'Plume': .5, 'Ge_Halberd': 3}),
+    dict(tris=15000, face=7000, faces=3, plates=True, drop={'cord', 'string'}, weight={'Plume': .5, 'Hips_Belt': .8, 'Fingers.L': 4, 'Fingers.R': 4, 'Hand.L': 2, 'Hand.R': 2, 'Thumb.L': 3, 'Thumb.R': 3, 'Helmet': 2.5, 'Ge_Halberd': 2.5, 'Crossbow': 1.5}),
+    dict(tris=3300, face=1900, faces=3, plates=False, hull={'Plume'}, drop={'cord', 'string', 'fletch'}, weight={'Helmet': 2.5, 'Plume': .4, 'Fingers.L': .3, 'Fingers.R': .3, 'Thumb.L': .2, 'Thumb.R': .2, 'Hips_Belt': .5, 'Torso_Chest': 1.5, 'Ge_Halberd': 2.5}),
+    dict(tris=1300, face=60, faces=1, plates=False, hull={'Plume', 'Quiver', 'Hips_Belt', 'Hand.L', 'Hand.R', 'RationBag', 'Scabbard'}, drop={'cord', 'string', 'fletch'},
+         skip={'Fingers.L', 'Fingers.R', 'Thumb.L', 'Thumb.R', 'Quiver_Strap', 'Sword'}, weight={'Helmet': 4, 'Torso_Chest': 6, 'UpperArm.L': 1.6, 'UpperArm.R': 1.6, 'Hips_Belt': .4, 'Plume': .5, 'Ge_Halberd': 3, 'RationBag': .4, 'Scabbard': .4}),
 ]
 
 
@@ -73,7 +78,8 @@ def bake_colors(objs):
         a = o.data.color_attributes.new('Bake', 'FLOAT_COLOR', 'POINT')
         o.data.color_attributes.active_color = a
         o.data.color_attributes.render_color_index = list(o.data.color_attributes).index(a)
-        o.hide_render = False
+        o.hide_render = o.hide_viewport = False      # Head_B、Head_C 在原檔裡是隱藏的
+        o.hide_set(False)
         bpy.ops.object.select_all(action='DESELECT')
         o.select_set(True)
         bpy.context.view_layer.objects.active = o
@@ -151,6 +157,62 @@ def decimate(bm, target):
     return out
 
 
+def write(verts):
+    a = np.array(verts, '<f4')
+    t = np.zeros(len(a) // 3, [('p', 'u1'), ('v', [('x', '<i2', 3), ('n', 'i1', 3), ('c', 'u1', 3)], 3)])
+    t['p'] = a[::3, 9]
+    t['v']['x'], t['v']['n'], t['v']['c'] = np.round(a[:, :3] * 1e4).reshape(-1, 3, 3), np.round(a[:, 3:6] * 127).reshape(-1, 3, 3), np.round(a[:, 6:9] * 255).reshape(-1, 3, 3)
+    return struct.pack('<i', len(t)) + t.tobytes()
+
+
+def corners(bm, part, smooth, paint=False):
+    """換成遊戲座標，攤成一個個三角形。smooth 用圓滑的法線。除了臉（paint），每面一色，和別的低多邊形士兵一致。"""
+    bmesh.ops.triangulate(bm, faces=bm.faces[:])
+    c, out = bm.verts.layers.float_color['Bake'], []
+    bm.transform(TO_GAME)
+    bm.normal_update()
+    for f in bm.faces:
+        flat = srgb(np.mean([v[c][:3] for v in f.verts], axis=0))
+        for v in f.verts:
+            out.append((*v.co, *(v.normal if smooth else f.normal), *(srgb(np.array(v[c][:3])) if paint else flat), part))
+    return out
+
+
+def cover(objs, dg):
+    """兜鍪和衣領，用來判斷臉上哪裡看不到。"""
+    trees = []
+    for name in ('Helmet', 'Torso_Chest'):
+        bm = bmesh.new()
+        bm.from_mesh(bpy.data.objects[name].evaluated_get(dg).to_mesh())
+        bm.transform(bpy.data.objects[name].matrix_world)
+        trees.append(BVHTree.FromBMesh(bm))
+    dirs = [Vector((x, y, z)).normalized() for x in (-1, 0, 1) for y in (-1, 0, 1) for z in (-1, 0, 1) if x or y or z]
+    return lambda p, n: all(any(t.ray_cast(p + d * .004, d, .4)[0] for t in trees) for d in dirs if d.dot(n) > .25)
+
+
+def shrink_face(o, dg, lod, hidden):
+    ev = o.evaluated_get(dg)
+    bm = bmesh.new()
+    bm.from_mesh(ev.to_mesh())
+    ev.to_mesh_clear()
+    bm.transform(o.matrix_world)
+    bm.normal_update()
+    mats = [m.name for m in o.data.materials]
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if hidden(f.calc_center_median(), f.normal)], context='FACES')
+    bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=.0002)
+    n = sum(len(f.verts) - 2 for f in bm.faces)
+    eyes = bm.copy()      # 眼睛分開減，不然小小的眼珠會先消失
+    bmesh.ops.delete(eyes, geom=[f for f in eyes.faces if mats[f.material_index] not in EYE], context='FACES')
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if mats[f.material_index] in EYE], context='FACES')
+    verts, room = [], lod['face']
+    if lod['faces'] > 1:
+        verts += corners(decimate(eyes, room // 8), BODY, True, True)
+        room -= len(verts) // 3
+    verts += corners(decimate(bm, room), BODY, True, True)
+    print(f'  {o.name} 看得到的 {n} -> {len(verts) // 3}')
+    return write(verts)
+
+
 def main():
     bpy.ops.wm.open_mainfile(filepath=SRC)
     sc, rig = bpy.context.scene, bpy.data.objects['WeiWuzu_Rig']
@@ -175,7 +237,9 @@ def main():
         joint[b] = (*hip[s], hip[s][1] - knee[s][1])
     print('關節', joint)
 
-    data = b'WUZ2' + struct.pack('<i', len(joint)) + b''.join(struct.pack('<5f', k, *v) for k, v in joint.items()) + struct.pack('<i', len(LODS))
+    objs = [o for o in objs if o.name not in FACES]
+    hidden = cover(objs, dg)
+    data = b'WUZ3' + struct.pack('<i', len(joint)) + b''.join(struct.pack('<5f', k, *v) for k, v in joint.items()) + struct.pack('<i', len(LODS))
     for li, lod in enumerate(LODS):
         prepared = []
         for o in objs:
@@ -224,24 +288,14 @@ def main():
                 got.append(plates)
             part, k = part_of(name), 0
             for b in got:
-                bmesh.ops.triangulate(b, faces=b.faces[:])
-                c = b.verts.layers.float_color['Bake']
-                b.transform(TO_GAME)
-                b.normal_update()
-                for f in b.faces:
-                    rgb = srgb(np.mean([v[c][:3] for v in f.verts], axis=0))      # 每面一色，和其他低多邊形士兵一致
-                    for v in f.verts:
-                        nrm = v.normal if name in ('Head', 'Helmet') and li < 2 else f.normal
-                        verts.append((*v.co, *nrm, *rgb, part))
-                    k += 1
+                tri = corners(b, part, name == 'Helmet' and li < 2)
+                k += len(tri) // 3
+                verts += tri
             count += k
             print(f'  {li} {name:14s} {n:6d} -> {k}')
         a = np.array(verts, '<f4')
-        print(f'第 {li} 級：{count} 個三角形，範圍 {a[:, :3].min(0)} – {a[:, :3].max(0)}')
-        t = np.zeros(count, [('c', 'u1', 3), ('p', 'u1'), ('v', [('x', '<i2', 3), ('n', 'i1', 3)], 3)])
-        t['c'], t['p'] = np.round(a[::3, 6:9] * 255), a[::3, 9]
-        t['v']['x'], t['v']['n'] = np.round(a[:, :3] * 1e4).reshape(-1, 3, 3), np.round(a[:, 3:6] * 127).reshape(-1, 3, 3)
-        data += struct.pack('<i', count) + t.tobytes()
+        print(f'第 {li} 級：身體 {count} 個三角形，範圍 {a[:, :3].min(0)} – {a[:, :3].max(0)}')
+        data += struct.pack('<i', lod['faces']) + write(verts) + b''.join(shrink_face(bpy.data.objects[f], dg, lod, hidden) for f in FACES[:lod['faces']])
     open(OUT, 'wb').write(data)
     print(OUT, len(data))
 

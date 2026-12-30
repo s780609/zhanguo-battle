@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+"""產生遊戲用的字型、旗上的字、劍形游標和圖示。改了介面文字或旗上的字就要重跑：
+
+    pip install fonttools pillow
+    python3 tools/build_text.py
+
+輸出：
+- Assets/Resources/Fonts/*.ttf：Noto 字型縮成遊戲用到的字（OFL 授權，見同資料夾的 OFL.txt）
+- Assets/Resources/Art/glyphs.bytes：Kit.Glyphs 每個字一張 96×96 的灰階圖，依序相接
+- Assets/Resources/Art/sword.bytes：指著敵軍時的游標，32×32 RGBA，由下往上
+- Assets/Editor/Icon.png：執行檔圖示
+
+只檢查字夠不夠用（CI 會跑這個）：python3 tools/build_text.py --check
+"""
+import re
+import sys
+import tempfile
+import urllib.request
+from pathlib import Path
+
+from fontTools import subset
+from fontTools.ttLib import TTFont
+from fontTools.varLib import instancer
+
+ROOT = Path(__file__).resolve().parent.parent
+FONTS, ART = ROOT / "Assets/Resources/Fonts", ROOT / "Assets/Resources/Art"
+SOURCE = "https://raw.githubusercontent.com/google/fonts/main/ofl/"
+FACES = {
+    "NotoSansTC-Regular": ("notosanstc/NotoSansTC%5Bwght%5D.ttf", 400),
+    "NotoSansTC-Bold": ("notosanstc/NotoSansTC%5Bwght%5D.ttf", 700),
+    "NotoSerifTC-Black": ("notoseriftc/NotoSerifTC%5Bwght%5D.ttf", 900),
+}
+CELL = 96
+
+
+def used_characters():
+    """ASCII 加上 Assets/Scripts 所有字串裡的字（不含註解）。"""
+    characters = {chr(c) for c in range(0x20, 0x7F)}
+    token = re.compile(r'//[^\n]*|/\*.*?\*/|"((?:\\.|[^"\\\n])*)"', re.S)
+    for path in (ROOT / "Assets/Scripts").rglob("*.cs"):
+        for match in token.finditer(path.read_text(encoding="utf-8")):
+            characters.update(c for c in match.group(1) or "" if ord(c) >= 0x20)
+    return characters
+
+
+def flag_characters():
+    """旗上的字：Kit.Glyphs。順便確認每個將領的姓、每個國名都在裡面。"""
+    glyphs = re.search(r'Glyphs = "([^"]+)"', (ROOT / "Assets/Scripts/Game/Kit.cs").read_text(encoding="utf-8")).group(1)
+    core = "".join((ROOT / f"Assets/Scripts/Core/{f}.cs").read_text(encoding="utf-8") for f in ("UnitTypes", "Army"))
+    states = re.findall(r'new State \{ Name = "(.)", General = "(.)', core)
+    assert len(states) == 7, "讀不到七國的名字和將領"
+    need = {c for pair in states for c in pair} | set("龐涓死于此樹之下")
+    if need - set(glyphs):
+        sys.exit(f"Kit.Glyphs 少了：{''.join(sorted(need - set(glyphs)))}")
+    return glyphs
+
+
+def check():
+    want, glyphs = used_characters(), flag_characters()
+    for name in FACES:
+        path = FONTS / f"{name}.ttf"
+        missing = sorted(want - {chr(c) for c in TTFont(path).getBestCmap()}) if path.exists() else ["（沒有檔案）"]
+        if missing:
+            sys.exit(f"{name} 缺少這些字：{''.join(missing)}\n請執行 python3 tools/build_text.py 後一起 commit")
+    if (ART / "glyphs.bytes").stat().st_size != len(glyphs) * CELL * CELL:
+        sys.exit("glyphs.bytes 和 Kit.Glyphs 對不上，請執行 python3 tools/build_text.py 後一起 commit")
+    print(f"字型完整，共 {len(want)} 個字；旗字 {len(glyphs)} 個")
+
+
+def build():
+    from PIL import Image, ImageDraw, ImageFont
+    FONTS.mkdir(parents=True, exist_ok=True)
+    text = "".join(sorted(used_characters()))
+    with tempfile.TemporaryDirectory() as folder:
+        for name, (url, weight) in FACES.items():
+            source = Path(folder) / url.split("/")[0]
+            if not source.exists():
+                urllib.request.urlretrieve(SOURCE + url, source)
+            font = instancer.instantiateVariableFont(TTFont(source), {"wght": weight})      # Unity 只認得可變字型的預設字重，先固定
+            options = subset.Options()
+            options.layout_features, options.name_IDs = ["kern", "mark", "ccmp"], ["*"]
+            s = subset.Subsetter(options)
+            s.populate(text=text)
+            s.subset(font)
+            font.save(FONTS / f"{name}.ttf")
+        urllib.request.urlretrieve(SOURCE + "notosanstc/OFL.txt", FONTS / "OFL.txt")
+    face, out = ImageFont.truetype(str(FONTS / "NotoSerifTC-Black.ttf"), CELL), b""
+    for ch in flag_characters():
+        cell = Image.new("L", (CELL, CELL))
+        ImageDraw.Draw(cell).text((CELL / 2, CELL / 2), ch, 255, font=face, anchor="mm")
+        out += cell.tobytes()
+    (ART / "glyphs.bytes").write_bytes(out)
+    # 劍尖在左上角，那裡就是點擊的位置
+    k = 8
+    big = Image.new("RGBA", (32 * k, 32 * k))
+    d = ImageDraw.Draw(big)
+    for points, fill in (([(2, 2), (9, 4), (22, 17), (17, 22), (4, 9)], "#f7ecd6"), ([(13, 24), (24, 13), (27, 16), (16, 27)], "#e2bd74"), ([(21, 24), (24, 21), (30, 27), (27, 30)], "#7a4a35")):
+        p = [(x * k, y * k) for x, y in points]
+        d.polygon(p, fill)
+        d.line(p + p[:2], "#1b0f0e", int(1.5 * k), "curve")
+    (ART / "sword.bytes").write_bytes(big.resize((32, 32), Image.LANCZOS).transpose(Image.FLIP_TOP_BOTTOM).tobytes())
+    icon = Image.new("RGBA", (256, 256))
+    d = ImageDraw.Draw(icon)
+    d.rounded_rectangle((6, 6, 249, 249), 34, "#c9341d", "#1b0f0e", 10)
+    d.rounded_rectangle((22, 22, 233, 233), 20, None, "#e2bd74", 5)
+    d.text((128, 128), "戰", "#f7ecd6", font=ImageFont.truetype(str(FONTS / "NotoSerifTC-Black.ttf"), 170), anchor="mm")
+    icon.save(ROOT / "Assets/Editor/Icon.png")
+
+
+if __name__ == "__main__":
+    if "--check" not in sys.argv:
+        build()
+    check()

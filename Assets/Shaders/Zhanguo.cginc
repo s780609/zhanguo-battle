@@ -1,0 +1,94 @@
+// 共用的光線、霧和士兵動作。光線數值由 FieldView.cs 依地圖設定，算法和網頁版（three.js Lambert）相同。
+#ifndef ZHANGUO_INCLUDED
+#define ZHANGUO_INCLUDED
+
+#include "UnityCG.cginc"
+
+float4 _ZgSun;          // 太陽方向
+float4 _ZgSunColor;
+float4 _ZgSky;          // 天光
+float4 _ZgGround;       // 地面反光
+float4 _ZgFog;
+float4 _ZgFogRange;     // x 起點、y 終點
+float4 _ZgFire;         // 火把位置，w 是亮度
+float4 _ZgFireColor;
+float _ZgTime;
+
+float3 ZgAmbient(float3 n, float3 world)
+{
+    float3 c = lerp(_ZgGround.rgb, _ZgSky.rgb, .5 * n.y + .5);
+    float3 to = _ZgFire.xyz - world;
+    float d = length(to);
+    return c + _ZgFireColor.rgb * (_ZgFire.w * saturate(dot(n, to) / max(d, .01)) * pow(saturate(1 - d / 60), 1.6));
+}
+
+float3 ZgSunLight(float3 n)
+{
+    return _ZgSunColor.rgb * saturate(dot(n, _ZgSun.xyz));
+}
+
+// 1 是完全沒入霧裡。clip.w 就是離鏡頭的深度
+float ZgFogAt(float4 clip)
+{
+    return smoothstep(_ZgFogRange.x, _ZgFogRange.y, clip.w);
+}
+
+// ---- 士兵動作。座標：x 向前、y 向上、z 向右手邊 ----
+float3 ZgPitch(float3 p, float2 c, float a)
+{
+    float k = cos(a), s = sin(a);
+    p.xy -= c;
+    return float3(k * p.x - s * p.y + c.x, s * p.x + k * p.y + c.y, p.z);
+}
+
+float3 ZgYaw(float3 p, float2 c, float a)
+{
+    float k = cos(a), s = sin(a);
+    p.x -= c.x;
+    p.z -= c.y;
+    return float3(k * p.x + s * p.z + c.x, p.y, -s * p.x + k * p.z + c.y);
+}
+
+float ZgBump(float a, float b, float c, float d, float t)
+{
+    return smoothstep(a, b, t) * (1 - smoothstep(c, d, t));
+}
+
+// joint：關節位置和膝蓋距離。anim：x 步伐相位、y 移動量（負的是騎馬）、z 出手（1 到 0）、w 戒備。part 見 Soldiers.cs
+float3 ZgAnimate(float3 p, float4 joint, float part, float4 anim)
+{
+    p.z = -p.z;      // Unity 的 z 和模型相反，算完再轉回去
+    float ph = anim.x, mv = abs(anim.y), rider = step(anim.y, -.0001), gd = anim.w, t = 1 - anim.z, hit = step(.001, anim.z);
+    float wind = hit * ZgBump(0, .2, .26, .46, t), strike = hit * ZgBump(.26, .46, .62, 1, t);      // 蓄力，然後出手
+    float sw = sin(ph) * mv * .75, kn = cos(ph) * mv * 1.5, br = sin(_ZgTime * 1.7 + ph * 2.3) * (1 - min(1, mv * 4));
+    float2 J = joint.xy, K = joint.xy - float2(0, joint.w);
+    int P = (int)(part + .5);
+    if (P == 1) p = ZgPitch(p, J, sw);                                      // 大腿
+    else if (P == 2) p = ZgPitch(p, J, -sw);
+    else if (P == 11) { p = ZgPitch(p, K, -max(0, kn)); p = ZgPitch(p, J, sw); }      // 小腿：往前擺時彎膝
+    else if (P == 12) { p = ZgPitch(p, K, -max(0, -kn)); p = ZgPitch(p, J, -sw); }
+    else if (P == 17) p = ZgPitch(p, J, sw * .5);                            // 腿裙：跟著大腿擺一半
+    else if (P == 18) p = ZgPitch(p, J, -sw * .5);
+    else if (P == 3) { p = ZgPitch(p, J, -gd * 1.15 - strike * .22 - sw * .12 * (1 - gd)); p.x += strike * .7 - wind * .22; }      // 長兵：放平、前刺
+    else if (P == 7) { p = ZgPitch(p, J, gd * .45 + wind * 1.2 - strike - sw * .5 * (1 - gd)); p.x += strike * .22; }      // 劍：舉起、劈下
+    else if (P == 8) { p = ZgPitch(p, J, lerp(.45, -.15, gd) + wind * .45 - strike * .85); p = ZgYaw(p, float2(J.x, joint.z), strike * 1.25 - wind); }      // 雙手長劍：橫掃
+    else if (P == 9) { float k = hit * ZgBump(0, .08, .15, .6, t); p = ZgPitch(p, J, -.55 * (1 - gd) + k * .16); p.x -= k * .1; p.y += gd * .06; }      // 弩、弓：平端、後座
+    else if (P == 10) p = ZgPitch(p, J, -sw * 1.1 + gd * .85);               // 空著的手：反向擺，戒備時前伸
+    else if (P == 14) { p.y += gd * .13 + abs(sw) * .04; p.x += gd * .07; p.z += gd * .1; }      // 盾：戒備時舉高護身
+    else if (P == 13) p = ZgPitch(p, J, sin(ph * 2) * mv * .1);              // 馬頸點頭
+    else if (P == 4) p = ZgPitch(p, J, sw * 1.6);                           // 馬腿：對角兩組交錯
+    else if (P == 5) p = ZgPitch(p, J, -sw * 1.6);
+    else if (P == 15) { p = ZgPitch(p, K, -max(0, kn) * .9); p = ZgPitch(p, J, sw * 1.6); }
+    else if (P == 16) { p = ZgPitch(p, K, -max(0, -kn) * .9); p = ZgPitch(p, J, -sw * 1.6); }
+    else if (P == 6) p = ZgPitch(p, J, -ph * .7);                           // 車輪
+    if (rider > .5) p.y += abs(cos(ph)) * mv * .09;
+    else
+    {
+        p.y -= (1 - cos(sw)) * .9;      // 步幅大時身體下沉，後腳才踩得到地
+        if (P != 1 && P != 2 && P != 11 && P != 12) p.y += br * .006;
+    }
+    p.z = -p.z;
+    return p;
+}
+
+#endif

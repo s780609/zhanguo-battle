@@ -1,0 +1,521 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using Zhanguo.Art;
+using Zhanguo.Core;
+
+namespace Zhanguo.Game
+{
+    internal enum Phase { Title, Play, End }
+
+    /// <summary>自由會戰選了什麼。Army 是我方編制，null 表示用預設編制。</summary>
+    [Serializable]
+    internal sealed class Choice
+    {
+        public string A = "qi", B = "qin", Map = "plain";
+        public int Budget = 1500;
+        public List<string> Army = new List<string>();      // 每隊一個兵種代號
+        public bool Own;
+    }
+
+    /// <summary>
+    /// 場景裡唯一的物件，其他東西都由它在執行時建立。
+    /// 每幀：讀輸入 → 推進模擬 → 更新畫面和介面 → 播放事件的音效。
+    /// </summary>
+    public sealed class ZhanguoGame : MonoBehaviour
+    {
+        private const int Crowd = 2400;
+
+        internal Phase Phase = Phase.Title;
+        internal bool Paused, Attacked, High = true;
+        internal double Rate = 1;
+        internal Battle W;
+        internal Scenario Scen;
+        internal readonly CameraRig Rig = new CameraRig();
+        internal readonly List<Unit> Selected = new List<Unit>();
+        internal List<LineSlot> Plan;
+        internal Choice Pick = new Choice();
+        internal string Message;
+        internal float MessageTime;
+        internal Unit Hover;
+        internal Sounds Sounds;
+        internal Controls Controls;
+
+        private Hud hud;
+        private Camera cam;
+        private FieldView field;
+        private TroopView troops;
+        private FlagView flags;
+        private Quads marks, glow, bolts, stuck;
+        private double acc;
+        private float now, uiTime, endTime;
+        private bool flame;
+
+        private struct Ping { public double X, Z; public bool Hot; public float T; }
+        private struct Spark { public Vector3 P; public float Life; }
+        private struct Flight { public CameraRig To; public double X, Z, D, Yaw, Tilt; public float T, Seconds; }
+
+        private readonly List<Ping> pings = new List<Ping>();
+        private readonly List<Spark> sparks = new List<Spark>();
+        private readonly List<(Vector3 P, Vector3 Dir)> landed = new List<(Vector3, Vector3)>();
+        private Flight? flight;
+
+        /* ---- 建立 ---- */
+
+        private void Awake()
+        {
+            High = PlayerPrefs.GetInt("zhanguo.high", 1) == 1;
+            LoadChoice();
+
+            QualitySettings.vSyncCount = 1;
+            QualitySettings.shadows = ShadowQuality.All;
+            QualitySettings.shadowResolution = ShadowResolution.High;
+            QualitySettings.shadowProjection = ShadowProjection.StableFit;
+            QualitySettings.shadowCascades = 2;
+
+            cam = new GameObject("Camera").AddComponent<Camera>();
+            cam.gameObject.AddComponent<AudioListener>();
+            cam.nearClipPlane = .3f;
+            cam.farClipPlane = 900;
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.allowHDR = false;
+
+            Transform root = new GameObject("World").transform;
+            field = new FieldView(root);
+            troops = new TroopView();
+            flags = new FlagView(root);
+            marks = new Quads(root, "Marks", Kit.Load("Mark"), Crowd * 3);
+            glow = new Quads(root, "Glow", Kit.Load("Glow"), 300);
+            bolts = new Quads(root, "Bolts", Kit.Load("Bolt"), 700);
+            stuck = new Quads(root, "Stuck", Kit.Load("Bolt"), 700);
+            Sounds = new Sounds(gameObject) { On = PlayerPrefs.GetInt("zhanguo.sound", 1) == 1 };
+            Controls = new Controls(this);
+            hud = new Hud(this, gameObject);
+            hud.Menu();
+            SelfCheck.StartIfAsked(this);
+        }
+
+        private void LoadChoice()
+        {
+            Choice c = null;
+            try { c = JsonUtility.FromJson<Choice>(PlayerPrefs.GetString("zhanguo.pick", "")); }
+            catch (ArgumentException) { /* 存檔壞了就用預設 */ }
+            if (c == null || c.A == c.B || !States.All.ContainsKey(c.A ?? "") || !States.All.ContainsKey(c.B ?? "") || !Core.Map.Fields.Contains(c.Map) || !Army.Budgets.Contains(c.Budget)) return;
+            Pick = c;
+            if (c.Army == null || c.Army.Count > Army.MaxUnits || c.Army.Any(t => !Army.Roster(c.A).Contains(t)) || c.Army.Sum(Army.CostOf) > c.Budget) SetArmy(null);
+        }
+
+        internal void Save()
+        {
+            PlayerPrefs.SetString("zhanguo.pick", JsonUtility.ToJson(Pick));
+            PlayerPrefs.SetInt("zhanguo.high", High ? 1 : 0);
+            PlayerPrefs.SetInt("zhanguo.sound", Sounds.On ? 1 : 0);
+            PlayerPrefs.Save();
+        }
+
+        /// <summary>我方編制：自己配過就用自己的，否則用預設編制。</summary>
+        internal Dictionary<string, int> MyArmy() => Pick.Own ? Pick.Army.GroupBy(t => t).ToDictionary(g => g.Key, g => g.Count()) : Army.AutoPicks(Pick.A, Pick.Budget);
+
+        internal void SetArmy(Dictionary<string, int> army)
+        {
+            Pick.Own = army != null;
+            Pick.Army = army == null ? new List<string>() : army.SelectMany(p => Enumerable.Repeat(p.Key, p.Value)).ToList();
+        }
+
+        /* ---- 場次 ---- */
+
+        internal void Load(Scenario sc)
+        {
+            Scen = sc;
+            Rig.Tilt = 0;
+            Phase = Phase.Title;
+            Paused = false;
+            flight = null;
+            Build();
+        }
+
+        private void Build()
+        {
+            field.Show(Scen.Map, High);
+            cam.backgroundColor = Kit.Hex(field.Look.Sky);
+            bool mal = !Scen.Field;
+            Rig.ReachX = mal ? 80 : 128; Rig.ReachZ0 = mal ? -125 : -148; Rig.ReachZ1 = mal ? 105 : 178; Rig.ReachD = mal ? 190 : 230;
+            W = new Battle(Scen);
+            troops.Muster(W);
+            flags.Muster(W);
+            Selected.Clear();
+            pings.Clear();
+            sparks.Clear();
+            landed.Clear();
+            Hover = null;
+            Plan = null;
+            Message = null;
+            MessageTime = endTime = 0;
+            acc = 0;
+            Attacked = flame = false;
+            field.SetFire(0);
+            hud?.Muster();
+        }
+
+        internal void Begin()
+        {
+            if (Phase != Phase.Title) Build();
+            Controls.Cancel();
+            Phase = Phase.Play;
+            Paused = false;
+            hud.Fight();
+            FlyTo(0, Scen.Field ? 56 : 14, Scen.Field ? 130 : 108, 0, 0, 2);
+            if (Scen.Field) { Sounds.Drums(2); Tell($"{Scen.Names[1]}軍開始推進。先佈陣，或直接全軍出擊。", 7); }
+            else Tell("魏軍正沿山道走來。先別動，他們還沒發現你。", 6);
+        }
+
+        private void Finish()
+        {
+            Phase = Phase.End;
+            bool win = W.Won == true, f = Scen.Field;
+            int lost = W.Kills[1];
+            string a = Scen.Names[0], b = Scen.Names[1];
+            bool theirsDead = W.Result(1).Any(u => u.General != null && !u.GeneralAlive), mineDead = W.Result(0).Any(u => u.General != null && !u.GeneralAlive);
+            string foe = W.Units.First(u => u.Side == 1 && u.General != null).General, text;
+            int trapped = W.Sprung ? W.TrappedAt : W.Trapped;
+            if (f) text = win ? $"{b}軍潰敗，" + (theirsDead ? $"{foe}戰死。" : $"{foe}帶殘兵退走。") : $"{a}軍撐不住了。" + (mineDead ? "主將陣亡後，全軍士氣大跌。" : "試試先用弩兵消耗，再讓騎兵或戰車繞到側面。");
+            else if (!win) text = trapped < 150 ? "魏軍還沒走深，埋伏就發動了。下次等更多人入伏再放箭。" : "入伏的人夠多，但防線被衝垮了。下次派近戰部隊擋在弩兵前面，或早點全軍出擊。";
+            else text = theirsDead ? "龐涓戰死馬陵。《史記》記他臨死前說：「遂成豎子之名！」" : "魏軍潰散，但龐涓趁亂逃脫了。";
+            int s = (int)Math.Round(W.T);
+            var rows = new List<(string, string)>();
+            if (!f) rows.Add(("放箭時入伏", $"{trapped} / {W.Total[1]} 人"));
+            rows.Add((a + "軍陣亡", $"{lost} / {W.Total[0]} 人"));
+            rows.Add((b + "軍陣亡", $"{W.Kills[0]} / {W.Total[1]} 人"));
+            rows.Add(("箭矢命中", $"雙方共 {W.Shots} 發，中 {W.Hits} 發"));
+            rows.Add(("用時", $"{s / 60} 分 {s % 60} 秒"));
+            double share = lost / (double)W.Total[0];
+            hud.Result(!win ? "敗退" : share < .38 ? "大勝" : share < .58 ? "得勝" : "慘勝", text, rows);
+            Sounds.Drums(win ? 3 : 1);
+        }
+
+        /* ---- 命令 ---- */
+
+        internal IEnumerable<Unit> Mine => W.Units.Where(u => u.Side == 0);
+        internal List<Unit> Picked => Selected.Where(u => u.Live).ToList();
+
+        internal void Only(IEnumerable<Unit> us)
+        {
+            List<Unit> list = us.ToList();
+            Selected.Clear();
+            Selected.AddRange(list);
+        }
+
+        internal void Toggle(Unit u)
+        {
+            if (!Selected.Remove(u)) Selected.Add(u);
+        }
+
+        internal void Tell(string text, float seconds)
+        {
+            Message = text;
+            MessageTime = seconds;
+        }
+
+        internal void PingAt(double x, double z, bool hot = false) => pings.Add(new Ping { X = x, Z = z, Hot = hot });
+
+        private void Exposed()
+        {
+            if (!W.Sprung) Tell("下令移動會暴露位置，離魏軍太近就會被發現。", 4);
+        }
+
+        internal void MoveTo(List<Unit> us, double x, double z, bool queue)
+        {
+            Orders.Move(W, us, x, z, queue);
+            PingAt(x, z);
+            Exposed();
+        }
+
+        internal void AttackUnit(List<Unit> us, Unit foe)
+        {
+            if (!W.Sprung) { Tell("還沒放箭。先按「放箭」發動伏擊。", 4); return; }
+            Orders.Attack(W, us, foe);
+            PingAt(foe.Cx, foe.Cz, true);
+        }
+
+        internal void ApplyPlan()
+        {
+            Orders.Apply(W, Plan);
+            Plan = null;
+            Exposed();
+        }
+
+        internal void MainOrder()
+        {
+            if (!W.Sprung) { W.Spring(true); return; }
+            Attacked = true;
+            Orders.AllOut(W);
+            Sounds.Drums(2);
+        }
+
+        internal void Hold() => Orders.Hold(W, Picked);
+
+        internal void SetQuality(bool high)
+        {
+            High = high;
+            field.SetQuality(high);
+            Save();
+        }
+
+        /// <summary>全螢幕和視窗互換。</summary>
+        internal void FullScreen()
+        {
+            if (Screen.fullScreen) { Screen.SetResolution(1280, 720, FullScreenMode.Windowed); return; }
+            Resolution r = Screen.currentResolution;
+            Screen.SetResolution(r.width, r.height, FullScreenMode.FullScreenWindow);
+        }
+
+        /* ---- 鏡頭 ---- */
+
+        internal void Look(double x, double z, double d, double yaw)
+        {
+            flight = null;
+            Rig.X = x; Rig.Z = z; Rig.D = d; Rig.Yaw = yaw; Rig.Tilt = 0;
+        }
+
+        private void FlyTo(double x, double z, double d, double yaw, double tilt, float seconds) =>
+            flight = new Flight { To = new CameraRig { X = x, Z = z, D = d, Yaw = yaw, Tilt = tilt }, X = Rig.X, Z = Rig.Z, D = Rig.D, Yaw = Rig.Yaw, Tilt = Rig.Tilt, Seconds = seconds };
+
+        internal void GoTo(Unit u) => FlyTo(u.Cx, u.Cz + 4, 55, Rig.Yaw, Rig.Tilt, .5f);
+
+        internal void StopFlight() => flight = null;
+
+        private void MoveCamera(float dt)
+        {
+            if (flight != null)
+            {
+                Flight f = flight.Value;
+                f.T = Mathf.Min(1, f.T + dt / f.Seconds);
+                double k = M.Smooth(0, 1, f.T);
+                Rig.X = M.Mix(f.X, f.To.X, k); Rig.Z = M.Mix(f.Z, f.To.Z, k); Rig.D = M.Mix(f.D, f.To.D, k); Rig.Yaw = M.Mix(f.Yaw, f.To.Yaw, k); Rig.Tilt = M.Mix(f.Tilt, f.To.Tilt, k);
+                flight = f.T >= 1 ? (Flight?)null : f;
+            }
+            else if (Phase == Phase.Title) Rig.Yaw += Math.Cos(now * .25) * .054 * dt;
+            cam.fieldOfView = Screen.width < Screen.height ? 54 : 42;
+            Rig.Place(W.Map, out double x, out double y, out double z, out double look);
+            cam.transform.position = new Vector3((float)x, (float)y, -(float)z);
+            cam.transform.LookAt(new Vector3((float)Rig.X, (float)look, -(float)Rig.Z));
+            field.Follow(cam.transform.position, (float)Rig.D);
+        }
+
+        /// <summary>介面座標（y 向下）換成地面位置。</summary>
+        internal bool Ground(Vector2 p, out double x, out double z)
+        {
+            Ray r = cam.ScreenPointToRay(new Vector3(p.x * hud.Scale, Screen.height - p.y * hud.Scale, 0));
+            return CameraRig.Ground(W.Map, r.origin.x, r.origin.y, -r.origin.z, r.direction.x, r.direction.y, -r.direction.z, out x, out z);
+        }
+
+        /// <summary>戰場上一點在介面上的位置；在鏡頭後面就回傳 false。</summary>
+        internal bool ToScreen(double x, double y, double z, out Vector2 p)
+        {
+            Vector3 s = cam.WorldToScreenPoint(new Vector3((float)x, (float)y, -(float)z));
+            p = new Vector2(s.x / hud.Scale, (Screen.height - s.y) / hud.Scale);
+            return s.z > cam.nearClipPlane;
+        }
+
+        /// <summary>點到誰：量游標到「腳—頭」這條線段的距離。拉近後人很大，可點範圍跟著放寬。</summary>
+        internal Unit UnitAt(Vector2 p)
+        {
+            Unit best = null;
+            float bk = 1;
+            foreach (Man m in W.Men)
+            {
+                if (m.U.Rout || !ToScreen(m.X, m.H + .1, m.Z, out Vector2 a) || !ToScreen(m.X, m.H + (m.U.T.Big ? 3 : m.U.T.Cav ? 2.8 : 2), m.Z, out Vector2 b)) continue;
+                Vector2 v = b - a;
+                float l2 = v.sqrMagnitude, t = l2 > 0 ? Mathf.Clamp01(Vector2.Dot(p - a, v) / l2) : 0, k = (a + v * t - p).magnitude / Mathf.Max(26, Mathf.Sqrt(l2) * .3f);
+                if (k < bk) { bk = k; best = m.U; }
+            }
+            return best;
+        }
+
+        /// <summary>一個螢幕像素在距離 1 時對應的公尺數。</summary>
+        internal double PixelSize => 2 * Math.Tan(cam.fieldOfView * Math.PI / 360) / (Screen.height / hud.Scale);
+
+        /* ---- 每幀 ---- */
+
+        private void Update()
+        {
+            float dt = Mathf.Min(.1f, Time.unscaledDeltaTime);
+            now += dt;
+            hud.Resize();
+            if (Phase == Phase.Play) Controls.Keys(dt);
+            if (Phase != Phase.Title && !Paused)
+            {
+                acc = Math.Min(.2, acc + dt * (Phase == Phase.Play ? Rate : 1));
+                while (acc >= Pace.Dt) { W.Step(); acc -= Pace.Dt; }
+                Events();
+                if (W.Won != null && Phase == Phase.Play && (endTime += dt) > 2.2f) Finish();
+            }
+            MessageTime -= dt;
+            if ((uiTime += dt) > .1f)
+            {
+                uiTime = 0;
+                Hover = Phase == Phase.Play ? Controls.UnderMouse() : null;
+                if (Phase == Phase.Play) hud.Refresh();
+            }
+            Sounds.Update();
+            if (Keyboard.current?.f11Key.wasPressedThisFrame == true) FullScreen();
+            MoveCamera(dt);
+            Draw(Paused || Phase == Phase.Title ? 1 : (float)(acc / Pace.Dt), dt);
+            hud.Tags();
+        }
+
+        private void Events()
+        {
+            int shots = 0, hits = 0;
+            foreach (BattleEvent e in W.Events)
+                switch (e.Kind)
+                {
+                    case EventKind.Shot: shots++; break;
+                    case EventKind.Hit:
+                    case EventKind.Block:
+                        hits++;
+                        if (sparks.Count < 80) sparks.Add(new Spark { P = new Vector3((float)e.X, (float)e.H + 1.4f, -(float)e.Z), Life = 1 });
+                        break;
+                    case EventKind.Stick:
+                        Arrow r = e.Arrow;
+                        landed.Add((new Vector3((float)r.X, (float)r.H + .32f, -(float)r.Z), new Vector3((float)(r.X - r.X0), -14, -(float)(r.Z - r.Z0))));
+                        if (landed.Count > 320) landed.RemoveAt(0);
+                        break;
+                    case EventKind.Spring:
+                        Sounds.Drums(3);
+                        flame = !Scen.Field;
+                        Tell(e.Order ? "萬弩齊發！魏軍亂了陣腳。" : "伏兵被發現了，魏軍搶先反應！", 6);
+                        break;
+                    case EventKind.Rout: Tell($"{Scen.Names[e.U.Side]}軍{e.U.Name}潰逃了！", 3.5f); break;
+                    case EventKind.Rally:
+                        Tell($"{Scen.Names[e.U.Side]}軍{e.U.Name}重整隊伍，回來了！", 4);
+                        if (e.U.Side == 0) Sounds.Drums(1);
+                        break;
+                    case EventKind.General: Tell($"{e.U.General}陣亡，{Scen.Names[e.U.Side]}軍士氣大跌！", 6); Sounds.Drums(2); break;
+                }
+            W.Events.Clear();
+            Sounds.Fight(shots, hits);
+        }
+
+        /// <summary>貼著地面坡度放一個圓或環。</summary>
+        private void Lay(double x, double z, double sx, double sz, Color32 c, float inner = 0, double lift = .09)
+        {
+            double h = W.Map.Height(x, z), gx = (W.Map.Height(x + .6, z) - h) / .6, gz = (W.Map.Height(x, z + .6) - h) / .6;
+            marks.Add(new Vector3((float)x, (float)(h + lift), -(float)z), new Vector3((float)sx, (float)(gx * sx), 0), new Vector3(0, (float)(gz * sz), -(float)sz), c, inner);
+        }
+
+        private static readonly Color32 White = new Color32(255, 255, 255, 242), Gold = new Color32(255, 226, 160, 230), Red = new Color32(255, 58, 34, 242);
+
+        private void Draw(float al, float dt)
+        {
+            Shader.SetGlobalFloat("_ZgTime", now);
+            troops.Draw(cam, High, al, dt, W.T);
+            flags.Draw((float)Rig.Yaw, al, now);
+            marks.Clear();
+            glow.Clear();
+            float half = Mathf.Tan(cam.fieldOfView * Mathf.Deg2Rad / 2) / 2;      // 火光大小用和網頁版相同的算法
+            Vector3 right = cam.transform.right, up = cam.transform.up;
+            void Glow(Vector3 p, float w, float h, Color32 c) => glow.Add(p, right * w, up * h, c);
+
+            if (!High || Scen.Torch)
+            {
+                Color32 shade = Kit.Hex(0x1c0f22, (float)field.Look.Blob);
+                foreach (Figure f in troops.Figures)
+                {
+                    Man m = f.M;
+                    if (f.Hidden || m.Dead > 0) continue;
+                    UnitType t = m.U.T;
+                    if (!High) Lay(f.Px + .55, -f.Pz - .12, t.Big ? 3.6 : t.Cav ? 1.9 : 1.15, t.Big ? 2.2 : t.Cav ? .8 : .5, shade);
+                    if (!Scen.Torch || m.U.Side != 1 || m.Id % 4 != 0) continue;
+                    float c = Mathf.Cos((float)m.A), s = Mathf.Sin((float)m.A);
+                    var at = new Vector3(f.Px + c * .5f + s * .4f, f.Py + (t.Cav ? 3.3f : 2.6f) + Mathf.Sin(now * 11 + m.Id) * .06f, f.Pz - s * .5f + c * .4f);
+                    Glow(at, 3.6f * half, 3.6f * half, White);
+                    Glow(at + Vector3.down * 1.2f, 13 * half, 13 * half, new Color32(255, 255, 255, 76));
+                }
+            }
+            if (Phase == Phase.Play) Selection();
+            for (int i = pings.Count - 1; i >= 0; i--)
+            {
+                Ping p = pings[i];
+                p.T += dt * 1.8f;
+                if (p.T >= 1) { pings.RemoveAt(i); continue; }
+                pings[i] = p;
+                for (int k = 0; k < 20; k++)
+                {
+                    double a = k / 20.0 * Math.PI * 2, r = 1 + p.T * 5;
+                    Lay(p.X + Math.Cos(a) * r, p.Z + Math.Sin(a) * r, .5 * (1 - p.T), .5 * (1 - p.T), p.Hot ? Red : Gold, 0, .22);
+                }
+            }
+            for (int i = sparks.Count - 1; i >= 0; i--)
+            {
+                Spark s = sparks[i];
+                s.Life -= dt * 6;
+                if (s.Life <= 0) { sparks.RemoveAt(i); continue; }
+                sparks[i] = s;
+                Glow(s.P, 1.5f * half, 1.5f * half, White);
+            }
+            if (flame)
+            {
+                float k = 3 + Mathf.Sin(now * 13) * .25f + Mathf.Sin(now * 7.3f) * .25f;
+                Glow(field.Flame, k, k * 1.3f, White);
+                field.SetFire(1.9f + Mathf.Sin(now * 11) * .25f);
+            }
+            marks.Flush();
+            glow.Flush();
+
+            bolts.Clear();
+            foreach (Arrow r in W.Arrows)
+            {
+                double p = M.Clamp((r.T + al * Pace.Dt) / r.Life, 0, 1), y = r.H0 + (r.H - r.H0) * p + r.Arc * 4 * p * (1 - p);
+                bolts.Bolt(new Vector3((float)(r.X0 + (r.X - r.X0) * p), (float)y, -(float)(r.Z0 + (r.Z - r.Z0) * p)), new Vector3((float)(r.X - r.X0), (float)(r.H - r.H0 + r.Arc * 4 * (1 - 2 * p)), -(float)(r.Z - r.Z0)), new Color32(255, 240, 200, 255));
+            }
+            bolts.Flush();
+            stuck.Clear();
+            foreach ((Vector3 p, Vector3 d) in landed) stuck.Bolt(p, d, field.StuckColor);
+            stuck.Flush();
+        }
+
+        /// <summary>選取的人腳下一圈白環；要去的地方畫出站位和路線。</summary>
+        private void Selection()
+        {
+            void Ghost(Unit u, double x, double z, double a, int files)
+            {
+                double k = u.T.Big ? 3 : 1.1;
+                for (int i = 0; i < u.Men.Count; i++)
+                {
+                    Battle.SlotPos(i, u.Men.Count, x, z, a, files, u.T.Gap, out double px, out double pz);
+                    Lay(px, pz, k * .72, k * .72, Gold, .69f, .16);
+                }
+            }
+            void Trail(double x0, double z0, double x1, double z1, Color32 c)
+            {
+                int n = (int)(M.Hyp(x1 - x0, z1 - z0) / 3.2);
+                for (int i = 1; i < n; i++) Lay(x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n, .42, .42, c, 0, .2);
+            }
+            if (Plan != null) foreach (LineSlot o in Plan) Ghost(o.U, o.X, o.Z, o.A, o.Files);
+            foreach (Unit u in Picked)
+            {
+                double r = u.T.Big ? 3.4 : u.T.Cav ? 1.7 : 1.05;
+                foreach (Man m in u.Men) Lay(m.X, m.Z, r, r, White, .73f, .13);
+                if (u.Goal != null && !u.Kiting)
+                {
+                    Goal g = u.Goal.Value;
+                    if (Plan == null) Ghost(u, g.X, g.Z, u.A, u.Files);
+                    Trail(u.Cx, u.Cz, g.X, g.Z, Gold);
+                    foreach (Goal q in u.Queue) { Trail(g.X, g.Z, q.X, q.Z, Gold); g = q; }
+                }
+                else if (u.Foe != null && u.Busy < 3) Trail(u.Cx, u.Cz, u.Foe.Cx, u.Foe.Cz, Red);
+            }
+        }
+
+        /// <summary>切到別的視窗時，收掉拖到一半的動作。</summary>
+        private void OnApplicationFocus(bool focused)
+        {
+            if (!focused) Controls?.Cancel();
+        }
+
+        internal void Quit() => Application.Quit();
+    }
+}

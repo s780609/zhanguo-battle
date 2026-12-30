@@ -24,6 +24,9 @@ namespace Zhanguo.Art
         public static Rgb operator *(Rgb c, double k) => new Rgb(c.R * k, c.G * k, c.B * k);
         public Rgb Lerp(Rgb o, double k) => new Rgb(R + (o.R - R) * k, G + (o.G - G) * k, B + (o.B - B) * k);
 
+        public int Hex => (Byte(R) << 16) | (Byte(G) << 8) | Byte(B);
+        private static int Byte(double v) => (int)Math.Max(0, Math.Min(255, v * 255));
+
         /// <summary>只動亮度，色相和飽和度不變。</summary>
         public Rgb Lighten(double d)
         {

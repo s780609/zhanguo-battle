@@ -1,0 +1,6 @@
+{
+    "name": "Zhanguo.Game",
+    "rootNamespace": "Zhanguo.Game",
+    "references": ["Zhanguo.Core", "Zhanguo.Art", "Unity.InputSystem"],
+    "autoReferenced": true
+}

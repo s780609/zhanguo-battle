@@ -1,0 +1,85 @@
+// 地面、樹石、旗桿。_Up 為 1 時法線一律朝上（草叢用，受光才會和地面一致）。
+Shader "Zhanguo/Lit"
+{
+    Properties
+    {
+        _Up ("法線朝上", Range(0, 1)) = 0
+    }
+    SubShader
+    {
+        Tags { "RenderType" = "Opaque" "Queue" = "Geometry" }
+
+        Pass
+        {
+            Tags { "LightMode" = "ForwardBase" }
+            CGPROGRAM
+            #pragma target 3.5
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma multi_compile_fwdbase nolightmap nodirlightmap nodynlightmap novertexlight
+            #include "Zhanguo.cginc"
+            #include "AutoLight.cginc"
+
+            float _Up;
+
+            struct appdata
+            {
+                float4 vertex : POSITION;
+                float3 normal : NORMAL;
+                fixed4 color : COLOR;
+            };
+
+            struct v2f
+            {
+                float4 pos : SV_POSITION;
+                float3 color : COLOR0;
+                float3 ambient : TEXCOORD0;
+                float4 sun : TEXCOORD1;      // w 是霧
+                SHADOW_COORDS(2)
+            };
+
+            v2f vert(appdata v)
+            {
+                v2f o;
+                UNITY_INITIALIZE_OUTPUT(v2f, o);
+                o.pos = UnityObjectToClipPos(v.vertex);
+                float3 n = normalize(lerp(UnityObjectToWorldNormal(v.normal), float3(0, 1, 0), _Up));
+                o.color = v.color.rgb;
+                o.ambient = ZgAmbient(n, mul(unity_ObjectToWorld, v.vertex).xyz);
+                o.sun = float4(ZgSunLight(n), ZgFogAt(o.pos));
+                TRANSFER_SHADOW(o)
+                return o;
+            }
+
+            fixed4 frag(v2f i) : SV_Target
+            {
+                float3 c = i.color * (i.ambient + i.sun.rgb * SHADOW_ATTENUATION(i));
+                return fixed4(lerp(c, _ZgFog.rgb, i.sun.w), 1);
+            }
+            ENDCG
+        }
+
+        Pass
+        {
+            Tags { "LightMode" = "ShadowCaster" }
+            CGPROGRAM
+            #pragma target 3.5
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma multi_compile_shadowcaster
+            #include "UnityCG.cginc"
+
+            struct v2f { V2F_SHADOW_CASTER; };
+
+            v2f vert(appdata_base v)
+            {
+                v2f o;
+                TRANSFER_SHADOW_CASTER_NORMALOFFSET(o)
+                return o;
+            }
+
+            float4 frag(v2f i) : SV_Target { SHADOW_CASTER_FRAGMENT(i) }
+            ENDCG
+        }
+    }
+}

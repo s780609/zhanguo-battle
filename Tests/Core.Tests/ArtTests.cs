@@ -41,18 +41,24 @@ namespace Zhanguo.Tests
             }
         }
 
+        /// <summary>近、中兩級各有三張臉，遠的看不清楚，共用一張。身體每張臉都一樣。</summary>
         [Test]
-        public void Wuzu_has_three_levels_that_share_one_silhouette()
+        public void Wuzu_has_three_faces_and_three_levels()
         {
-            List<MeshData> lods = WuzuModel.Read(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "wuzu.bytes")));
-            Assert.That(lods.Select(m => m.P.Count / 3), Is.EqualTo(new[] { 12761, 3030, 979 }).Within(400));
-            foreach (MeshData m in lods)
+            List<List<MeshData>> lods = WuzuModel.Read(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "wuzu.bytes")));
+            Assert.That(lods.Select(l => l.Count), Is.EqualTo(new[] { 3, 3, 1 }));
+            Assert.That(lods[0][0].P.Count / 3, Is.InRange(18000, 26000));
+            Assert.That(lods[1][0].P.Count / 3, Is.InRange(3500, 5500));
+            Assert.That(lods[2][0].P.Count / 3, Is.InRange(1000, 1700));
+            foreach (MeshData m in lods.SelectMany(l => l))
             {
                 Assert.That(m.P.Max(p => p.Y), Is.InRange(1.9, 2.05));
                 Assert.That(m.P.Min(p => p.Y), Is.InRange(-.02, .02));
                 Assert.That(m.N.All(n => Math.Abs(n.Length - 1) < .05));
                 foreach (int part in new[] { Part.Body, Part.LegL, Part.LegR, Part.ArmThrust, Part.ArmOff, Part.ShinL, Part.ShinR, Part.TassetL, Part.TassetR }) Assert.That(m.Part.Contains(part), $"缺零件 {part}");
             }
+            foreach (List<MeshData> l in lods.Take(2))
+                Assert.That(l.Select(m => Math.Round(m.P.Sum(p => p.X * p.Y), 6)).Distinct().Count(), Is.EqualTo(3), "三張臉要不一樣");
         }
     }
 }

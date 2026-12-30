@@ -1,0 +1,100 @@
+// 士兵：GPU instancing，每個人一組動作參數 _Anim。頂點色的 alpha 是零件編號，uv 是關節。
+Shader "Zhanguo/Soldier"
+{
+    SubShader
+    {
+        Tags { "RenderType" = "Opaque" "Queue" = "Geometry" }
+
+        CGINCLUDE
+        #include "Zhanguo.cginc"
+
+        UNITY_INSTANCING_BUFFER_START(Props)
+            UNITY_DEFINE_INSTANCED_PROP(float4, _Anim)
+        UNITY_INSTANCING_BUFFER_END(Props)
+
+        struct Input3
+        {
+            float4 vertex : POSITION;
+            float3 normal : NORMAL;
+            fixed4 color : COLOR;
+            float4 texcoord : TEXCOORD0;
+            UNITY_VERTEX_INPUT_INSTANCE_ID
+        };
+
+        float3 Pose(Input3 v)
+        {
+            return ZgAnimate(v.vertex.xyz, v.texcoord, v.color.a * 255, UNITY_ACCESS_INSTANCED_PROP(Props, _Anim));
+        }
+        ENDCG
+
+        Pass
+        {
+            Tags { "LightMode" = "ForwardBase" }
+            CGPROGRAM
+            #pragma target 3.5
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma multi_compile_instancing
+            #pragma instancing_options assumeuniformscaling
+            #pragma multi_compile_fwdbase nolightmap nodirlightmap nodynlightmap novertexlight
+            #include "AutoLight.cginc"
+
+            struct v2f
+            {
+                float4 pos : SV_POSITION;
+                float3 color : COLOR0;
+                float3 ambient : TEXCOORD0;
+                float4 sun : TEXCOORD1;      // w 是霧
+                SHADOW_COORDS(2)
+            };
+
+            v2f vert(Input3 v)
+            {
+                v2f o;
+                UNITY_INITIALIZE_OUTPUT(v2f, o);
+                UNITY_SETUP_INSTANCE_ID(v);
+                v.vertex.xyz = Pose(v);
+                o.pos = UnityObjectToClipPos(v.vertex);
+                float3 n = UnityObjectToWorldNormal(v.normal);
+                o.color = v.color.rgb;
+                o.ambient = ZgAmbient(n, mul(unity_ObjectToWorld, v.vertex).xyz);
+                o.sun = float4(ZgSunLight(n), ZgFogAt(o.pos));
+                TRANSFER_SHADOW(o)
+                return o;
+            }
+
+            fixed4 frag(v2f i) : SV_Target
+            {
+                float3 c = i.color * (i.ambient + i.sun.rgb * SHADOW_ATTENUATION(i));
+                return fixed4(lerp(c, _ZgFog.rgb, i.sun.w), 1);
+            }
+            ENDCG
+        }
+
+        Pass
+        {
+            Tags { "LightMode" = "ShadowCaster" }
+            CGPROGRAM
+            #pragma target 3.5
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma multi_compile_instancing
+            #pragma instancing_options assumeuniformscaling
+            #pragma multi_compile_shadowcaster
+
+            struct v2f { V2F_SHADOW_CASTER; };
+
+            v2f vert(Input3 v)
+            {
+                v2f o;
+                UNITY_SETUP_INSTANCE_ID(v);
+                v.vertex.xyz = Pose(v);
+                TRANSFER_SHADOW_CASTER_NORMALOFFSET(o)
+                return o;
+            }
+
+            float4 frag(v2f i) : SV_Target { SHADOW_CASTER_FRAGMENT(i) }
+            ENDCG
+        }
+    }
+}

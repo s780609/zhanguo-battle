@@ -1,0 +1,130 @@
+# 推到 main 就打包一版 Windows 執行檔，在 Windows 上實際啟動檢查過，再放到 Releases。
+# 只改說明文件或舊網頁版時不會出新版；要手動出一版就按 Run workflow。
+name: release
+on:
+  push:
+    branches: [main]
+    paths: ['Assets/**', 'Packages/**', 'ProjectSettings/**', 'Tests/**', '.github/workflows/release.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: release
+  cancel-in-progress: false      # 每一版都要打包完，不取消跑到一半的
+env:
+  VERSION: 2.0.${{ github.run_number }}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with: { dotnet-version: 8.0.x }
+      - run: dotnet test Tests/Core.Tests
+      - name: Check fonts cover all text
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q fonttools
+          "$RUNNER_TEMP/venv/bin/python" tools/build_text.py --check
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check Unity secrets
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          missing=""
+          for name in UNITY_LICENSE UNITY_EMAIL UNITY_PASSWORD; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::尚未設定 Secrets：$missing（Settings > Secrets and variables > Actions，和 cover-shooter 用同一組）"
+            exit 1
+          fi
+      - name: Free disk space
+        run: sudo rm -rf /usr/local/lib/android /opt/ghc /usr/share/dotnet
+      - id: unity
+        run: echo "version=$(awk '/^m_EditorVersion:/{print $2}' ProjectSettings/ProjectVersion.txt)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          path: Library
+          key: Library-Windows-${{ steps.unity.outputs.version }}-${{ github.sha }}
+          restore-keys: Library-Windows-${{ steps.unity.outputs.version }}-
+      - uses: game-ci/unity-builder@v5
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          targetPlatform: StandaloneWindows64
+          buildName: ZhanguoBattle
+          buildMethod: Zhanguo.EditorTools.ProjectSetup.Build
+          # Unity 6.7 只有第 4 代映像檔，v5 預設會抓第 3 代，所以要指定
+          customImage: unityci/editor:ubuntu-${{ steps.unity.outputs.version }}-windows-mono-4
+          versioning: Custom
+          version: ${{ env.VERSION }}
+          allowDirtyBuild: true
+      - name: Collect the game
+        run: |
+          sudo chown -R "$(id -u):$(id -g)" build      # 容器裡是用 root 建的
+          mkdir game
+          cp -r "$(dirname "$(find build -name ZhanguoBattle.exe | head -1)")" game/ZhanguoBattle
+          rm -rf game/ZhanguoBattle/*DoNotShip* game/ZhanguoBattle/*ButDontShipItWithYourGame*
+      - uses: actions/upload-artifact@v7
+        with: { name: game, path: game, retention-days: 7 }
+
+  play:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { name: game, path: game }
+      - name: Start the game and fight a short battle
+        shell: pwsh
+        run: |
+          $p = Start-Process game/ZhanguoBattle/ZhanguoBattle.exe -PassThru -ArgumentList '-screen-fullscreen','0','-screen-width','1600','-screen-height','900','-logFile',"$pwd\player.log",'-check',"$pwd\shots"
+          $done = $p.WaitForExit(600000)
+          if (-not $done) { $p.Kill() }
+          Get-Content player.log -Tail 60
+          if (Test-Path shots/result.txt) { Get-Content shots/result.txt }
+          if (-not $done) { throw '十分鐘內沒有跑完' }
+          if ($p.ExitCode -ne 0) { throw "遊戲檢查沒過，結束代碼 $($p.ExitCode)" }
+          if ((Get-ChildItem shots/*.png).Count -ne 4) { throw '截圖不齊' }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: shots
+          path: |
+            shots
+            player.log
+          retention-days: 14
+
+  release:
+    needs: [test, play]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - uses: actions/download-artifact@v8
+        with: { path: got }
+      - name: Publish
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          zip="ZhanguoBattle-v$VERSION-windows.zip"
+          (cd got/game && zip -qr "../../$zip" ZhanguoBattle)
+          last=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)
+          {
+            echo "Windows 64 位元版。下載 \`$zip\`，解壓縮後執行 \`ZhanguoBattle.exe\`。"
+            echo "Windows 若跳出「已保護您的電腦」，按「其他資訊」再按「仍要執行」（執行檔沒有買數位簽章）。"
+            echo
+            echo "### 這一版改了什麼"
+            git log --format='- %s' ${last:+"$last.."}HEAD | head -30
+          } > notes.md
+          gh release create "v$VERSION" "$zip" $(find got -name '*.png' | sort) --target "$GITHUB_SHA" --title "戰國會戰 v$VERSION" --notes-file notes.md

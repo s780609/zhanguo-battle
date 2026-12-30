@@ -1,0 +1,123 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using Zhanguo.Core;
+
+namespace Zhanguo.Art
+{
+    /// <summary>送進顯示卡的頂點。Unity 的 z 向北，和規則、模型相反，所以 z 都取負，三角形也反過來繞。</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct Vtx
+    {
+        public float X, Y, Z, Nx, Ny, Nz;
+        public byte R, G, B, A;
+    }
+
+    /// <summary>會動的模型多帶關節；A 是零件編號。</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct JointVtx
+    {
+        public Vtx V;
+        public float Jx, Jy, Jz, Knee;
+    }
+
+    public static class Packing
+    {
+        private static byte B(double v) => (byte)Math.Max(0, Math.Min(255, v * 255 + .5));
+
+        /// <summary>輸出順序：每個三角形的後兩點對調。</summary>
+        private static int Src(int i) => i % 3 == 0 ? i : i % 3 == 1 ? i + 1 : i - 1;
+
+        private static Vtx Make(V3 p, V3 n, Rgb c, byte a) => new Vtx { X = (float)p.X, Y = (float)p.Y, Z = (float)-p.Z, Nx = (float)n.X, Ny = (float)n.Y, Nz = (float)-n.Z, R = B(c.R), G = B(c.G), B = B(c.B), A = a };
+
+        public static Vtx[] Still(MeshData m)
+        {
+            var v = new Vtx[m.P.Count];
+            for (int i = 0; i < v.Length; i++) { int k = Src(i); v[i] = Make(m.P[k], m.N[k], m.C[k], 255); }
+            return v;
+        }
+
+        public static JointVtx[] Moving(MeshData m)
+        {
+            var v = new JointVtx[m.P.Count];
+            for (int i = 0; i < v.Length; i++)
+            {
+                int k = Src(i);
+                (V3 j, double knee) = m.Joint[k];
+                v[i] = new JointVtx { V = Make(m.P[k], m.N[k], m.C[k], (byte)m.Part[k]), Jx = (float)j.X, Jy = (float)j.Y, Jz = (float)j.Z, Knee = (float)knee };
+            }
+            return v;
+        }
+
+        /// <summary>把一棵樹或一叢草照它的位置、轉向、大小、顏色加進一大塊模型。</summary>
+        public static void Plant(List<Vtx> to, MeshData m, Spot s)
+        {
+            double c = Math.Cos(s.Turn), n = Math.Sin(s.Turn);
+            V3 Turn(double x, double y, double z) => new V3(x * c + z * n, y, z * c - x * n);
+            for (int i = 0; i < m.P.Count; i++)
+            {
+                int k = Src(i);
+                V3 p = m.P[k], q = m.N[k];
+                Rgb t = m.C[k];
+                to.Add(Make(Turn(p.X * s.Size, p.Y * s.Tall, p.Z * s.Size) + new V3(s.X, s.Y, s.Z), Turn(q.X / s.Size, q.Y / s.Tall, q.Z / s.Size).Normalized, new Rgb(t.R * s.Tint.R, t.G * s.Tint.G, t.B * s.Tint.B), 255));
+            }
+        }
+    }
+
+    /// <summary>一個人在畫面上的樣子：位置與轉向（給 Unity 的矩陣）、動作參數。</summary>
+    public sealed class Figure
+    {
+        public readonly Man M;
+        /// <summary>矩陣前三欄（向前、向上、向側）和位置，已換成 Unity 的座標。</summary>
+        public float Xx, Xy, Xz, Yx, Yy, Yz, Zx, Zz, Px, Py, Pz;
+        /// <summary>著色器的 _Anim：步伐、移動量、出手、戒備。</summary>
+        public float Step, Move, Swing, Ready;
+        public bool Hidden;
+        /// <summary>倒地後就不再變。</summary>
+        public bool Settled;
+        private readonly double off, size;
+        private double fall, aimUntil;
+
+        public Figure(Man m)
+        {
+            M = m;
+            off = m.Id * 7919 % 100 / 100.0;
+            size = 1.12 * (m.Lead ? 1.12 : 1);
+        }
+
+        /// <summary>al 是兩步模擬之間的位置（0 到 1），dt 是這一幀的秒數，now 是模擬時間。</summary>
+        public void Update(double al, double dt, double now)
+        {
+            if (Settled) return;
+            if (M.Gone && M.Dead <= 0) { Hidden = Settled = true; return; }
+            double x = M.Px + (M.X - M.Px) * al, z = M.Pz + (M.Z - M.Pz) * al, h = M.Ph + (M.H - M.Ph) * al, f = 0;
+            bool cav = M.U.T.Cav;
+            if (M.Dead > 0)
+            {
+                fall = Math.Min(1, fall + dt * 2.6);
+                f = fall * fall * (off > .5 ? 1.5 : -1.5);
+                h += fall * (cav ? .1 : .22);
+                Move = Swing = Ready = 0;
+                Settled = fall >= 1;
+            }
+            else
+            {
+                double run = Math.Min(1, M.V / 2.2);
+                Step = (float)(M.Walk + off * 6);
+                Move = (float)(run * (cav ? -.62 : .62));
+                Swing = (float)M.Swing;
+                if (M.Swing > .4) aimUntil = now + 3.5;
+                double want = M.Foe != null || aimUntil > now ? 1 : 0;      // 戒備：眼前有敵人，或剛放過箭
+                Ready += (float)((want - Ready) * Math.Min(1, dt * 6));
+            }
+            double c = Math.Cos(M.A) * size, s = Math.Sin(M.A) * size, cf = Math.Cos(f), sf = Math.Sin(f);
+            Xx = (float)(c * cf); Xy = (float)(sf * size); Xz = (float)(-s * cf);
+            Yx = (float)(-c * sf); Yy = (float)(cf * size); Yz = (float)(s * sf);
+            Zx = (float)s; Zz = (float)c;
+            Px = (float)x; Py = (float)h; Pz = (float)-z;
+        }
+
+        /// <summary>武卒用哪一級模型：0 最細。k 是離鏡頭的公尺數。</summary>
+        public static int Detail(double k, bool high) => high ? (k < 16 ? 0 : k < 50 ? 1 : 2) : k < 18 ? 1 : 2;
+    }
+}

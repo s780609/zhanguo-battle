@@ -1,0 +1,79 @@
+using System;
+using System.Collections;
+using System.IO;
+using System.Linq;
+using UnityEngine;
+using Zhanguo.Core;
+
+namespace Zhanguo.Game
+{
+    /// <summary>
+    /// 發佈前的自動檢查：用 -check 資料夾 啟動時，自己打一小段自由會戰、存下截圖，再用結束代碼回報成敗。
+    /// 平常玩不會執行。由 .github/workflows/release.yml 使用。
+    /// </summary>
+    internal sealed class SelfCheck : MonoBehaviour
+    {
+        private ZhanguoGame game;
+        private string folder, problem;
+
+        public static void StartIfAsked(ZhanguoGame game)
+        {
+            string[] args = Environment.GetCommandLineArgs();
+            int i = Array.IndexOf(args, "-check");
+            if (i < 0 || i + 1 >= args.Length) return;
+            Application.runInBackground = true;
+            var c = game.gameObject.AddComponent<SelfCheck>();
+            c.game = game;
+            c.folder = args[i + 1];
+            Directory.CreateDirectory(c.folder);
+            Application.logMessageReceived += c.Listen;
+            c.StartCoroutine(c.Run());
+        }
+
+        private void Listen(string text, string stack, LogType type)
+        {
+            if (type != LogType.Log && type != LogType.Warning) Fail($"{text}\n{stack}");
+        }
+
+        private void Fail(string why)
+        {
+            if (problem == null) problem = why;
+        }
+
+        private IEnumerator Run()
+        {
+            yield return new WaitForSecondsRealtime(3);
+            yield return Shot("1-menu");
+            game.Load(Army.Field("wei", "qin", "plain", 1500, null));
+            game.Begin();
+            Orders.AllOut(game.W);
+            yield return new WaitForSecondsRealtime(3);
+            yield return Shot("2-battle");
+            Unit wuzu = game.Mine.First(u => u.Type == "wuzu");
+            game.Look(wuzu.Cx, wuzu.Cz, 9, Math.PI + .6);
+            yield return new WaitForSecondsRealtime(1);
+            yield return Shot("3-wuzu");
+            for (int i = 0; i < 30 * 45 && game.W.Won == null; i++) game.W.Step();
+            if (game.W.Kills.Sum() < 20) Fail($"打了 {game.W.T:F0} 秒只有 {game.W.Kills.Sum()} 人陣亡");
+            Unit front = game.Mine.Where(u => u.Live).OrderBy(u => u.Cz).First();
+            game.Look(front.Cx, front.Cz, 24, .5);
+            yield return new WaitForSecondsRealtime(1);
+            yield return Shot("4-melee");
+            File.WriteAllText(Path.Combine(folder, "result.txt"), problem ?? $"ok，{SystemInfo.graphicsDeviceName}，{SystemInfo.graphicsDeviceType}");
+            Application.Quit(problem == null ? 0 : 1);
+        }
+
+        /// <summary>存一張截圖，順便看畫面是不是空白的，或有著色器壞掉時的洋紅色。</summary>
+        private IEnumerator Shot(string name)
+        {
+            yield return new WaitForEndOfFrame();
+            Texture2D t = ScreenCapture.CaptureScreenshotAsTexture();
+            File.WriteAllBytes(Path.Combine(folder, name + ".png"), t.EncodeToPNG());
+            Color32[] px = t.GetPixels32();
+            Destroy(t);
+            int colors = px.Select(c => c.r >> 3 << 10 | c.g >> 3 << 5 | c.b >> 3).Distinct().Count(), broken = px.Count(c => c.r > 240 && c.g < 15 && c.b > 240);
+            if (colors < 200) Fail($"{name}：畫面只有 {colors} 種顏色");
+            if (broken > px.Length / 1000) Fail($"{name}：有 {broken} 個洋紅色像素，著色器沒有編好");
+        }
+    }
+}
