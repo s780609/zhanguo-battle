@@ -28,6 +28,8 @@ namespace Zhanguo.Core
         public bool Field, Torch;
         public Map Map;
         public int Budget;
+        /// <summary>敵將的難度。</summary>
+        public Skill Skill = Skill.Normal;
         public string[] Names, States;
         public Bounds2 Bounds;
         /// <summary>伏擊圈的南北範圍，沒有伏擊是 null。</summary>
@@ -63,17 +65,17 @@ namespace Zhanguo.Core
             int left = budget, n = 0;
             for (int pass = 0; pass < 3; pass++)
                 foreach (string t in order)
-                    if (n < MaxUnits && CostOf(t) <= left) { p[t] = Count(p, t) + 1; left -= CostOf(t); n++; }
+                    if (n < MaxUnits && CostOf(t) <= left && !(t == "che" && Count(p, t) > 0)) { p[t] = Count(p, t) + 1; left -= CostOf(t); n++; }
 
             // 隊數滿了錢還有剩：先把重複的一般兵升成特色兵，再把重複的隊伍換成更貴的車騎，直到換不動。
-            // 每種一般兵至少留一隊，特色兵至少留三隊（本來不到三隊就全留），車騎合計最多四隊（特色兵是騎兵的國家五隊）、戰車最多三隊，普通騎兵不加買。
+            // 每種一般兵至少留一隊、弩兵兩隊，特色兵至少留三隊（本來不到三隊就全留），車騎合計最多四隊（特色兵是騎兵的國家五隊）、戰車最多一隊，普通騎兵不加買。
             bool eliteCav = Units.Types[s.Elite].Cav;
             int cap = eliteCav ? 5 : 4;
             int Cavs() => p.Sum(e => Units.Types[e.Key].Cav ? e.Value : 0);
             foreach (string from in new[] { "ji", "dao", "nu", "dun" })
             {
                 int d = CostOf(s.Elite) - CostOf(from);
-                while (Count(p, from) > 1 && d > 0 && d <= left && !(eliteCav && Cavs() >= cap)) { p[from]--; p[s.Elite] = Count(p, s.Elite) + 1; left -= d; }
+                while (Count(p, from) > (from == "nu" ? 2 : 1) && d > 0 && d <= left && !(eliteCav && Cavs() >= cap)) { p[from]--; p[s.Elite] = Count(p, s.Elite) + 1; left -= d; }
             }
             int keep = Math.Min(3, Count(p, s.Elite));
             for (int k = 0; k < 40; k++)
@@ -83,15 +85,78 @@ namespace Zhanguo.Core
                 foreach (string from in new[] { "dun", "dao", "ji", "nu", s.Elite, "qi" })
                     foreach (string to in new[] { s.Elite, s.Mount, "che" })
                     {
-                        int d = CostOf(to) - CostOf(from), least = from == s.Elite ? keep : from == "qi" && to == "che" && budget > 1500 ? 0 : 1;      // 軍費最高那檔，騎兵也可以全換成戰車
+                        int d = CostOf(to) - CostOf(from), least = from == s.Elite ? keep : from == "qi" && to == "che" && budget > 1500 ? 0 : from == "nu" ? 2 : 1;      // 軍費最高那檔，騎兵也可以全換成戰車
                         if (to == from || d <= 0 || d > left || Count(p, from) <= least) continue;
-                        if (Units.Types[to].Cav && ((to != s.Elite && Count(p, to) >= (to == "che" ? 3 : 1)) || (!Units.Types[from].Cav && Cavs() >= cap))) continue;
+                        if (Units.Types[to].Cav && ((to != s.Elite && Count(p, to) >= 1) || (!Units.Types[from].Cav && Cavs() >= cap))) continue;
                         if (d > best) { best = d; bestFrom = from; bestTo = to; }
                     }
                 if (bestFrom == null) break;
                 p[bestFrom]--;
                 p[bestTo] = Count(p, bestTo) + 1;
                 left -= best;
+            }
+            return p;
+        }
+
+        /// <summary>敵軍每次的偏好：重步兵、弓弩、車騎、精銳。數字是抽到的機會，E 是特色兵。沒抽到偏好就用 AutoPicks。</summary>
+        private static readonly Dictionary<string, double>[] Tastes =
+        {
+            new Dictionary<string, double> { ["ji"] = 3, ["dao"] = 3, ["dun"] = 3, ["E"] = 2, ["nu"] = 1, ["qi"] = .4, ["che"] = .3 },
+            new Dictionary<string, double> { ["nu"] = 5, ["dun"] = 2, ["ji"] = 2, ["dao"] = 1, ["E"] = 1.5, ["qi"] = .5 },
+            new Dictionary<string, double> { ["qi"] = 3, ["che"] = 2.5, ["ji"] = 2, ["dao"] = 1, ["nu"] = 1, ["E"] = 1.5 },
+            new Dictionary<string, double> { ["E"] = 6, ["ji"] = 1, ["dao"] = .5, ["dun"] = .7, ["nu"] = 1, ["qi"] = .4, ["che"] = .4 },
+        };
+
+        /// <summary>電腦的編制。只看自己是哪一國和有多少錢，不看玩家帶了什麼。</summary>
+        public static Dictionary<string, int> EnemyPicks(string id, int budget, Func<double> random)
+        {
+            int taste = (int)(random() * (Tastes.Length + 1));
+            if (taste >= Tastes.Length) return AutoPicks(id, budget);
+            string elite = States.All[id].Elite;
+            var want = Tastes[taste].ToDictionary(e => e.Key == "E" ? elite : e.Key, e => e.Value);
+            var p = new Dictionary<string, int>();
+            int left = budget, n = 0;
+            bool Room(string t, bool rides = false)      // rides：拿一隊車騎去換，車騎總數不變
+            {
+                UnitType u = Units.Types[t];
+                if (u.Cav) return Count(p, "che") < (t == "che" ? 3 : 99) && (rides ? -1 : 0) + p.Sum(e => Units.Types[e.Key].Cav ? e.Value : 0) < (Units.Types[elite].Cav ? 6 : 5);
+                return !u.Archer || p.Sum(e => Units.Types[e.Key].Archer && !Units.Types[e.Key].Cav ? e.Value : 0) < 4;
+            }
+            void Add(string t) { p[t] = Count(p, t) + 1; left -= CostOf(t); n++; }
+            string Draw(List<string> from)
+            {
+                double r = random() * from.Sum(t => want[t]);
+                foreach (string t in from) if ((r -= want[t]) < 0) return t;
+                return from[from.Count - 1];
+            }
+            // 至少兩隊近戰步兵、一隊弓弩，其他照偏好抽到沒錢或滿隊
+            List<string> foot = want.Keys.Where(t => !Units.Types[t].Cav && !Units.Types[t].Archer && CostOf(t) <= 110).ToList();
+            Add(Draw(foot)); Add(Draw(foot)); Add("nu");
+            while (n < MaxUnits)
+            {
+                List<string> can = want.Keys.Where(t => CostOf(t) <= left && Room(t)).ToList();
+                if (can.Count == 0) break;
+                Add(Draw(can));
+            }
+            // 剩下的錢：隨機把便宜的隊伍換成貴的，花掉九成就停，不然每次都換成同一種樣子
+            for (bool any = false; left > budget * .1;)
+            {
+                var swaps = new List<(string From, string To, int Gain)>();
+                int feet = p.Sum(e => Units.Types[e.Key].Cav || Units.Types[e.Key].Archer ? 0 : e.Value);
+                foreach (string from in p.Keys)
+                {
+                    if (p[from] < 1 || from == "nu" && p[from] < 2) continue;
+                    bool walks = !Units.Types[from].Cav && !Units.Types[from].Archer;
+                    foreach (string to in any ? Roster(id) : (IEnumerable<string>)want.Keys)
+                    {
+                        int d = CostOf(to) - CostOf(from);
+                        if (walks && feet < 4 && (Units.Types[to].Cav || Units.Types[to].Archer)) continue;      // 步兵骨幹不能換光
+                        if (d > 0 && d <= left && Room(to, Units.Types[from].Cav)) swaps.Add((from, to, d));
+                    }
+                }
+                if (swaps.Count == 0) { if (any) break; any = true; continue; }      // 偏好的都換完了，再看全部兵種
+                (string From, string To, int Gain) s = swaps[(int)(random() * swaps.Count)];
+                p[s.From]--; p[s.To] = Count(p, s.To) + 1; left -= s.Gain;
             }
             return p;
         }

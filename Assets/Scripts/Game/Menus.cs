@@ -111,7 +111,7 @@ namespace Zhanguo.Game
         {
             game.Load(Army.Maling());
             game.Look(2, -66, 62, .55);
-            VisualElement b = Page("戰國", null, false, ("自由會戰", Setup), ("馬陵之戰", Story), ("離開遊戲", game.Quit));
+            VisualElement b = Page("戰國", null, false, ("自由會戰", Fresh), ("馬陵之戰", Story), ("離開遊戲", game.Quit));
             Rows(b, How);
             b.style.marginBottom = 6;
             Note("第 " + Application.version + " 版。");
@@ -125,7 +125,7 @@ namespace Zhanguo.Game
 
         public void Result(string title, string text, List<(string, string)> rows)
         {
-            VisualElement b = Page(title, text, false, ("再打一次", game.Begin), game.Scen.Field ? ("換國家或地圖", (Action)Setup) : ("主選單", Menu));
+            VisualElement b = Page(title, text, false, ("再打一次", game.Begin), game.Scen.Field ? ("換一場", (Action)Fresh) : ("主選單", Menu));
             Rows(b, rows);
             b.style.marginBottom = 6;
         }
@@ -134,7 +134,9 @@ namespace Zhanguo.Game
         private Dictionary<string, int> Muster2()
         {
             Dictionary<string, int> mine = game.MyArmy();
-            game.Load(Army.Field(game.Pick.A, game.Pick.B, game.Pick.Map, game.Pick.Budget, mine));
+            Scenario sc = Army.Field(game.Pick.A, game.Pick.B, game.Pick.Map, game.Pick.Budget, mine, game.FoeArmy());
+            sc.Skill = game.Pick.Skill;
+            game.Load(sc);
             game.Save();
             return mine;
         }
@@ -159,6 +161,11 @@ namespace Zhanguo.Game
             Text(r, label, 16, bold).style.width = 42;
             return r;
         }
+
+        /// <summary>重新抽一支敵軍，再進選單。</summary>
+        private void Fresh() { game.Pick.Draw = UnityEngine.Random.Range(1, int.MaxValue); Setup(); }
+
+        private static string Listing(string id, Dictionary<string, int> army) => string.Join("、", Army.Roster(id).Where(t => Army.Count(army, t) > 0).Select(t => $"{Units.Types[t].Name} {army[t]}"));
 
         private void Setup()
         {
@@ -198,8 +205,10 @@ namespace Zhanguo.Game
                     if (c.Own && c.Army.Sum(Army.CostOf) > v) game.SetArmy(null);
                     Setup();
                 });
-            string list = string.Join("、", Army.Roster(c.A).Where(t => Army.Count(mine, t) > 0).Select(t => $"{Units.Types[t].Name} {mine[t]}"));
-            Para(body, (list.Length > 0 ? list : "只帶主將隊") + $"。花了 {Army.CostOf(mine):N0} 金，敵軍用同樣的軍費。", 14, 2).style.marginTop = 4;
+            VisualElement hard = Line(body, "敵將");
+            foreach ((Skill v, string name) in new[] { (Skill.Easy, "平庸"), (Skill.Normal, "老練"), (Skill.Hard, "名將") }) Choice(hard, name, v == c.Skill, null, () => { c.Skill = v; Setup(); });
+            string list = Listing(c.A, mine);
+            Para(body, (list.Length > 0 ? list : "只帶主將隊") + $"。花了 {Army.CostOf(mine):N0} 金。\n敵軍用同樣的軍費：{Listing(c.B, game.FoeArmy())}。", 14, 2).style.marginTop = 4;
         }
 
         private void ChooseNation(string id, bool own)

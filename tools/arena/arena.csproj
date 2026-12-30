@@ -4,5 +4,5 @@
     <Core Condition="'$(Core)' == ''">../../Assets/Scripts/Core</Core>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
-  <ItemGroup><Compile Include="Program.cs" /><Compile Include="$(Core)/*.cs" LinkBase="Core" /></ItemGroup>
+  <ItemGroup><Compile Include="Program.cs" /><Compile Include="../../Tests/Core.Tests/OldCommander.cs" /><Compile Include="$(Core)/*.cs" LinkBase="Core" /></ItemGroup>
 </Project>

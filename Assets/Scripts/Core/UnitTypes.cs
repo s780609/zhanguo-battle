@@ -35,7 +35,7 @@ namespace Zhanguo.Core
     public static class Pace
     {
         public const double Dt = 1.0 / 30;
-        public const double Melee = .5, Swing = 2.3, Bolt = .5, Reload = 8.5, Calm = .09;
+        public const double Melee = .62, Swing = 2.3, Bolt = .5, Reload = 8.5, Calm = .09;
         // 步伐：每秒公尺數是兵種的 Speed 乘上這些。Speed 是全力奔跑的速度。
         public const double Walk = .5, WalkCav = .37, Run = .9, BackStep = .5;
         // 體力：連續跑幾秒會累垮、近戰幾秒、站著和走路幾秒恢復。Spent 以下才能再跑。
@@ -79,14 +79,14 @@ namespace Zhanguo.Core
             ["dao"] = new UnitType { Name = "刀兵", Arm = Arm.Blade, Hp = 100, Atk = 38, Def = 34, Armor = .12, Dmg = 36, Reach = 1.9, Speed = 3.8, Gap = 2, Body = .75 },
             ["dun"] = new UnitType { Name = "盾兵", Arm = Arm.Blade, Hp = 110, Atk = 28, Def = 46, Armor = .22, Dmg = 28, Reach = 1.8, Speed = 3.3, Gap = 2, Body = .78, Block = .5, Steady = .85 },
             ["nu"] = new UnitType { Name = "弩兵", Arm = Arm.Bow, Hp = 85, Atk = 16, Def = 16, Armor = .05, Dmg = 24, Reach = 1.9, Speed = 3.5, Gap = 2.1, Body = .75, Range = 78, Ammo = 18, Bolt = 74 },
-            ["jiji"] = new UnitType { Name = "技擊", Arm = Arm.Blade, Hp = 126, Atk = 49, Def = 40, Armor = .22, Dmg = 38, Reach = 2, Speed = 4.4, Gap = 2, Body = .75, Block = .15, Fickle = true },
+            ["jiji"] = new UnitType { Name = "技擊", Arm = Arm.Blade, Hp = 158, Atk = 49, Def = 40, Armor = .3, Dmg = 38, Reach = 2, Speed = 4.4, Gap = 2, Body = .75, Block = .15, Fickle = true },
             // 七國特色兵
             ["wuzu"] = new UnitType { Name = "武卒", Arm = Arm.Pole, Hp = 125, Atk = 38, Def = 43, Armor = .38, Dmg = 38, Reach = 2.6, Speed = 3.5, Gap = 2, Body = .78, Block = .4, Steady = .7, Range = 45, Ammo = 2, Bolt = 60 },
-            ["ruishi"] = new UnitType { Name = "銳士", Arm = Arm.Blade, Hp = 122, Atk = 45, Def = 36, Armor = .17, Dmg = 42, Reach = 2.1, Speed = 4.2, Gap = 2.1, Body = .75, Steady = .8 },
-            ["xijia"] = new UnitType { Name = "犀甲", Arm = Arm.Blade, Hp = 122, Atk = 35, Def = 45, Armor = .32, Dmg = 34, Reach = 2, Speed = 3.2, Gap = 2, Body = .78, Block = .3 },
-            ["jinnu"] = new UnitType { Name = "勁弩", Arm = Arm.Bow, Hp = 85, Atk = 15, Def = 15, Armor = .08, Dmg = 23, Reach = 1.9, Speed = 3.4, Gap = 2.1, Body = .75, Range = 100, Ammo = 11, Bolt = 61, Sharp = .85 },
-            ["beidi"] = new UnitType { Name = "北騎", Hp = 155, Atk = 40, Def = 30, Armor = .12, Dmg = 45, Reach = 2.7, Speed = 8.8, Gap = 3.2, Body = 1.15, Cav = true, Charge = 2.9, Steady = .6 },
-            ["qishe"] = new UnitType { Name = "騎射", Hp = 135, Atk = 29, Def = 26, Armor = .06, Dmg = 34, Reach = 2.4, Speed = 9.2, Gap = 3.4, Body = 1.15, Cav = true, Charge = 2, Range = 48, Ammo = 22, Bolt = 66, Kite = true },
+            ["ruishi"] = new UnitType { Name = "銳士", Arm = Arm.Blade, Hp = 133, Atk = 47, Def = 36, Armor = .23, Dmg = 42, Reach = 2.1, Speed = 4.2, Gap = 2.1, Body = .75, Steady = .8 },
+            ["xijia"] = new UnitType { Name = "犀甲", Arm = Arm.Blade, Hp = 140, Atk = 35, Def = 47, Armor = .35, Dmg = 34, Reach = 2, Speed = 3.2, Gap = 2, Body = .78, Block = .3 },
+            ["jinnu"] = new UnitType { Name = "勁弩", Arm = Arm.Bow, Hp = 85, Atk = 15, Def = 15, Armor = .08, Dmg = 23, Reach = 1.9, Speed = 3.4, Gap = 2.1, Body = .75, Range = 86, Ammo = 10, Bolt = 50, Sharp = .85 },
+            ["beidi"] = new UnitType { Name = "北騎", Hp = 200, Atk = 43, Def = 38, Armor = .16, Dmg = 45, Reach = 2.7, Speed = 8.8, Gap = 3.2, Body = 1.15, Cav = true, Charge = 2.9, Steady = .6 },
+            ["qishe"] = new UnitType { Name = "騎射", Hp = 140, Atk = 29, Def = 26, Armor = .06, Dmg = 34, Reach = 2.4, Speed = 9.2, Gap = 3.4, Body = 1.15, Cav = true, Charge = 2, Range = 48, Ammo = 22, Bolt = 72, Kite = true },
             ["che"] = new UnitType { Name = "戰車", Hp = 640, Atk = 42, Def = 34, Armor = .25, Dmg = 70, Reach = 4.2, Speed = 7.4, Gap = 7.4, Body = 2.4, Cav = true, Charge = 2.4, Sweep = 3, Big = true },
             ["qi"] = new UnitType { Name = "騎兵", Hp = 150, Atk = 37, Def = 28, Armor = .12, Dmg = 42, Reach = 2.7, Speed = 8.5, Gap = 3.2, Body = 1.15, Cav = true, Charge = 2 },
         };
@@ -97,8 +97,8 @@ namespace Zhanguo.Core
         /// <summary>招募價與每回合維護。</summary>
         public static readonly Dictionary<string, (int Hire, int Keep)> Cost = new Dictionary<string, (int, int)>
         {
-            ["ji"] = (100, 20), ["nu"] = (120, 25), ["qi"] = (160, 50), ["che"] = (250, 70), ["jiji"] = (150, 32), ["wuzu"] = (210, 55), ["dao"] = (100, 20),
-            ["dun"] = (110, 22), ["ruishi"] = (160, 42), ["xijia"] = (160, 44), ["jinnu"] = (250, 46), ["beidi"] = (220, 75), ["qishe"] = (200, 68),
+            ["ji"] = (100, 20), ["nu"] = (120, 25), ["qi"] = (160, 50), ["che"] = (250, 70), ["jiji"] = (175, 32), ["wuzu"] = (300, 55), ["dao"] = (100, 20),
+            ["dun"] = (110, 22), ["ruishi"] = (190, 42), ["xijia"] = (195, 44), ["jinnu"] = (250, 46), ["beidi"] = (200, 75), ["qishe"] = (170, 68),
         };
 
         public static readonly Dictionary<string, string> About = new Dictionary<string, string>

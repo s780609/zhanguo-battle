@@ -12,15 +12,13 @@ namespace Zhanguo.Tests
     public class RulesTests
     {
         [Test]
-        public void Army_matches_the_web_version()
+        public void Deployment_matches_the_web_version()
         {
             foreach (JsonElement a in Golden.Data.GetProperty("armies").EnumerateArray())
             {
                 string id = a.GetProperty("id").GetString();
                 int budget = a.GetProperty("budget").GetInt32();
-                Dictionary<string, int> picks = Army.AutoPicks(id, budget);
-                var want = a.GetProperty("picks").EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetInt32());
-                Assert.That(picks.Where(p => p.Value > 0), Is.EquivalentTo(want), $"{id} {budget}");
+                var picks = a.GetProperty("picks").EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetInt32());
                 List<Squad> units = Army.Deploy(id, 0, picks).Units;
                 JsonElement[] wu = a.GetProperty("units").EnumerateArray().ToArray();
                 Assert.That(units.Count, Is.EqualTo(wu.Length));
@@ -31,6 +29,18 @@ namespace Zhanguo.Tests
                     Assert.That(units[i].Z, Is.EqualTo(wu[i][5].GetDouble()).Within(1e-4));
                 }
             }
+        }
+
+        /// <summary>預設編制：不超支、錢花得差不多、盾戟刀都有、有特色兵，中檔以上至少兩隊弩。</summary>
+        [Test]
+        public void Default_armies_are_balanced_and_spend_the_money([Values(1000, 1500, 1800)] int budget, [ValueSource(typeof(States), nameof(States.Order))] string id)
+        {
+            Dictionary<string, int> p = Army.AutoPicks(id, budget);
+            int cost = p.Sum(e => e.Value * Units.Cost[e.Key].Hire), bows = p.Sum(e => Units.Types[e.Key].Archer && !Units.Types[e.Key].Cav ? e.Value : 0);
+            Assert.That(cost, Is.InRange(budget * (budget > 1500 ? .8 : .88), budget));
+            Assert.That(p.Values.Sum(), Is.LessThanOrEqualTo(Army.MaxUnits));
+            foreach (string t in new[] { "dun", "ji", "dao", "nu", States.All[id].Elite }) Assert.That(p[t], Is.GreaterThan(0), t);
+            if (budget >= 1500) Assert.That(bows, Is.GreaterThanOrEqualTo(2));
         }
 
         [Test]
@@ -51,7 +61,7 @@ namespace Zhanguo.Tests
         {
             string[] n = name.Split('-');
             var w = new Battle(name == "maling" ? Army.Maling() : Army.Field(n[0], n[1], n[2]), new Dice(20260101).Next);
-            foreach (Unit u in w.Units) if (w.Sc.Field) u.Cmd = true;
+            if (w.Sc.Field) w.Appoint(0, new Commander(w, 0, Skill.Hard));
             Bounds2 b = w.Sc.Bounds;
             while (w.Won == null && w.T < 900)
             {

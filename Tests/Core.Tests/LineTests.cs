@@ -33,7 +33,7 @@ namespace Zhanguo.Tests
         public void Whole_armies_keep_their_lines([Values(1, 2)] int seed, [Values("plain", "pass")] string map)
         {
             var w = new Battle(Army.Field("wei", "qin", map), new Dice(seed).Next);
-            foreach (Unit u in w.Units) u.Cmd = true;
+            w.Appoint(0, new Commander(w, 0, Skill.Hard));
             double sum = 0;
             int n = 0;
             while (w.T < 200 && w.Won == null)
@@ -158,5 +158,27 @@ namespace Zhanguo.Tests
             Assert.That(swords, Is.GreaterThan(250));
             Assert.That(spears, Is.LessThan(swords * .45));
         }
+
+        /// <summary>不管兵器多短，頂上了就要打得到：雙方都要有人出手。</summary>
+        [Test]
+        public void Any_two_kinds_that_meet_trade_blows([ValueSource(nameof(Melee))] string mine, [ValueSource(nameof(Melee))] string theirs)
+        {
+            string Home(string t) => States.Order.FirstOrDefault(id => States.All[id].Elite == t) ?? "wei";
+            string a = Home(mine), b = Home(theirs);
+            if (a == b) b = a == "qin" ? "wei" : "qin";
+            if (!Army.Roster(b).Contains(theirs)) b = a;
+            Battle w = Drill.Quiet(5, new Dictionary<string, int> { [mine] = 1, ["ji"] = 1 }, new Dictionary<string, int> { [theirs] = 1, ["ji"] = 1 }, a, b);
+            Unit u = Drill.Of(w, mine), f = Drill.Of(w, theirs, 1);
+            u.Ammo = f.Ammo = 0;      // 箭都射完了，只能肉搏
+            Drill.Face(w, u, f, 30);
+            w.OrderAttack(u, f);
+            int[] blows = new int[2];
+            Drill.Run(w, 30, () => { foreach (Man m in u.Men) if (m.Swing > .95) blows[0]++; foreach (Man m in f.Men) if (m.Swing > .95) blows[1]++; });
+            // 戰車一隊只有十二輛，前排碰得到的更少
+            Assert.That(blows[0], Is.GreaterThan(u.T.Big || f.T.Big ? 4 : 10), $"{u.Name}出手太少");
+            Assert.That(blows[1], Is.GreaterThan(u.T.Big || f.T.Big ? 4 : 10), $"{f.Name}出手太少");
+        }
+
+        private static readonly string[] Melee = { "ji", "dao", "dun", "wuzu", "jiji", "ruishi", "xijia", "nu", "qi", "che" };
     }
 }

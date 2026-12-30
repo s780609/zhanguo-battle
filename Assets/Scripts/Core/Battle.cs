@@ -14,6 +14,12 @@ namespace Zhanguo.Core
         public int Att;
         /// <summary>武卒正端著弩瞄準。</summary>
         public bool Aim;
+        /// <summary>挨打晃一下、擋下一擊：出事時是 1，很快退回 0。只給畫面用。</summary>
+        public double Flinch, Guard;
+        /// <summary>被撞倒，還要幾秒才爬起來。倒著不能打也不能走。</summary>
+        public double Down;
+        /// <summary>最後一次挨打時力道的方向，和被撞飛的速度（每秒公尺）。</summary>
+        public double PushX, PushZ, Fly;
         public bool Lead, Gone;
     }
 
@@ -50,7 +56,7 @@ namespace Zhanguo.Core
         public Goal? Goal;
         public readonly List<Goal> Queue = new List<Goal>();
         public Unit Foe;
-        public bool Rout, Hidden, March, Fire, Ai, Cmd, Auto, Rallied, Kiting, Stand, Flanked;
+        public bool Rout, Hidden, March, Fire, Ai, Cmd, Auto, Rallied, Kiting, Stand;
 
         public bool Live => !Rout && Men.Count > 0;
         public double Dist(Unit v) => M.Hyp(Cx - v.Cx, Cz - v.Cz);
@@ -64,7 +70,7 @@ namespace Zhanguo.Core
         public bool Done;
     }
 
-    public enum EventKind { Shot, Hit, Block, Stick, Spring, Rout, Rally, General, Over }
+    public enum EventKind { Shot, Hit, Parry, Block, Crash, Death, Stick, Spring, Rout, Rally, General, Over }
 
     public struct BattleEvent
     {
@@ -103,7 +109,8 @@ namespace Zhanguo.Core
         public bool? Won;
         public readonly int[] Kills = new int[2], Merit = new int[2], Total = new int[2], Alive = new int[2];
         private readonly double[] power = new double[2], broken = new double[2];
-        private readonly double?[] go = new double?[2];
+        /// <summary>兩邊的指揮官；玩家那邊是 null。</summary>
+        public readonly ICommander[] Captains = new ICommander[2];
         private double ratio = 1;
 
         private readonly List<Man>[] cells = new List<Man>[GridN * GridN];
@@ -146,7 +153,18 @@ namespace Zhanguo.Core
             }
             foreach (Man m in Men) Total[m.U.Side]++;
             for (int s = 0; s < 2; s++) { Alive[s] = Total[s]; power[s] = Strength(s); }
+            if (sc.Field) Appoint(1, new Commander(this, 1, sc.Skill));
         }
+
+        /// <summary>把一邊交給電腦指揮。</summary>
+        public void Appoint(int side, ICommander c)
+        {
+            Captains[side] = c;
+            foreach (Unit u in Units) if (u.Side == side) u.Cmd = true;
+        }
+
+        /// <summary>這場戰鬥的亂數，0 到 1。</summary>
+        internal double Roll() => random();
 
         /* ---- 隊形 ---- */
 
@@ -270,60 +288,6 @@ namespace Zhanguo.Core
             return k;
         }
 
-        /// <summary>自由會戰的敵將：先整隊推進，接近後步兵接戰，騎兵和戰車繞側面找弩兵。</summary>
-        private void Command(int side)
-        {
-            var mine = new List<Unit>();
-            var foes = new List<Unit>();
-            int lost = 0;
-            foreach (Unit u in Units)
-            {
-                if (u.Side == side && u.Rout) lost++;
-                if (u.Rout || u.Men.Count == 0) continue;
-                if (u.Side != side) foes.Add(u); else if (u.Cmd) mine.Add(u);
-            }
-            if (mine.Count == 0 || foes.Count == 0) return;
-            double near = 1e9, f = side == 1 ? 1 : -1, face = side == 1 ? Math.PI / 2 : -Math.PI / 2;
-            foreach (Unit u in mine) if (!u.T.Cav) foreach (Unit v in foes) near = Math.Min(near, u.Dist(v));
-            if (go[side] == null && (near < 72 || T > 75)) go[side] = T;
-            foreach (Unit u in mine)
-            {
-                if (u.Foe != null || u.Busy > 2) continue;
-                if (go[side] == null)
-                {
-                    if (u.Goal != null) continue;
-                    Unit v = NearestFoe(u);
-                    if (!u.T.Cav || u.General != null) OrderMove(u, u.Cx, u.Cz + f * 12, face);
-                    else if (v != null && (u.Dist(v) < 34 || u.T.Kite)) OrderAttack(u, v);
-                    continue;
-                }
-                if (u.General != null)
-                {
-                    if (T - go[side].Value > 32 || lost > 1) { Unit v = NearestFoe(u, true); if (v != null) OrderAttack(u, v); }
-                    continue;
-                }
-                if (u.T.Cav && !u.T.Kite)
-                {
-                    if (u.Goal != null) { Unit v = NearestFoe(u); if (v != null && u.Dist(v) < 22) OrderAttack(u, v); continue; }
-                    Unit t = null;
-                    double bd = 1e9;
-                    foreach (Unit v in foes)
-                    {
-                        if (!v.T.Archer || v.T.Cav) continue;
-                        double d = u.Dist(v) + 60 * Map.Wood(v.Cx, v.Cz);
-                        if (d < bd) { bd = d; t = v; }
-                    }
-                    t = t ?? NearestFoe(u, true);
-                    if (t == null) continue;
-                    if (!u.Flanked && Map.Id != "pass") { u.Flanked = true; OrderMove(u, (u.Cx < 0 ? -1 : 1) * 80, t.Cz - f * 4, face); }
-                    else OrderAttack(u, t);
-                    continue;
-                }
-                Unit w = NearestFoe(u, !u.T.Archer);
-                if (w != null) OrderAttack(u, w);
-            }
-        }
-
         /// <summary>有人倒下，同一路後面的人往前補。</summary>
         private static void RemoveMan(Man m)
         {
@@ -360,13 +324,13 @@ namespace Zhanguo.Core
             foreach (Unit u in Units) if (u.Men.Count > 0) StepUnit(u);
             if (Sc.Field && Tick % 30 == 0)
             {
-                Command(0); Command(1);
-                // 收尾：兵力（以生命計，不算潰逃的）剩不到一成半，對方又有兩倍半以上，殘部每秒多掉 4 點士氣，免得滿場追幾輛戰車
+                Captains[0]?.Step(); Captains[1]?.Step();
+                // 收尾：兵力（以生命計，不算潰逃的）剩不到兩成五，對方又有兩倍以上，殘部每秒多掉 4 點士氣，免得滿場追幾輛戰車
                 double p0 = Strength(0), p1 = Strength(1);
                 for (int s = 0; s < 2; s++)
                 {
                     double me = s == 0 ? p0 : p1, foe = s == 0 ? p1 : p0;
-                    broken[s] = me < power[s] * .15 && foe > me * 2.5 ? broken[s] + 4 : Math.Max(0, broken[s] - 4);
+                    broken[s] = me < power[s] * .25 && foe > me * 2 ? broken[s] + 4 : Math.Max(0, broken[s] - 4);
                 }
             }
             if (!Sprung) LookOut();

@@ -152,9 +152,10 @@ namespace Zhanguo.Core
                 bool braced = u.Front != null && u.Front.T.Arm == Arm.Pole && t.Cav && Off(u.Front.A, u.A) > 2.2;
                 u.Drive = Math.Max(0, u.Drive - Dt / (t.Big ? 1.6 : t.Cav ? 1 : .4) * (braced ? 5 : 1));
                 if (u.Drive <= 0) u.Running = false;
-                double creep = u.Locked ? 0 : .8;      // 只有幾個人碰到，其他人繼續靠上去
+                bool thin = u.Touch < Math.Min(u.Files, n) * .5;      // 只有幾個人碰到，其他人繼續靠上去
+                double creep = !u.Locked ? .8 : thin && attack ? .3 : 0;
                 double go = Math.Min(d, Math.Max(creep, Stride(u) * u.Drive) * Dt);
-                if (!u.Locked && attack && u.Touch < 3) Slow(u, way);
+                if (thin && attack) Slow(u, way);
                 u.X += dx / Math.Max(d, .01) * go; u.Z += dz / Math.Max(d, .01) * go;
                 return;
             }
@@ -230,7 +231,7 @@ namespace Zhanguo.Core
                     foreach (Man o in c)
                     {
                         if (o.U.Side == m.U.Side || o.U.Rout || o.Hp <= 0) continue;
-                        double ex = o.X - m.X, ez = o.Z - m.Z, q = ex * ex + ez * ez, r = body + o.U.T.Body + .5;
+                        double ex = o.X - m.X, ez = o.Z - m.Z, q = ex * ex + ez * ez, touch = body + o.U.T.Body, r = touch + M.Clamp(m.U.T.Reach + Bulk(o.U.T) - touch - .25, .05, .5);      // 短兵器要站得更近，不然永遠打不到
                         if (q > r * r || q < 1e-6) continue;
                         q = Math.Sqrt(q); ex /= q; ez /= q;
                         double into = dx * ex + dz * ez;
@@ -281,6 +282,13 @@ namespace Zhanguo.Core
                 Man m = u.Men[i];
                 m.Aim = mark != null && t.SideArm;
                 m.Cd -= Dt; m.Swing = Math.Max(0, m.Swing - Dt * 3);
+                m.Flinch = Math.Max(0, m.Flinch - Dt * 3); m.Guard = Math.Max(0, m.Guard - Dt * 2.2);
+                if (m.Down > 0)
+                {
+                    m.Down = Math.Max(0, m.Down - Dt); m.Foe = null; m.Swing = 0;
+                    m.X += m.PushX * m.Fly * Dt; m.Z += m.PushZ * m.Fly * Dt; m.Fly = Math.Max(0, m.Fly - 16 * Dt);
+                    continue;
+                }
                 if (u.Rout) { m.Foe = null; Turn(m, M.Atan2(ez, ex)); MoveMan(m, m.X + ex * 9, m.Z + ez * 9, t.Speed * 1.15, false); continue; }
                 int rank = i / u.Files;
                 double reach = t.Reach + (rank == 1 && t.Arm == Arm.Pole && u.Touch > 0 ? Pace.SecondRank : 0), side = u.Front != null && !moving ? SideOfSlot(u, i) : 0;
@@ -294,7 +302,7 @@ namespace Zhanguo.Core
                 {
                     double dx = m.Foe.X - m.X, dz = m.Foe.Z - m.Z, dd = M.Hyp(dx, dz), leash = wrap ? Pace.Wrap : t.Cav ? 4 : idle ? 2.5 : Pace.Step;
                     look = M.Atan2(dz, dx);
-                    if (dd < reach + (m.Foe.U.T.Cav ? .5 : 0))
+                    if (dd < reach + Bulk(m.Foe.U.T))
                     {
                         if (m.Cd <= 0) Strike(m, m.Foe, false);
                         if (!moving && Near2(tx - m.X, tz - m.Z, leash + 1) && (u.Drive <= 0 || !t.Cav)) { Turn(m, look.Value); continue; }

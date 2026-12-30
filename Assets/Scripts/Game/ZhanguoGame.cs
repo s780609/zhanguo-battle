@@ -16,6 +16,9 @@ namespace Zhanguo.Game
     {
         public string A = "qi", B = "qin", Map = "plain";
         public int Budget = 1500;
+        public Skill Skill = Skill.Normal;
+        /// <summary>敵軍編制的抽籤，換一次就是另一支敵軍。</summary>
+        public int Draw = 1;
         public List<string> Army = new List<string>();      // 每隊一個兵種代號
         public bool Own;
     }
@@ -114,6 +117,9 @@ namespace Zhanguo.Game
             PlayerPrefs.SetInt("zhanguo.sound", Sounds.On ? 1 : 0);
             PlayerPrefs.Save();
         }
+
+        /// <summary>敵軍編制：照 Draw 這個種子抽，換一場才會變。</summary>
+        internal Dictionary<string, int> FoeArmy() => Army.EnemyPicks(Pick.B, Pick.Budget, new System.Random(Pick.Draw).NextDouble);
 
         /// <summary>我方編制：自己配過就用自己的，否則用預設編制。</summary>
         internal Dictionary<string, int> MyArmy() => Pick.Own ? Pick.Army.GroupBy(t => t).ToDictionary(g => g.Key, g => g.Count()) : Army.AutoPicks(Pick.A, Pick.Budget);

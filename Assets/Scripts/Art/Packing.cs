@@ -76,7 +76,12 @@ namespace Zhanguo.Art
         /// <summary>倒地後就不再變。</summary>
         public bool Settled;
         private readonly double off, size;
-        private double fall, aimUntil;
+        private double fall, aimUntil, lean, guard, thrown;
+
+        private double ready;
+
+        /// <summary>往力道的方向倒：1 是往後仰，-1 是往前撲。</summary>
+        private double Back => M.PushX == 0 && M.PushZ == 0 ? off > .5 ? 1 : -1 : M.PushX * Math.Cos(M.A) + M.PushZ * Math.Sin(M.A) < .2 ? 1 : -1;
 
         public Figure(Man m)
         {
@@ -95,7 +100,9 @@ namespace Zhanguo.Art
             if (M.Dead > 0)
             {
                 fall = Math.Min(1, fall + dt * 2.6);
-                f = fall * fall * (off > .5 ? 1.5 : -1.5);
+                if (M.Fly > 0) thrown = Math.Min(M.Fly * .2, thrown + M.Fly * dt * .7);      // 被撞死的飛出去一段
+                x += M.PushX * thrown; z += M.PushZ * thrown;
+                f = Math.Max(fall * fall, lean) * 1.5 * Back;
                 h += fall * (cav ? .1 : .22);
                 Move = Swing = Ready = 0;
                 Settled = fall >= 1;
@@ -107,7 +114,15 @@ namespace Zhanguo.Art
                 Swing = (float)M.Swing;
                 if (M.Swing > .4 && !M.Aim) aimUntil = now + 3.5;
                 double want = M.Aim ? -1 : M.Foe != null || aimUntil > now ? 1 : 0;      // 戒備：眼前有敵人，或剛放過箭；負的是武卒端弩瞄準
-                Ready += (float)((want - Ready) * Math.Min(1, dt * 6));
+                ready += (want - ready) * Math.Min(1, dt * 6);
+                guard += (M.Guard - guard) * Math.Min(1, dt * 14);
+                Ready = (float)(ready > -.3 && guard > .02 ? Math.Max(ready, 1) + guard : ready);      // 大於 1 的部分是正在擋
+                // 倒地、爬起來，或只是晃一下
+                bool down = M.Down > .45;
+                lean = down ? Math.Min(1, lean + dt * 4) : Math.Max(0, lean - dt * 2.2);
+                f = lean > 0 ? lean * lean * (3 - 2 * lean) * 1.45 * Back : M.Flinch * M.Flinch * (cav ? .07 : .24) * Back;
+                h += lean * (cav ? 0 : .15);
+                if (lean > 0) Move *= (float)(1 - lean);
             }
             double c = Math.Cos(M.A) * size, s = Math.Sin(M.A) * size, cf = Math.Cos(f), sf = Math.Sin(f);
             Xx = (float)(c * cf); Xy = (float)(sf * size); Xz = (float)(-s * cf);
