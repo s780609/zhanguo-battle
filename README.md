@@ -31,6 +31,7 @@
 | `Assets/Editor` | 產生場景與材質、輸出執行檔 |
 | `Tests/Core.Tests` | 規則和模型的測試：`dotnet test Tests/Core.Tests`，不用裝 Unity |
 | `tools/build_text.py` | 改了介面文字或旗上的字就要重跑，產生字型、旗字、游標、圖示 |
+| `docs/models.md` | 做新士兵模型的說明：檔名、格式、零件編號 |
 | `tools/wuzu/build_wuzu.py` | 把魏武卒 Blender 模型轉成遊戲用的檔案 |
 | `index.html`、`*.js`、其餘 `tools/` | 舊的網頁版。規則測試的標準答案 `golden.json` 由 `tools/golden.js` 從它算出來 |
 

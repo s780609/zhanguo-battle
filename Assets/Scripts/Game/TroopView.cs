@@ -60,14 +60,18 @@ namespace Zhanguo.Game
             foreach (Man m in w.Men) men.Add((new Figure(m), Model(m.U.Type, m.U.State, m.Lead)));
         }
 
-        /// <summary>[精細度][臉]。武卒用 Blender 模型，由近到遠三級、三張臉；其他兵種各只有一個。</summary>
+        private static byte[] Bytes(string name)
+        {
+            var file = Resources.Load<TextAsset>("Art/" + name);
+            return file == null ? null : file.bytes;
+        }
+
+        /// <summary>[精細度][臉]。有 Blender 模型檔的由近到遠三級、最多三張臉；用程式拼的只有一個。</summary>
         private static Batch[][] Model(string type, string state, bool lead)
         {
-            string key = type == "wuzu" ? type : $"{type}-{state}-{lead}";
+            string key = $"{type}-{state}-{lead}";
             if (Models.TryGetValue(key, out Batch[][] b)) return b;
-            if (type == "wuzu") b = WuzuModel.Read(Resources.Load<TextAsset>("Art/wuzu").bytes).ConvertAll(l => l.ConvertAll(m => new Batch(Kit.Moving(m))).ToArray()).ToArray();
-            else b = new[] { new[] { new Batch(Kit.Moving(Soldiers.Build(type, state, lead))) } };
-            return Models[key] = b;
+            return Models[key] = ModelFile.Load(type, state, lead, Bytes).ConvertAll(l => l.ConvertAll(m => new Batch(Kit.Moving(m))).ToArray()).ToArray();
         }
 
         public IEnumerable<Figure> Figures { get { foreach ((Figure f, _) in men) yield return f; } }
@@ -84,7 +88,7 @@ namespace Zhanguo.Game
                 bool seen = true;
                 for (int i = 0; i < 4 && seen; i++) seen = sides[i].GetDistanceToPoint(p) > -8;      // 留八公尺，畫面外的人影子才不會突然消失
                 if (!seen) continue;
-                Batch[] faces = model[model.Length == 1 ? 0 : Figure.Detail((p - eye).magnitude, high)];
+                Batch[] faces = model[Mathf.Min(model.Length - 1, Figure.Detail((p - eye).magnitude, high))];
                 faces[f.M.Id % faces.Length].Add(f);
             }
             foreach (Batch[][] model in Models.Values) foreach (Batch[] faces in model) foreach (Batch b in faces) b.Draw(material, high);

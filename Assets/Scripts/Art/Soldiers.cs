@@ -29,7 +29,7 @@ namespace Zhanguo.Art
             ShinL = 11, ShinR = 12, Neck = 13, Shield = 14, ShinA = 15, ShinB = 16, TassetL = 17, TassetR = 18;
     }
 
-    /// <summary>士兵、馬和戰車：全部用方塊和圓柱拼成，正面朝 +x，單位公尺。武卒另外用 Blender 模型，見 WuzuModel。</summary>
+    /// <summary>士兵、馬和戰車：全部用方塊和圓柱拼成，正面朝 +x，單位公尺。武卒另外用 Blender 模型，見 ModelFile。</summary>
     public static class Soldiers
     {
         private const double Hip = .9, Knee = .48, Shoulder = 1.42;      // 關節高度（公尺，放大前）

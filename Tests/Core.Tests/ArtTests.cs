@@ -45,7 +45,7 @@ namespace Zhanguo.Tests
         [Test]
         public void Wuzu_has_three_faces_and_three_levels()
         {
-            List<List<MeshData>> lods = WuzuModel.Read(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "wuzu.bytes")));
+            List<List<MeshData>> lods = ModelFile.Read(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "wuzu.bytes")));
             Assert.That(lods.Select(l => l.Count), Is.EqualTo(new[] { 3, 3, 1 }));
             Assert.That(lods[0][0].P.Count / 3, Is.InRange(18000, 26000));
             Assert.That(lods[1][0].P.Count / 3, Is.InRange(3500, 5500));
