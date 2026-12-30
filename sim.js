@@ -1,0 +1,395 @@
+/* 戰鬥模擬核心：不碰畫面。
+   輸入 createBattle(scenario)，每 1/30 秒呼叫 step(w)，結束後用 battleResult(w) 取回倖存者。
+   單位是公尺。x 向東，z 向南，朝向 a 的方向是 (cos a, sin a)。 */
+const DT = 1 / 30, CELL = 5;
+/* 節奏旋鈕：想更快或更慢，改這裡 */
+const PACE = { melee: .3, swing: 2, bolt: .66, reload: 7.5, move: .86, calm: .07, loss: 115, routAt: 20, routHold: 3, waver: 42, rallyDist: 30, rallyWait: 7 };
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const angDiff = d => Math.atan2(Math.sin(d), Math.cos(d));
+const gauss = () => (Math.random() + Math.random() + Math.random() + Math.random() - 2) * 1.2;
+
+/* 兵種 */
+const TYPES = {
+  ji:   { name: '戟兵', hp: 100, atk: 33, def: 38, armor: .15, dmg: 34, reach: 2.7, speed: 3.5, gap: 2, body: .75, antiCav: 1.8 },
+  nu:   { name: '弩兵', hp: 85, atk: 16, def: 16, armor: .05, dmg: 24, reach: 1.9, speed: 3.5, gap: 2.1, body: .75, range: 78, ammo: 18, bolt: 74 },
+  jiji: { name: '技擊', hp: 108, atk: 45, def: 40, armor: .12, dmg: 38, reach: 2, speed: 4.4, gap: 2, body: .75, block: .15, fickle: true },
+  wuzu: { name: '武卒', hp: 125, atk: 38, def: 43, armor: .38, dmg: 38, reach: 2.4, speed: 3.5, gap: 2, body: .78, block: .4, steady: .7 },
+  /* 七國特色兵 */
+  ruishi: { name: '銳士', hp: 105, atk: 45, def: 36, armor: .08, dmg: 42, reach: 2.4, speed: 4.2, gap: 2.1, body: .75, steady: .8 },
+  xijia:  { name: '犀甲', hp: 122, atk: 35, def: 45, armor: .32, dmg: 34, reach: 2.2, speed: 3.2, gap: 2, body: .78, block: .3 },
+  wunu:   { name: '武卒', hp: 125, atk: 37, def: 42, armor: .36, dmg: 37, reach: 2.4, speed: 3.5, gap: 2, body: .78, block: .35, steady: .8, range: 52, ammo: 3, bolt: 62, mixed: true },
+  jinnu:  { name: '勁弩', hp: 85, atk: 15, def: 15, armor: .08, dmg: 23, reach: 1.9, speed: 3.4, gap: 2.1, body: .75, range: 106, ammo: 16, bolt: 64, sharp: .85 },
+  beidi:  { name: '北騎', hp: 155, atk: 40, def: 30, armor: .12, dmg: 45, reach: 2.7, speed: 8.8, gap: 3.2, body: 1.15, cav: true, charge: 2.9, steady: .6 },
+  qishe:  { name: '騎射', hp: 135, atk: 29, def: 26, armor: .06, dmg: 34, reach: 2.4, speed: 9.2, gap: 3.4, body: 1.15, cav: true, range: 48, ammo: 22, bolt: 60, kite: true },
+  che:    { name: '戰車', hp: 640, atk: 42, def: 34, armor: .25, dmg: 70, reach: 4.2, speed: 7.4, gap: 7.4, body: 2.4, cav: true, charge: 2.4, sweep: 3, big: true },
+  qi:   { name: '騎兵', hp: 150, atk: 37, def: 28, armor: .12, dmg: 42, reach: 2.7, speed: 8.5, gap: 3.2, body: 1.15, cav: true },
+};
+
+/* 地形：一條彎曲山谷，兩側是山 */
+const wave = (x, z) => Math.sin(x * .07 + z * .05) + Math.sin(x * .13 - z * .09 + 2) * .6 + Math.sin(z * .21 + x * .03) * .3;
+const river = x => 7 * Math.sin(x / 34), FORDS = [-36, 34], fordAt = x => Math.max(...FORDS.map(f => 1 - smooth(10, 15, Math.abs(x - f))));
+const MAPS = {
+  maling: { road: z => 8 * Math.sin(z / 36) + 3 * Math.sin(z / 17 + 1), height: valley },
+  plain: { road: () => 0, height: (x, z) => wave(x * .6, z * .6) * .8 + 5.5 * Math.exp(-((x + 46) ** 2 + (z - 4) ** 2) / 620) + 4.5 * Math.exp(-((x - 52) ** 2 + (z + 8) ** 2) / 520) + smooth(96, 150, Math.hypot(x, z * .8)) * (16 + wave(x, z) * 4) },
+  pass: { road: () => 0, height: (x, z) => { const k = Math.exp(-((z / 34) ** 2)), d = Math.abs(x - 5 * Math.sin(z / 20)); return wave(x, z) * .25 + k * smooth(15, 34, d) * (13 + wave(x, z) * 1.3) + smooth(80, 135, Math.abs(x)) * 20; } },
+  river: { road: () => 0,
+    height: (x, z) => { const k = 1 - smooth(6, 13, Math.abs(z - river(x))); return (wave(x * .7, z * .7) * .4 + .5) * (1 - k) - k * (2 - 1.2 * fordAt(x)) + smooth(92, 150, Math.hypot(x, z * .8)) * (14 + wave(x, z) * 4); },
+    deep: (x, z) => Math.abs(z - river(x)) < 9 ? 1 - fordAt(x) : 0,
+    /* 目標在對岸時，先繞到最近的淺灘 */
+    route(x, z, gx, gz) { const s = Math.sign(z - river(x)); if (s === Math.sign(gz - river(gx))) return null;
+      const f = FORDS.reduce((a, b) => Math.abs(x - a) + Math.abs(gx - a) < Math.abs(x - b) + Math.abs(gx - b) ? a : b);
+      return Math.abs(x - f) > 6 && Math.abs(z - river(x)) > 5 ? [f, river(f) + s * 17] : [f, river(f) - s * 16]; } },
+};
+let MAP = MAPS.maling; const setMap = id => { MAP = MAPS[id]; };
+const road = z => MAP.road(z), height = (x, z) => MAP.height(x, z);
+const halfWidth = z => 11 + 16 * smooth(58, 120, Math.abs(z));
+function valley(x, z) {
+  const d = Math.abs(x - road(z)), hw = halfWidth(z), t = smooth(hw, hw + 17, d);
+  const n = Math.sin(x * .07 + z * .05) + Math.sin(x * .13 - z * .09 + 2) * .6 + Math.sin(z * .21 + x * .03) * .3;
+  return .12 * n + t * (11.5 + n * 1.1) + smooth(68, 130, d) * (24 + n * 5);
+}
+
+/* 大地圖用的造價：[招募, 每回合維護]。精銳人數相同，但比較貴 */
+const COST = { ji: [100, 20], nu: [120, 25], qi: [220, 50], che: [300, 70], jiji: [150, 32], wuzu: [240, 55], wunu: [260, 60], ruishi: [190, 42], xijia: [200, 44], jinnu: [210, 46], beidi: [330, 75], qishe: [300, 68] };
+/* 第一關 */
+const MALING = {
+  map: 'maling', names: ['齊', '魏'], states: ['qi', 'wei'], torch: true,
+  bounds: { x0: -72, x1: 72, z0: -120, z1: 112 },
+  trap: { z0: -62, z1: 60 }, tree: { z: 40 },
+  armies: [
+    { side: 0, units: [
+      { type: 'nu', name: '左弩', n: 46, files: 16, dx: -31, z: 2, face: 0 },
+      { type: 'nu', name: '右弩', n: 46, files: 16, dx: 31, z: 8, face: Math.PI },
+      { type: 'jiji', name: '技擊', n: 46, files: 11, dx: -37, z: -27, face: 0 },
+      { type: 'ji', name: '右戟', n: 46, files: 11, dx: 37, z: -20, face: Math.PI },
+      { type: 'ji', name: '堵口', n: 46, files: 13, dx: 0, z: 70, face: -Math.PI / 2 },
+      { type: 'qi', name: '田忌', n: 22, files: 8, dx: -2, z: 88, face: -Math.PI / 2, general: '田忌' },
+    ] },
+    { side: 1, column: true, head: -70, space: 5, units: [
+      { type: 'qi', name: '龐涓', n: 18, files: 3, general: '龐涓' },
+      { type: 'wuzu', name: '武卒一', n: 46, files: 5 },
+      { type: 'wuzu', name: '武卒二', n: 46, files: 5 },
+      { type: 'ji', name: '魏戟一', n: 46, files: 5 },
+      { type: 'nu', name: '魏弩', n: 46, files: 5 },
+      { type: 'ji', name: '魏戟二', n: 46, files: 5 },
+    ] },
+  ],
+};
+
+/* 七國 */
+const STATES = {
+  qin:  { name: '秦', general: '白起', elite: 'ruishi', mount: 'che', trait: '軍功授爵', text: '銳士輕甲長劍。近戰每斬八人，全軍攻擊加一，最多加十。' },
+  chu:  { name: '楚', general: '項燕', elite: 'xijia', mount: 'che', trait: '帶甲百萬', text: '犀甲兵甲堅盾厚。比別國多帶一隊戟兵，但行動較慢。', extra: true, slow: .9 },
+  qi:   { name: '齊', general: '田單', elite: 'jiji', mount: 'qi', trait: '技擊之士', text: '技擊攻擊犀利。佔優勢時士氣很穩，落下風就容易潰散。' },
+  yan:  { name: '燕', general: '樂毅', elite: 'beidi', mount: 'che', trait: '北地騎兵', text: '北地騎兵衝鋒最猛，也不易潰散。步兵沒有特色，要靠騎兵決勝。' },
+  zhao: { name: '趙', general: '李牧', elite: 'qishe', mount: 'qi', trait: '胡服騎射', text: '騎射能邊跑邊射，敵人靠近會自動拉開。近身很弱。' },
+  wei:  { name: '魏', general: '吳起', elite: 'wunu', mount: 'che', trait: '武卒', text: '武卒重甲持盾，還帶三輪弩箭，先射再打。側面和背後擋不到箭。' },
+  han:  { name: '韓', general: '暴鳶', elite: 'jinnu', mount: 'qi', trait: '天下勁弩', text: '勁弩射程最遠、最準。近戰很弱，要有人擋在前面。' },
+};
+const FIELDS = { plain: { name: '平原', text: '左右各有一座小丘，佔高處有利。' }, pass: { name: '狹道', text: '中間兩山夾一口，人多也展不開。' }, river: { name: '渡河', text: '只有兩處淺灘好走，在深水裡很吃虧。' } };
+const FOOT = 40, HORSE_N = { beidi: 28, qishe: 28 };        // 步兵每隊人數一律相同，精銳的代價以後放在造價
+function fieldArmy(id, side) {
+  const S = STATES[id], E = TYPES[S.elite], f = side ? -1 : 1, face = side ? Math.PI / 2 : -Math.PI / 2, out = [];
+  const add = (type, name, n, files, x, z, extra) => out.push({ type, name, n, files, dx: x * f, z: z * f, face, state: id, ...extra });
+  add('ji', '左戟', FOOT, 11, -13, 62); add('ji', '右戟', FOOT, 11, 13, 62); if (S.extra) add('ji', '後戟', FOOT, 11, 0, 84);
+  const en = HORSE_N[S.elite] || FOOT, horse = E.cav, shot = E.range && !E.mixed && !horse;
+  add(S.elite, '左' + E.name, en, horse ? 7 : shot ? 14 : 10, horse ? -48 : shot ? -19 : -38, shot ? 74 : 64); add(S.elite, '右' + E.name, en, horse ? 7 : shot ? 14 : 10, horse ? 48 : shot ? 19 : 38, shot ? 74 : 64);
+  add('nu', '弩兵', FOOT, 20, 0, shot ? 84 : 74);
+  if (S.mount === 'che') add('che', '戰車', 6, 3, horse ? 26 : 62, horse ? 80 : 70); else add('qi', '騎兵', 20, 7, horse ? 27 : 60, horse ? 80 : 70);
+  add('qi', S.general, 16, 8, 0, S.extra ? 97 : 93, { general: S.general });
+  return { side, units: out };
+}
+const fieldScenario = (a, b, map) => ({ field: true, map, names: [STATES[a].name, STATES[b].name], states: [a, b], bounds: { x0: -84, x1: 84, z0: -104, z1: 104 }, armies: [fieldArmy(a, 0), fieldArmy(b, 1)] });
+
+function slotPos(i, n, x, z, a, files, gap) {
+  const ranks = Math.ceil(n / files), rank = Math.floor(i / files);
+  const inRank = rank === ranks - 1 ? n - rank * files : files;
+  const side = (i % files - (inRank - 1) / 2) * gap, fwd = ((ranks - 1) / 2 - rank) * gap;
+  const c = Math.cos(a), s = Math.sin(a);
+  return [x + c * fwd - s * side, z + s * fwd + c * side];
+}
+function assignSlots(u) {
+  const c = Math.cos(u.a), s = Math.sin(u.a), out = [];
+  const m = u.men.slice().sort((p, q) => (q.x * c + q.z * s) - (p.x * c + p.z * s));
+  for (let i = 0; i < m.length; i += u.files)
+    out.push(...m.slice(i, i + u.files).sort((p, q) => (-p.x * s + p.z * c) - (-q.x * s + q.z * c)));
+  u.men = out;
+}
+const roadAngle = z => Math.atan2(1, (road(z + 2) - road(z - 2)) / 4);   // 沿路向南
+
+function createBattle(sc) {
+  setMap(sc.map);
+  const w = { sc, merit: [0, 0], orderT: 0, t: 0, tick: 0, units: [], men: [], arrows: [], events: [], cells: new Map(), sprung: !!sc.field, trapped: 0, over: null, log: { kills: [0, 0], shots: 0, hits: 0 } };
+  for (const army of sc.armies) {
+    let z = army.head;
+    for (const s of army.units) {
+      const T = TYPES[s.type], depth = Math.ceil(s.n / s.files) * T.gap; let x, a;
+      if (army.column) { z -= depth / 2; x = road(z); a = roadAngle(z); } else { z = s.z; x = (sc.field ? 0 : road(z)) + s.dx; a = s.face; }
+      const u = { side: army.side, type: s.type, T, name: s.name, n0: s.n, files: s.files, x, z, a, men: [], goal: null, foe: null, stress: 0, morale: 100, rout: false, busy: 0, cx: x, cz: z,
+        state: s.state || sc.states[army.side], hidden: !sc.field && army.side === 0, march: !!army.column, fire: sc.field || army.side === 1, wait: 0, ai: !sc.field && army.side === 1, cmd: !!sc.field && army.side === 1, slow: STATES[s.state]?.slow || 1, think: 0, auto: false, low: 0, routT: 0, rallied: false, ammo: T.ammo ? T.ammo * s.n : 0, general: s.general || null, marchZ: z };
+      for (let i = 0; i < s.n; i++) {
+        const [mx, mz] = slotPos(i, s.n, x, z, a, s.files, T.gap), h = height(mx, mz);
+        const m = { u, id: w.men.length, x: mx, z: mz, h, px: mx, pz: mz, ph: h, a, hp: T.hp, cd: Math.random() * 1.5, foe: null, att: 0, swing: 0, walk: 0, v: 0, dead: 0, lead: !!s.general && i === 1 };
+        if (m.lead) m.hp = 420;
+        u.men.push(m); w.men.push(m);
+      }
+      w.units.push(u);
+      if (army.column) z -= depth / 2 + army.space;
+    }
+  }
+  w.total = [0, 1].map(t => w.men.filter(m => m.u.side === t).length);
+  return w;
+}
+
+/* 命令 */
+function reveal(w, u) { if (u.hidden) { u.hidden = false; } }
+function orderMove(w, u, x, z, a, files, next) {
+  if (u.rout) return; u.kiting = false; if (!next) u.queue = [];
+  if (Math.hypot(u.x - u.cx, u.z - u.cz) > 5) { u.x = u.cx; u.z = u.cz; } const b = w.sc.bounds;
+  u.foe = null; u.goal = { x: clamp(x, b.x0 + 4, b.x1 - 4), z: clamp(z, b.z0 + 4, b.z1 - 4) };
+  if (a != null) u.a = a; if (files) u.files = clamp(files, 3, Math.max(3, Math.ceil(u.men.length / 2)));
+  assignSlots(u);
+}
+function orderAttack(w, u, foe) {
+  if (u.rout || foe.rout) return;
+  u.goal = null; u.queue = []; u.kiting = false; u.foe = foe; u.march = false; u.a = Math.atan2(foe.cz - u.cz, foe.cx - u.cx); assignSlots(u);
+}
+function orderHold(u) { if (u.rout) return; u.queue = []; u.kiting = false; u.goal = u.foe = null; u.x = u.cx; u.z = u.cz; assignSlots(u); }
+const dist = (u, v) => Math.hypot(u.cx - v.cx, u.cz - v.cz);
+function nearestFoe(w, u, spread) {
+  let best = null, bd = 1e9;
+  for (const v of w.units) if (v.side !== u.side && !v.rout && v.men.length && !v.hidden) {
+    let d = dist(u, v); if (spread) for (const o of w.units) if (o !== u && o.foe === v) d += 16;
+    if (d < bd) { bd = d; best = v; }
+  }
+  return best;
+}
+/* 伏擊發動。order 為 true 代表玩家下令，false 代表被魏軍發現 */
+function spring(w, order) {
+  if (w.sprung) return; w.sprung = true; w.byOrder = order; w.trappedAt = w.trapped;
+  for (const u of w.units) {
+    if (u.side === 0) { u.hidden = false; u.fire = true; if (!order) u.stress += 3; if (u.T.range) for (const m of u.men) m.cd = (order ? .15 : 2) + Math.random() * .7; continue; }
+    const inside = u.cz > w.sc.trap.z0;
+    u.stress += (inside ? 24 : 6) * (order ? 1 : .4) * (u.T.steady || 1) * (u.general ? .6 : 1);
+    u.wait = order ? (inside ? 9 : 4) + Math.random() * 3 : 4; u.march = false; u.x = u.cx; u.z = u.cz;
+  }
+  w.events.push({ k: 'spring', order });
+}
+
+const key = (x, z) => (Math.floor(x / CELL) + 200) * 1000 + Math.floor(z / CELL) + 200;
+
+function stepUnit(w, u) {
+  const n = u.men.length; let sx = 0, sz = 0, busy = 0;
+  for (const m of u.men) { sx += m.x; sz += m.z; if (m.foe) busy++; }
+  u.cx = sx / n; u.cz = sz / n; u.busy = busy;
+  u.stress *= Math.exp(-DT * PACE.calm);
+  u.morale = clamp(100 - (1 - n / u.n0) * PACE.loss - Math.min(u.stress, 52), 0, 100);
+  u.low = u.morale < PACE.routAt ? u.low + DT : 0;          // 士氣見底要撐過幾秒才會真的潰逃
+  if (!u.rout && u.low > PACE.routHold) {
+    u.rout = true; u.routT = 0; u.march = false; u.goal = u.foe = null; w.events.push({ k: 'rout', u });
+    for (const v of w.units) if (v !== u && v.side === u.side && dist(u, v) < 45) v.stress += 11 * (v.T.steady || 1);
+  }
+  if (u.rout) {                                          // 逃遠了，還有足夠的人，就重整一次
+    u.routT += DT; const f = nearestFoe(w, u);
+    if (!u.rallied && u.routT > PACE.rallyWait && n > u.n0 * .3 && n > 8 && (!f || dist(u, f) > PACE.rallyDist)) {
+      u.rout = false; u.rallied = true; u.low = 0; u.stress = Math.min(u.stress, 8); u.x = u.cx; u.z = u.cz; u.files = Math.min(u.files, Math.max(3, Math.ceil(n / 3)));
+      if (f) u.a = Math.atan2(f.cz - u.cz, f.cx - u.cx); assignSlots(u); w.events.push({ k: 'rally', u });
+    }
+    return;
+  }
+  const T = u.T; let gx, gz, face = null;
+  if (u.wait > 0) { u.wait -= DT; if (!busy) return; }
+  if (u.march) {                                         // 沿山道行軍
+    u.marchZ += 3.1 * DT; u.z = u.marchZ; u.x = road(u.z); u.a = roadAngle(u.z); return;
+  }
+  if (u.foe && (u.foe.rout || !u.foe.men.length)) { u.foe = null; orderHold(u); }
+  if ((u.ai || u.auto) && w.sprung && (u.think -= DT) < 0) { u.think = 1; if (!u.foe) { const f = nearestFoe(w, u, true); if (f) { if (u.ai && !T.range && u.files < 8) u.files = Math.min(10, Math.ceil(Math.sqrt(n * 1.6))); orderAttack(w, u, f); } } }
+  if (T.kite && u.ammo > 0 && w.tick % 15 === 0 && !u.stand && (!u.goal || u.kiting)) {      // 騎射：敵人靠近就拉開
+    const f = nearestFoe(w, u);
+    if (f && !f.T.cav && dist(u, f) < 25) { const b = w.sc.bounds, k = Math.hypot(u.cx - f.cx, u.cz - f.cz) || 1; let ax = u.cx + (u.cx - f.cx) / k * 26, az = u.cz + (u.cz - f.cz) / k * 26;
+      if (ax < b.x0 + 8 || ax > b.x1 - 8) az += Math.sign(u.cz - f.cz || 1) * 22; if (az < b.z0 + 8 || az > b.z1 - 8) ax += (u.cx > 0 ? -1 : 1) * 40;
+      u.goal = { x: clamp(ax, b.x0 + 8, b.x1 - 8), z: clamp(az, b.z0 + 8, b.z1 - 8) }; u.kiting = true; u.foe = null; }
+  }
+  if (u.foe) {
+    gx = u.foe.cx; gz = u.foe.cz;
+    const want = Math.atan2(gz - u.cz, gx - u.cx);
+    if (busy < 3 && Math.abs(angDiff(want - u.a)) > .3) { u.a = want; assignSlots(u); }
+    if (T.range && u.ammo > 0 && dist(u, u.foe) < T.range * .8) { u.x += (u.cx - u.x) * .02; u.z += (u.cz - u.z) * .02; return; }
+  } else if (u.goal) { gx = u.goal.x; gz = u.goal.z; } else return;
+  const via = busy < 3 && MAP.route && MAP.route(u.x, u.z, gx, gz), end = !via; if (via) [gx, gz] = via;
+  const dx = gx - u.x, dz = gz - u.z, d = Math.hypot(dx, dz), lag = Math.hypot(u.x - u.cx, u.z - u.cz);
+  const v = (u.foe && busy > 2 ? .7 : T.speed * PACE.move * .88) * (lag > (T.big ? 9 : 4.5) ? .3 : 1) * u.slow * DT;
+  if (d <= v) { u.x = gx; u.z = gz; if (end) { u.goal = null; const q = u.queue && u.queue.shift(); if (q) orderMove(w, u, q.x, q.z, q.a, 0, true); } } else { u.x += dx / d * v; u.z += dz / d * v; }
+}
+
+function findFoe(w, m, sight) {
+  let best = null, bs = 1e9; const r = Math.ceil(sight / CELL);
+  for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) {
+    const c = w.cells.get(key(m.x + i * CELL, m.z + j * CELL)); if (!c) continue;
+    for (const o of c) {
+      if (o.u.side === m.u.side || o.hp <= 0) continue;
+      const d = Math.hypot(o.x - m.x, o.z - m.z);
+      if (d > sight || (o.u.rout && d > m.u.T.reach + .5)) continue;
+      const s = d + o.att * .6; if (s < bs) { bs = s; best = o; }
+    }
+  }
+  return best;
+}
+const side3 = (o, x, z) => { const c = Math.cos(Math.atan2(z - o.z, x - o.x) - (o.u.rout ? o.a : o.u.a)); return c > .45 ? 0 : c > -.55 ? 1 : 2; };
+
+function hurt(w, o, dmg, dir, by) {
+  o.hp -= dmg; const u = o.u;
+  let k = dir === 0 ? 0 : dir === 1 ? 62 : 95; if (by === 'arrow') k = k * .4 + 12;
+  const ratio = w.ratio || 1, adv = u.side ? 1 / ratio : ratio;
+  k *= dmg / u.T.hp * 2.6 * (u.general ? .6 : 1);
+  u.stress += k / u.n0 * (u.T.steady || 1) * (u.T.fickle ? (adv > 1 ? .55 : 1.35) : 1);
+  if (o.hp <= 0 && !o.dead) {
+    o.dead = w.t; w.log.kills[1 - u.side]++;
+    if (o.lead) { w.events.push({ k: 'general', u }); for (const v of w.units) if (v.side === u.side) v.stress += (v === u ? 40 : 22) * (v.T.steady || 1); }
+  }
+}
+function strike(w, m, o, again) {
+  const A = m.u.T, D = o.u.T, dir = side3(o, m.x, m.z), up = clamp((m.h - o.h) * 7, -12, 12);
+  const wet = MAP.deep, merit = m.u.state === 'qin' ? Math.min(10, w.merit[m.u.side] / 8) : 0;
+  const ch = clamp(35 + A.atk + merit - (wet ? wet(m.x, m.z) * 10 - wet(o.x, o.z) * 14 : 0) + up + (m.lead ? 25 : 0) - D.def * [1, .4, .2][dir], 8, 92);
+  const charge = A.cav && m.v > 4.5 ? A.charge || 2 : 1;
+  m.swing = 1; m.cd = PACE.swing * (.8 + Math.random() * .4);
+  if (Math.random() * 100 > ch && charge === 1) return;
+  if (charge > 1) o.u.stress += 32 * charge * (A.big ? 3 : 1) / o.u.n0;
+  hurt(w, o, PACE.melee * A.dmg * (.8 + Math.random() * .4) * (1 - D.armor) * charge * (D.cav && A.antiCav || 1), dir, 'melee');
+  if (o.hp <= 0) w.merit[m.u.side]++;
+  if (A.sweep && !again) { let k = A.sweep - 1; const c = w.cells.get(key(o.x, o.z)); if (c) for (const q of c) if (k > 0 && q !== o && q.u.side !== m.u.side && q.hp > 0 && Math.hypot(q.x - m.x, q.z - m.z) < A.reach + 1.2) { k--; strike(w, m, q, true); } }
+  w.events.push({ k: 'hit', x: o.x, z: o.z, h: o.h });
+}
+function shoot(w, m, v) {
+  const o = v.men[Math.floor(Math.random() * v.men.length)], d = Math.hypot(o.x - m.x, o.z - m.z), T = d / 48 + .12;
+  const s = (.45 + d * .026) * (m.u.T.sharp || 1), tx = o.x + (o.x - o.px) / DT * T * .8 + gauss() * s, tz = o.z + (o.z - o.pz) / DT * T * .8 + gauss() * s;
+  w.arrows.push({ x0: m.x, z0: m.z, h0: m.h + 1.5, x: tx, z: tz, h: height(tx, tz), t: 0, T, arc: .4 + d * .045, side: m.u.side, dmg: m.u.T.bolt * PACE.bolt });
+  m.u.ammo--; m.swing = 1; m.cd = PACE.reload * (.85 + Math.random() * .3); m.a = Math.atan2(o.z - m.z, o.x - m.x); w.log.shots++; w.events.push({ k: 'shot' });
+}
+function land(w, r) {
+  let best = null, bd = 1.0;
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+    const c = w.cells.get(key(r.x + i * CELL, r.z + j * CELL)); if (!c) continue;
+    for (const o of c) if (o.u.side !== r.side && o.hp > 0) { const d = Math.hypot(o.x - r.x, o.z - r.z) / (o.u.T.big ? 2.8 : o.u.T.cav ? 1.4 : 1); if (d < bd) { bd = d; best = o; } }
+  }
+  if (!best) { w.events.push({ k: 'stick', r }); return; }
+  const D = best.u.T, dir = side3(best, r.x0, r.z0);
+  if (dir === 0 && Math.random() < (D.block || 0)) { w.events.push({ k: 'block', x: best.x, z: best.z, h: best.h }); return; }
+  if (w.sc.trap && best.h > 8 && Math.random() < .35) { w.events.push({ k: 'stick', r }); return; }   // 山上有林木掩護
+  w.log.hits++; hurt(w, best, r.dmg * (.8 + Math.random() * .4) * (1 - D.armor * .5) * (best.lead ? .6 : 1), dir, 'arrow');
+  w.events.push({ k: 'hit', x: best.x, z: best.z, h: best.h });
+}
+/* 自由會戰的敵將：先整隊推進，接近後步兵接戰，騎兵和戰車繞側面找弩兵 */
+function command(w, side) {
+  const mine = w.units.filter(u => u.side === side && u.cmd && !u.rout && u.men.length), foes = w.units.filter(u => u.side !== side && !u.rout && u.men.length); if (!mine.length || !foes.length) return;
+  let near = 1e9; for (const u of mine) if (!u.T.cav) for (const v of foes) near = Math.min(near, dist(u, v));
+  const lost = w.units.filter(u => u.side === side && u.rout).length, f = side ? 1 : -1, C = (w.plan ||= [{}, {}])[side];
+  if (!C.go && (near < 72 || w.t > 75)) C.go = w.t;
+  for (const u of mine) {
+    if (u.foe || u.busy > 2) continue;
+    if (!C.go) { if (!u.goal) { const v = nearestFoe(w, u); if (!u.T.cav || u.general) orderMove(w, u, u.cx, u.cz + f * 12, side ? Math.PI / 2 : -Math.PI / 2); else if (v && dist(u, v) < 34) orderAttack(w, u, v); else if (u.T.kite && v) orderAttack(w, u, v); } continue; }
+    if (u.general) { if (w.t - C.go > 32 || lost > 1) { const v = nearestFoe(w, u, true); if (v) orderAttack(w, u, v); } continue; }
+    if (u.T.cav && !u.T.kite) {
+      if (u.goal) { const v = nearestFoe(w, u); if (v && dist(u, v) < 22) orderAttack(w, u, v); continue; }
+      const t = foes.filter(v => v.T.range && !v.T.cav && !v.T.mixed).sort((a, b) => dist(u, a) - dist(u, b))[0] || nearestFoe(w, u, true);
+      if (!u.flanked && w.sc.map !== 'pass') { u.flanked = true; const sx = u.cx < 0 ? -1 : 1; orderMove(w, u, sx * 66, t.cz - f * 4, side ? Math.PI / 2 : -Math.PI / 2); } else orderAttack(w, u, t);
+      continue;
+    }
+    const v = nearestFoe(w, u, !u.T.range); if (v) orderAttack(w, u, v);
+  }
+}
+function removeMan(m) {
+  const u = m.u, a = u.men; let k = a.indexOf(m); if (k < 0) return;
+  while (k + u.files < a.length) { a[k] = a[k + u.files]; k += u.files; }
+  a.splice(k, 1);
+}
+
+function moveMan(m, tx, tz, sp) {
+  const dx = tx - m.x, dz = tz - m.z, d = Math.hypot(dx, dz); if (d < .06) return d;
+  let v = Math.min(sp * DT, d * .16);
+  const nx = m.x + dx / d * v, nz = m.z + dz / d * v, nh = height(nx, nz);
+  const slope = (nh - m.h) / v, f = clamp(1 - slope * .75, .4, 1.15) * m.u.slow * (MAP.deep ? 1 - .6 * MAP.deep(m.x, m.z) : 1);
+  m.x += dx / d * v * f; m.z += dz / d * v * f; return d;
+}
+
+function step(w) {
+  w.t += DT; w.tick++; w.cells.clear();
+  const alive = [0, 0]; let trapped = 0;
+  for (const m of w.men) {
+    m.px = m.x; m.pz = m.z; m.ph = m.h; m.att = 0; if (!m.u.rout) alive[m.u.side]++;
+    if (w.sc.trap && m.u.side && m.z > w.sc.trap.z0) trapped++;
+    const k = key(m.x, m.z), c = w.cells.get(k); c ? c.push(m) : w.cells.set(k, [m]);
+  }
+  w.alive = alive; w.trapped = trapped; w.ratio = (alive[0] / w.total[0]) / Math.max(.01, alive[1] / w.total[1]);
+  for (const m of w.men) if (m.foe) m.foe.att++;
+  for (const u of w.units) if (u.men.length) stepUnit(w, u);
+  if (w.sc.field && w.tick % 30 === 0) for (const s of [0, 1]) command(w, s);
+
+  if (!w.sprung) outer: for (const u of w.units) if (u.side === 0 && u.hidden) for (const v of w.units) if (v.side && v.men.length) {
+    const lead = v.men[0], see = u.goal ? 44 : 24;
+    if (Math.hypot(lead.x - u.cx, lead.z - u.cz) < see || Math.hypot(v.cx - u.cx, v.cz - u.cz) < see) { spring(w, false); break outer; }
+  }
+
+  for (const u of w.units) {
+    const n = u.men.length, T = u.T; if (!n) continue;
+    const moving = !!u.goal, ranged = T.range && u.ammo > 0;
+    const sight = u.march || u.hidden ? 0 : moving ? T.reach : u.foe && !ranged ? 9.5 : u.busy > 2 ? 5.5 : 4;
+    let ex = 0, ez = 0;
+    if (u.rout) {
+      const f = nearestFoe(w, u); if (f) { ex = u.cx - f.cx; ez = u.cz - f.cz; const l = Math.hypot(ex, ez) || 1; ex /= l; ez /= l; }
+      const hz = u.cz + (u.side ? -14 : 14); ex += (road(hz) - u.cx) * .06; ez += u.side ? -1.3 : 1.3; const l = Math.hypot(ex, ez) || 1; ex /= l; ez /= l;
+    }
+    let mark = null;
+    if (ranged && u.fire && (!moving || T.kite) && w.sprung && u.wait <= 0) {
+      if (u.foe && dist(u, u.foe) < T.range) mark = u.foe; else { const f = nearestFoe(w, u); if (f && dist(u, f) < T.range) mark = f; }
+      if (mark && !u.foe && !moving && u.busy < 3) { const want = Math.atan2(mark.cz - u.cz, mark.cx - u.cx); if (Math.abs(angDiff(want - u.a)) > 1.15) { u.a = want; assignSlots(u); } }
+    }
+    for (let i = 0; i < n; i++) {
+      const m = u.men[i]; m.cd -= DT; m.swing = Math.max(0, m.swing - DT * 3);
+      if (u.rout) { m.foe = null; moveMan(m, m.x + ex * 9, m.z + ez * 9, T.speed * 1.15); m.a += angDiff(Math.atan2(ez, ex) - m.a) * .2; continue; }
+      if (m.foe && (m.foe.hp <= 0 || m.foe.gone)) m.foe = null;
+      if ((m.id + w.tick) % 7 === 0) m.foe = sight ? findFoe(w, m, sight) : null;
+      let look = null, tx, tz, sp = T.speed * PACE.move * 1.25;
+      if (m.foe) {
+        const dx = m.foe.x - m.x, dz = m.foe.z - m.z, d = Math.hypot(dx, dz); look = Math.atan2(dz, dx);
+        if (d < T.reach + (m.foe.u.T.cav ? .5 : 0)) { if (m.cd <= 0) strike(w, m, m.foe); if (!moving) { m.a += angDiff(look - m.a) * .3; continue; } }
+        tx = m.foe.x; tz = m.foe.z; sp = T.speed * PACE.move * (T.cav ? 1 : .8);
+      } else if (mark && m.cd <= 0) shoot(w, m, mark);
+      if (!m.foe || moving) { [tx, tz] = slotPos(i, n, u.x, u.z, u.a, u.files, T.gap); }
+      const d = moveMan(m, tx, tz, sp);
+      const want = look ?? (d > 1.6 ? Math.atan2(tz - m.z, tx - m.x) : mark ? Math.atan2(mark.cz - m.z, mark.cx - m.x) : u.a);
+      m.a += angDiff(want - m.a) * .16;
+    }
+  }
+
+  for (const m of w.men) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+    const c = w.cells.get(key(m.x + i * CELL, m.z + j * CELL)); if (!c) continue;
+    for (const o of c) {
+      if (o.id <= m.id) continue;
+      const dx = o.x - m.x, dz = o.z - m.z, B = m.u.T.body + o.u.T.body, q = dx * dx + dz * dz; if (q > B * B || q === 0) continue;
+      const d = Math.sqrt(q), p = (B - d) / d * .4; m.x -= dx * p; m.z -= dz * p; o.x += dx * p; o.z += dz * p;
+    }
+  }
+
+  for (const r of w.arrows) if ((r.t += DT) >= r.T) { r.done = true; land(w, r); }
+  if (w.arrows.length && w.arrows.some(r => r.done)) w.arrows = w.arrows.filter(r => !r.done);
+
+  const b = w.sc.bounds; let changed = false;
+  for (const m of w.men) {
+    if (m.u.rout) { if (m.z < b.z0 - 55 || m.z > b.z1 + 30 || Math.abs(m.x) > 105) m.gone = true; }
+    else if (!m.u.march) { m.x = clamp(m.x, b.x0, b.x1); if (m.u.side === 0) m.z = clamp(m.z, b.z0, b.z1); }
+    m.h = height(m.x, m.z); const v = Math.hypot(m.x - m.px, m.z - m.pz) / DT; m.v += (v - m.v) * .2; m.walk += v * DT * (m.u.T.cav ? 1.5 : 2.6);
+    if (m.hp <= 0 || m.gone) { removeMan(m); changed = true; }
+  }
+  if (changed) w.men = w.men.filter(m => m.hp > 0 && !m.gone);
+  if (!w.over) { const l = [0, 1].map(t => w.units.some(u => u.side === t && !u.rout && u.men.length)); if (!l[0] || !l[1]) { w.over = l[0] ? 'win' : 'lose'; w.events.push({ k: 'over' }); } }
+}
+
+/* 給之後的大地圖用：打完把倖存者交回去 */
+function battleResult(w) {
+  const units = s => w.units.filter(u => u.side === s).map(u => ({ type: u.type, name: u.name, start: u.n0, left: u.men.length, routed: u.rout, general: u.general, generalAlive: u.general ? u.men.some(m => m.lead) : null }));
+  return { winner: w.over === 'win' ? 0 : w.over === 'lose' ? 1 : null, seconds: Math.round(w.t), trapped: w.trappedAt || 0, armies: [units(0), units(1)] };
+}
+if (typeof module !== 'undefined') module.exports = { STATES, FIELDS, fieldScenario, setMap, DT, TYPES, MALING, createBattle, step, spring, orderMove, orderAttack, orderHold, nearestFoe, battleResult, height, road };
