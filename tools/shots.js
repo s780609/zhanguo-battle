@@ -59,6 +59,32 @@ SHOTS.quality = async () => {
   await page.click('#qual'); await frames(3); const c = await snap(); assert(c.shadow && c.grass === a.grass, '切回高畫質沒有恢復');
 };
 SHOTS['quality-touch'] = { touch: true, run: async () => { const q = await g(() => document.getElementById('qual').textContent); assert.strictEqual(q, '畫質：低', '觸控裝置預設應該是低畫質'); } };
+/* 審閱後補的四項檢查 */
+SHOTS['fix-pick'] = async () => {                                       // 拉到最近，點士兵的頭也要選得到
+  await field(); await begin(); await look({ unit: 2, cam: { d: 6, yaw: 2.6 } }); await frames(4);
+  const at = await g(() => { const G = window.__game, v = new THREE.Vector3(), scr = (m, y) => { v.set(m.x, m.h + y, m.z).project(G.cam); return v.z > 1 ? null : [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; };
+    const chests = G.w.men.map(m => scr(m, 1.1)).filter(Boolean); let best = null;      // 找一個頭頂附近 40 像素內沒有任何人胸口的士兵，舊的判定一定點不到
+    for (const m of G.w.units[2].men) { const p = scr(m, 1.95); if (!p || p[0] < 40 || p[0] > innerWidth - 40 || p[1] < 90 || p[1] > innerHeight - 170) continue; if (chests.some(c => Math.hypot(c[0] - p[0], c[1] - p[1]) < 40)) continue; best = { x: p[0], y: p[1] }; break; } return best; });
+  assert(at, '畫面上找不到士兵'); await g(() => window.__game.S.clear()); await page.mouse.click(at.x, at.y); await frames(2);
+  assert.strictEqual(await g(() => window.__game.S.size), 1, `距離 6 時點士兵的頭 (${at.x | 0}, ${at.y | 0}) 選不到部隊`);
+};
+SHOTS['fix-shadow'] = async () => {                                     // 平移鏡頭時，同一個世界座標落在陰影貼圖的小數位置不能變，否則影子邊緣會爬動
+  await field(); await begin(); const fr = [];
+  for (const dx of [0, .37, 1.13, 2.71, 4.05, 7.9]) { await look({ unit: 2, cam: { d: 12, yaw: 2.6 } }); await g(dx => { window.__game.C.x += dx; window.__game.C.z += dx * .6; }, dx); await frames(3);
+    fr.push(await g(() => { const c = window.__game.sun.shadow.camera, v = new THREE.Vector3(3, 0, 5).project(c), f = n => { const t = (n * .5 + .5) * 2048; return t - Math.floor(t); }; return [f(v.x), f(v.y)]; })); }
+  const wrap = d => Math.min(Math.abs(d), 1 - Math.abs(d)); for (const f of fr) assert(wrap(f[0] - fr[0][0]) < .02 && wrap(f[1] - fr[0][1]) < .02, '陰影貼圖沒有對齊貼圖格：' + JSON.stringify(fr.map(f => f.map(n => +n.toFixed(2)))));
+};
+SHOTS['fix-leak'] = async () => {                                       // 反覆換國家重建部隊，顯示卡上的幾何體數量不能一直漲
+  await btn(0); const n = []; for (const k of ['qin', 'chu', 'qi', 'yan', 'zhao', 'wei', 'han', 'qin', 'chu', 'qi']) { await page.click(`#pa button[data-k="${k}"]`); await frames(3); n.push(await g(() => window.__game.R.info.memory.geometries)); }
+  assert(n[9] <= n[2] + 6, '重建部隊後幾何體沒有釋放：' + n.join(' → '));
+};
+SHOTS['fix-aim'] = async () => {                                        // 放箭後過了一步才畫（兩倍速或低幀率常見），弩兵仍要維持舉弩
+  await field('han', 'qin'); await begin(); await page.click('#main'); await page.click('#pause'); await frames(2);
+  const ok = await g(() => new Promise(done => { const w = window.__game.w; let n = 0, man = null;
+    while (!man && n++ < 6000) { step(w); man = w.men.find(m => m.u.T.range && !m.dead && m.swing > .85 && m.swing < .95 && !m.foe && !(m.aimT > w.t)); }
+    if (!man) return done('找不到剛放箭的人'); requestAnimationFrame(() => requestAnimationFrame(() => done(man.aimT > w.t ? 'ok' : '放箭後一步才畫，沒有進入舉弩姿勢'))); }));
+  assert.strictEqual(ok, 'ok');
+};
 const CHECKS = {};                                                    // 名稱 → 截圖後跑的檢查
 const envInfo = () => g(() => window.__game.env.userData);
 for (const n of ['field', 'pass', 'river', 'maling']) CHECKS[n] = async i => { const e = await envInfo(); assert(e.grass >= 1000, `戰場上只有 ${e.grass} 叢草`); assert(e.sky && e.hills, '沒有天空球或遠山'); assert(e.trees >= 4, `樹只有 ${e.trees} 種形狀`); assert(i.tris < 600000 * (e.shadows ? 2 : 1), `${i.tris} 個三角形，超過預算`); };

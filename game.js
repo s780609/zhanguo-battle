@@ -7,7 +7,7 @@ const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(45, 1, .3, 70
 scene.background = new THREE.Color(); scene.fog = new THREE.Fog(0, 130, 400);
 const hemi = new THREE.HemisphereLight(), sun = new THREE.DirectionalLight(); scene.add(hemi, sun, sun.target);
 R.shadowMap.type = THREE.PCFSoftShadowMap; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0006; sun.shadow.normalBias = .04;
-const SUN = new THREE.Vector3(0, 1, 0), depthMat = soldierDepthMaterial(); let shHalf = 0;
+const SUN = new THREE.Vector3(0, 1, 0), LR = new THREE.Vector3(), LU = new THREE.Vector3(), depthMat = soldierDepthMaterial(); let shHalf = 0;
 const fire = new THREE.PointLight(0xff8a35, 0, 60, 1.6); scene.add(fire);
 
 let w, all = [], meshes = [], hoverU = null, state = 'title', paused = false, rate = 1, lineMode = false, multi = false, sound = true, acc = 0, last = 0, uiT = 0, msg = null, msgT = 0, time = 0, attacked = false;
@@ -37,9 +37,9 @@ const rutMat = new THREE.MeshBasicMaterial({ color: 0x1c120c, transparent: true,
 const waterMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: .78, depthWrite: false });
 waterMat.onBeforeCompile = s => { s.uniforms.uTime = ANIM_TIME; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;').replace('#include <begin_vertex>', 'vec3 transformed = position; transformed.y += sin(position.x*.3+uTime*1.2)*.05 + sin(position.z*.7+position.x*.11+uTime*.8)*.04;'); };
 function buildEnv(id) {
-  if (envId === id) return; envId = id; seed = 11; setMap(id); if (env) { scene.remove(env); env.traverse(o => o.geometry && o.geometry.dispose()); }
+  if (envId === id) return; envId = id; seed = 11; setMap(id); if (env) { scene.remove(env); env.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); if (o.material && o.material.userData.own) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); }
   env = new THREE.Group(); scene.add(env); const K = LOOK[id], mal = id === 'maling';
-  scene.background.set(K.sky); scene.fog.color.set(K.sky); hemi.color.set(K.hemi[0]); hemi.groundColor.set(K.hemi[1]); hemi.intensity = K.hemi[2]; sun.color.set(K.sun[0]); sun.intensity = K.sun[1]; SUN.set(K.sun[2], K.sun[3], K.sun[4]).normalize(); blob.material.opacity = K.blob;
+  scene.background.set(K.sky); scene.fog.color.set(K.sky); hemi.color.set(K.hemi[0]); hemi.groundColor.set(K.hemi[1]); hemi.intensity = K.hemi[2]; sun.color.set(K.sun[0]); sun.intensity = K.sun[1]; SUN.set(K.sun[2], K.sun[3], K.sun[4]).normalize(); LR.crossVectors(UP, SUN).normalize(); LU.crossVectors(SUN, LR); blob.material.opacity = K.blob;
   const X0 = -141, X1 = 141, Z0 = mal ? -240 : -201, Z1 = mal ? 210 : 201, c = new THREE.Color(), t = new THREE.Color();
   const pathX = z => mal ? road(z) : id === 'pass' ? 5 * Math.sin(z / 20) : id === 'river' ? (z > 0 ? 34 : -36) + Math.sin(z / 22) * 4 : 9 * Math.sin(z / 40);
   const steepAt = (x, z) => Math.hypot(height(x + 1, z) - height(x - 1, z), height(x, z + 1) - height(x, z - 1)) / 2;
@@ -62,7 +62,7 @@ function buildEnv(id) {
   };
   grid(-FX, FX, FZ0, FZ1, 1.5, true); grid(X0, X1, Z0, Z1, 3, false);
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals(); const land = new THREE.Mesh(g, lam); land.receiveShadow = true; env.add(land);
-  const far = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1400).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: K.floor })); far.position.y = -4; env.add(far);       // 地圖外一路鋪到霧裡，遠山才不會懸空
+  const far = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1400).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: K.floor })); far.material.userData.own = true; far.position.y = -4; env.add(far);       // 地圖外一路鋪到霧裡，遠山才不會懸空
   sky = new THREE.Mesh(skyGeo(K.top, K.sky), skyMat); sky.renderOrder = -10; sky.frustumCulled = false; env.add(sky);
   env.add(new THREE.Mesh(hillsGeo(c.set(K.sky).lerp(t.set(K.rock), .38).multiplyScalar(.92).getHex(), id.length), farMat));
   { const P = []; for (const s of [-1, 1]) for (let z = Z0 + 20; z < Z1 - 20; z += 2) { if (id === 'river' && Math.abs(z) < 14) continue; const q = [[z, -.17], [z + 2, -.17], [z, .17], [z, .17], [z + 2, -.17], [z + 2, .17]]; for (const [zz, o] of q) { const x = pathX(zz) + s * .9 + o + Math.sin(zz * .21) * .12; P.push(x, height(x, zz) + .05, zz); } }
@@ -80,7 +80,7 @@ function buildEnv(id) {
     const tr = new THREE.Mesh(merge([cyl(.45, .85, 7, 0, 3.5, 0, 0xe9dcc0, 0, 8), cyl(.12, .3, 4, 1.1, 7.6, 0, 0x6b5140, 0, 5, -.7), cyl(.1, .28, 4.2, -1, 7.8, .3, 0x6b5140, 0, 5, .6), cyl(.08, .2, 3, .1, 8.6, -.8, 0x6b5140, 0, 5, 0, -.5)]), lam); tr.position.set(TX, TH, TZ); tr.castShadow = true; env.add(tr);
     const cc = document.createElement('canvas'); cc.width = 64; cc.height = 512; const k = cc.getContext('2d'); k.fillStyle = '#efe3c8'; k.fillRect(0, 0, 64, 512); k.fillStyle = '#2a1512'; k.font = '900 50px "Noto Serif TC","Songti TC",serif'; k.textAlign = 'center'; k.textBaseline = 'middle';
     [...'龐涓死于此樹之下'].forEach((ch, i) => k.fillText(ch, 32, 34 + i * 63));
-    const s1 = new THREE.Mesh(new THREE.PlaneGeometry(.8, 5.4), new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(cc) })); s1.position.set(TX, TH + 3.6, TZ + .9); s1.rotation.x = -.05; const s2 = s1.clone(); s2.position.z = TZ - .9; s2.rotation.set(.05, Math.PI, 0); env.add(s1, s2);
+    const s1 = new THREE.Mesh(new THREE.PlaneGeometry(.8, 5.4), new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(cc) })); s1.material.userData.own = true; s1.position.set(TX, TH + 3.6, TZ + .9); s1.rotation.x = -.05; const s2 = s1.clone(); s2.position.z = TZ - .9; s2.rotation.set(.05, Math.PI, 0); env.add(s1, s2);
   } else {
     trees(id === 'pass' ? 330 : 420, () => { const x = -138 + rnd() * 276, z = -195 + rnd() * 390, out = Math.abs(x) > 88 || Math.abs(z) > 112, h = height(x, z); if (id === 'pass' && Math.abs(z) < 38 && Math.abs(x) > 34) { if (rnd() < .3) return [x, z, .7 + rnd() * .6]; return; } if (!out) { if (h > 4.6 && id === 'plain' && rnd() < .12) return [x, z, .7 + rnd() * .5]; return; } if (Math.sin(x * .06) + Math.sin(z * .05 + 1) < -.2) return; return [x, z, .8 + rnd() * .8]; }, id === 'pass' ? .12 : .28);
     rocks(id === 'plain' ? 60 : 170, () => { const x = -120 + rnd() * 240, z = -150 + rnd() * 300; if (id === 'river') { const d = Math.abs(z - river(x)); if (d < 7.5 || d > 13 || fordAt(x) > .1) return; return [x, z, .4 + rnd() * rnd() * 1.6]; } if (id === 'pass') { const d = Math.abs(x - 5 * Math.sin(z / 20)); if (Math.abs(z) > 44 || d < 17 || d > 40) return; return [x, z, .5 + rnd() * rnd() * 3]; } if (Math.abs(x) < 80 && Math.abs(z) < 100 && rnd() < .8) return; return [x, z, .4 + rnd() * 1.3]; });
@@ -111,11 +111,11 @@ const AX = new THREE.Vector3(1, 0, 0), D3 = new THREE.Vector3(), ONE = new THREE
 const aim = (I, k, x, y, z, dx, dy, dz) => { Q.setFromUnitVectors(AX, D3.set(dx, dy, dz).normalize()); I.setMatrixAt(k, M.compose(V.set(x, y, z), Q, ONE)); };
 
 /* ---- 部隊 ---- */
-const geoCache = {}, soldierMat = soldierMaterial(); let flags = [], tags = [], cards = [];
+const geoCache = {}, soldierMat = soldierMaterial(), poleGeo = new THREE.CylinderGeometry(.06, .06, 6.4, 5), poleMat = new THREE.MeshLambertMaterial({ color: 0x3a241c }); let flags = [], tags = [], cards = [];
 let scen = MALING; const pick3 = { a: 'qi', b: 'qin', map: 'plain' };
 function build() {
   buildEnv(scen.map);
-  meshes.forEach(m => scene.remove(m)); flags.forEach(f => scene.remove(f)); meshes = []; flags = []; stuckN = 0; stuck.count = 0; sparks = [];
+  meshes.forEach(m => { scene.remove(m); m.geometry.dispose(); m.dispose(); }); flags.forEach(f => { scene.remove(f); f.cloth.geometry.dispose(); f.cloth.material.map.dispose(); f.cloth.material.dispose(); }); meshes = []; flags = [];      // 每次重建都要把上一批還給顯示卡 stuckN = 0; stuck.count = 0; sparks = [];
   w = createBattle(scen); all = w.men.slice(); const by = {};
   for (const m of all) { const k = m.u.type + m.u.state + (m.lead ? 'L' : ''); (by[k] ||= []).push(m); }
   for (const k in by) {
@@ -125,7 +125,7 @@ function build() {
   }
   for (const u of w.units) {
     const f = new THREE.Group(), tex = flagTexture(u.general ? u.general[0] : w.sc.names[u.side], u.state), s = u.general ? 1.35 : 1;
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(.06, .06, 6.4, 5), new THREE.MeshLambertMaterial({ color: 0x3a241c })); pole.position.y = 3.2; pole.castShadow = true;
+    const pole = new THREE.Mesh(poleGeo, poleMat); pole.position.y = 3.2; pole.castShadow = true;
     const cloth = new THREE.Mesh(new THREE.PlaneGeometry(1.7 * s, 2.5 * s), new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide, emissive: 0x3a2a24 })); cloth.position.set(.9 * s, 5.3, 0); cloth.castShadow = true; f.add(pole, cloth); f.u = u; f.cloth = cloth; scene.add(f); flags.push(f);
   }
   $('tags').innerHTML = w.units.map(u => `<div class="tag" style="--c:${PAL[u.state].ui}"><span></span><i></i></div>`).join(''); tags = [...$('tags').children];
@@ -141,11 +141,12 @@ function setCam() {
   C.x = clamp(C.x, -80, 80); C.z = clamp(C.z, -125, 105); C.d = clamp(C.d, NEAR, 190);
   const p = pitch(), n = near(), gh = height(C.x, C.z), y = mix(gh + 1.3, gh * .6 + 1, n), k = Math.cos(p) * C.d; cam.position.set(C.x + Math.sin(C.yaw) * k, y + Math.sin(p) * C.d, C.z + Math.cos(C.yaw) * k);
   const g = height(cam.position.x, cam.position.z) + mix(1.1, 4, n); if (cam.position.y < g) cam.position.y = g; cam.lookAt(C.x, y, C.z); cam.updateMatrixWorld(); if (sky) sky.position.copy(cam.position);
-  /* 陰影貼圖只罩住鏡頭附近：範圍隨距離分幾級，中心往鏡頭前方推一些，並對齊貼圖格，移動時影子邊緣才不會閃 */
+  /* 陰影貼圖只罩住鏡頭附近：範圍隨距離分幾級，中心往鏡頭前方推一些。
+     中心要在光源自己的左右、上下軸（LR、LU）上對齊貼圖格，移動時影子邊緣才不會爬動 */
   const half = [45, 70, 120].find(h => h >= C.d * 1.15) || 120, tex = half * 2 / 2048, sc = sun.shadow.camera;
   if (half !== shHalf) { shHalf = half; sc.left = sc.bottom = -half; sc.right = sc.top = half; sc.near = 1; sc.far = 560; sc.updateProjectionMatrix(); }
-  const sx = Math.round((C.x - Math.sin(C.yaw) * half * .3) / tex) * tex, sz = Math.round((C.z - Math.cos(C.yaw) * half * .3) / tex) * tex;
-  sun.target.position.set(sx, gh, sz); sun.position.set(sx + SUN.x * 280, gh + SUN.y * 280, sz + SUN.z * 280); sun.target.updateMatrixWorld();
+  V.set(C.x - Math.sin(C.yaw) * half * .3, gh, C.z - Math.cos(C.yaw) * half * .3); const a = Math.round(V.dot(LR) / tex) * tex, b = Math.round(V.dot(LU) / tex) * tex, d = V.dot(SUN);
+  sun.target.position.set(LR.x * a + LU.x * b + SUN.x * d, LR.y * a + LU.y * b + SUN.y * d, LR.z * a + LU.z * b + SUN.z * d); sun.position.copy(sun.target.position).addScaledVector(SUN, 280); sun.target.updateMatrixWorld();
 }
 const view = () => w.sc.field ? { x: 0, z: 34, d: cam.aspect < .8 ? 150 : 112, yaw: 0 } : cam.aspect < .8 ? { x: 0, z: 14, d: 152, yaw: 0 } : { x: 0, z: 14, d: 108, yaw: 0 };
 const fly = (to, s) => { tween = { from: { ...C }, to: { tilt: 0, ...to }, t: 0, s: still ? .01 : s }; };
@@ -156,7 +157,15 @@ function ground(px, py) {                 // 螢幕座標 → 地面
   for (let t = 5; t < 520; t += 2) { if (o.y + d.y * t < height(o.x + d.x * t, o.z + d.z * t)) { let lo = a, hi = t; for (let i = 0; i < 8; i++) { const m = (lo + hi) / 2; o.y + d.y * m < height(o.x + d.x * m, o.z + d.z * m) ? hi = m : lo = m; } return { x: o.x + d.x * hi, z: o.z + d.z * hi }; } a = t; } return null;
 }
 const proj = new THREE.Vector3(), toScreen = (x, y, z) => { proj.set(x, y, z).project(cam); return proj.z > 1 ? null : [(proj.x + 1) / 2 * innerWidth, (1 - proj.y) / 2 * innerHeight]; };
-function pick(px, py) { let best = null, bd = 26; for (const m of w.men) { if (m.u.rout) continue; const s = toScreen(m.x, m.h + 1.1, m.z); if (!s) continue; const d = Math.hypot(s[0] - px, s[1] - py); if (d < bd) { bd = d; best = m.u; } } return best; }
+function pick(px, py) {                  // 點到人：量游標到「腳—頭」這條螢幕線段的距離。拉近後人很大，可點範圍跟著放寬
+  let best = null, bk = 1;
+  for (const m of w.men) {
+    if (m.u.rout) continue; const a = toScreen(m.x, m.h + .1, m.z); if (!a) continue; const ax = a[0], ay = a[1], b = toScreen(m.x, m.h + (m.u.T.big ? 3 : m.u.T.cav ? 2.8 : 2), m.z); if (!b) continue;
+    const vx = b[0] - ax, vy = b[1] - ay, L2 = vx * vx + vy * vy, t = L2 ? clamp(((px - ax) * vx + (py - ay) * vy) / L2, 0, 1) : 0, d = Math.hypot(ax + vx * t - px, ay + vy * t - py), k = d / Math.max(26, Math.sqrt(L2) * .3);
+    if (k < bk) { bk = k; best = m.u; }
+  }
+  return best;
+}
 
 /* ---- 命令：可以同時指揮多支部隊 ---- */
 const live = u => !u.rout && u.men.length > 0, picked = () => [...S].filter(live), mine = () => w.units.filter(u => u.side === 0);
@@ -361,7 +370,7 @@ function draw(al, dt) {
     if (m.dead) { m.fall = Math.min(1, (m.fall || 0) + dt * 2.6); f = m.fall * m.fall * (m.off > .5 ? 1.5 : -1.5); h += m.fall * (m.u.T.cav ? .1 : .22); if (m.fall === 1) m.done = true; A[q + 1] = 0; A[q + 2] = 0; A[q + 3] = 0; }
     else {
       const run = Math.min(1, m.v / 2.2); A[q] = m.walk + m.off * 6; A[q + 1] = run * (m.u.T.cav ? -.62 : .62); A[q + 2] = m.swing;
-      if (m.swing > .9) m.aimT = time + 3.5; m.gd = (m.gd || 0) + ((m.foe || m.aimT > time ? 1 : 0) - (m.gd || 0)) * Math.min(1, dt * 6); A[q + 3] = m.gd;       // 戒備：眼前有敵人，或剛放過箭
+      if (m.swing > .4) m.aimT = w.t + 3.5; m.gd = (m.gd || 0) + ((m.foe || m.aimT > w.t ? 1 : 0) - (m.gd || 0)) * Math.min(1, dt * 6); A[q + 3] = m.gd;       // 戒備：眼前有敵人，或剛放過箭
       if (nb < 700) lay(blob, nb++, x + .55, z - .12, height(x + .55, z - .12), m.u.T.big ? 3.6 : m.u.T.cav ? 1.9 : 1.15, m.u.T.big ? 2.2 : m.u.T.cav ? .8 : .5);
       if (w.sc.torch && m.u.side && m.id % 4 === 0 && nt < 90) { const c = Math.cos(m.a), s = Math.sin(m.a), y = h + (m.u.T.cav ? 3.3 : 2.6); tp[nt * 3] = hp[nt * 3] = x + c * .5 + s * .4; tp[nt * 3 + 1] = hp[nt * 3 + 1] = y + Math.sin(time * 11 + m.id) * .06; tp[nt * 3 + 2] = hp[nt * 3 + 2] = z + s * .5 - c * .4; hp[nt * 3 + 1] -= 1.2; nt++; }
     }
@@ -392,7 +401,7 @@ function frame(t) {
   if (msgT > 0) msgT -= d; if ((uiT += d) > .1) { uiT = 0; hover(); if (state === 'play') ui(); }
   setCam(); draw(paused || state === 'title' ? 1 : acc / DT, d); drawTags(); R.render(scene, cam);
 }
-if (location.search.includes('debug')) window.__game = { C, R, S, scene, get w() { return w; }, get env() { return env; }, state: () => state, get busy() { return !!tween; } };   // 只給 tools/shots.js 用
+if (location.search.includes('debug')) window.__game = { C, R, S, scene, cam, sun, get w() { return w; }, get env() { return env; }, state: () => state, get busy() { return !!tween; } };   // 只給 tools/shots.js 用
 const start = d => {
   if (d && d.sound === false) { sound = false; $('snd').textContent = '音效：關'; }
   let q = null; try { q = localStorage.getItem('zhanguo.quality'); } catch { /* 沒有本機儲存就用預設 */ } q ||= d && d.quality; if (q === 'high' || q === 'low') quality = q; applyQuality(); if (d && d.pick && STATES[d.pick.a]) Object.assign(pick3, d.pick);
