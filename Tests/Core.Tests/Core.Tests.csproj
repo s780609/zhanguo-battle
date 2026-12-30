@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <!-- 與 Unity 相同的語法上限 -->
+    <LangVersion>9</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="NUnit" Version="4.2.2" />
+    <PackageReference Include="NUnit3TestAdapter" Version="4.6.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="../../Assets/Scripts/Core/**/*.cs" LinkBase="Core" />
+    <Compile Include="../../Assets/Scripts/Art/**/*.cs" LinkBase="Art" />
+    <Content Include="golden.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../Assets/Resources/Art/wuzu.bytes" Link="wuzu.bytes" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

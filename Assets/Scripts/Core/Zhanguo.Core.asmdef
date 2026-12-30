@@ -1,0 +1,7 @@
+{
+    "name": "Zhanguo.Core",
+    "rootNamespace": "Zhanguo.Core",
+    "references": [],
+    "noEngineReferences": true,
+    "autoReferenced": true
+}

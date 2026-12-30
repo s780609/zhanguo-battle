@@ -1,0 +1,129 @@
+using System;
+using System.Collections.Generic;
+
+namespace Zhanguo.Core
+{
+    public struct Bounds2
+    {
+        public double X0, X1, Z0, Z1;
+        public Bounds2(double x0, double x1, double z0, double z1) { X0 = x0; X1 = x1; Z0 = z0; Z1 = z1; }
+
+        /// <summary>離邊界多遠，界內是負的。</summary>
+        public double Outside(double x, double z) => Math.Max(Math.Max(X0 - x, x - X1), Math.Max(Z0 - z, z - Z1));
+    }
+
+    /// <summary>一片橢圓形的樹林：中心、半寬、半深。</summary>
+    public struct Grove
+    {
+        public double X, Z, Rx, Rz;
+        public Grove(double x, double z, double rx, double rz) { X = x; Z = z; Rx = rx; Rz = rz; }
+    }
+
+    /// <summary>地圖：高低、道路、樹林、深水。</summary>
+    public sealed class Map
+    {
+        /// <summary>自由會戰的戰場大小（從中心到邊界）。界內大致平坦，出了邊界才隆起成山坡。</summary>
+        public const double FieldX = 130, FieldZ = 150;
+
+        // 林中：步兵和車騎的速度乘上 WoodFoot、WoodCav；衝鋒加成只剩 WoodChargeK 成，也不再必中；落進林中的箭有 WoodCover 的機會被樹擋掉
+        public const double WoodFoot = .85, WoodCav = .5, WoodChargeK = .35, WoodCover = .45;
+
+        public static readonly double[] Fords = { -44, 44 };
+
+        public string Id, Name, Text;
+        public Grove[] Woods;
+        public bool HasRiver;
+        public Func<double, double> Road = _ => 0;
+        public Func<double, double, double> Height;
+
+        public static readonly Dictionary<string, Map> All = Make();
+        public static readonly string[] Fields = { "plain", "pass", "river" };
+
+        private static double Wave(double x, double z) => M.Sin(x * .07 + z * .05) + M.Sin(x * .13 - z * .09 + 2) * .6 + M.Sin(z * .21 + x * .03) * .3;
+
+        private static double Rim(double x, double z) => M.Smooth(4, 62, M.Hyp(Math.Max(0, Math.Abs(x) - FieldX), Math.Max(0, Math.Abs(z) - FieldZ)));
+
+        public static double River(double x) => 7 * M.Sin(x / 34);
+
+        /// <summary>1 是淺灘正中，0 是深水。</summary>
+        public static double FordAt(double x) => Math.Max(1 - M.Smooth(13, 18, Math.Abs(x - Fords[0])), 1 - M.Smooth(13, 18, Math.Abs(x - Fords[1])));
+
+        /// <summary>馬陵山道的半寬：中段窄、兩頭寬。</summary>
+        public static double HalfWidth(double z) => 11 + 16 * M.Smooth(58, 120, Math.Abs(z));
+
+        private static double Bump(double x, double z, double cx, double cz) => 5.5 * M.Exp(-((x - cx) * (x - cx) + (z - cz) * (z - cz)) / 700);
+
+        private static Dictionary<string, Map> Make()
+        {
+            var maling = new Map { Id = "maling", Name = "馬陵", Road = z => 8 * M.Sin(z / 36) + 3 * M.Sin(z / 17 + 1) };
+            maling.Height = (x, z) =>
+            {
+                double d = Math.Abs(x - maling.Road(z)), hw = HalfWidth(z), t = M.Smooth(hw, hw + 17, d), n = Wave(x, z);
+                return .12 * n + t * (11.5 + n * 1.1) + M.Smooth(68, 130, d) * (24 + n * 5);
+            };
+            var plain = new Map
+            {
+                Id = "plain", Name = "平原", Text = "左右各有一座小丘，佔高處有利。",
+                Woods = new[] { new Grove(-106, 12, 19, 58), new Grove(106, -12, 19, 58), new Grove(-24, 21, 15, 12), new Grove(24, -21, 15, 12) },
+                Height = (x, z) => Wave(x * .6, z * .6) * .8 + Bump(x, z, -60, -6) + Bump(x, z, 60, 6) + Rim(x, z) * (16 + Wave(x, z) * 4),
+            };
+            var pass = new Map
+            {
+                Id = "pass", Name = "狹道", Text = "中間兩山夾一口，人多也展不開。",
+                Woods = new[] { new Grove(-102, 92, 20, 40), new Grove(102, -92, 20, 40), new Grove(102, 92, 20, 40), new Grove(-102, -92, 20, 40), new Grove(-84, 0, 36, 20), new Grove(84, 0, 36, 20) },
+                Height = (x, z) =>
+                {
+                    double k = M.Exp(-(z / 34 * (z / 34))), d = Math.Abs(x - 5 * M.Sin(z / 20));
+                    return Wave(x, z) * .25 + k * M.Smooth(15, 34, d) * (13 + Wave(x, z) * 1.3) + Rim(x, z) * 20;
+                },
+            };
+            var river = new Map
+            {
+                Id = "river", Name = "渡河", Text = "只有兩處淺灘好走，在深水裡很吃虧。", HasRiver = true,
+                Woods = new[] { new Grove(-106, 72, 19, 48), new Grove(106, -72, 19, 48), new Grove(106, 72, 19, 48), new Grove(-106, -72, 19, 48), new Grove(2, 30, 13, 9), new Grove(-2, -30, 13, 9) },
+                Height = (x, z) =>
+                {
+                    double k = 1 - M.Smooth(6, 13, Math.Abs(z - River(x)));
+                    return (Wave(x * .7, z * .7) * .4 + .5) * (1 - k) - k * (2 - 1.2 * FordAt(x)) + Rim(x, z) * (14 + Wave(x, z) * 4);
+                },
+            };
+            return new Dictionary<string, Map> { ["maling"] = maling, ["plain"] = plain, ["pass"] = pass, ["river"] = river };
+        }
+
+        /// <summary>林中是 1，林緣漸減到 0。</summary>
+        public double Wood(double x, double z)
+        {
+            double k = 0;
+            if (Woods == null) return 0;
+            foreach (Grove g in Woods)
+            {
+                double d = M.Hyp((x - g.X) / g.Rx, (z - g.Z) / g.Rz);
+                if (d < 1.06) k = Math.Max(k, 1 - M.Smooth(.9, 1.06, d));
+            }
+            return k;
+        }
+
+        public double WoodSpeed(UnitType t, double x, double z) => Woods == null ? 1 : 1 - (1 - (t.Cav ? WoodCav : WoodFoot)) * Wood(x, z);
+
+        public static double WoodCharge(double c, double k) => 1 + (c - 1) * (1 - (1 - WoodChargeK) * k);
+
+        /// <summary>1 是深水，0 是岸上或淺灘。</summary>
+        public double Deep(double x, double z) => HasRiver && Math.Abs(z - River(x)) < 9 ? 1 - FordAt(x) : 0;
+
+        /// <summary>目標在對岸時，先繞到最近的淺灘。不用繞就回傳 false。</summary>
+        public bool Detour(double x, double z, double gx, double gz, out double vx, out double vz)
+        {
+            vx = vz = 0;
+            if (!HasRiver) return false;
+            double s = Math.Sign(z - River(x));
+            if (s == Math.Sign(gz - River(gx))) return false;
+            double f = Math.Abs(x - Fords[0]) + Math.Abs(gx - Fords[0]) < Math.Abs(x - Fords[1]) + Math.Abs(gx - Fords[1]) ? Fords[0] : Fords[1];
+            vx = f;
+            vz = Math.Abs(x - f) > 6 && Math.Abs(z - River(x)) > 5 ? River(f) + s * 17 : River(f) - s * 16;
+            return true;
+        }
+
+        /// <summary>沿路向南的朝向。</summary>
+        public double RoadAngle(double z) => M.Atan2(1, (Road(z + 2) - Road(z - 2)) / 4);
+    }
+}

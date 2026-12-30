@@ -1,0 +1,137 @@
+using System.Collections.Generic;
+
+namespace Zhanguo.Core
+{
+    public enum Arm { None, Pole, Blade, Bow }
+
+    /// <summary>兵種數值。Arm 是兵器類別；騎兵和戰車看 Cav。</summary>
+    public sealed class UnitType
+    {
+        public string Name;
+        public Arm Arm;
+        public double Hp, Atk, Def, Armor, Dmg, Reach, Speed, Gap, Body;
+        /// <summary>正面擋箭的機率。</summary>
+        public double Block;
+        /// <summary>士氣壓力的倍率，越低越穩。</summary>
+        public double Steady = 1;
+        /// <summary>佔優勢時很穩，落下風容易潰散。</summary>
+        public bool Fickle;
+        public double Range, Bolt, Sharp = 1;
+        public int Ammo;
+        public bool Cav, Kite, Big;
+        /// <summary>衝鋒的傷害倍率，只有車騎有。</summary>
+        public double Charge = 2;
+        /// <summary>一次能打倒幾個人。</summary>
+        public int Sweep;
+
+        public UnitType Copy() => (UnitType)MemberwiseClone();
+    }
+
+    /// <summary>節奏與規則的旋鈕，想調整手感改這裡。</summary>
+    public static class Pace
+    {
+        public const double Dt = 1.0 / 30;
+        public const double Melee = .2, Swing = 2.3, Bolt = .5, Reload = 8.5, Move = .78, Calm = .09;
+        // 士氣 = 100 − 折損比例 × Loss − min(壓力, Cap)，低於 RoutAt 並撐不過 RoutHold 秒就潰逃。
+        // 壓力最大時約折損六成才會潰；完全沒壓力要折損九成。主將還在的將軍隊，折損與壓力都只算 Guard 成。
+        public const double Loss = 95, Cap = 28, RoutAt = 14, RoutHold = 5, Waver = 42, RallyDist = 30, RallyWait = 7, Guard = .6;
+    }
+
+    /// <summary>
+    /// 相剋：騎馬剋持刀步兵和弓弩兵；槍矛步兵剋騎馬，正面還架得住衝鋒，觸及長；持刀步兵剋槍矛步兵，觸及短。
+    /// </summary>
+    public static class Counter
+    {
+        public const double CavBlade = 2, CavBow = 2, PoleCav = 1.8, BladePole = 1.35, Brace = .3;
+
+        public static double Edge(UnitType a, UnitType d)
+        {
+            if (a.Cav) return d.Arm == Arm.Blade ? CavBlade : d.Arm == Arm.Bow ? CavBow : 1;
+            if (a.Arm == Arm.Pole && d.Cav) return PoleCav;
+            return a.Arm == Arm.Blade && d.Arm == Arm.Pole ? BladePole : 1;
+        }
+
+        /// <summary>衝鋒的傷害倍率。槍矛步兵正面（dir 0）迎著衝鋒只吃到 Brace 成的加成，側面和背後照樣吃滿。</summary>
+        public static double ChargeOf(UnitType a, UnitType d, int dir) =>
+            d.Arm == Arm.Pole && dir == 0 ? 1 + (a.Charge - 1) * Brace : a.Charge;
+    }
+
+    public static class Units
+    {
+        public static readonly Dictionary<string, UnitType> Types = new Dictionary<string, UnitType>
+        {
+            ["ji"] = new UnitType { Name = "戟兵", Arm = Arm.Pole, Hp = 100, Atk = 33, Def = 38, Armor = .15, Dmg = 34, Reach = 2.7, Speed = 3.5, Gap = 2, Body = .75 },
+            ["dao"] = new UnitType { Name = "刀兵", Arm = Arm.Blade, Hp = 100, Atk = 38, Def = 34, Armor = .12, Dmg = 36, Reach = 1.9, Speed = 3.8, Gap = 2, Body = .75 },
+            ["dun"] = new UnitType { Name = "盾兵", Arm = Arm.Blade, Hp = 110, Atk = 28, Def = 46, Armor = .22, Dmg = 28, Reach = 1.8, Speed = 3.3, Gap = 2, Body = .78, Block = .5, Steady = .85 },
+            ["nu"] = new UnitType { Name = "弩兵", Arm = Arm.Bow, Hp = 85, Atk = 16, Def = 16, Armor = .05, Dmg = 24, Reach = 1.9, Speed = 3.5, Gap = 2.1, Body = .75, Range = 78, Ammo = 18, Bolt = 74 },
+            ["jiji"] = new UnitType { Name = "技擊", Arm = Arm.Blade, Hp = 126, Atk = 49, Def = 40, Armor = .22, Dmg = 38, Reach = 2, Speed = 4.4, Gap = 2, Body = .75, Block = .15, Fickle = true },
+            // 七國特色兵
+            ["wuzu"] = new UnitType { Name = "武卒", Arm = Arm.Pole, Hp = 125, Atk = 38, Def = 43, Armor = .38, Dmg = 38, Reach = 2.6, Speed = 3.5, Gap = 2, Body = .78, Block = .4, Steady = .7 },
+            ["ruishi"] = new UnitType { Name = "銳士", Arm = Arm.Blade, Hp = 122, Atk = 45, Def = 36, Armor = .17, Dmg = 42, Reach = 2.1, Speed = 4.2, Gap = 2.1, Body = .75, Steady = .8 },
+            ["xijia"] = new UnitType { Name = "犀甲", Arm = Arm.Blade, Hp = 122, Atk = 35, Def = 45, Armor = .32, Dmg = 34, Reach = 2, Speed = 3.2, Gap = 2, Body = .78, Block = .3 },
+            ["jinnu"] = new UnitType { Name = "勁弩", Arm = Arm.Bow, Hp = 85, Atk = 15, Def = 15, Armor = .08, Dmg = 23, Reach = 1.9, Speed = 3.4, Gap = 2.1, Body = .75, Range = 100, Ammo = 11, Bolt = 61, Sharp = .85 },
+            ["beidi"] = new UnitType { Name = "北騎", Hp = 155, Atk = 40, Def = 30, Armor = .12, Dmg = 45, Reach = 2.7, Speed = 8.8, Gap = 3.2, Body = 1.15, Cav = true, Charge = 2.9, Steady = .6 },
+            ["qishe"] = new UnitType { Name = "騎射", Hp = 135, Atk = 29, Def = 26, Armor = .06, Dmg = 34, Reach = 2.4, Speed = 9.2, Gap = 3.4, Body = 1.15, Cav = true, Charge = 2, Range = 48, Ammo = 22, Bolt = 66, Kite = true },
+            ["che"] = new UnitType { Name = "戰車", Hp = 640, Atk = 42, Def = 34, Armor = .25, Dmg = 70, Reach = 4.2, Speed = 7.4, Gap = 7.4, Body = 2.4, Cav = true, Charge = 2.4, Sweep = 3, Big = true },
+            ["qi"] = new UnitType { Name = "騎兵", Hp = 150, Atk = 37, Def = 28, Armor = .12, Dmg = 42, Reach = 2.7, Speed = 8.5, Gap = 3.2, Body = 1.15, Cav = true, Charge = 2 },
+        };
+
+        /// <summary>將軍隊的親衛：騎兵的樣子，但生命、防、甲都高。</summary>
+        public static readonly UnitType Guard = MakeGuard();
+
+        /// <summary>招募價與每回合維護。</summary>
+        public static readonly Dictionary<string, (int Hire, int Keep)> Cost = new Dictionary<string, (int, int)>
+        {
+            ["ji"] = (100, 20), ["nu"] = (120, 25), ["qi"] = (160, 50), ["che"] = (250, 70), ["jiji"] = (150, 32), ["wuzu"] = (210, 55), ["dao"] = (100, 20),
+            ["dun"] = (110, 22), ["ruishi"] = (160, 42), ["xijia"] = (160, 44), ["jinnu"] = (250, 46), ["beidi"] = (220, 75), ["qishe"] = (200, 68),
+        };
+
+        public static readonly Dictionary<string, string> About = new Dictionary<string, string>
+        {
+            ["ji"] = "長戟剋騎兵和戰車，正面架得住衝鋒，觸及長。怕刀兵近身。",
+            ["dao"] = "持刀近戰，剋槍矛步兵，觸及短。怕騎兵。",
+            ["dun"] = "大盾擋箭，頂得住正面，殺傷低。怕騎兵。",
+            ["nu"] = "遠程主力，近戰很弱。被近身纏住就放不了箭，怕騎兵。",
+            ["jiji"] = "持劍，攻擊犀利，剋槍矛步兵；落下風容易潰散。",
+            ["wuzu"] = "重甲執戈，正面擋得住箭，不易潰散，剋騎兵。",
+            ["ruishi"] = "輕甲長劍，剋槍矛步兵，斬首累積軍功。",
+            ["xijia"] = "甲堅盾厚持劍，適合頂正面。",
+            ["jinnu"] = "射程最遠，怕近身、怕騎兵。",
+            ["beidi"] = "衝鋒最猛，不易潰散。剋刀兵和弩兵，怕槍矛。",
+            ["qishe"] = "邊跑邊射，會自動拉開距離。",
+            ["che"] = "衝鋒能同時打倒多人。剋刀兵和弩兵，怕槍矛。",
+            ["qi"] = "機動快，剋刀兵和弩兵，別正面衝槍矛。",
+        };
+
+        private static UnitType MakeGuard()
+        {
+            UnitType g = Types["qi"].Copy();
+            g.Name = "親衛"; g.Hp = 230; g.Atk = 42; g.Def = 44; g.Armor = .34; g.Dmg = 44; g.Steady = .7;
+            return g;
+        }
+    }
+
+    public sealed class State
+    {
+        public string Name, General, Elite, Mount, Trait, Text;
+        /// <summary>多帶一隊不花錢的戟兵。</summary>
+        public bool Extra;
+        public double Slow = 1;
+    }
+
+    public static class States
+    {
+        public static readonly string[] Order = { "qin", "chu", "qi", "yan", "zhao", "wei", "han" };
+
+        public static readonly Dictionary<string, State> All = new Dictionary<string, State>
+        {
+            ["qin"] = new State { Name = "秦", General = "白起", Elite = "ruishi", Mount = "che", Trait = "軍功授爵", Text = "銳士輕甲長劍。近戰每斬十六人，全軍攻擊加一，最多加十。" },
+            ["chu"] = new State { Name = "楚", General = "項燕", Elite = "xijia", Mount = "che", Trait = "帶甲百萬", Text = "犀甲兵甲堅盾厚。比別國多帶一隊戟兵，但行動較慢。", Extra = true, Slow = .96 },
+            ["qi"] = new State { Name = "齊", General = "田單", Elite = "jiji", Mount = "qi", Trait = "技擊之士", Text = "技擊攻擊犀利。佔優勢時士氣很穩，落下風就容易潰散。" },
+            ["yan"] = new State { Name = "燕", General = "樂毅", Elite = "beidi", Mount = "che", Trait = "北地騎兵", Text = "北地騎兵衝鋒最猛，也不易潰散。步兵沒有特色，要靠騎兵決勝。" },
+            ["zhao"] = new State { Name = "趙", General = "李牧", Elite = "qishe", Mount = "qi", Trait = "胡服騎射", Text = "騎射能邊跑邊射，敵人靠近會自動拉開。近身很弱。" },
+            ["wei"] = new State { Name = "魏", General = "吳起", Elite = "wuzu", Mount = "che", Trait = "武卒", Text = "武卒重甲執戈，不易潰散，正面架得住騎兵衝鋒。側面和背後擋不到箭。" },
+            ["han"] = new State { Name = "韓", General = "暴鳶", Elite = "jinnu", Mount = "qi", Trait = "天下勁弩", Text = "勁弩射程最遠、最準。近戰很弱，要有人擋在前面。" },
+        };
+    }
+}
