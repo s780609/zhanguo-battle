@@ -1,0 +1,26 @@
+name: unity
+on:
+  push:
+    branches: [claude/bold-hamilton-xz5lbo]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check Unity secrets
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          missing=""
+          for name in UNITY_LICENSE UNITY_EMAIL UNITY_PASSWORD; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then echo "::error::尚未設定 Secrets：$missing（Settings > Secrets and variables > Actions）"; exit 1; fi
+      - name: Check Pages source
+        if: always()
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh api "repos/$GITHUB_REPOSITORY/pages" --jq '.build_type + " " + (.source.branch // "") + " " + (.source.path // "")'
