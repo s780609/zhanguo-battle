@@ -195,8 +195,6 @@ const animate = m => { m.onBeforeCompile = s => { s.uniforms.uTime = ANIM_TIME; 
 function soldierMaterial() { return animate(new THREE.MeshLambertMaterial({ vertexColors: true })); }
 /* 陰影貼圖用：套同一段動作，影子才會跟著揮砍和走路 */
 function soldierDepthMaterial() { return animate(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking })); }
-function pineGeo() { return merge([cyl(.16, .26, 2, 0, 1, 0, 0x4a3328, 0, 5), cyl(0, 1.9, 2.6, 0, 2.7, 0, 0x2f4a42, 0, 7), cyl(0, 1.5, 2.3, .06, 4.1, 0, 0x3a5a4a, 0, 7), cyl(0, 1, 2, 0, 5.5, .05, 0x4a6b52, 0, 7)]); }
-function rockGeo() { return merge([{ geo: new THREE.IcosahedronGeometry(1, 0).scale(1.2, .75, 1), color: 0x8b7c80 }]); }
 function flagTexture(ch, state) {
   const c = document.createElement('canvas'); c.width = 128; c.height = 192; const k = c.getContext('2d'), p = PAL[state], hex = n => '#' + n.toString(16).padStart(6, '0');
   k.fillStyle = hex(p.cloth); k.fillRect(0, 0, 128, 192); k.strokeStyle = hex(p.trim); k.lineWidth = 9; k.strokeRect(9, 9, 110, 174);

@@ -28,6 +28,15 @@ for (const type of Object.keys(TYPES)) for (const state of Object.keys(STATES)) 
   (seen[c] ||= []).push(n); seen[id] = g;
 }
 for (const st of Object.keys(STATES)) assert(parts(seen[`qi/${st}/主將`]).has(G.PART.armChop) && !parts(seen[`qi/${st}`]).has(G.PART.armChop) && tris(seen[`qi/${st}/主將`]) > tris(seen[`qi/${st}`]), `${st} 的主將看起來和一般騎兵一樣`);
+/* 戰場景物 */
+for (const [name, n] of [['pineGeo', 3], ['leafGeo', 2], ['rockGeo', 3], ['grassGeo', 1], ['flowerGeo', 1]]) {
+  assert(typeof G[name] === 'function', `缺少 ${name}()`);
+  for (let v = 0; v < n; v++) { const g = G[name](v); assert(g.attributes.color && g.attributes.normal && tris(g) > 0, `${name}(${v}) 不完整`); assert(minY(g) > -.6, `${name}(${v}) 埋太深`); }
+}
+assert(new Set([0, 1, 2].map(v => G.pineGeo(v).attributes.position.count)).size > 1, '三種松樹的形狀都一樣');
+assert(typeof G.skyGeo === 'function' && G.skyGeo(0x6f9fc4, 0xcfd8cf).attributes.color, '缺少 skyGeo(top, horizon)');
+assert(typeof G.hillsGeo === 'function' && tris(G.hillsGeo(0x8fa3a6, 3)) > 20, '缺少 hillsGeo(color, seed)');
+assert(tris(G.grassGeo()) <= 8, '草叢一叢超過 8 個三角形，上萬叢會太重');
 module.exports = { G, THREE, tris, minY, maxY, parts, seen, TYPES, STATES };
 if (require.main === module) {
   const extra = path.join(__dirname, 'check-models-extra.js'); if (fs.existsSync(extra)) require(extra);

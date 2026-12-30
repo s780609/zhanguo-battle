@@ -14,48 +14,79 @@ let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 21474836
 const S = new Set(); let plan = null, pings = [];                    // S 是目前選取的部隊
 /* ---- 地形與景物，每張地圖一套光線 ---- */
 const LOOK = {
-  maling: { sky: 0x6d4c63, hemi: [0x9d8fd0, 0x5c4038, .78], sun: [0xffbd84, .98, -80, 46, 24], floor: 0x9d8a52, high: 0x56683f, rock: 0x74645a, path: 0xc9ab7c, blob: .42 },
-  plain: { sky: 0xb9cdd2, hemi: [0xe2eef4, 0x9a8350, .62], sun: [0xfff0cc, .62, -60, 80, 40], floor: 0xb5a655, high: 0x8c9a4a, rock: 0x94845f, path: 0xd0b67c, blob: .3 },
-  pass: { sky: 0xd3b68e, hemi: [0xf2e2c4, 0x8a6444, .62], sun: [0xffd9a0, .7, -90, 60, 20], floor: 0xc49c60, high: 0x9a8a4c, rock: 0xa8714a, path: 0xdcbb82, blob: .34 },
-  river: { sky: 0xb4c6c2, hemi: [0xdfeeea, 0x6f7450, .66], sun: [0xfff2d6, .52, -70, 70, -30], floor: 0x8f9c52, high: 0x6e8a48, rock: 0x8a8468, path: 0xb9a878, blob: .28 },
+  maling: { top: 0x3d3558, grass: 0x6f7a42, sky: 0x6d4c63, hemi: [0x9d8fd0, 0x5c4038, .78], sun: [0xffbd84, .98, -80, 46, 24], floor: 0x9d8a52, high: 0x56683f, rock: 0x74645a, path: 0xc9ab7c, blob: .42 },
+  plain: { top: 0x6f9fc4, grass: 0x8fa04a, sky: 0xb9cdd2, hemi: [0xe2eef4, 0x9a8350, .62], sun: [0xfff0cc, .62, -60, 80, 40], floor: 0xb5a655, high: 0x8c9a4a, rock: 0x94845f, path: 0xd0b67c, blob: .3 },
+  pass: { top: 0x8fa9c2, grass: 0xa39a52, sky: 0xd3b68e, hemi: [0xf2e2c4, 0x8a6444, .62], sun: [0xffd9a0, .7, -90, 60, 20], floor: 0xc49c60, high: 0x9a8a4c, rock: 0xa8714a, path: 0xdcbb82, blob: .34 },
+  river: { top: 0x76a0b6, grass: 0x7f9a48, sky: 0xb4c6c2, hemi: [0xdfeeea, 0x6f7450, .66], sun: [0xfff2d6, .52, -70, 70, -30], floor: 0x8f9c52, high: 0x6e8a48, rock: 0x8a8468, path: 0xb9a878, blob: .28 },
 };
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), Sc = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 const TZ = MALING.tree.z; setMap('maling'); const TX = road(TZ) + 5.5, TH = height(TX, TZ), lam = new THREE.MeshLambertMaterial({ vertexColors: true });
-let env = null, envId = null;
+let env = null, envId = null, sky = null;
+const GRASS = 16000, hash = (x, z) => { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); };
+const grassMat = new THREE.MeshLambertMaterial({ vertexColors: true }), skyMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }), farMat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
+const rutMat = new THREE.MeshBasicMaterial({ color: 0x1c120c, transparent: true, opacity: .17, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+const waterMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: .78, depthWrite: false });
+waterMat.onBeforeCompile = s => { s.uniforms.uTime = ANIM_TIME; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;').replace('#include <begin_vertex>', 'vec3 transformed = position; transformed.y += sin(position.x*.3+uTime*1.2)*.05 + sin(position.z*.7+position.x*.11+uTime*.8)*.04;'); };
 function buildEnv(id) {
   if (envId === id) return; envId = id; seed = 11; setMap(id); if (env) { scene.remove(env); env.traverse(o => o.geometry && o.geometry.dispose()); }
   env = new THREE.Group(); scene.add(env); const K = LOOK[id], mal = id === 'maling';
   scene.background.set(K.sky); scene.fog.color.set(K.sky); hemi.color.set(K.hemi[0]); hemi.groundColor.set(K.hemi[1]); hemi.intensity = K.hemi[2]; sun.color.set(K.sun[0]); sun.intensity = K.sun[1]; sun.position.set(K.sun[2], K.sun[3], K.sun[4]); blob.material.opacity = K.blob;
-  const X0 = -141, X1 = 141, Z0 = mal ? -240 : -201, Z1 = mal ? 210 : 201, S = 3, P = [], C = [], c = new THREE.Color(), t = new THREE.Color();
-  const col = (x, z) => {
-    const h = height(x, z), steep = Math.hypot(height(x + 1, z) - height(x - 1, z), height(x, z + 1) - height(x, z - 1)) / 2;
-    if (mal) { const d = Math.abs(x - road(z)), hw = halfWidth(z); c.set(K.floor).lerp(t.set(K.high), smooth(hw + 9, hw + 22, d)); c.lerp(t.set(K.rock), smooth(.35, .8, steep)); c.lerp(t.set(K.path), 1 - smooth(3.2, 6, d + Math.sin(z * .3) * .7)); }
+  const X0 = -141, X1 = 141, Z0 = mal ? -240 : -201, Z1 = mal ? 210 : 201, c = new THREE.Color(), t = new THREE.Color();
+  const pathX = z => mal ? road(z) : id === 'pass' ? 5 * Math.sin(z / 20) : id === 'river' ? (z > 0 ? 34 : -36) + Math.sin(z / 22) * 4 : 9 * Math.sin(z / 40);
+  const steepAt = (x, z) => Math.hypot(height(x + 1, z) - height(x - 1, z), height(x, z + 1) - height(x, z - 1)) / 2;
+  const col = (x, z) => {                     // 地面顏色，逐頂點算；同一點永遠同色，相鄰三角形才接得起來
+    const h = height(x, z), steep = steepAt(x, z), d = Math.abs(x - pathX(z));
+    if (mal) { const hw = halfWidth(z); c.set(K.floor).lerp(t.set(K.high), smooth(hw + 9, hw + 22, d)); c.lerp(t.set(K.rock), smooth(.35, .8, steep)); c.lerp(t.set(K.path), 1 - smooth(3.2, 6, d + Math.sin(z * .3) * .7)); }
     else { c.set(K.floor).lerp(t.set(K.high), clamp(smooth(1.5, 7, h) + Math.sin(x * .09 + 1) * Math.sin(z * .07) * .4, 0, 1)); c.lerp(t.set(K.rock), smooth(.3, .75, steep));
-      const px = id === 'pass' ? 5 * Math.sin(z / 20) : id === 'river' ? (z > 0 ? 34 : -36) + Math.sin(z / 22) * 4 : 9 * Math.sin(z / 40); c.lerp(t.set(K.path), (1 - smooth(2.5, 5, Math.abs(x - px) + Math.sin(z * .3) * .7)) * .8);
+      c.lerp(t.set(K.path), (1 - smooth(2.5, 5, d + Math.sin(z * .3) * .7)) * .8);
       if (id === 'river') c.lerp(t.set(0xc2b282), 1 - smooth(8, 14, Math.abs(z - river(x)) + Math.sin(x * .4) * .8)); }
-    c.offsetHSL(0, 0, (rnd() - .5) * .035); return c;
+    c.offsetHSL(0, 0, (Math.sin(x * .07 + 1) * Math.sin(z * .06) * .6 + Math.sin(x * .23 + z * .31) * .25 + (hash(x, z) - .5) * .6) * .026); return c;
   };
-  for (let x = X0; x < X1; x += S) for (let z = Z0; z < Z1; z += S) {
-    const q = [[x, z], [x, z + S], [x + S, z], [x + S, z], [x, z + S], [x + S, z + S]];
-    for (let k = 0; k < 6; k += 3) { const m = col((q[k][0] + q[k + 1][0] + q[k + 2][0]) / 3, (q[k][1] + q[k + 1][1] + q[k + 2][1]) / 3); for (let j = k; j < k + 3; j++) { P.push(q[j][0], height(...q[j]), q[j][1]); C.push(m.r, m.g, m.b); } }
-  }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals(); env.add(new THREE.Mesh(g, lam));
-  const men = mal ? createBattle(MALING).men.filter(m => m.u.side === 0) : [];
-  const put = (geo, n, pick) => { const I = new THREE.InstancedMesh(geo, lam, n); let k = 0; for (let i = 0; i < n * 12 && k < n; i++) { const p = pick(); if (!p) continue; Q.setFromAxisAngle(UP, rnd() * 7); I.setMatrixAt(k++, M.compose(V.set(p[0], height(p[0], p[1]) - .15, p[1]), Q, Sc.set(p[2], p[2] * (.85 + rnd() * .4), p[2]))); } I.count = k; I.frustumCulled = false; env.add(I); };
+  /* 地面：戰場範圍內 1.5 公尺一格，外圍 3 公尺。細格邊界上的奇數點取兩側平均，和粗格才接得上、不會裂縫 */
+  const FX = 90, FZ0 = mal ? -168 : -114, FZ1 = 114, P = [], C = [];
+  const grid = (x0, x1, z0, z1, S, fine) => {
+    const nx = Math.round((x1 - x0) / S), nz = Math.round((z1 - z0) / S), W = nx + 1, H = new Float32Array(W * (nz + 1)), K3 = new Float32Array(W * (nz + 1) * 3);
+    for (let i = 0; i <= nx; i++) for (let j = 0; j <= nz; j++) { const x = x0 + i * S, z = z0 + j * S, k = i + j * W, m = col(x, z); K3[k * 3] = m.r; K3[k * 3 + 1] = m.g; K3[k * 3 + 2] = m.b;
+      H[k] = fine && (i === 0 || i === nx) && j % 2 ? (height(x, z - S) + height(x, z + S)) / 2 : fine && (j === 0 || j === nz) && i % 2 ? (height(x - S, z) + height(x + S, z)) / 2 : height(x, z); }
+    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const x = x0 + i * S, z = z0 + j * S; if (!fine && x >= -FX && x + S <= FX && z >= FZ0 && z + S <= FZ1) continue;
+      for (const [a, b] of [[0, 0], [0, 1], [1, 0], [1, 0], [0, 1], [1, 1]]) { const k = i + a + (j + b) * W; P.push(x + a * S, H[k], z + b * S); C.push(K3[k * 3], K3[k * 3 + 1], K3[k * 3 + 2]); } }
+  };
+  grid(-FX, FX, FZ0, FZ1, 1.5, true); grid(X0, X1, Z0, Z1, 3, false);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals(); const land = new THREE.Mesh(g, lam); land.receiveShadow = true; env.add(land);
+  const far = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1400).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: K.floor })); far.position.y = -4; env.add(far);       // 地圖外一路鋪到霧裡，遠山才不會懸空
+  sky = new THREE.Mesh(skyGeo(K.top, K.sky), skyMat); sky.renderOrder = -10; sky.frustumCulled = false; env.add(sky);
+  env.add(new THREE.Mesh(hillsGeo(c.set(K.sky).lerp(t.set(K.rock), .38).multiplyScalar(.92).getHex(), id.length), farMat));
+  { const P = []; for (const s of [-1, 1]) for (let z = Z0 + 20; z < Z1 - 20; z += 2) { if (id === 'river' && Math.abs(z) < 14) continue; const q = [[z, -.17], [z + 2, -.17], [z, .17], [z, .17], [z + 2, -.17], [z + 2, .17]]; for (const [zz, o] of q) { const x = pathX(zz) + s * .9 + o + Math.sin(zz * .21) * .12; P.push(x, height(x, zz) + .05, zz); } }
+    const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); const ruts = new THREE.Mesh(rg, rutMat); ruts.renderOrder = 1; env.add(ruts); }      // 路上的兩道車轍
+  const men = mal ? createBattle(MALING).men.filter(m => m.u.side === 0) : [], W1 = new THREE.Color(1, 1, 1), info = env.userData = { grass: 0, trees: 0, sky: true, hills: true };
+  /* 批次擺放：pick() 回傳 [x, z, 大小, 顏色]，回傳空值就重抽 */
+  const put = (geo, n, pick, mat = lam, sink = .15, shadow = true) => { const I = new THREE.InstancedMesh(geo, mat, n); let k = 0; for (let i = 0; i < n * 12 && k < n; i++) { const p = pick(); if (!p) continue; Q.setFromAxisAngle(UP, rnd() * 7); I.setColorAt(k, p[3] || c.copy(W1).multiplyScalar(.86 + rnd() * .24)); I.setMatrixAt(k++, M.compose(V.set(p[0], height(p[0], p[1]) - sink, p[1]), Q, Sc.set(p[2], p[2] * (.85 + rnd() * .4), p[2]))); } I.count = k; I.frustumCulled = false; I.castShadow = shadow; I.receiveShadow = true; env.add(I); return I; };
+  const trees = (n, pick, leafy) => { for (let v = 0; v < 3; v++) { put(pineGeo(v), Math.round(n * (1 - leafy) / 3), pick); info.trees++; } if (leafy) for (let v = 0; v < 2; v++) { put(leafGeo(v), Math.round(n * leafy / 2), pick); info.trees++; } };
+  const rocks = (n, pick) => { for (let v = 0; v < 3; v++) put(rockGeo(v), Math.round(n / 3), pick); };
   if (mal) {
-    put(pineGeo(), 640, () => { const x = -135 + rnd() * 270, z = -225 + rnd() * 400, d = Math.abs(x - road(z)); if (d < halfWidth(z) + 20 || men.some(m => Math.hypot(m.x - x, m.z - z) < 3.4)) return; if (d < 48 && Math.abs(z) < 60 && rnd() < .4) return; return [x, z, .8 + rnd() * .75]; });
-    put(rockGeo(), 150, () => { const x = -70 + rnd() * 140, z = -200 + rnd() * 340, d = Math.abs(x - road(z)), hw = halfWidth(z); if (d < hw - 2 || d > hw + 14 || men.some(m => Math.hypot(m.x - x, m.z - z) < 3)) return; return [x, z, .5 + rnd() * rnd() * 2.6]; });
+    trees(640, () => { const x = -135 + rnd() * 270, z = -225 + rnd() * 400, d = Math.abs(x - road(z)); if (d < halfWidth(z) + 20 || men.some(m => Math.hypot(m.x - x, m.z - z) < 3.4)) return; if (d < 48 && Math.abs(z) < 60 && rnd() < .4) return; return [x, z, .8 + rnd() * .75]; }, .08);
+    rocks(150, () => { const x = -70 + rnd() * 140, z = -200 + rnd() * 340, d = Math.abs(x - road(z)), hw = halfWidth(z); if (d < hw - 2 || d > hw + 14 || men.some(m => Math.hypot(m.x - x, m.z - z) < 3)) return; return [x, z, .5 + rnd() * rnd() * 2.6]; });
     const logs = []; for (let i = 0; i < 9; i++) { const z = 61 + rnd() * 3.5, x = road(z) - 11 + i * 2.7; logs.push({ geo: new THREE.CylinderGeometry(.3, .38, 5.5, 6).rotateZ(1.35 + rnd() * .3).rotateY((rnd() - .5) * 1.1).translate(x, height(x, z) + .4 + (i % 3) * .3, z), color: 0x6b4a34 }); }
-    env.add(new THREE.Mesh(merge(logs), lam));
-    const tr = new THREE.Mesh(merge([cyl(.45, .85, 7, 0, 3.5, 0, 0xe9dcc0, 0, 8), cyl(.12, .3, 4, 1.1, 7.6, 0, 0x6b5140, 0, 5, -.7), cyl(.1, .28, 4.2, -1, 7.8, .3, 0x6b5140, 0, 5, .6), cyl(.08, .2, 3, .1, 8.6, -.8, 0x6b5140, 0, 5, 0, -.5)]), lam); tr.position.set(TX, TH, TZ); env.add(tr);
+    const lg = new THREE.Mesh(merge(logs), lam); lg.castShadow = lg.receiveShadow = true; env.add(lg);
+    const tr = new THREE.Mesh(merge([cyl(.45, .85, 7, 0, 3.5, 0, 0xe9dcc0, 0, 8), cyl(.12, .3, 4, 1.1, 7.6, 0, 0x6b5140, 0, 5, -.7), cyl(.1, .28, 4.2, -1, 7.8, .3, 0x6b5140, 0, 5, .6), cyl(.08, .2, 3, .1, 8.6, -.8, 0x6b5140, 0, 5, 0, -.5)]), lam); tr.position.set(TX, TH, TZ); tr.castShadow = true; env.add(tr);
     const cc = document.createElement('canvas'); cc.width = 64; cc.height = 512; const k = cc.getContext('2d'); k.fillStyle = '#efe3c8'; k.fillRect(0, 0, 64, 512); k.fillStyle = '#2a1512'; k.font = '900 50px "Noto Serif TC","Songti TC",serif'; k.textAlign = 'center'; k.textBaseline = 'middle';
     [...'龐涓死于此樹之下'].forEach((ch, i) => k.fillText(ch, 32, 34 + i * 63));
     const s1 = new THREE.Mesh(new THREE.PlaneGeometry(.8, 5.4), new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(cc) })); s1.position.set(TX, TH + 3.6, TZ + .9); s1.rotation.x = -.05; const s2 = s1.clone(); s2.position.z = TZ - .9; s2.rotation.set(.05, Math.PI, 0); env.add(s1, s2);
   } else {
-    put(pineGeo(), id === 'pass' ? 330 : 420, () => { const x = -138 + rnd() * 276, z = -195 + rnd() * 390, out = Math.abs(x) > 88 || Math.abs(z) > 112, h = height(x, z); if (id === 'pass' && Math.abs(z) < 38 && Math.abs(x) > 34) { if (rnd() < .3) return [x, z, .7 + rnd() * .6]; return; } if (!out) { if (h > 4.6 && id === 'plain' && rnd() < .12) return [x, z, .7 + rnd() * .5]; return; } if (Math.sin(x * .06) + Math.sin(z * .05 + 1) < -.2) return; return [x, z, .8 + rnd() * .8]; });
-    put(rockGeo(), id === 'plain' ? 60 : 170, () => { const x = -120 + rnd() * 240, z = -150 + rnd() * 300; if (id === 'river') { const d = Math.abs(z - river(x)); if (d < 7.5 || d > 13 || fordAt(x) > .1) return; return [x, z, .4 + rnd() * rnd() * 1.6]; } if (id === 'pass') { const d = Math.abs(x - 5 * Math.sin(z / 20)); if (Math.abs(z) > 44 || d < 17 || d > 40) return; return [x, z, .5 + rnd() * rnd() * 3]; } if (Math.abs(x) < 80 && Math.abs(z) < 100 && rnd() < .8) return; return [x, z, .4 + rnd() * 1.3]; });
-    if (id === 'river') { const wa = new THREE.Mesh(new THREE.PlaneGeometry(290, 60).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x5f9aa6, transparent: true, opacity: .74, depthWrite: false })); wa.position.y = -.5; wa.renderOrder = 1; env.add(wa); }
+    trees(id === 'pass' ? 330 : 420, () => { const x = -138 + rnd() * 276, z = -195 + rnd() * 390, out = Math.abs(x) > 88 || Math.abs(z) > 112, h = height(x, z); if (id === 'pass' && Math.abs(z) < 38 && Math.abs(x) > 34) { if (rnd() < .3) return [x, z, .7 + rnd() * .6]; return; } if (!out) { if (h > 4.6 && id === 'plain' && rnd() < .12) return [x, z, .7 + rnd() * .5]; return; } if (Math.sin(x * .06) + Math.sin(z * .05 + 1) < -.2) return; return [x, z, .8 + rnd() * .8]; }, id === 'pass' ? .12 : .28);
+    rocks(id === 'plain' ? 60 : 170, () => { const x = -120 + rnd() * 240, z = -150 + rnd() * 300; if (id === 'river') { const d = Math.abs(z - river(x)); if (d < 7.5 || d > 13 || fordAt(x) > .1) return; return [x, z, .4 + rnd() * rnd() * 1.6]; } if (id === 'pass') { const d = Math.abs(x - 5 * Math.sin(z / 20)); if (Math.abs(z) > 44 || d < 17 || d > 40) return; return [x, z, .5 + rnd() * rnd() * 3]; } if (Math.abs(x) < 80 && Math.abs(z) < 100 && rnd() < .8) return; return [x, z, .4 + rnd() * 1.3]; });
+    if (id === 'river') {                    // 河面跟著河道彎，淺灘顏色淺，岸邊一圈白沫；起伏在頂點著色器裡
+      const wg = new THREE.PlaneGeometry(290, 44, 116, 12).rotateX(-Math.PI / 2), p = wg.attributes.position, WC = [];
+      for (let i = 0; i < p.count; i++) { const x = p.getX(i), dz = p.getZ(i); p.setZ(i, dz + river(x)); c.set(0x4f8e9c).lerp(t.set(0x9fcac2), fordAt(x) * .8).lerp(t.set(0xe6f2ea), smooth(6.8, 8.6, Math.abs(dz) + Math.sin(x * .9) * .5) * .75); WC.push(c.r, c.g, c.b); }
+      wg.setAttribute('color', new THREE.Float32BufferAttribute(WC, 3)); const wa = new THREE.Mesh(wg, waterMat); wa.position.y = -.5; wa.renderOrder = 1; env.add(wa);
+    }
   }
+  /* 地面細節：草叢、碎石、野花。路上、水裡、陡坡不長 */
+  const wild = () => { const x = -100 + rnd() * 200, z = FZ0 - 8 + rnd() * (FZ1 - FZ0 + 16); if (Math.abs(x - pathX(z)) < 3.4 || (id === 'river' && Math.abs(z - river(x)) < 9.5) || steepAt(x, z) > .55) return; return [x, z]; };
+  const tint = new THREE.Color(K.grass), gr = put(grassGeo(), GRASS, () => { const p = wild(); if (!p || (id === 'pass' && rnd() < .45)) return; return [p[0], p[1], .8 + rnd() * 1.1, col(p[0], p[1]).clone().lerp(tint, id === 'pass' ? .3 : .5).multiplyScalar(.96 + rnd() * .3)]; }, grassMat, 0, false);
+  gr.userData.full = info.grass = gr.count; env.userData.grassMesh = gr;
+  put(rockGeo(1), 520, () => { const x = -100 + rnd() * 200, z = FZ0 + rnd() * (FZ1 - FZ0); return [x, z, .07 + rnd() * .14, col(x, z).clone().multiplyScalar(.8 + rnd() * .5)]; }, lam, .03, false);
+  if (!mal && id !== 'pass') { const F = [0xf4efe0, 0xf0d36a, 0xd9b8e0]; put(flowerGeo(), 700, () => { const p = wild(); if (!p || Math.sin(p[0] * .11) + Math.sin(p[1] * .09 + 2) < .3) return; return [p[0], p[1], .9 + rnd() * .6, new THREE.Color(F[Math.floor(rnd() * 3)]).multiplyScalar(.42)]; }, grassMat, 0, false); }
 }
 const glow = glowTexture(), pts = (n, size, op) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); const p = new THREE.Points(g, new THREE.PointsMaterial({ map: glow, size, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); p.frustumCulled = false; scene.add(p); return p; };
 const torch = pts(90, 3.6, 1), halo = pts(90, 13, .3), sparkP = pts(80, 1.5, 1); let sparks = [];
@@ -100,7 +131,7 @@ const pitch = () => clamp(mix(.21, .68 + smooth(30, 170, C.d) * .34, near()) + C
 function setCam() {
   C.x = clamp(C.x, -80, 80); C.z = clamp(C.z, -125, 105); C.d = clamp(C.d, NEAR, 190);
   const p = pitch(), n = near(), gh = height(C.x, C.z), y = mix(gh + 1.3, gh * .6 + 1, n), k = Math.cos(p) * C.d; cam.position.set(C.x + Math.sin(C.yaw) * k, y + Math.sin(p) * C.d, C.z + Math.cos(C.yaw) * k);
-  const g = height(cam.position.x, cam.position.z) + mix(1.1, 4, n); if (cam.position.y < g) cam.position.y = g; cam.lookAt(C.x, y, C.z); cam.updateMatrixWorld();
+  const g = height(cam.position.x, cam.position.z) + mix(1.1, 4, n); if (cam.position.y < g) cam.position.y = g; cam.lookAt(C.x, y, C.z); cam.updateMatrixWorld(); if (sky) sky.position.copy(cam.position);
 }
 const view = () => w.sc.field ? { x: 0, z: 34, d: cam.aspect < .8 ? 150 : 112, yaw: 0 } : cam.aspect < .8 ? { x: 0, z: 14, d: 152, yaw: 0 } : { x: 0, z: 14, d: 108, yaw: 0 };
 const fly = (to, s) => { tween = { from: { ...C }, to: { tilt: 0, ...to }, t: 0, s: still ? .01 : s }; };
@@ -346,7 +377,7 @@ function frame(t) {
   if (msgT > 0) msgT -= d; if ((uiT += d) > .1) { uiT = 0; hover(); if (state === 'play') ui(); }
   setCam(); draw(paused || state === 'title' ? 1 : acc / DT, d); drawTags(); R.render(scene, cam);
 }
-if (location.search.includes('debug')) window.__game = { C, R, S, scene, get w() { return w; }, state: () => state, get busy() { return !!tween; } };   // 只給 tools/shots.js 用
+if (location.search.includes('debug')) window.__game = { C, R, S, scene, get w() { return w; }, get env() { return env; }, state: () => state, get busy() { return !!tween; } };   // 只給 tools/shots.js 用
 const start = d => {
   if (d && d.sound === false) { sound = false; $('snd').textContent = '音效：關'; } if (d && d.pick && STATES[d.pick.a]) Object.assign(pick3, d.pick);
   size(); addEventListener('resize', size); menu(); $('load').remove(); requestAnimationFrame(frame);
