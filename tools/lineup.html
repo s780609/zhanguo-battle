@@ -1,0 +1,21 @@
+<!DOCTYPE html><meta charset="utf-8"><title>模型排排站（開發用）</title>
+<body style="margin:0;overflow:hidden;background:#cfd8cf"><canvas id="c"></canvas>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script><script src="../models.js"></script>
+<script>
+/* 參數：state=國、pose=idle|walk|guard|wind|strike、set=foot|horse、view=front|side|back */
+const q = new URLSearchParams(location.search), state = q.get('state') || 'wei', pose = q.get('pose') || 'idle', set = q.get('set') || 'foot', view = q.get('view') || 'front';
+const SETS = { foot: ['ji', 'nu', 'jiji', 'wuzu', 'wunu', 'ruishi', 'xijia', 'jinnu'], horse: ['qi', 'beidi', 'qishe', 'qi*', 'che'] };
+const POSE = { idle: [0, 0, 0, 0], walk: [1.2, .62, 0, 0], walk2: [2.9, .62, 0, 0], guard: [0, 0, 0, 1], wind: [0, 0, .78, 1], strike: [0, 0, .48, 1] }[pose];
+const R = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true }); R.setSize(innerWidth, innerHeight); R.setPixelRatio(devicePixelRatio);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0xcfd8cf); scene.add(new THREE.HemisphereLight(0xe6eef2, 0x7a7448, .7)); const sun = new THREE.DirectionalLight(0xfff0d4, .8); sun.position.set(8, 14, 10); scene.add(sun);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x8a9448 })); scene.add(ground);
+const mat = soldierMaterial(), M = new THREE.Matrix4(); let z = 0; const gap = set === 'foot' ? 1.7 : 3.4, list = SETS[set], k = 1.12;
+list.forEach((t, i) => {
+  const lead = t.endsWith('*'), type = t.replace('*', ''), g = soldierGeo(type, state, lead), cav = type !== 'che' && set === 'horse', a = POSE.slice(); if (set === 'horse') a[1] = -a[1];
+  g.setAttribute('aAnim', new THREE.InstancedBufferAttribute(new Float32Array(a), 4)); const I = new THREE.InstancedMesh(g, mat, 1); z = (i - (list.length - 1) / 2) * gap + (type === 'che' ? 2 : 0);
+  I.setMatrixAt(0, M.makeScale(k, k, k).setPosition(0, 0, -z)); I.frustumCulled = false; scene.add(I);
+});
+const W = list.length * gap + (set === 'horse' ? 4 : 0), cam = new THREE.PerspectiveCamera(24, innerWidth / innerHeight, .1, 400), d = W / 2 / Math.tan(12 * Math.PI / 180) / (innerWidth / innerHeight) * 1.12, h = set === 'foot' ? 1.45 : 1.8;
+const off = set === 'horse' ? -1 : 0, az = { front: .22, side: .75, back: 2.3 }[view], dd = d * (view === 'front' ? 1 : 1.25);
+cam.position.set(Math.cos(az) * dd, h + dd * .14, off + Math.sin(az) * dd); cam.lookAt(0, h, off); R.render(scene, cam); window.__ready = true;
+</script>

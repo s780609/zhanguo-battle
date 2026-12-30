@@ -18,6 +18,11 @@ for (const type of Object.keys(TYPES)) for (const state of Object.keys(STATES)) 
   for (const a of ['position', 'normal', 'color', 'aPart']) assert(g.attributes[a], `${id} 缺少 ${a}`);
   assert(minY(g) >= -.06, `${id} 最低點 ${minY(g).toFixed(3)} 低於地面`);
   for (const v of g.attributes.position.array) assert(Number.isFinite(v), `${id} 有不是數字的座標`);
+  if (c === 'foot') {                                         // 步兵是新的人形：有小腿、另一隻手，面數明顯比舊的方塊人多
+    assert(n >= 380, `${id} 只有 ${n} 個三角形，看起來還是舊模型`);
+    const P = parts(g); for (const k of ['shinL', 'shinR']) assert(P.has(G.PART[k]), `${id} 沒有零件 ${k}`);
+    assert(g.attributes.aJ, `${id} 缺少關節屬性 aJ`);
+  }
   (seen[c] ||= []).push(n); seen[id] = g;
 }
 module.exports = { G, THREE, tris, minY, maxY, parts, seen, TYPES, STATES };

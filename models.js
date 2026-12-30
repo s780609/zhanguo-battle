@@ -9,67 +9,141 @@ const PAL = {
   wei:  { cloth: 0xd2422a, dark: 0x7c2014, plate: 0x3c2a26, trim: 0xe0a850, ui: '#b32d1c' },
   han:  { cloth: 0xd9d0bb, dark: 0x8d8066, plate: 0x5a4632, trim: 0x2f7f86, ui: '#756a52' },
 };
-const PART = { body: 0, legL: 1, legR: 2, arm: 3, hoofF: 4, hoofB: 5 };
-const SKIN = 0xd9a477, HAIR = 0x1c1514, WOOD = 0x7a5230, BRONZE = 0xd0a850;
+/* 零件編號：頂點著色器依它決定怎麼動。legA/legB 是馬的對角兩組腿 */
+const PART = { body: 0, legL: 1, legR: 2, armThrust: 3, legA: 4, legB: 5, wheel: 6, armChop: 7, armSweep: 8, armShoot: 9, armOff: 10, shinL: 11, shinR: 12, neck: 13, shield: 14, shinA: 15, shinB: 16 };
+const MODEL_BUDGET = { foot: 700, horse: 1300, che: 4000 };       // 三角形上限
+const HIP = .9, KNEE = .48, SHOULDER = 1.42;                       // 關節高度（公尺，放大前）
+const SKIN = 0xd3a074, HAIR = 0x1c1514, WOOD = 0x6e4a2c, BRONZE = 0xc9a24e, BLADE = 0xddd3aa, HEMP = 0xa89878, SHOE = 0x1e1a18, FUR = 0xcfc4ae, LEATHER = 0x5a3a24;
 
-function merge(list) {               // [{geo, color, part}] → 單一幾何體
-  const P = [], N = [], C = [], A = [], c = new THREE.Color();
-  for (const { geo, color, part = 0 } of list) {
+/* [{geo, color, part, k, j, kd}] → 單一幾何體。k 是明暗倍率；j 是零件轉動的關節位置，kd 是膝蓋在關節下方多遠。
+   朝下的面自動壓暗，沒有陰影時形體也立得起來 */
+function merge(list) {
+  const P = [], N = [], C = [], A = [], J = [], c = new THREE.Color();
+  for (const { geo, color, part = 0, k = 1, j, kd = 0 } of list) {
     const g = geo.index ? geo.toNonIndexed() : geo; g.computeVertexNormals();
-    const p = g.attributes.position.array, n = g.attributes.normal.array; c.set(color);
-    for (let i = 0; i < p.length; i += 3) { P.push(p[i], p[i + 1], p[i + 2]); N.push(n[i], n[i + 1], n[i + 2]); C.push(c.r, c.g, c.b); A.push(part); }
+    const p = g.attributes.position.array, n = g.attributes.normal.array;
+    for (let i = 0; i < p.length; i += 3) {
+      c.set(color).multiplyScalar(k * (n[i + 1] < -.6 ? .7 : 1)); P.push(p[i], p[i + 1], p[i + 2]); N.push(n[i], n[i + 1], n[i + 2]); C.push(c.r, c.g, c.b); A.push(part);
+      J.push(j ? j[0] : 0, j ? j[1] : 0, j ? j[2] : 0, kd);
+    }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('aPart', new THREE.Float32BufferAttribute(A, 1));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('aPart', new THREE.Float32BufferAttribute(A, 1)); g.setAttribute('aJ', new THREE.Float32BufferAttribute(J, 4));
   return g;
 }
-const box = (w, h, d, x, y, z, color, part, rz = 0, ry = 0) => ({ geo: new THREE.BoxGeometry(w, h, d).rotateZ(rz).rotateY(ry).translate(x, y, z), color, part });
-const cyl = (r1, r2, h, x, y, z, color, part, seg = 6, rz = 0, rx = 0) => ({ geo: new THREE.CylinderGeometry(r1, r2, h, seg).rotateZ(rz).rotateX(rx).translate(x, y, z), color, part });
-const ball = (r, x, y, z, color, part) => ({ geo: new THREE.IcosahedronGeometry(r, 0).translate(x, y, z), color, part });
+const box = (w, h, d, x, y, z, color, part, rz = 0, ry = 0, rx = 0) => ({ geo: new THREE.BoxGeometry(w, h, d).rotateX(rx).rotateZ(rz).rotateY(ry).translate(x, y, z), color, part });
+const cyl = (r1, r2, h, x, y, z, color, part, seg = 6, rz = 0, rx = 0, sx = 1, open = false) => ({ geo: new THREE.CylinderGeometry(r1, r2, h, seg, 1, open).scale(sx, 1, 1).rotateZ(rz).rotateX(rx).translate(x, y, z), color, part });
+const ball = (r, x, y, z, color, part, sy = 1, sx = 1) => ({ geo: new THREE.IcosahedronGeometry(r, 0).scale(sx, sy, 1).translate(x, y, z), color, part });
+const _q = new THREE.Quaternion(), _down = new THREE.Vector3(0, -1, 0), _d = new THREE.Vector3(), _m = new THREE.Matrix4();
+/* 從 a 到 b 的一段圓管，a 端半徑 r1、b 端 r2；手腳和桿子都用它 */
+const rod = (a, b, r1, r2, color, part, n = 5) => { _d.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); const len = _d.length(); _q.setFromUnitVectors(_down, _d.normalize()); return { geo: new THREE.CylinderGeometry(r1, r2, len, n, 1, true).applyMatrix4(_m.makeRotationFromQuaternion(_q)).translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2), color, part }; };
+const lit = (o, k) => (o.k = k, o);
 
-function man(kind, pal, up = 0, seated = false) {
-  const L = [], hide = kind === 'xijia', heavy = kind === 'wuzu' || hide, lead = kind === 'lead', bare = kind === 'ruishi', nomad = kind === 'qishe', fur = kind === 'beidi'; if (hide) pal = { ...pal, plate: 0x6b6a4c };
-  if (!seated) L.push(box(.2, .85, .2, 0, .43 + up, -.15, HAIR, 1), box(.2, .85, .2, 0, .43 + up, .15, HAIR, 2), box(.34, .13, .2, .07, .07 + up, -.15, pal.plate, 1), box(.34, .13, .2, .07, .07 + up, .15, pal.plate, 2));
-  else L.push(box(.55, .24, .22, .18, .82 + up, -.36, pal.dark), box(.55, .24, .22, .18, .82 + up, .36, pal.dark), box(.2, .5, .2, .38, .5 + up, -.42, HAIR), box(.2, .5, .2, .38, .5 + up, .42, HAIR));
-  L.push(cyl(.27, .43, .75, 0, .98 + up, 0, pal.cloth, 0, 7), cyl(.3, .28, .42, 0, 1.38 + up, 0, heavy || lead ? pal.plate : pal.cloth, 0, 7), cyl(.32, .32, .1, 0, 1.13 + up, 0, pal.trim, 0, 7));
-  if (kind !== 'nu' && !bare && !nomad) L.push(box(.12, .5, .5, .24, 1.33 + up, 0, pal.plate), box(.1, .5, .5, -.25, 1.33 + up, 0, pal.plate));
-  if (heavy || lead) L.push(box(.4, .2, .22, 0, 1.52 + up, -.38, pal.dark), box(.4, .2, .22, 0, 1.52 + up, .38, pal.dark));
-  L.push(ball(.2, .02, 1.78 + up, 0, SKIN));
-  if (heavy || lead) L.push(cyl(.12, .27, .3, 0, 1.95 + up, 0, lead ? BRONZE : pal.plate, 0, 7), cyl(.03, .1, .34, -.02, 2.22 + up, 0, lead ? 0xffffff : pal.cloth, 0, 5));
-  else if (nomad) L.push(cyl(.02, .24, .42, -.03, 2.05 + up, 0, pal.trim, 0, 6), cyl(.26, .26, .1, -.02, 1.86 + up, 0, 0x4a2f1c, 0, 7));
-  else if (fur) L.push(cyl(.2, .29, .26, -.02, 1.95 + up, 0, 0xe8e0d0, 0, 7), box(.16, .5, .62, -.2, 1.5 + up, 0, 0xe8e0d0));
-  else L.push(box(.32, .16, .34, -.05, 1.93 + up, 0, HAIR), ball(.11, -.06, 2.08 + up, .08, HAIR), box(.36, .07, .37, -.02, 1.86 + up, 0, pal.cloth));
-  if (kind === 'ji' || (kind === 'wuzu') || kind === 'qi' || fur || lead) {     // 戟：長桿、前刺、橫刃
-    const h = kind === 'ji' ? 3.3 : 2.9, y = kind === 'qi' || fur || lead ? 1.5 : 1.55;
-    L.push(cyl(.045, .045, h, .42, y + up, .42, WOOD, 3, 5, -.28), box(.1, .5, .05, .42 + (h / 2 + .2) * .276, y + up + (h / 2 + .2) * .96, .42, 0xe6e2d2, 3, -.28), box(.55, .13, .05, .62 + h / 2 * .276, y + up + h / 2 * .95, .42, 0xe6e2d2, 3, -.28), box(.42, .15, .15, .22, 1.38 + up, .36, pal.cloth, 3));
+/* 各兵種的裝備。arm 決定出手的動作：thrust 前刺、chop 劈砍、sweep 橫掃、shoot 射擊 */
+const KIT = {
+  ji: { armor: 'light', weapon: 'ji', arm: 'thrust' }, nu: { armor: 'none', weapon: 'nu', arm: 'shoot', quiver: 1 },
+  jiji: { armor: 'light', weapon: 'jian', arm: 'chop', shield: 'round' }, wuzu: { armor: 'heavy', weapon: 'ji', arm: 'thrust', shield: 'tall' },
+  wunu: { armor: 'heavy', weapon: 'ji', arm: 'thrust', shield: 'tall', back: 1 }, ruishi: { armor: 'light', weapon: 'long', arm: 'sweep', bare: 1 },
+  xijia: { armor: 'hide', weapon: 'jian', arm: 'chop', shield: 'big' }, jinnu: { armor: 'light', weapon: 'bignu', arm: 'shoot', quiver: 1 },
+  qi: { armor: 'light', weapon: 'ji', arm: 'thrust' }, beidi: { armor: 'light', weapon: 'ji', arm: 'thrust', fur: 1 }, qishe: { armor: 'none', weapon: 'bow', arm: 'shoot', quiver: 1 },
+  lead: { armor: 'heavy', weapon: 'jian', arm: 'chop', cloak: 1 }, driver: { armor: 'light', weapon: 'reins', arm: 'none' },
+};
+function halberd(x, z, y0, y1, part) {           // 戟：長桿、矛頭、橫出的戈刃、紅纓
+  return [rod([x, y1, z], [x, y0, z], .028, .028, WOOD, part), cyl(0, .05, .36, x, y1 + .18, z, BLADE, part, 4), box(.34, .08, .04, x + .2, y1 - .1, z, BLADE, part, .15), box(.07, .22, .04, x + .05, y1 - .22, z, BLADE, part),
+    box(.12, .06, .04, x - .08, y1 - .1, z, BLADE, part), cyl(.055, 0, .24, x, y1 - .44, z, 0xb02a1c, part, 5), cyl(.03, 0, .1, x, y0 + .05, z, BRONZE, part, 4)];
+}
+function sword(h, ang, len, part) {              // 從手的位置 h 朝前上方 ang 弧度伸出去
+  const dx = Math.sin(ang), dy = Math.cos(ang), at = t => [h[0] + dx * t, h[1] + dy * t, h[2]];
+  return [box(.05, .2, .05, ...at(0), 0x3a241c, part, -ang), box(.05, .04, .17, ...at(.11), BRONZE, part, -ang), box(.035, len, .075, ...at(.13 + len / 2), BLADE, part, -ang)];
+}
+function crossbow(part, big) {                   // 平端在胸前；大弩的弓臂較寬，前端有腳踏環
+  const w = big ? .72 : .5, L = [box(.8, .07, .07, .54, 1.37, .02, WOOD, part), box(.02, .02, w * 1.7, .74, 1.39, .02, 0xe8e0c8, part)];
+  for (const s of [-1, 1]) L.push(box(.07, .05, w, .88, 1.39, .02 + s * w * .47, big ? 0x2f2420 : 0x4a3020, part, 0, s * .32));
+  if (big) L.push(box(.03, .16, .13, .96, 1.37, .02, BRONZE, part)); return L;
+}
+function headgear(state, y, lead) {
+  const p = PAL[state], back = box(.09, .13, .22, -.09, 1.69 + y, 0, HAIR);
+  if (lead) return [box(.2, .08, .23, -.03, 1.81 + y, 0, HAIR), back, box(.11, .15, .12, -.02, 1.91 + y, 0, BRONZE), box(.03, .03, .3, -.02, 1.9 + y, 0, 0xf2ead8), box(.03, .16, .1, .045, 1.93 + y, 0, p.trim)];
+  switch (state) {
+    case 'qin': return [box(.2, .08, .23, -.03, 1.81 + y, 0, HAIR), back, ball(.07, -.03, 1.9 + y, .07, HAIR), cyl(.072, .072, .025, -.03, 1.86 + y, .07, p.trim, 0, 6)];           // 偏右的髮髻
+    case 'chu': return [cyl(.09, .15, .13, 0, 1.81 + y, 0, LEATHER, 0, 7), cyl(.155, .16, .035, 0, 1.745 + y, 0, p.trim, 0, 7, 0, 0, 1, true), back, cyl(0, .04, .46, -.09, 2.08 + y, 0, 0xf2ead8, 0, 4, -.3)];   // 皮冑、高羽
+    case 'qi': return [ball(.155, 0, 1.77 + y, 0, 0xa88a48, 0, .82), box(.06, .17, .27, -.13, 1.66 + y, 0, p.plate), cyl(.02, .03, .06, 0, 1.92 + y, 0, p.trim, 0, 5)];                 // 圓頂冑、護頸
+    case 'yan': return [cyl(.13, .17, .15, 0, 1.81 + y, 0, FUR, 0, 7), box(.1, .15, .05, -.02, 1.69 + y, .135, FUR), box(.1, .15, .05, -.02, 1.69 + y, -.135, FUR), back];              // 毛皮帽
+    case 'zhao': return [cyl(0, .15, .3, -.02, 1.92 + y, 0, 0x4a2f1c, 0, 6, .12), cyl(.155, .16, .05, 0, 1.76 + y, 0, p.trim, 0, 6), back];                                             // 胡服尖帽
+    case 'wei': return [cyl(.075, .14, .12, 0, 1.81 + y, 0, BRONZE, 0, 7), cyl(.145, .15, .035, 0, 1.745 + y, 0, p.trim, 0, 7, 0, 0, 1, true), box(.06, .16, .25, -.12, 1.67 + y, 0, BRONZE), cyl(0, .05, .28, -.09, 1.98 + y, 0, 0xb02a1c, 0, 5, -.9)];   // 銅冑、馬鬃纓
+    default: return [cyl(.14, .125, .13, 0, 1.82 + y, 0, LEATHER, 0, 7), cyl(.13, .13, .035, 0, 1.76 + y, 0, p.trim, 0, 7, 0, 0, 1, true), back];                                       // 韓：平頂皮弁
   }
-  if (kind === 'wuzu') L.push(box(.08, 1.05, .7, .42, 1.05, -.24, pal.dark, 0), box(.1, .72, .12, .45, 1.08, -.24, pal.trim, 0));
-  if (kind === 'jiji') L.push(box(.95, .1, .05, .72, 1.42, .38, 0xf0ecdc, 3, .5), box(.35, .15, .15, .2, 1.3, .36, pal.cloth, 3), cyl(.36, .36, .07, .42, 1.2, -.28, pal.dark, 0, 8, Math.PI / 2), cyl(.13, .13, .1, .45, 1.2, -.28, BRONZE, 0, 6, Math.PI / 2));
-  if (hide) L.push(box(.09, .95, .78, .42, 1.05, -.22, 0x8a8558), cyl(.17, .17, .1, .5, 1.08, -.22, BRONZE, 0, 6, Math.PI / 2), box(.85, .12, .06, .68, 1.4, .4, 0xe6e2d2, 3, .4), box(.35, .16, .16, .2, 1.3, .38, pal.cloth, 3));
-  if (bare) L.push(cyl(.29, .29, .3, 0, 1.45, 0, SKIN, 0, 7), box(1.45, .11, .05, .95, 1.5, .1, 0xf0ecdc, 3, .55), box(.5, .15, .15, .25, 1.33, .28, SKIN, 3, 0, .4), box(.5, .15, .15, .25, 1.33, -.22, SKIN, 3, 0, -.45), box(.12, .6, .1, .24, 1.35, 0, pal.trim, 0, .2));
-  if (nomad) L.push(box(.05, .62, .08, .74, 1.72 + up, .1, 0x5a2f18, 3, -.35), box(.05, .62, .08, .74, 1.2 + up, .1, 0x5a2f18, 3, .35), box(.6, .13, .13, .35, 1.45 + up, .16, pal.cloth, 3), box(.4, .13, .13, .2, 1.45 + up, -.2, pal.cloth, 3), cyl(.1, .1, .5, -.28, 1.2 + up, .2, 0x6b3a1e, 0, 6, .4));
-  if (kind === 'nu') L.push(box(.85, .1, .1, .5, 1.42, 0, WOOD, 3), box(.08, .07, .62, .84, 1.45, .28, 0x4a3020, 3, 0, .35), box(.08, .07, .62, .84, 1.45, -.28, 0x4a3020, 3, 0, -.35), box(.45, .13, .13, .25, 1.38, .26, pal.cloth, 3, 0, .5), box(.45, .13, .13, .25, 1.38, -.26, pal.cloth, 3, 0, -.5), cyl(.1, .1, .5, -.3, 1.3, .1, WOOD, 0, 6, .4));
+}
+/* 人形。opts = { kind, pal, state, up, seated, lead }；正面朝 +x，持械手在 +z。
+   up 是整個人抬高多少（騎馬、站車上）；seated 是跨坐，腿不動 */
+function man({ kind, pal, state, up = 0, seated = false, lead = false, still = false }) {
+  const K = KIT[lead ? 'lead' : kind], P = PART, y = up, L = [], A = K.armor, plate = A === 'hide' ? 0x77714a : pal.plate, torso = A === 'none' ? pal.cloth : plate;
+  for (const s of [-1, 1]) {                                                    // 腿：大腿、小腿、鞋
+    const th = s < 0 ? P.legL : P.legR, sh = s < 0 ? P.shinL : P.shinR;
+    if (seated) { const k = [.3, .64 + y, s * .31], f = [.26, .2 + y, s * .34]; L.push(rod([0, HIP + y, s * .15], k, .095, .075, pal.dark, 0), rod(k, f, .068, .052, HEMP, 0), box(.24, .08, .11, f[0] + .06, f[1], f[2], SHOE, 0)); }
+    else { const z = s * .105; L.push(rod([0, HIP + y, z], [0, KNEE + y, z], .095, .074, pal.dark, th), rod([0, KNEE + y, z], [0, .07 + y, z], .07, .052, HEMP, sh), box(.25, .08, .11, .05, .04 + y, z, SHOE, sh)); }
+  }
+  if (!seated) L.push(cyl(.2, .285, .44, 0, .82 + y, 0, pal.cloth, 0, 7, 0, 0, .8), lit(cyl(.285, .29, .035, 0, .615 + y, 0, pal.dark, 0, 7, 0, 0, .8, true), 1.2));   // 深衣下襬
+  else L.push(cyl(.2, .25, .2, 0, .95 + y, 0, pal.cloth, 0, 7, 0, 0, .8));
+  if (A === 'heavy') L.push(cyl(.215, .265, .15, 0, .96 + y, 0, plate, 0, 7, 0, 0, .82, true), lit(cyl(.245, .3, .15, 0, .83 + y, 0, plate, 0, 7, 0, 0, .82, true), 1.35), cyl(.3, .305, .03, 0, .752 + y, 0, pal.trim, 0, 7, 0, 0, .82, true));
+  else if (A !== 'none') L.push(lit(cyl(.21, .26, .17, 0, .95 + y, 0, plate, 0, 7, 0, 0, .82, true), 1.3));
+  L.push(cyl(.215, .185, .2, 0, 1.36 + y, 0, torso, 0, 7, 0, 0, .74), lit(cyl(.19, .178, .13, 0, 1.2 + y, 0, torso, 0, 7, 0, 0, .74, true), A === 'none' ? .86 : 1.35), cyl(.178, .175, .1, 0, 1.09 + y, 0, torso, 0, 7, 0, 0, .74, true));   // 胸：三段深淺色帶
+  L.push(cyl(.185, .185, .055, 0, 1.035 + y, 0, pal.trim, 0, 7, 0, 0, .76, true), box(.05, .06, .07, .15, 1.035 + y, 0, BRONZE));                                  // 腰帶、帶鉤
+  L.push(cyl(.09, .2, .07, 0, 1.49 + y, 0, K.bare ? SKIN : pal.cloth, 0, 6, 0, 0, .74, true), cyl(.062, .07, .1, 0, 1.56 + y, 0, SKIN, 0, 5, 0, 0, 1, true));
+  L.push(ball(.125, .01, 1.7 + y, 0, SKIN, 0, 1.12, .95), box(.045, .06, .085, .1, 1.61 + y, 0, HAIR), ...headgear(state, y, lead));
+  if (K.fur) L.push(box(.1, .2, .5, -.13, 1.4 + y, 0, FUR), box(.3, .07, .2, 0, 1.47 + y, .22, FUR), box(.3, .07, .2, 0, 1.47 + y, -.22, FUR));                     // 毛皮披肩
+  if (K.cloak) L.push(box(.05, .95, .56, -.2, 1 + y, 0, pal.cloth, 0, -.13), box(.055, .06, .58, -.265, .54 + y, 0, pal.trim, 0, -.13));
+  const armPart = { thrust: P.armThrust, chop: P.armChop, sweep: P.armSweep, shoot: P.armShoot, none: 0 }[K.arm], two = K.arm === 'sweep' || K.arm === 'shoot';
+  const arm = (s, el, hd, part, bare) => { const sh = [0, SHOULDER + y, s * .27], e = [el[0], el[1] + y, el[2]], h = [hd[0], hd[1] + y, hd[2]]; L.push(rod(sh, e, .066, .054, bare ? SKIN : pal.cloth, part), rod(e, h, .052, .044, bare ? SKIN : A === 'none' ? pal.cloth : LEATHER, part), box(.085, .085, .085, h[0] + .02, h[1], h[2], SKIN, part)); };
+  for (const s of [-1, 1]) {                                                    // 披膊
+    if (A === 'none' || (K.bare && s > 0)) continue;
+    L.push(lit(box(A === 'hide' ? .26 : .2, .09, .17, 0, 1.455 + y, s * .255, plate, 0, 0, 0, s * .35), 1.3)); if (A === 'heavy') L.push(box(.19, .13, .05, 0, 1.36 + y, s * .33, plate, 0, 0, 0, s * .12), box(.2, .03, .055, 0, 1.29 + y, s * .34, pal.trim, 0, 0, 0, s * .12));
+  }
+  const W = K.weapon, off = seated || still ? 0 : P.armOff;
+  if (W === 'ji') { arm(1, [.06, 1.15, .3], [.27, 1.08, .32], armPart); L.push(...halberd(.3, .34, seated ? .25 + y : 0, (seated ? 2.75 : kind === 'ji' ? 3.2 : 2.95) + y, armPart)); }
+  else if (W === 'jian') { arm(1, [.02, 1.14, .31], [.26, 1.06, .33], armPart); L.push(...sword([.29, 1.08 + y, .33], .5, lead ? .9 : .78, armPart)); }
+  else if (W === 'long') { arm(1, [.1, 1.2, .3], [.3, 1.14, .07], armPart, true); arm(-1, [.1, 1.2, -.3], [.29, 1.1, -.05], armPart); L.push(...sword([.31, 1.12 + y, .01], .44, 1.2, armPart)); }
+  else if (W === 'nu' || W === 'bignu') { arm(1, [.05, 1.2, .3], [.3, 1.31, .1], armPart); arm(-1, [.2, 1.17, -.28], [.56, 1.29, -.05], armPart); L.push(...crossbow(armPart, W === 'bignu').map(o => (o.geo.translate(0, y, 0), o))); }
+  else if (W === 'bow') { arm(-1, [.3, 1.36, -.26], [.58, 1.42, -.12], armPart); arm(1, [.02, 1.3, .3], [.24, 1.42, .08], armPart); for (const s of [-1, 1]) L.push(box(.04, .56, .05, .57, 1.42 + y + s * .26, -.12, 0x5a2f18, armPart, s * .28)); L.push(box(.015, 1.04, .015, .5, 1.42 + y, -.12, 0xe8e0c8, armPart)); }
+  else { arm(1, [.05, 1.15, .28], [.3, 1.12, .12], 0); }
+  if (!two) {                                                                   // 另一隻手：持盾、握韁，或空著
+    if (K.shield) {
+      arm(-1, [.02, 1.15, -.3], [.24, 1.1, -.3], P.shield); const x = .34, z = -.3, c = 1.08 + y, S = P.shield;
+      if (K.shield === 'tall') { for (const [dz, ry, k] of [[-.16, .32, .8], [0, 0, 1], [.16, -.32, .8]]) L.push(lit(box(.05, .98, .18, x - Math.abs(dz) * .28, c, z + dz, pal.plate, S, 0, ry), k)); L.push(box(.06, .08, .5, x - .03, c + .505, z, pal.cloth, S), box(.06, .08, .5, x - .03, c - .505, z, pal.cloth, S), box(.07, .96, .05, x + .012, c, z, pal.cloth, S), ball(.07, x + .04, c + .02, z, BRONZE, S, 1, .5)); }
+      else if (K.shield === 'round') L.push(cyl(.37, .37, .04, x, c + .06, z, pal.dark, S, 8, Math.PI / 2), cyl(.3, .3, .05, x + .01, c + .06, z, pal.cloth, S, 8, Math.PI / 2), cyl(.09, .12, .07, x + .05, c + .06, z, BRONZE, S, 6, Math.PI / 2));
+      else L.push(box(.06, 1.08, .72, x, c - .02, z, 0x8a8558, S), box(.065, .09, .74, x + .005, c + .5, z, pal.dark, S), box(.065, .09, .74, x + .005, c - .54, z, pal.dark, S), box(.07, .9, .07, x + .01, c - .02, z - .2, pal.cloth, S), box(.07, .9, .07, x + .01, c - .02, z + .2, pal.cloth, S), ball(.09, x + .04, c, z, BRONZE, S, 1, .5));
+    } else if (seated) arm(-1, [.05, 1.15, -.28], [.3, 1.12, -.12], 0);
+    else arm(-1, [-.02, 1.14, -.3], [.13, .93, -.31], off);
+  }
+  if (K.quiver) L.push(box(.1, .42, .13, -.17, 1.02 + y, .2, LEATHER, 0, -.25), box(.07, .1, .1, -.22, 1.27 + y, .2, 0xe8e0c8, 0, -.25));
+  if (K.back) L.push(box(.06, .62, .06, -.2, 1.25 + y, 0, WOOD, 0, .3), box(.05, .05, .7, -.22, 1.45 + y, 0, 0x4a3020));                                           // 背上的弩
+  for (const o of L) {                                                          // 每個零件繞哪個關節轉
+    const p = o.part || 0; if (!p) continue;
+    if (p === P.legL || p === P.shinL) o.j = [0, HIP + y, -.105]; else if (p === P.legR || p === P.shinR) o.j = [0, HIP + y, .105];
+    else o.j = [0, SHOULDER + y, two ? 0 : p === P.armOff || p === P.shield ? -.27 : .27]; if (p === P.shinL || p === P.shinR) o.kd = HIP - KNEE;
+  }
   return L;
 }
 function horse(pal, coat) {
   const mane = 0x1d1512, L = [box(1.45, .58, .5, 0, 1.18, 0, coat), box(.5, .75, .3, .78, 1.55, 0, coat, 0, -.55), box(.55, .26, .24, 1.12, 1.92, 0, coat, 0, -.35), box(.42, .6, .08, .68, 1.75, 0, mane, 0, -.55), box(.12, .7, .14, -.8, 1.1, 0, mane, 0, -.3), box(.65, .1, .58, .02, 1.5, 0, pal.cloth), box(.12, .3, .54, .55, 1.25, 0, pal.trim)];
-  for (const z of [-.17, .17]) L.push(box(.16, .95, .15, .52, .47, z, coat, 4), box(.16, .95, .15, -.55, .47, z, coat, 5));
+  for (const z of [-.17, .17]) L.push({ ...box(.16, .95, .15, .52, .47, z, coat, z < 0 ? 4 : 5), j: [.52, 1, z] }, { ...box(.16, .95, .15, -.55, .47, z, coat, z < 0 ? 5 : 4), j: [-.55, 1, z] });
   return L;
 }
-const shift = (L, x, y, z) => (L.forEach(p => p.geo.translate(x, y, z)), L);
+const LEGS = new Set([PART.legL, PART.legR, PART.shinL, PART.shinR]);
+const shift = (L, x, y, z) => (L.forEach(p => { p.geo.translate(x, y, z); if (p.j) p.j = [p.j[0] + x, p.j[1] + y, p.j[2] + z]; }), L);
 /* 戰車：四馬並駕，車上三人：御者、弩手、持戟 */
-function chariot(pal) {
+function chariot(pal, state) {
   const L = []; for (const z of [-1.05, -.36, .36, 1.05]) L.push(...shift(horse(pal, z * z > 1 ? 0x4a2c1c : 0x6e4428).filter((_, i) => i !== 5), 2.75, 0, z));
   L.push(box(1.5, .14, 1.7, 0, .95, 0, WOOD), box(.1, .6, 1.7, .72, 1.25, 0, pal.cloth), box(1.4, .5, .1, 0, 1.2, .85, pal.cloth), box(1.4, .5, .1, 0, 1.2, -.85, pal.cloth), box(1.5, .1, .1, 0, 1.5, .86, pal.trim), box(1.5, .1, .1, 0, 1.5, -.86, pal.trim), box(3.2, .1, .12, 2.1, 1, 0, WOOD), box(.12, .1, 2.5, 3, 1.55, 0, pal.trim), cyl(.07, .07, 2.6, 0, .72, 0, BRONZE, 0, 5, 0, Math.PI / 2));
-  for (const z of [-1.12, 1.12]) { for (let a = 0; a < 6; a++) L.push(box(.08, 1.3, .06, 0, .72, z, 0x8a5c34, 6, a * Math.PI / 6)); for (let a = 0; a < 12; a++) { const g = new THREE.BoxGeometry(.4, .11, .12).translate(0, .68, 0).rotateZ(a * Math.PI / 6).translate(0, .72, z); L.push({ geo: g, color: 0x3a2418, part: 6 }); } }
-  const crew = (k, x, z) => shift(man(k, pal).filter(p => p.part !== 1 && p.part !== 2), x, .55, z); L.push(...crew('lead', .35, 0), ...crew('nu', -.2, -.5), ...crew('ji', -.25, .5)); return merge(L);
+  for (const z of [-1.12, 1.12]) { for (let a = 0; a < 6; a++) L.push({ ...box(.08, 1.3, .06, 0, .72, z, 0x8a5c34, 6, a * Math.PI / 6), j: [0, .72, z] }); for (let a = 0; a < 12; a++) { const g = new THREE.BoxGeometry(.4, .11, .12).translate(0, .68, 0).rotateZ(a * Math.PI / 6).translate(0, .72, z); L.push({ geo: g, color: 0x3a2418, part: 6, j: [0, .72, z] }); } }
+  const crew = (kind, x, z) => shift(man({ kind, pal, state, still: true }).map(p => (LEGS.has(p.part) ? { ...p, part: 0, j: null, kd: 0 } : p)), x, 1.02, z); L.push(...crew('driver', .35, 0), ...crew('nu', -.2, -.5), ...crew('ji', -.25, .5)); return merge(L);
 }
 function soldierGeo(type, state, lead) {
-  const pal = PAL[state], kind = { wunu: 'wuzu', jinnu: 'nu' }[type] || type;
-  if (type === 'che') return chariot(pal);
-  if (type === 'qi' || type === 'beidi' || type === 'qishe') return merge([...horse(pal, lead ? 0xe9e0d0 : { yan: 0xb9a68c, zhao: 0x8a5a30, wei: 0x5b3420, qin: 0x3a2a22 }[state] || 0x74492b), ...man(lead ? 'lead' : kind, pal, .78, true)]);
-  const L = man(kind, pal); if (type === 'jinnu') L.push(box(.08, .08, 1.7, .95, 1.5, 0, pal.trim, 3), cyl(.13, .27, .26, 0, 1.96, 0, pal.plate, 0, 7)); if (type === 'wunu') L.push(box(.1, .7, .1, -.38, 1.4, 0, WOOD, 0, .5), box(.08, .08, .8, -.42, 1.6, 0, 0x4a3020)); return merge(L);
+  const pal = PAL[state];
+  if (type === 'che') return chariot(pal, state);
+  if (type === 'qi' || type === 'beidi' || type === 'qishe') return merge([...horse(pal, lead ? 0xe9e0d0 : { yan: 0xb9a68c, zhao: 0x8a5a30, wei: 0x5b3420, qin: 0x3a2a22 }[state] || 0x74492b), ...man({ kind: type, pal, state, up: .65, seated: true, lead })]);
+  return merge(man({ kind: type, pal, state }));
 }
 /* 士兵動作在頂點著色器裡算：走路擺腿、出手前刺 */
 function soldierMaterial() {
@@ -81,7 +155,7 @@ function soldierMaterial() {
       .replace('#include <begin_vertex>', `vec3 transformed = position; float sw = sin(aAnim.x)*aAnim.y;
       if(aPart>.5&&aPart<1.5) transformed=turn(transformed,.86,sw); else if(aPart>1.5&&aPart<2.5) transformed=turn(transformed,.86,-sw);
       else if(aPart>2.5&&aPart<3.5){ transformed=turn(transformed,1.4,-aAnim.z*.55); transformed.x+=aAnim.z*.5; }
-      else if(aPart>3.5&&aPart<4.5) transformed=turn(transformed,1.,sw*1.2); else if(aPart>5.5) transformed=turn(transformed,.72,-aAnim.x*.7); else if(aPart>4.5) transformed=turn(transformed,1.,-sw*1.2);
+      else if(aPart>3.5&&aPart<4.5) transformed=turn(transformed,1.,sw*1.2); else if(aPart>5.5&&aPart<6.5) transformed=turn(transformed,.72,-aAnim.x*.7); else if(aPart>4.5) transformed=turn(transformed,1.,-sw*1.2);
       transformed.y += abs(cos(aAnim.x))*aAnim.y*.09;`);
   };
   return m;
