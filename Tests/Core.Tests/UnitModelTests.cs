@@ -182,6 +182,31 @@ namespace Zhanguo.Tests
         }
 
         /// <summary>弩兵近看要有弦和弩矢；檔案裡是裝好箭的樣子：弦的中間拉在後面，箭躺在弩身上。</summary>
+        /// <summary>銳士的劍要一眼看得出是劍，不是木棒：灰白的鋼、刃和脊明暗分明、劍身夠寬又收成尖、護手橫出來，遠看也一樣。長度要和待命的姿勢對得上。</summary>
+        [Test]
+        public void The_long_sword_of_qin_does_not_look_like_a_stick()
+        {
+            Idle.Limb arm = Idle.Great;
+            V3 wide = (new V3(0, 0, 1) - arm.A * arm.A.Z).Normalized;
+            foreach (MeshData m in Real("ruishi", "qin").Select(l => l[0]))
+            {
+                double Along(int i) => V3.Dot(m.P[i] - arm.G, arm.A);
+                double Side(int i) => 2 * Math.Abs(V3.Dot(m.P[i] - arm.G, wide));
+                double Light(int i) => m.C[i].R + m.C[i].G + m.C[i].B;
+                var sword = Enumerable.Range(0, m.P.Count / 3).Where(t => m.Part[t * 3] == Part.ArmSweep && m.Joint[t * 3].Knee > .5).ToList();
+                var blade = sword.Where(t => (Along(t * 3) + Along(t * 3 + 1) + Along(t * 3 + 2)) / 3 > Idle.Guard).SelectMany(t => new[] { t * 3, t * 3 + 1, t * 3 + 2 }).ToList();
+                var hilt = sword.SelectMany(t => new[] { t * 3, t * 3 + 1, t * 3 + 2 }).Except(blade).ToList();
+                Assert.That(blade.Max(Along), Is.EqualTo(arm.Tip).Within(.02), "握點到劍尖");
+                Assert.That(blade.Max(Side), Is.InRange(.065, .09), "劍身的寬度");
+                Assert.That(blade.Where(i => Along(i) > arm.Tip - .02).Max(Side), Is.LessThan(.01), "收成尖");
+                Assert.That(hilt.Max(Side), Is.GreaterThan(.12), "護手");
+                Assert.That(hilt.Max(Along), Is.LessThan(Idle.Guard + .005), "護手不能插進鞘口");
+                Assert.That(hilt.Min(Along), Is.LessThan(-.2), "雙手的柄");
+                Assert.That(blade.All(i => m.C[i].B >= m.C[i].R), "鋼不是木頭色或銅色");
+                Assert.That(blade.Max(Light), Is.GreaterThan(blade.Min(Light) * 1.8), "刃亮、脊暗");
+            }
+        }
+
         [TestCase("nu")] [TestCase("jinnu")]
         public void A_crossbow_has_its_string_and_bolt(string file)
         {

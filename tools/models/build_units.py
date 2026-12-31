@@ -45,35 +45,39 @@ class Piece:
 
 
 def load(folder, blend, names):
-    bpy.ops.wm.open_mainfile(filepath=os.path.join(folder, blend + '.blend'))
-    rig = next(o for o in bpy.data.objects if o.type == 'ARMATURE')
-    rig.data.pose_position = 'REST'
-    bpy.context.view_layer.update()
-    bones = {b.name: (rig.matrix_world @ b.head_local, b.parent.name if b.parent else None) for b in rig.data.bones}
-    out = []
-    for name in names:
-        o = bpy.data.objects[name]
-        me = o.data
-        me.calc_loop_triangles()
-        n, k = len(me.vertices), len(me.loop_triangles)
-        v, t, m, c = np.empty(n * 3), np.empty(k * 3, int), np.empty(k, int), np.empty(n * 4)
-        me.vertices.foreach_get('co', v)
-        me.loop_triangles.foreach_get('vertices', t)
-        me.loop_triangles.foreach_get('material_index', m)
-        me.color_attributes['Bake'].data.foreach_get('color', c)
-        mw = np.array(o.matrix_world)
-        v = v.reshape(-1, 3) @ mw[:3, :3].T + mw[:3, 3]
-        w = {}
-        if o.parent_type == 'BONE':
-            w[o.parent_bone] = np.ones(n)
-        else:
-            groups = [g.name for g in o.vertex_groups]
-            for i, q in enumerate(me.vertices):
-                for g in q.groups:
-                    if g.weight > .001:
-                        w.setdefault(groups[g.group], np.zeros(n))[i] = g.weight
-        out.append(Piece(name, v, t.reshape(-1, 3), m, [x.name for x in me.materials], c.reshape(-1, 4)[:, :3], w))
-    return bones, out
+    """有 <blend>_add.blend（後來才加的兵器、換過的臉，見 bake.py）就先從那裡拿，其餘的零件照舊從 <blend>.blend 拿"""
+    path, got = os.path.join(folder, blend), {}
+    for f in [path + '_add.blend'] * os.path.exists(path + '_add.blend') + [path + '.blend']:
+        bpy.ops.wm.open_mainfile(filepath=f)
+        rig = next(o for o in bpy.data.objects if o.type == 'ARMATURE')
+        rig.data.pose_position = 'REST'
+        bpy.context.view_layer.update()
+        bones = {b.name: (rig.matrix_world @ b.head_local, b.parent.name if b.parent else None) for b in rig.data.bones}
+        for name in names:
+            if name in got or name not in bpy.data.objects:
+                continue
+            o = bpy.data.objects[name]
+            me = o.data
+            me.calc_loop_triangles()
+            n, k = len(me.vertices), len(me.loop_triangles)
+            v, t, m, c = np.empty(n * 3), np.empty(k * 3, int), np.empty(k, int), np.empty(n * 4)
+            me.vertices.foreach_get('co', v)
+            me.loop_triangles.foreach_get('vertices', t)
+            me.loop_triangles.foreach_get('material_index', m)
+            me.color_attributes['Bake'].data.foreach_get('color', c)
+            mw = np.array(o.matrix_world)
+            v = v.reshape(-1, 3) @ mw[:3, :3].T + mw[:3, 3]
+            w = {}
+            if o.parent_type == 'BONE':
+                w[o.parent_bone] = np.ones(n)
+            else:
+                groups = [g.name for g in o.vertex_groups]
+                for i, q in enumerate(me.vertices):
+                    for g in q.groups:
+                        if g.weight > .001:
+                            w.setdefault(groups[g.group], np.zeros(n))[i] = g.weight
+            got[name] = Piece(name, v, t.reshape(-1, 3), m, [x.name for x in me.materials], c.reshape(-1, 4)[:, :3], w)
+    return bones, [got[n] for n in names]
 
 
 # ---------------------------------------------------------------- 姿勢（算法同原作 soldier_core.py）
@@ -294,7 +298,7 @@ def human_part(name, right, left, seated):
         if base == 'UpperArm' and side == 'L' and left == SHIELD:
             return BODY      # 盾只會平移，上臂和披膊留在肩上，肩膀才不會冒出一截袖子
         return left if side == 'L' else right
-    if base in ('Long_Sword', 'Sword_Hand', 'Long_Ji', 'Ge_Long', 'Spear', 'Ji_Halberd', 'Crossbow', 'Jin_Nu', 'Mao_Ying'):
+    if base in ('Long_Sword', 'Ruishi_Sword', 'Ruishi_Sword_Far', 'Sword_Hand', 'Long_Ji', 'Ge_Long', 'Spear', 'Ji_Halberd', 'Crossbow', 'Jin_Nu', 'Mao_Ying'):
         return right
     if base in ('Shield', 'Bow', 'Round'):
         return left
@@ -411,7 +415,7 @@ def person(folder, blend, names, pose, right=BODY, left=OFF, seated=False, move=
     return got, crown, {b: mv @ fk[b] @ bones[b][0] for b in ('prop.L', 'prop.R')}
 
 
-WEAPONS = {'Long_Sword', 'Ruishi_Sword', 'Sword_Hand', 'Ji_Halberd'}
+WEAPONS = {'Long_Sword', 'Ruishi_Sword', 'Ruishi_Sword_Far', 'Sword_Hand', 'Ji_Halberd'}
 REST_TOP = {'Helmet': 1.785, 'Hair': 1.80}
 
 
@@ -645,7 +649,7 @@ def make(unit, folder):
         recolor(got, HAN_COLOR)
         return got, []
     if unit == 'ruishi':      # 秦國銳士高辨識度版（qin_ruishi_hei），長鈹換成雙手長劍。束髮，不記頭頂
-        got, _, _ = person(folder, 'bu_zu', BUZU + SKIRT + SHOULDER + BRACER + ['Wrap.L', 'Wrap.R', 'Scabbard', 'Long_Sword'] + HEI, lambda b: hang(two_edge(stand(b)), 1), SWEEP, OFF, edit={'Long_Sword': lambda p: shorter(p, 1.12)})
+        got, _, _ = person(folder, 'bu_zu', BUZU + SKIRT + SHOULDER + BRACER + ['Wrap.L', 'Wrap.R', 'Ruishi_Scabbard', 'Ruishi_Scabbard_Far', 'Ruishi_Sword', 'Ruishi_Sword_Far'] + HEI, lambda b: hang(two_edge(stand(b)), 1), SWEEP, OFF)
         recolor(got, HEI_COLOR)
         return got, []
     if unit == 'qi':
@@ -774,8 +778,11 @@ def pheasant(got, source='JijiLanTails'):
         print(name, len(t), flush=True)
 
 
-WHOLE = {'TailNear', 'TailFar', 'Nu_String', 'Nu_Bolt', 'Box_Near', 'Box_Far'}      # 已經簡化好的，不再減面
-PAINT = {'chu_cloud': (.200, .018, .013), 'pheasant': (.330, .220, .105), 'pheasant_d': (.060, .036, .022)}      # 顏色直接給定的材質
+WHOLE = {'TailNear', 'TailFar', 'Nu_String', 'Nu_Bolt', 'Box_Near', 'Box_Far',
+         'Ruishi_Sword', 'Ruishi_Sword_Far', 'Ruishi_Scabbard', 'Ruishi_Scabbard_Far'}      # 已經簡化好的，不再減面
+PAINT = {'chu_cloud': (.200, .018, .013), 'pheasant': (.330, .220, .105), 'pheasant_d': (.060, .036, .022),
+         'rs_edge': (.500, .515, .535), 'rs_steel': (.185, .200, .225), 'rs_ridge': (.062, .070, .084), 'rs_far': (.330, .345, .370), 'rs_bronze': (.240, .152, .055),
+         'rs_cord': (.105, .013, .011), 'rs_grip': (.030, .018, .014), 'rs_lacq': (.026, .019, .019)}      # 顏色直接給定的材質；rs_ 是秦銳士的劍和鞘，和 art-source 的 ruishi_sword.py 同一組顏色
 CLOUD = (.062, 1.307, .046), (.050, 1.220, .036)      # 渦卷的 |x|、高度、半徑
 
 # ---------------------------------------------------------------- 減面
@@ -783,8 +790,8 @@ CLOUD = (.062, 1.307, .046), (.050, 1.220, .036)      # 渦卷的 |x|、高度�
 FOOT = [dict(tris=11000, face=4600, faces=3), dict(tris=3000, face=1300, faces=3), dict(tris=1180, face=70, faces=3)]
 MOUNT = [dict(tris=20000, face=4000, faces=3), dict(tris=5600, face=900, faces=3), dict(tris=2100, face=60, faces=3)]
 CAR = [dict(tris=29000, face=6000, faces=1), dict(tris=10000, face=1200, faces=1), dict(tris=3000, face=180, faces=1)]
-SKIP = [{'TailFar', 'TasselFar', 'Box_Far'}, {'TailFar', 'TasselNear', 'Box_Near', 'Reins', 'Harness', 'ZhaoTuft', 'JiangJade'},
-        {'TailNear', 'TasselNear', 'Box_Near', 'Nu_String', 'Nu_Bolt', 'JiangJade', 'JiangCuff', 'JiangBelt', 'WeiqiBelt', 'RuishiBelt', 'RuishiWrap', 'JinnuSash', 'JinnuGuard', 'YanTailTie', 'YanTack', 'YanBelt', 'Stirrup', 'Fur_YanTack', 'Fur_YanBootFur', 'JijiLanFlap_Front', 'JijiLanFlap_Back', 'ZhaoTuft', 'Fingers', 'Thumb', 'Quiver_Strap', 'Sword', 'Reins', 'QinBrow', 'Tack', 'WrapTail', 'Harness'}]
+SKIP = [{'TailFar', 'TasselFar', 'Box_Far', 'Ruishi_Sword_Far', 'Ruishi_Scabbard_Far'}, {'Ruishi_Sword', 'Ruishi_Scabbard', 'TailFar', 'TasselNear', 'Box_Near', 'Reins', 'Harness', 'ZhaoTuft', 'JiangJade'},
+        {'Ruishi_Sword', 'Ruishi_Scabbard', 'TailNear', 'TasselNear', 'Box_Near', 'Nu_String', 'Nu_Bolt', 'JiangJade', 'JiangCuff', 'JiangBelt', 'WeiqiBelt', 'RuishiBelt', 'RuishiWrap', 'JinnuSash', 'JinnuGuard', 'YanTailTie', 'YanTack', 'YanBelt', 'Stirrup', 'Fur_YanTack', 'Fur_YanBootFur', 'JijiLanFlap_Front', 'JijiLanFlap_Back', 'ZhaoTuft', 'Fingers', 'Thumb', 'Quiver_Strap', 'Sword', 'Reins', 'QinBrow', 'Tack', 'WrapTail', 'Harness'}]
 WEIGHT = [
     dict(RuishiHair=1.5, JinnuCap=1.6, YanCap=1.8, JiangCape=1.4, JiangCrest=1.4, Mao_Ying=1.4, Jin_Nu=1.5, Jin_Nu_Back=1.5, JijiLanHair=1.5, JijiLanCrown=1.4, ChuPlume=1.6, ChuAntlers=2, ChuCrest=1.5, Fingers=1.6, Thumb=1.5, Hand=1.2, Helmet=2, ZhaoCap=2, Long_Sword=2, Crossbow=1.5, Crossbow_Back=1.5, Horse=2.2, Tail=.6, Mane=.6, Foot=.7, Harness=1.6),
     dict(RuishiHair=1.6, JinnuCap=1.8, YanCap=2, Fur_YanCap=1.4, JiangCape=1.3, JiangCrest=1.4, Mao_Ying=1.6, Jin_Nu=1.5, Jin_Nu_Back=1.5, JijiLanHair=1.6, ChuPlume=1.4, ChuAntlers=2, Fingers=.35, Thumb=.3, Hand=.5, Helmet=2, Torso_Chest=1.4, ZhaoTorso=1.4, ZhaoCap=2, Long_Sword=1.6, Crossbow=1.5, Crossbow_Back=1.5, Horse=2.6, Tail=.5, Mane=.5, Foot=.5, Wrap=.6, Tack=.5, Hips_Belt=.5, RationBag=.4, Scabbard=.6, Wheel=3.4, Box=1.5),
