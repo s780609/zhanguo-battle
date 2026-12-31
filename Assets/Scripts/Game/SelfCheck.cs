@@ -95,6 +95,12 @@ namespace Zhanguo.Game
             }
             note = speed + dissolve;
             while (game.Veil.Busy) yield return null;      // 等切換畫面完全亮起來，截圖才看得清楚
+            // 待命：從正面近看一隊還沒動的短兵，每個人的姿勢都要不一樣
+            Unit rest = game.Mine.First(u => u.Type == "dao");
+            Man post = rest.Men[rest.Files / 2];
+            game.Look(post.X, post.Z, 5, Math.PI);
+            yield return new WaitForSecondsRealtime(.6f);
+            yield return Shot("14-idle");
             // 目的地的框和箭頭
             var some = game.Mine.Where(u => u.General == null).Take(4).ToList();
             game.Only(some);
@@ -187,12 +193,12 @@ namespace Zhanguo.Game
             Core.Campaign.Host mine = w.HostsOf("qin").First();
             game.PickHost(mine.Id);
             yield return Settle(game.Bird.X + 60, game.Bird.Z, 330, 0);
-            yield return Shot("10-realm");
+            yield return Shot("20-realm");
             game.PickNone();
             yield return Settle(735, 785, 110, .5);
-            yield return Shot("11-pass");
+            yield return Shot("21-pass");
             yield return Settle(1000, 720, 1300, 0);
-            yield return Shot("12-states");
+            yield return Shot("22-states");
             Core.Campaign.Town home = w.TownAt(mine);
             game.PickTown(home.Place);
             int gold = w.Of("qin").Gold;
@@ -200,16 +206,16 @@ namespace Zhanguo.Game
             yield return Settle(game.Bird.X, game.Bird.Z, 330, 0);
             game.See(mine.Cell);
             yield return new WaitForSecondsRealtime(1.5f);
-            yield return Shot("13-town");
+            yield return Shot("23-town");
             game.Did(w.Declare("qin", "wei"));
-            string Others() => string.Join(" ", w.Hosts.Where(h => h.Realm != "qin").Select(h => $"{h.Id}:{h.Cell}"));
+            string Others() => string.Join(" ", w.Hosts.Where(h => h.Realm != "qin").Select(h => $"{h.Id}:{h.Cell}:{h.Troops.Count}"));
             string stood = Others();
             int waited = 0;
             clock.Restart();
             game.EndSeason();
             for (; game.Thinking; waited++) yield return null;
             note += $"\n各國行動一季 {clock.Elapsed.TotalSeconds:F1} 秒，{waited} 格";
-            if (Others() == stood) Fail("過了一季，別國的軍隊都沒有動");
+            if (Others() == stood) Fail("過了一季，別國的軍隊沒有動也沒有招兵");
             if (w.Season != 1) Fail($"過了一季，季數卻是 {w.Season}");
             game.Hud.CloseSheet();
             // 把魏軍搬到秦軍旁邊，看交戰的表單，再真的打進去
@@ -222,7 +228,7 @@ namespace Zhanguo.Game
             for (float t = 0; t < 10 && game.Asked == null; t += Time.unscaledDeltaTime) yield return null;
             if (game.Asked == null) { Fail("交戰沒有跳出來問"); yield break; }
             yield return new WaitForSecondsRealtime(2);
-            yield return Shot("14-clash");
+            yield return Shot("24-clash");
             int men = mine.Troops.Sum(t => t.N);
             game.FightClash();
             while (game.Phase != Phase.Play || game.Veil.Busy) yield return null;
@@ -233,7 +239,7 @@ namespace Zhanguo.Game
             for (float t = 0; t < 90 && game.Phase != Phase.End; t += Time.unscaledDeltaTime) yield return null;
             if (game.Phase != Phase.End) { Fail("打完了卻沒有出現戰果"); yield break; }
             yield return new WaitForSecondsRealtime(1);
-            yield return Shot("15-result");
+            yield return Shot("25-result");
             if (w.Find(mine.Id) is Core.Campaign.Host back && back.Troops.Sum(t => t.N) >= men) Fail("打完一場，人數沒有變少");
             game.Hud.PressBack();
             while (!game.OnMap || game.Veil.Busy) yield return null;

@@ -131,6 +131,24 @@ namespace Zhanguo.Tests
             Assert.That(Tangled(us), Is.LessThan(.05));
         }
 
+        /// <summary>隨機挑地點一隊一隊派過去，一半貼著邊或角：落點都不疊、不出界。只測固定幾個地點，看不出會不會疊。</summary>
+        [Test]
+        public void Units_sent_one_by_one_anywhere_never_share_a_spot([Values("plain", "pass", "river")] string ground)
+        {
+            for (int i = 0; i < 40; i++)
+            {
+                var r = new Random(9000 + i);
+                Battle w = Quiet(i + 1, null, null, "wei", "qin", $"{ground}:{100 + i}");
+                Bounds2 b = w.Sc.Bounds;
+                double x = b.X0 + (b.X1 - b.X0) * r.NextDouble(), z = b.Z0 + (b.Z1 - b.Z0) * r.NextDouble();
+                if (i % 2 == 1) { x = r.Next(2) == 0 ? b.X0 + 3 : b.X1 - 3; if (i % 4 == 1) z = r.Next(2) == 0 ? b.Z0 + 3 : b.Z1 - 3; }
+                List<Unit> us = w.Units.Where(u => u.Side == 0).OrderBy(_ => r.Next()).Take(4 + r.Next(5)).ToList();
+                Clear(w, us.ToArray());
+                foreach (Unit u in us) Orders.Move(w, new List<Unit> { u }, x, z, false);
+                AssertApart(w, us, $"{ground}:{100 + i} 點 ({x:0},{z:0})");
+            }
+        }
+
         /// <summary>前面幾隊把位置排滿，後來的不能在兩隊之間推來推去，最後落在別人身上。</summary>
         [Test]
         public void A_fifth_unit_finds_a_free_spot_instead_of_bouncing([Values("pass:2", "pass:7", "plain")] string map)
@@ -153,6 +171,25 @@ namespace Zhanguo.Tests
             for (int i = 0; i < 4; i++) Put(us[i], b.X1 - 6 - i, b.Z1 - 6 - i, -Math.PI / 2);
             Run(w, 60);
             AssertApart(w, us, "疊在角落");
+        }
+
+        /// <summary>點在河邊的陸地上，後來的隊伍讓開時不能被推進深水。</summary>
+        [Test]
+        public void Units_sent_to_the_river_bank_are_not_pushed_into_deep_water([Values(101, 104, 115)] int seed)
+        {
+            Battle w = Quiet(6, Many, Many, "wei", "qin", $"river:{seed}");
+            List<Unit> us = Foot(w, 0).Take(6).ToList();
+            int tried = 0;
+            for (double x = -200; x <= 200; x += 40)
+            {
+                double mid = w.Map.River(x);
+                if (w.Map.Deep(x, mid) < .9) continue;      // 淺灘
+                tried++;
+                foreach (Unit u in us) Orders.Move(w, new List<Unit> { u }, x, mid + 12, false);
+                AssertApart(w, us, $"x = {x}");
+                foreach (Unit u in us) Assert.That(w.Map.Deep(u.Goal.Value.X, u.Goal.Value.Z), Is.LessThan(.31), $"x = {x}：{u.Name}的落點在深水");
+            }
+            Assert.That(tried, Is.GreaterThan(3));
         }
 
         /// <summary>騎兵衝過自己人旁邊不受這條規則影響：該撞的還是撞。</summary>

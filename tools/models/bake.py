@@ -1,10 +1,13 @@
 """第一步：把 Blender 原始檔的底色烘到頂點（顏色屬性 Bake），另存一份，之後各兵種都從這份轉。
 
-用法：python bake.py <原始檔.blend> <輸出.blend>
+用法：python bake.py <原始檔.blend> <輸出.blend> [零件名稱的開頭 ...]
 需要 Python 3.13 和 bpy：pip install bpy==5.3.1 numpy
 
 底色裡有環境遮蔽（四公分內有東西就變暗）。原始檔把所有兵種的零件和八顆頭都放在同一個位置，全部打開會互相遮暗，
 多做一個兵種，舊兵種就跟著變色。所以每個零件只和同一個兵種身上的東西一起烘，頭只算自己。
+
+後面寫了零件名稱的開頭，就只烘那些零件，輸出檔也只留它們：後來才加的兵器、換過的臉存成 <原始檔>_add.blend，
+和原本烘好的檔放在一起，build_units.py 會先用這一份，其他零件的顏色一點都不會變。
 """
 import json
 import os
@@ -12,7 +15,7 @@ import sys
 
 import bpy
 
-SRC, OUT = sys.argv[-2], sys.argv[-1]
+SRC, OUT, *ONLY = sys.argv[1:]
 bpy.ops.wm.open_mainfile(filepath=SRC)
 sc = bpy.context.scene
 sc.render.engine, sc.cycles.device, sc.cycles.samples = 'CYCLES', 'CPU', 4
@@ -42,7 +45,8 @@ def worn(o):
     return {n for n in next((u for u in units if o.name in u), ()) if not n.startswith('Head_')} | {o.name}
 
 
-for o in parts:
+todo = [o for o in parts if not ONLY or o.name.startswith(tuple(ONLY))]
+for o in todo:
     near = worn(o)
     for x in parts:
         x.hide_render = x.hide_viewport = x.name not in near
@@ -56,5 +60,8 @@ for o in parts:
     bpy.ops.object.bake(type='EMIT', target='VERTEX_COLORS')
     print('烘好', o.name, flush=True)
 for o in parts:      # 全部打開再存：隱藏的零件下次開檔不會跟著骨頭擺，會停在原點
-    o.hide_render = o.hide_viewport = False
+    if o in todo:
+        o.hide_render = o.hide_viewport = False
+    else:
+        bpy.data.objects.remove(o)
 bpy.ops.wm.save_as_mainfile(filepath=OUT, compress=True)

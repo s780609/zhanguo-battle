@@ -28,6 +28,16 @@ python tools/models/build_units.py --faces <烘好的資料夾> Assets/Resources
 python tools/wuzu/build_wuzu.py --faces art-source/warring-states/wei_wuzu.blend Assets/Resources/Art/wuzu.bytes
 ```
 
+後來才加的零件（新兵器、換過的臉）也不必整份重烘：`bake.py` 後面寫零件名稱的開頭，只烘那幾個，存成 `<原始檔>_add.blend`，和原本烘好的檔放在一起。`build_units.py` 會先用這一份，其餘零件照舊，衣甲的顏色就不會變。遊戲裡銳士、弩兵、勁弩的身體是用提交 `86dfc3f` 的 `bu_zu.blend` 配 `fe3623a` 的 `bake.py` 烘的，拿新版重烘，衣甲會淡一些。銳士的長劍就是這樣加的：
+
+```bash
+python tools/models/bake.py art-source/warring-states/bu_zu.blend <烘好的資料夾>/bu_zu_add.blend Head_ Ruishi_
+```
+
+```bash
+python tools/models/build_units.py <烘好的資料夾> Assets/Resources/Art ruishi
+```
+
 箭和弩矢是另一支程式，只換格式和減面，不改形狀（`arrow` 給騎射的弓，`bolt` 給弩）：
 
 ```bash
@@ -50,7 +60,7 @@ python tools/models/build_arrows.py <烘好的資料夾> Assets/Resources/Art
 | `dao` | 短兵 | 步卒的身體、冑，秦長劍縮短 | 7 |
 | `dun` | 盾兵 | 步卒＋披膊、長盾 | 7，盾 14 |
 | `nu` | 弩兵 | 步卒＋髮髻、弩、箭箙 | 25–29 |
-| `ruishi` | 銳士（秦） | 秦國銳士高辨識度版整套（`qin_ruishi_hei`），長鈹換成雙手長劍（規則是短兵）；黑甲朱繩是本色，袍褲照國家染；束髮、高領 | 8 |
+| `ruishi` | 銳士（秦） | 秦國銳士高辨識度版整套（`qin_ruishi_hei`），長鈹換成專屬的雙手長劍 `Ruishi_Sword` 和鞘 `Ruishi_Scabbard`（規則是短兵）；黑甲朱繩是本色，袍褲照國家染；束髮、高領 | 8 |
 | `xijia` | 犀甲（楚） | 楚國犀甲兵整套（`chu_xijia`），鉞戟換成劍和加大的盾；黑漆、鎏金、朱漆是本色不染，衣褲照國家染；自己有鹿角和長羽，不記頭頂 | 7，盾 14 |
 | `jiji` | 技擊（齊） | 齊國技擊藍袍版整套（`qi_jiji_lan`），短戟換成劍和自製圓盾；袍、褲照國家染，紅袖、紅領、頭帶、小冠、雉尾是本色；不記頭頂。雉尾照原作的段落連成帶子，不用 Decimate | 7，盾 14 |
 | `jinnu` | 勁弩（韓） | 韓國勁弩整套（`han_jinnu`），用原作的強弩；自己有平頂皮弁 | 25–29 |
@@ -67,6 +77,8 @@ python tools/models/build_arrows.py <烘好的資料夾> Assets/Resources/Art
 馬背上的布是獨立零件（`HarnessPad`、`SaddlePad`），底下的馬身已經挖空，每一級都要放，漏掉馬背會有洞。車廂近看用 `Box_Near`、中遠用 `Box_Far`，都是簡化好的，不再減面；細藤編的 `Box` 有兩萬多面，減面後會碎，不用。
 
 `nublade`、`jinnublade` 要和 `nu`、`jinnu` 用同一份烘好的檔轉、配同一組臉（`FACES`），不然拔劍的那一刻衣甲會變色、人會換臉。
+
+銳士原本借用秦長劍，銅色、又細又薄，看起來像木棒，所以另做一把：冷白的刃、中灰的劍面、深色的脊，銅護手橫出 14 公分。形狀寫在 `art-source/warring-states/ruishi_sword.py`，本來就是低面數，轉檔時不減面（`WHOLE`），16 公尺外換成 `Ruishi_Sword_Far`、`Ruishi_Scabbard_Far`；顏色直接寫在 `PAINT`，不看烘的底色。握點到劍尖 1.0 公尺、護手在握點前 8 公分以內，是照待命的姿勢做的，要改長度得連 `Idle.Great.Tip`、`Idle.Guard` 一起改。
 
 短兵原作沒有專屬模型，是用現有零件組的；之後有專屬零件，改 `build_units.py` 的 `make` 就好。
 
@@ -138,7 +150,9 @@ python tools/models/build_arrows.py <烘好的資料夾> Assets/Resources/Art
 
 步兵跑步時每個零件另有一套動作，見 `Strides.cs` 和著色器的 `ZgRun`：手臂在肩下 0.3 公尺彎肘，身體 0.95 公尺以下（袍子下襬）會被抬起的大腿頂開，所以這些地方要有足夠的橫向切線。
 
-- 「膝蓋距離」是關節到膝蓋的垂直距離（公尺），11、12、15、16 要填；14 的左前臂填 1（和盾區分用）；其他填 0。
+待命的姿勢（`Idle.cs`、著色器 `ZgIdle`）照右手和左手的肩、肘、腕、握點，劍身方向，劍鞘口的位置反算，這些數字寫在 `Idle.Blade`、`Great`、`Pole`、`Ge`、`Left`、`Mouth`。改了 `build_units.py` 的姿勢或換了劍鞘，要一起改。
+
+- 「膝蓋距離」是關節到膝蓋的垂直距離（公尺），11、12、15、16 要填；14 的左前臂填 1（和盾區分用）；步兵 3、7、8 的兵器填 1（和手區分用，待命時劍會垂下、收進鞘）；其他填 0。
 - 「左」是 z 為負的那一邊。
 - 騎馬的人腿不動，用 0；騎馬的步幅由著色器處理。
 - 一整條手臂連武器一起轉，手肘不會彎，所以手和武器要屬於同一個編號。步弩兵例外：25 到 29 只在瞄準、裝填時分開動（著色器的 `ZgReload`），其他時候全部當作 9。
