@@ -103,6 +103,58 @@ namespace Zhanguo.Tests
             Assert.That(M.Hyp(us[0].Cx - x, us[0].Cz - z), Is.LessThan(.3), "讓開了就停，不會一直漂");
         }
 
+        /// <summary>落點兩兩不重疊，隊心也在界內。</summary>
+        private static void AssertApart(Battle w, List<Unit> us, string when)
+        {
+            Goal At(Unit u) => u.Goal ?? new Goal(u.X, u.Z, u.A);
+            for (int i = 0; i < us.Count; i++)
+            {
+                Assert.That(w.Sc.Bounds.Outside(At(us[i]).X, At(us[i]).Z), Is.LessThan(-3.9), $"{when}：第 {i + 1} 隊的落點出界");
+                for (int j = 0; j < i; j++)
+                    Assert.That(Battle.Overlap(us[i], At(us[i]), us[j], At(us[j]), 0, out _, out _, out double deep) && deep > .4, Is.False, $"{when}：第 {j + 1} 隊和第 {i + 1} 隊疊在一起 {deep:0.0} 公尺");
+            }
+        }
+
+        /// <summary>一隊一隊派到地圖角落或邊上：都要在界內，也不能疊在一起。</summary>
+        [Test]
+        public void Units_sent_to_the_edge_of_the_map_stay_inside_and_apart([Values(true, false)] bool corner)
+        {
+            Battle w = Quiet(6, Many, Many);
+            List<Unit> us = Foot(w, 0).Take(5).ToList();
+            Clear(w, us.ToArray());
+            Bounds2 b = w.Sc.Bounds;
+            for (int i = 0; i < 5; i++) Put(us[i], b.X1 - 70 + i * 16, corner ? b.Z1 - 50 : 40, 0);
+            foreach (Unit u in us) Orders.Move(w, new List<Unit> { u }, b.X1 - 3, corner ? b.Z1 - 3 : 0, false);
+            AssertApart(w, us, "下令");
+            Run(w, 60);
+            AssertApart(w, us, "到了以後");
+            Assert.That(Tangled(us), Is.LessThan(.05));
+        }
+
+        /// <summary>前面幾隊把位置排滿，後來的不能在兩隊之間推來推去，最後落在別人身上。</summary>
+        [Test]
+        public void A_fifth_unit_finds_a_free_spot_instead_of_bouncing([Values("pass:2", "pass:7", "plain")] string map)
+        {
+            var mix = new Dictionary<string, int> { ["ji"] = 3, ["dao"] = 2, ["dun"] = 1, ["nu"] = 1, ["qi"] = 1, ["che"] = 1 };
+            Battle w = Quiet(6, mix, mix, "wei", "qin", map);
+            List<Unit> us = Foot(w, 0).Take(5).ToList();
+            foreach (Unit u in us) Orders.Move(w, new List<Unit> { u }, 60, 0, false);
+            AssertApart(w, us, map);
+            foreach (Unit u in us) Assert.That(M.Hyp(u.Goal.Value.X - 60, u.Goal.Value.Z), Is.LessThan(45), "也不能跑太遠");
+        }
+
+        [Test]
+        public void Units_resting_on_top_of_each_other_in_a_corner_spread_inwards()
+        {
+            Battle w = Quiet(6, Many, Many);
+            List<Unit> us = Foot(w, 0).Take(4).ToList();
+            Clear(w, us.ToArray());
+            Bounds2 b = w.Sc.Bounds;
+            for (int i = 0; i < 4; i++) Put(us[i], b.X1 - 6 - i, b.Z1 - 6 - i, -Math.PI / 2);
+            Run(w, 60);
+            AssertApart(w, us, "疊在角落");
+        }
+
         /// <summary>騎兵衝過自己人旁邊不受這條規則影響：該撞的還是撞。</summary>
         [Test]
         public void Passing_through_resting_friends_is_still_allowed()
