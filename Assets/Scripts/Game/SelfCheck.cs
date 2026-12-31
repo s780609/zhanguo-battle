@@ -71,26 +71,47 @@ namespace Zhanguo.Game
         /// <summary>自由會戰：選單、編制、換地圖、下令、打一小段。</summary>
         private IEnumerator Battle()
         {
-            while (!game.Hud.Unfurled || game.Hud.Dissolving) yield return null;
+            IEnumerator Unfurled() { while (!game.Hud.Unfurled || game.Hud.Dissolving) yield return null; }
+            yield return Unfurled();
             yield return Shot("1-menu");
-            game.Hud.Next(); game.Hud.Next();
+            //試看開始
+            Screen.SetResolution(1024, 576, false);
+            yield return new WaitForSecondsRealtime(1.5f);
+            game.Hud.Next(); game.Hud.Next(); game.Hud.Next();
+            yield return new WaitForSecondsRealtime(.5f);
+            yield return Shot("90-wide");
+            game.Skip(14.05);
             yield return new WaitForSecondsRealtime(.6f);
-            yield return Shot("90-hover");
-            foreach (double t in new[] { 6.5, 12, 14.05, 20, 26 })
-            {
-                game.Skip(t);
-                yield return new WaitForSecondsRealtime(.2f);
-                while (game.Hud.Dissolving) yield return null;
-                yield return Shot("9" + (1 + (int)(t / 6)) + "-film" + (int)t);
-            }
-            game.Hud.ShowStory();
-            yield return new WaitForSecondsRealtime(.6f);      // 舊的收起來、新的攤到一半
-            yield return Shot("17-unroll");
-            while (!game.Hud.Unfurled || game.Hud.Dissolving) yield return null;
-            yield return Shot("18-story");
-            game.Hud.ShowHowTo();
+            yield return Shot("91-cut");
+            yield return new WaitForSecondsRealtime(.2f);
+            while (game.Hud.Dissolving) yield return null;
+            game.Skip(18);
+            yield return new WaitForSecondsRealtime(.2f);
+            yield return Shot("92-wide2");
+            Screen.SetResolution(1600, 900, false);
+            yield return new WaitForSecondsRealtime(1.5f);
+            //試看結束
+            game.Hud.Press("keys");
             yield return new WaitForSecondsRealtime(1);
             yield return Shot("19-keys");
+            game.Hud.Menu();
+            yield return Unfurled();
+            game.Hud.Press("maling");
+            yield return new WaitForSecondsRealtime(.6f);      // 舊的收起來、新的攤到一半
+            yield return Shot("17-unroll");
+            yield return Unfurled();
+            yield return Shot("18-story");
+            // 開始埋伏要換成新的一場，不是背景短片裡走到一半的那場；打到一半回主選單，短片要重新開始
+            Core.Battle film = game.W;
+            game.Hud.Press("ambush");
+            while (game.Phase != Phase.Play || game.Veil.Busy) yield return null;
+            if (game.W == film || game.Filming || game.Scen.Field) Fail("按了開始埋伏，打的還是背景短片");
+            yield return new WaitForSecondsRealtime(2);
+            yield return Shot("26-ambush");
+            game.Hud.Menu();
+            while (game.Loading) yield return null;
+            yield return Unfurled();
+            if (!game.Filming) Fail("回主選單以後背景短片沒有放");
             if (game.Sounds.Missing.Count > 0) Fail("音效沒有打包進去：" + string.Join("、", game.Sounds.Missing));
             game.Hud.Fresh();
             while (game.Loading || game.Hud.Dissolving) yield return null;

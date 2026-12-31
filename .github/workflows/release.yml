@@ -109,7 +109,7 @@ jobs:
     strategy:
       matrix:
         include:      # 兩份同時跑，shots 是至少要有幾張截圖
-          - { part: battle, shots: 18 }
+          - { part: battle, shots: 19 }
           - { part: realm, shots: 6 }
     steps:
       - uses: actions/download-artifact@v8

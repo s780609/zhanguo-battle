@@ -173,6 +173,9 @@ namespace Zhanguo.Game
         /// <summary>選現在這支。</summary>
         public void Enter() { if (picked != null) Choose(picked); }
 
+        /// <summary>按下寫著這一項的那支。</summary>
+        public void Press(string id) => Choose(reeds.First(r => r.Strip.Id == id));
+
         /* ---- 簡 ---- */
 
         private void Lay((string Id, Action Do)[] strips)

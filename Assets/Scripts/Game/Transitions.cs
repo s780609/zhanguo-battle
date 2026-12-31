@@ -102,9 +102,8 @@ namespace Zhanguo.Game
         /// <summary>主選單攤著竹簡，而且全攤開了。自動檢查用。</summary>
         internal bool Unfurled => scroll != null && scroll.Open;
 
-        /// <summary>自動檢查用：主選單的其他兩頁。</summary>
-        internal void ShowStory() => Story();
-        internal void ShowHowTo() => HowTo();
+        /// <summary>自動檢查用：按下竹簡上的這一支，和滑鼠點一樣。</summary>
+        internal void Press(string id) => scroll.Press(id);
         internal void Next() => scroll?.Move(1);
 
         /// <summary>主選單的鍵盤：左右換一支簡，Enter 選，Esc 回上一頁。</summary>
