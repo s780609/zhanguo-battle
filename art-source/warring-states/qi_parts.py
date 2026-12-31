@@ -1,6 +1,6 @@
 # 齊國技擊的零件 —— 由 build_bu_zu.py 以 exec 載入 (接在趙國零件之後, 用自己的亂數, 不影響前面零件的形狀)
 #   身體、甲、冑、披膊、箭箙、行縢、草鞋都沿用灰綠袍系列; 袍褲用換色版 (core.PALETTES['qi']): 絳紅的袍、藍灰的領與下襬、玄色的褲
-#   JijiPlume  盔頂的銅管與三根雉尾      JijiPouch  右前腰的皮囊      JijiBow  斜掛在背後的弓 (和箭箙綁在一起)
+#   JijiPlume  盔頂的銅管與三根雉尾      JijiPouch  右前腰的皮囊      JijiBow  背在背後的弓 (綁在 quiver 骨)
 #   Ji_Cross   十字戟 (矛頭 + 橫出的戈援與內), 掛在 prop.R
 QR = random.Random(131)
 mat('qi_robe', (0.215, 0.030, 0.030), 0.95)       # 絳紅麻袍
@@ -16,7 +16,7 @@ loft(P, [(0, HY, 1.781, 0.0078, 0.0078), (0, HY + 0.002, 1.790, 0.0086, 0.0086),
          (0, HY + 0.007, 1.810, 0.0102, 0.0102), (0, HY + 0.008, 1.813, 0.0090, 0.0090)], 'bronze', seg=10, M=HM)       # 插羽的銅管
 
 
-def feather(P, base, d0, bend, length, width, face, n=20):
+def feather(P, base, d0, bend, length, width, face, n=20, mats=('feather', 'quill')):
     """一根羽毛: 羽片是一條兩頭尖的薄帶, 中間一根羽軸; face = 羽片朝哪一面 (世界方向)"""
     pts, q, d = [], Vector(base), Vector(d0).normalized()
     for i in range(n + 1):
@@ -30,8 +30,8 @@ def feather(P, base, d0, bend, length, width, face, n=20):
         vane.append((0.0007, max(w * min(1.0, (1 - t) / 0.06) ** 0.6, 0.0012)))
         rach.append(0.0016 * (1 - 0.75 * t))
     nr = [Vector(face)] * (n + 1)
-    tube(P, pts, vane, 'feather', seg=6, normals=nr, smooth=False)
-    tube(P, [p_ + Vector(face) * 0.0004 for p_ in pts[:-1]], rach[:-1], 'quill', seg=5)
+    tube(P, pts, vane, mats[0], seg=6, normals=nr, smooth=False)
+    tube(P, [p_ + Vector(face) * 0.0004 for p_ in pts[:-1]], rach[:-1], mats[1], seg=5)
 
 
 F0 = HM @ Vector((0, HY + 0.007, 1.808))
@@ -60,17 +60,15 @@ for sx in (-0.020, 0.020):                                                      
     tube(P, [MP @ Vector((sx, 0.004, 0.036)), MP @ Vector((sx, -0.002, 0.060)), MP @ Vector((sx, -0.004, 0.092))],
          [(0.0020, 0.0075)] * 3, 'leather_dark', seg=6, normals=[MP.to_3x3() @ Vector((0, 1, 0))] * 3)
 
-# --- 斜掛在背後的弓: 和箭箙綁在一起, 弦朝右下 ---
-P = part('JijiBow', 'hips', 'Gear')
-_bz = Vector((-0.62, 0.10, 0.78)).normalized()
-MBW = frame(Vector((-0.118, 0.262, 0.955)), _bz, (0.10, 1.0, 0.0))
+# --- 背在背後的弓: 貼著背、略斜, 上梢在右肩後, 下梢在左臀後, 整張弓都在身體輪廓之內 ---
+P = part('JijiBow', 'quiver', 'Gear')                                                                 # 綁在 quiver 骨 (chest 的子骨), 跟著上身動
+_bz = Vector((-0.30, 0.0, 0.954)).normalized()
+MBW = frame(Vector((0.0, 0.218, 1.26)), _bz, (0.10, 1.0, 0.0))
 bow(P, MBW, length=1.18)
-for t in (0.18, 0.50):                                                                                # 把弓綁在箭箙上的兩道皮繩
-    q = QT.lerp(QB, t)
-    b_ = MBW @ Vector((0, 0.0, (q - MBW.translation).dot(_bz)))
-    tube(P, [q + Vector((0.030, 0.030, 0.0)), q.lerp(b_, 0.5) + Vector((0.0, 0.040, 0.004)), b_ + Vector((0.0, 0.020, 0.0)),
-             b_ + Vector((-0.016, 0.0, -0.004)), q.lerp(b_, 0.5) + Vector((-0.020, 0.0, -0.006)), q + Vector((-0.030, 0.020, -0.004))],
-         0.0026, 'leather_dark', seg=5)
+for dz in (-0.10, 0.10):                                                                              # 把弓繫在背帶上的兩道皮繩
+    c_ = MBW.translation + _bz * dz
+    tube(P, [c_ + Vector((0.0, -0.066, 0.0)), c_ + Vector((0.017, -0.020, 0.0)), c_ + Vector((0.015, 0.017, 0.0)), c_ + Vector((-0.015, 0.017, 0.0)),
+             c_ + Vector((-0.017, -0.020, 0.0)), c_ + Vector((0.0, -0.066, 0.0))], 0.0026, 'leather_dark', seg=5)
 
 # --- 十字戟 ---
 P = part('Ji_Cross', 'prop.R', 'Weapons')

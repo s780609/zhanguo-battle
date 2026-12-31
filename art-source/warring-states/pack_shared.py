@@ -1,7 +1,7 @@
 """同一系列的兵種共用一個 .bin: 把幾個 .gltf 的緩衝區合併, 內容相同的資料 (同一件甲、同一雙手、同一套動作) 只存一份。
 用法:  python pack_shared.py            (不需要 Blender; 在 build_*.py 和 make_lod.py 之後跑)
 
-    nu_bing / gong_bing / chang_ji / dun_bing / qin_ruishi / zhong_qibing / zhao_qishe / qi_jiji .gltf  ->  bu_zu.bin
+    nu_bing / gong_bing / chang_ji / dun_bing / qin_ruishi / zhong_qibing / zhao_qishe / qi_jiji / chu_xijia .gltf  ->  bu_zu.bin
     ji_bing / che_bing .gltf                                                    ->  ji_che.bin
     lod/ 底下同樣的兩組, 每一級各一個 (bu_zu_lod1.bin ...)
 
@@ -10,7 +10,7 @@
 import json, os, hashlib, glob
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-GROUPS = {'bu_zu': ['nu_bing', 'gong_bing', 'chang_ji', 'dun_bing', 'qin_ruishi', 'zhong_qibing', 'zhao_qishe', 'qi_jiji'],
+GROUPS = {'bu_zu': ['nu_bing', 'gong_bing', 'chang_ji', 'dun_bing', 'qin_ruishi', 'zhong_qibing', 'zhao_qishe', 'qi_jiji', 'chu_xijia'],
           'ji_che': ['ji_bing', 'che_bing']}
 
 

@@ -666,25 +666,31 @@ ribbon(P, strap, [MSH.to_3x3() @ Vector((0, 0, -1))] * 5, 0.036, 0.004, 'leather
 
 exec(open(os.path.join(OUT_DIR, 'zhao_parts.py'), encoding='utf-8').read())       # 趙國胡服騎射的零件 (Zhao*)
 exec(open(os.path.join(OUT_DIR, 'qi_parts.py'), encoding='utf-8').read())         # 齊國技擊的零件 (Jiji*, Ji_Cross) 與換色表
+exec(open(os.path.join(OUT_DIR, 'chu_parts.py'), encoding='utf-8').read())        # 楚國犀甲兵的零件 (Chu*, Ji_Yue) 與換色表
 exec(open(os.path.join(OUT_DIR, 'projectiles.py'), encoding='utf-8').read())      # 獨立的箭與弩矢 (Arrow, Bolt)
 
 # ----------------------------------------------------------------------------
 # 兵種組成
 # ----------------------------------------------------------------------------
-OPTIONAL = ('Hair', 'Helmet', 'Pauldron', 'Quiver', 'Qin', 'Cav', 'Zhao', 'Jiji')
-WEAPONS = ('Long_Ji', 'Ge_Long', 'Long_Sword', 'Spear', 'Crossbow', 'Bow', 'Shield', 'Sword', 'Ji_Cross', 'Arrow', 'Bolt')
+OPTIONAL = ('Hair', 'Helmet', 'Pauldron', 'Quiver', 'Qin', 'Cav', 'Zhao', 'Jiji', 'Chu')
+WEAPONS = ('Long_Ji', 'Ge_Long', 'Long_Sword', 'Spear', 'Crossbow', 'Bow', 'Shield', 'Sword', 'Ji_Cross', 'Ji_Yue', 'Arrow', 'Bolt')
+PB = (POLE_BUTT, 0.0)                         # 長柄: 握點到鐏的長度 (走跑時鐏不穿地)
 UNITS = {
-    'nu_bing': dict(prefix='NuBing', parts=('Hair', 'Quiver'), weapons=('Crossbow',), ready=pose_nu, swing=(18.0, 5.0)),
-    'gong_bing': dict(prefix='GongBing', parts=('Hair', 'Quiver'), weapons=('Bow',), ready=pose_bow, swing=(6.0, 20.0)),
-    'chang_ji': dict(prefix='ChangJi', parts=('Helmet', 'Pauldron'), weapons=('Long_Ji',), ready=pose_pole),
+    'nu_bing': dict(prefix='NuBing', parts=('Hair', 'Quiver'), weapons=('Crossbow',), ready=pose_nu, swing=(18.0, 5.0), drop=(None, 90)),
+    'gong_bing': dict(prefix='GongBing', parts=('Hair', 'Quiver'), weapons=('Bow',), ready=pose_bow, swing=(6.0, 20.0), drop=(0, None)),
+    'chang_ji': dict(prefix='ChangJi', parts=('Helmet', 'Pauldron'), weapons=('Long_Ji',), ready=pose_pole, drop=(None, 90), ends=(None, PB)),
     'dun_bing': dict(prefix='DunBing', parts=('Helmet', 'Pauldron'), weapons=('Ge_Long', 'Shield'), ready=lambda: pose_shield(pose_pole()),
-                     swing=(3.0, 4.0)),
-    'qin_ruishi': dict(prefix='QinRuishi', parts=('Helmet', 'Pauldron', 'Qin'), minus=('Tasset', 'Flap'), weapons=('Long_Sword',), ready=pose_sword),
+                     swing=(3.0, 4.0), drop=(90, 90), ends=(None, PB)),
+    'qin_ruishi': dict(prefix='QinRuishi', parts=('Helmet', 'Pauldron', 'Qin'), minus=('Tasset', 'Flap'), weapons=('Long_Sword',), ready=pose_sword,
+                       drop=(None, 90), ends=(None, (0.13, SWORD_LEN))),
     'zhong_qibing': dict(prefix='ZhongQibing', parts=('Helmet', 'Pauldron', 'QinBracer', 'Cav', 'Quiver'), minus=('Quiver_Strap', 'Foot', 'Wrap'),
-                         weapons=('Spear',), ready=pose_pole),
+                         weapons=('Spear',), ready=pose_pole, drop=(None, 90), ends=(None, PB)),
     'zhao_qishe': dict(prefix='ZhaoQishe', parts=('Zhao', 'QinBracer', 'CavBoot', 'Quiver'),
-                       minus=('Torso', 'Tasset', 'Flap', 'Quiver_Strap', 'Foot', 'Wrap'), weapons=('Bow',), ready=pose_bow, swing=(6.0, 20.0)),
-    'qi_jiji': dict(prefix='QiJiji', parts=('Helmet', 'Pauldron', 'Quiver', 'Jiji'), weapons=('Ji_Cross',), ready=pose_pole, palette='qi'),
+                       minus=('Torso', 'Tasset', 'Flap', 'Quiver_Strap', 'Foot', 'Wrap'), weapons=('Bow',), ready=pose_bow, swing=(6.0, 20.0), drop=(0, None)),
+    'qi_jiji': dict(prefix='QiJiji', parts=('Helmet', 'Pauldron', 'Quiver', 'Jiji'), weapons=('Ji_Cross',), ready=pose_pole, palette='qi',
+                    drop=(None, 90), ends=(None, PB)),
+    'chu_xijia': dict(prefix='ChuXijia', parts=('Helmet', 'Pauldron', 'Qin', 'Chu'), minus=('Tasset', 'Flap', 'QinBrow', 'QinCollar'),
+                      weapons=('Ji_Yue',), ready=pose_pole, palette='chu', drop=(None, 90), ends=(None, PB)),
 }
 
 
@@ -714,8 +720,8 @@ def unit_actions(u):
     for a in list(bpy.data.actions):
         bpy.data.actions.remove(a)
     ready = UNITS[u]['ready']()
-    common_actions(ready, UNITS[u].get('swing', (20.0, 4.0)))
-    if u in ('chang_ji', 'dun_bing', 'qi_jiji'):
+    common_actions(ready, UNITS[u].get('swing', (20.0, 4.0)), UNITS[u].get('drop', (None, None)), UNITS[u].get('ends', (None, None)))
+    if u in ('chang_ji', 'dun_bing', 'qi_jiji', 'chu_xijia'):
         hit, wind = mirror_pose(pose_strike_hit()), mirror_pose(pose_strike_windup())
         if u == 'dun_bing':
             hit, wind = pose_shield(hit), pose_shield(wind)
@@ -785,6 +791,7 @@ def shade_bz():
     shade('plank', var=0.30, nscale=8, bump=0.5, bscale=260, rvar=0.10, dirt=0.40, ao=0.7, stretch=(1.0, 0.10, 1.0))
     shade_zhao()
     shade_qi()
+    shade_chu()
 
 
 core.BAKE_ALT = OPTIONAL + WEAPONS
@@ -798,8 +805,10 @@ set_atlas({
     'BzCav': (2048, ('Cav',)),
     'BzZhao': (4096, ('Zhao',)),
     'BzJiji': (1024, ('Jiji',)),
+    'BzChu': (2048, ('Chu',)),
     'BzPole': (2048, ('Long_Ji', 'Ge_Long', 'Long_Sword', 'Spear')),
     'BzJiCross': (1024, ('Ji_Cross',)),
+    'BzJiYue': (1024, ('Ji_Yue',)),
     'BzArrow': (512, ('Arrow', 'Bolt')),
     'BzShield': (2048, ('Shield',)),
     'BzCrossbow': (1024, ('Crossbow',)),
@@ -807,6 +816,8 @@ set_atlas({
     'Sword': (1024, ('Sword',)),                 # 劍和魏武卒共用
 })
 core.PALETTES['qi'] = dict(remap=QI_REMAP, atlas={'BzBody': 'QiBody', 'BzArmor': 'QiArmor'})      # 齊: 袍褲換色, 只多兩張底色貼圖
+core.PALETTES['chu'] = dict(remap=CHU_REMAP, kinds=('color', 'orm'),                                # 楚: 黑漆甲、鎏金包邊、朱袍; 漆面較亮, 連粗糙度一起重烘
+                            atlas={'BzBody': 'ChuBody', 'BzArmor': 'ChuArmor', 'BzHeavy': 'ChuHeavy', 'BzQin': 'ChuQin'})
 
 
 def show_unit(u=SHOW):
@@ -822,7 +833,7 @@ def show_unit(u=SHOW):
 
 if __name__ == '__main__':
     WFILES = [('Long_Ji', 'long_ji', None), ('Ge_Long', 'ge_long', None), ('Long_Sword', 'long_sword', None), ('Spear', 'spear', None), ('Crossbow', 'crossbow_light', None),
-              ('Shield', 'shield', None), ('Ji_Cross', 'ji_cross', None)] + PROJ_FILES
+              ('Shield', 'shield', None), ('Ji_Cross', 'ji_cross', None), ('Ji_Yue', 'ji_yue', None)] + PROJ_FILES
     finish('bu_zu', WEAPONS, WFILES, export_heads=False, shade_extra=shade_bz, cached=('Head_A', 'Head_B', 'Head_C', 'Sword', 'Bow'),
            main=False, pre_save=show_unit)
     if not os.environ.get('NOBAKE'):

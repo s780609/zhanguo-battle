@@ -11,18 +11,53 @@ import bpy, bmesh, sys, os, json, math, shutil, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 LODS = {1: dict(ratio=0.17, small=0.012), 2: dict(ratio=0.045, small=0.040), 3: dict(ratio=0.012, small=0.060, flat=True, imin=2, thin=0.10, ofloor=120)}
 # 戰車是幾百根獨立的木條和藤條拼成的, 用人物那套會減成碎片: 每根至少留一個盒子, 不做薄板化
-OVERRIDE = {'chariot': {1: dict(ratio=0.30, small=0.010), 2: dict(ratio=0.13, small=0.030), 3: dict(ratio=0.05, small=0.060, imin=10, ofloor=120)}}
-DEFAULT = ['wei_wuzu', 'ji_bing', 'che_bing', 'nu_bing', 'gong_bing', 'chang_ji', 'dun_bing', 'qin_ruishi', 'zhong_qibing', 'zhao_qishe', 'qi_jiji', 'horse', 'horse_armored', 'horse_riding', 'chariot',
+OVERRIDE = {'chariot': {1: dict(ratio=0.30, small=0.010),                                              # 戰車: 車輿的藤條各自減面, 不然整條塌掉
+                       2: dict(ratio=0.13, small=0.030, per_island=(('Box',), 0.10, 26)),
+                       3: dict(ratio=0.05, small=0.060, imin=10, ofloor=120, per_island=(('Box',), 0.04, 12))}}
+DEFAULT = ['wei_wuzu', 'ji_bing', 'che_bing', 'nu_bing', 'gong_bing', 'chang_ji', 'dun_bing', 'qin_ruishi', 'zhong_qibing', 'zhao_qishe', 'qi_jiji', 'chu_xijia', 'horse', 'horse_armored', 'horse_riding', 'chariot',
            'heads/head_a', 'heads/head_b', 'heads/head_c', 'parts/hair_topknot', 'weapons/shield']
-KEEP_SMALL = ('Head_', 'Hand', 'Fingers', 'Thumb', 'Foot', 'Plume', 'JijiPlume')     # 眼球、手指等小零件要留著的物件
-KEEP_THIN = ('Head_', 'Hair', 'Mane', 'Tail', 'Plume', 'JijiPlume', 'JijiBow', 'Pole', 'Axle', 'Wheel', 'Box')                  # 一束束的毛髮不算細繩
+KEEP_SMALL = ('Head_', 'Hand', 'Fingers', 'Thumb', 'Foot', 'Plume', 'JijiPlume', 'ChuPlume', 'ChuAntlers')     # 眼球、手指等小零件要留著的物件
+KEEP_THIN = ('Head_', 'Hair', 'Mane', 'Tail', 'Plume', 'JijiPlume', 'JijiBow', 'ChuPlume', 'ChuAntlers', 'Pole', 'Axle', 'Wheel', 'Box')                  # 一束束的毛髮不算細繩
 
 
 def tris(o):
     return sum(len(p.vertices) - 2 for p in o.data.polygons)
 
 
-def simplify(o, ratio, small, flat=False, imin=14, thin=0.0, ofloor=160):
+def decimate(o, ratio):
+    md = o.modifiers.new('Dec', 'DECIMATE')
+    md.ratio = ratio
+    with bpy.context.temp_override(object=o, active_object=o, selected_objects=[o], selected_editable_objects=[o]):
+        bpy.ops.object.modifier_move_to_index(modifier='Dec', index=0)
+        bpy.ops.object.modifier_apply(modifier='Dec')
+
+
+def decimate_islands(o, ratio, imin):
+    """每個獨立零件各自減面, 每件至少留 imin 面。整個物件一起減面時, 又細又長的零件 (戰車的藤條) 會整條塌掉;
+    分開減就每條都還在, 只是變成幾節的扁條"""
+    vl = bpy.context.view_layer
+    for x in bpy.data.objects:
+        x.select_set(False)
+    o.select_set(True)
+    vl.objects.active = o
+    before = set(bpy.data.objects)
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.mesh.separate(type='LOOSE')
+    bpy.ops.object.mode_set(mode='OBJECT')
+    parts = [o] + [x for x in bpy.data.objects if x not in before]
+    for x in parts:
+        r = max(ratio, imin / max(tris(x), 1))
+        if r < 0.95:
+            decimate(x, r)
+    for x in bpy.data.objects:
+        x.select_set(x in parts)
+    vl.objects.active = o
+    bpy.ops.object.join()
+
+
+def simplify(o, ratio, small, flat=False, imin=14, thin=0.0, ofloor=160, per_island=None):
+    """per_island = (物件名稱開頭, 減面比例, 每件最少面數): 這些物件改成每個獨立零件各自減面"""
     me = o.data
     if 'custom_normal' in me.attributes:
         me.attributes.remove(me.attributes['custom_normal'])
@@ -76,13 +111,12 @@ def simplify(o, ratio, small, flat=False, imin=14, thin=0.0, ofloor=160):
     bm.to_mesh(me)
     bm.free()
     n = tris(o)
-    ratio = max(ratio, imin * kept / max(n, 1), ofloor / max(n, 1))   # 每個獨立零件 (甲片) 至少留一個薄盒子的面數、每個物件至少留 ofloor 面, 再少就會塌成碎片
-    if ratio < 0.95:
-        md = o.modifiers.new('Dec', 'DECIMATE')
-        md.ratio = ratio
-        with bpy.context.temp_override(object=o, active_object=o, selected_objects=[o], selected_editable_objects=[o]):
-            bpy.ops.object.modifier_move_to_index(modifier='Dec', index=0)
-            bpy.ops.object.modifier_apply(modifier='Dec')
+    if per_island and o.name.startswith(per_island[0]) and kept > 1:
+        decimate_islands(o, per_island[1], per_island[2])
+    else:
+        ratio = max(ratio, imin * kept / max(n, 1), ofloor / max(n, 1))   # 每個獨立零件 (甲片) 至少留一個薄盒子的面數、每個物件至少留 ofloor 面, 再少就會塌成碎片
+        if ratio < 0.95:
+            decimate(o, ratio)
     for p in o.data.polygons:
         p.use_smooth = True
 

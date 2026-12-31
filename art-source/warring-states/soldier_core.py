@@ -1157,9 +1157,55 @@ def _ground(p, lift=0.0):
     return p
 
 
-def pose_gait(ready, t, run=False, swing=(6.0, 6.0)):
+def p_place(pose, name, M):
+    """把骨頭擺到世界矩陣 M (rest 座標 -> 姿勢後的世界座標): 同時設旋轉和位移"""
+    h, par = Vector(BONES[name][0]), BONES[name][2]
+    X = (fk(pose)[par].inverted() @ M) if par else M
+    R = X.to_3x3()
+    pose[name] = R
+    pose[name + '_loc'] = X.translation - h + R @ h
+
+
+def _grip(s):
+    return Vector((s * GRIP[0], GRIP[1], GRIP[2]))
+
+
+def keep_above(p, ends, floor=0.0):
+    """兵器的兩端不低於地面: 太低就讓兵器沿握把軸在手裡滑動。
+    ends = (左, 右), 各為 None 或 (握點到尾端, 握點到前端) 的長度"""
+    for s, e in ((1, ends[0]), (-1, ends[1])):
+        if not e:
+            continue
+        sfx = '.L' if s > 0 else '.R'
+        p.pop('prop' + sfx + '_loc', None)
+        F = fk(p)
+        M, g = F['prop' + sfx], _grip(s)
+        ax = (M.to_3x3() @ Vector((0, -1, 0))).normalized()
+        low = min((M @ (g + Vector((0, e[0], 0)))).z, (M @ (g - Vector((0, e[1], 0)))).z)
+        if low < floor and abs(ax.z) > 0.2:
+            d = max(-0.45, min(0.45, (floor - low) / ax.z))
+            p['prop' + sfx + '_loc'] = F['hand' + sfx].to_3x3().inverted() @ (ax * d)
+    return p
+
+
+def _ground_body(p, k=1.0):
+    """把 hips 上下移到全身最低的一點貼地 (腳、膝、髖、腹、胸、肩、肘、手、頭); k = 0 (站) .. 1 (趴): 腳踝可以貼地的程度"""
+    hl = p.get('hips_loc', Vector((0, 0, 0)))
+    p['hips_loc'] = Vector((hl.x, hl.y, 0.0))
+    F = fk(p)
+    pts = [('hips', (0, -0.005, 0.95), 0.150), ('spine', (0, -0.006, 1.12), 0.150), ('chest', (0, -0.006, 1.30), 0.152), ('head', (0, 0.004, 1.66), 0.125)]
+    for s, sfx in ((1, '.L'), (-1, '.R')):
+        pts += [('foot' + sfx, BONES['foot' + sfx][0], ANKLEZ + (0.045 - ANKLEZ) * k), ('foot' + sfx, BONES['foot' + sfx][1], 0.02),
+                ('shin' + sfx, BONES['shin' + sfx][0], 0.062), ('upper_arm' + sfx, (s * SH, 0, AZ), 0.085), ('forearm' + sfx, (s * EL, 0, AZ), 0.050),
+                ('hand' + sfx, (s * (WR + 0.06), 0, AZ), 0.030)]
+    low = min((F[b] @ Vector(q)).z - r for b, q, r in pts)
+    p['hips_loc'] = Vector((hl.x, hl.y, -low))
+    return p
+
+
+def pose_gait(ready, t, run=False, swing=(6.0, 6.0), ends=(None, None)):
     """原地的走 / 跑循環: t = 0..1 一個循環 (左腳在 t = 0.25 邁到最前); 手臂沿用持械站姿, 只加小幅擺動
-    swing = (左, 右) 手臂前後擺的角度, 空著的那隻手可以給大一點"""
+    swing = (左, 右) 手臂前後擺的角度, 空著的那隻手可以給大一點; ends 見 keep_above (長柄的鐏不穿地)"""
     A, K0, K1, lean, tw = (38.0, 14.0, 92.0, 9.0, 7.0) if run else (23.0, 4.0, 52.0, 2.0, 4.0)
     p = dict(ready)
     for s, sfx, ph in ((1, '.L', t), (-1, '.R', t + 0.5)):
@@ -1180,10 +1226,10 @@ def pose_gait(ready, t, run=False, swing=(6.0, 6.0)):
     for s, sfx, ph, amp in ((1, '.L', t, swing[0]), (-1, '.R', t + 0.5, swing[1])):
         p_world(p, 'upper_arm' + sfx, Rx(amp * (1.6 if run else 1.0) * sin(2 * pi * ph)))
     p['hips_loc'] = Vector((0.012 * sin(wl), 0, 0))
-    return _ground(p, (0.05 if run else 0.0) * (0.5 - 0.5 * cos(2 * wl)))
+    return keep_above(_ground(p, (0.05 if run else 0.0) * (0.5 - 0.5 * cos(2 * wl))), ends)
 
 
-def pose_hit(ready):
+def pose_hit(ready, ends=(None, None)):
     """受擊: 上身後仰、屈膝退半步"""
     p = dict(ready)
     p['hips_loc'] = Vector((0, 0.07, 0))
@@ -1195,40 +1241,55 @@ def pose_hit(ready):
     p['thigh.R'] = Ry(7) @ Rx(6); p['shin.R'] = Rx(16); p['foot.R'] = Rx(-20) @ Rz(-12)
     for s, sfx in ((1, '.L'), (-1, '.R')):
         p_world(p, 'upper_arm' + sfx, Ry(-s * 10) @ Rx(-8))
-    return _ground(p)
+    return keep_above(_ground(p), ends)
 
 
-def pose_fall(ready, k):
-    """往後倒: k = 0 (站著) .. 1 (仰躺在地)。躺平時頭朝 +Y, 身體中線仍在 X = 0"""
+def pose_fall(ready, k, drop=(None, None)):
+    """往前倒: 膝蓋發軟跪下 (k ≈ 0.45), 再往前趴倒 (k = 1)。趴平時頭朝 -Y, 腳大致留在原地 —— 背後的箭箙、弓、糧袋都朝上, 不會壓進地面。
+    drop = (左, 右): 各為 None (兵器留在手上) 或落地後繞握把軸翻轉的角度 —— 兵器脫手, 平躺在手邊的地上"""
     p = dict(ready)
-    a = 93.0 * sstep(0.05, 0.92, k)
-    p['hips'] = Rx(-a)
-    bend = sin(pi * min(1.0, k * 1.15)) ** 0.8                                  # 中途膝蓋發軟, 落地後伸直
-    p['thigh.L'] = Ry(-7) @ Rx(-48 * bend - 4 * k); p['shin.L'] = Rx(78 * bend + 6 * k); p['foot.L'] = Rx(-10 * bend + 30 * k) @ Rz(14)
-    p['thigh.R'] = Ry(8) @ Rx(-36 * bend - 20 * k); p['shin.R'] = Rx(60 * bend + 34 * k); p['foot.R'] = Rx(-8 * bend + 22 * k) @ Rz(-16)
-    p['tasset.L'] = Rx(20 * bend); p['tasset.R'] = Rx(16 * bend + 8 * k)
-    p['flap_front'] = Rx(-30 * bend); p['flap_back'] = Rx(0)
-    p['spine'] = Rx(-10 * bend + 2 * k) @ ready.get('spine', I3)
-    p['chest'] = Rx(-12 * bend + 3 * k) @ Rz(6 * bend) @ ready.get('chest', I3)
-    p['neck'] = Rx(10 * bend)
-    p['head'] = Rx(14 * bend - 6 * k) @ Rz(24 * k)
-    if k > 0.3:                                                                 # 手臂甩開, 最後攤在身體兩側的地上
-        f = sstep(0.3, 1.0, k)
-        up = sin(pi * f) * 0.9
-        for s in (1, -1):
-            arm_pose(p, s, Vector((s * 0.80, -0.45 - 0.2 * f, 0.25 * (1 - f) + up * 0.4 - 0.10 * f)),
-                     Vector((s * (0.75 - 0.25 * f), -0.55, 0.35 * (1 - f) + up * 0.5 - 0.12 * f)),
-                     Vector((s * 0.25, 1.0, 0.15 * (1 - f) + 0.03)))
-    y, z = 0.50 * sstep(0.0, 0.9, k), 0.0
-    p['hips_loc'] = Vector((0, y, 0))
-    p = _ground(p)
-    lie = 0.155 - BONES['hips'][0].z                                            # 躺平時髖離地的高度 (背甲的厚度)
-    p['hips_loc'] = Vector((0, y, max(p['hips_loc'].z, lie) if k < 0.999 else lie))
+    a, b = sstep(0.0, 0.45, k), sstep(0.38, 0.95, k)
+    p['hips'] = Rx(16 * a + 72 * b)
+    for s, sfx, dth, dkn, kn1 in ((1, '.L', -6.0, 8.0, 4.0), (-1, '.R', 0.0, 0.0, 14.0)):
+        th = (-41 + dth) * a * (1 - b) - 3 * b
+        kn = (112 + dkn) * a * (1 - b) + kn1 * b
+        p['thigh' + sfx] = Ry(-s * (4 + 5 * b)) @ Rx(th)
+        p['shin' + sfx] = Rx(kn)
+        p['foot' + sfx] = Rx(10 * a * (1 - b) + 60 * b) @ Rz(s * 10)
+        p['tasset' + sfx] = Rx(-th * 0.40)
+    p['flap_front'] = Rx(-34 * a * (1 - b))
+    p['flap_back'] = Rx(0)
+    p['spine'] = Rx(12 * a * (1 - b) - 3 * b)
+    p['chest'] = Rx(10 * a * (1 - b) - 3 * b) @ Rz(8 * b)
+    p['neck'] = Rx(-5 * b)
+    p['head'] = Rx(8 * a * (1 - b) - 6 * b) @ Rz(60 * b)
+    if k > 0.30:                                                                # 手往前撐, 最後攤在頭的兩側
+        f = sstep(0.30, 0.92, k)
+        for s, u1, f1 in ((1, (0.86, -0.46, -0.28), (-0.30, -0.95, -0.16)), (-1, (-0.58, -0.78, -0.28), (-0.04, -1.0, -0.16))):
+            u0, f0 = Vector((s * 0.42, -0.72, -0.55)), Vector((s * 0.08, -0.90, -0.42))
+            arm_pose(p, s, u0.lerp(Vector(u1), f), f0.lerp(Vector(f1), f), Vector((-s, 0.0, 0.12 * (1 - f))))
+    sg, st = Vector(BONES['scabbard'][0]), Vector(BONES['scabbard'][1])        # 劍鞘順著腿貼在身側, 不翹在半空
+    p['scabbard'] = I3.lerp((st - sg).normalized().rotation_difference(Vector((0.26, 0.12, -1.0)).normalized()).to_matrix(), b)
+    p['hips_loc'] = Vector((0, -0.16 * a - 0.54 * b, 0))
+    p = _ground_body(p, k)
+    if k > 0.30 and (drop[0] is not None or drop[1] is not None):
+        Ff = fk(p if k >= 1.0 else pose_fall(ready, 1.0))
+        F = fk(p)
+        f = sstep(0.30, 0.80, k) ** 1.5
+        for s, roll in ((1, drop[0]), (-1, drop[1])):
+            if roll is None:
+                continue
+            sfx = '.L' if s > 0 else '.R'
+            g = _grip(s)
+            H = Ff['hand' + sfx] @ g
+            tgt = T(H.x + s * 0.13, H.y + 0.22, 0.03) @ Rz(s * 8, 4) @ Ry(roll, 4) @ T(-g)
+            p_place(p, 'prop' + sfx, tgt if f >= 1.0 else F['prop' + sfx].lerp(tgt, f))
     return p
 
 
-def common_actions(ready, swing=(6.0, 6.0)):
-    """所有兵種共用的動作; ready = 該兵種持械站姿; swing = 走 / 跑時 (左, 右) 手臂擺動的角度"""
+def common_actions(ready, swing=(6.0, 6.0), drop=(None, None), ends=(None, None)):
+    """所有兵種共用的動作; ready = 該兵種持械站姿; swing = 走 / 跑時 (左, 右) 手臂擺動的角度;
+    drop = 倒地時 (左, 右) 手的兵器落地後翻轉的角度 (None = 留在手上); ends = (左, 右) 手兵器的 (尾端, 前端) 長度, 走跑受擊時不穿地"""
     IDLE, LEVEL, FRONT, UP, CROUCH = pose_idle(), pose_arms_level(), pose_arms_level(True), pose_arms_up(), pose_crouch()
     arm.animation_data_create()
     make_action('Arms_Raise', [(1, IDLE), (8, LEVEL), (16, UP), (24, UP)])           # 舉手
@@ -1239,11 +1300,12 @@ def common_actions(ready, swing=(6.0, 6.0)):
     make_action('Idle', [(1, IDLE)])
     make_action('TPose', [(1, {})])
     make_action('Stand_Ready', [(1, ready)])
-    make_action('Walk', [(1 + 2 * k, pose_gait(ready, k / 16, False, swing)) for k in range(17)])        # 原地走, 1–33 循環 (33 = 1)
-    make_action('Run', [(1 + k, pose_gait(ready, k / 20, True, swing)) for k in range(0, 21, 2)])        # 原地跑, 1–21 循環 (21 = 1)
-    HIT = pose_hit(ready)
+    make_action('Walk', [(1 + 2 * k, pose_gait(ready, k / 16, False, swing, ends)) for k in range(17)])  # 原地走, 1–33 循環 (33 = 1)
+    make_action('Run', [(1 + k, pose_gait(ready, k / 20, True, swing, ends)) for k in range(0, 21, 2)])  # 原地跑, 1–21 循環 (21 = 1)
+    HIT = pose_hit(ready, ends)
     make_action('Hit', [(1, ready), (5, HIT), (9, HIT), (18, ready)])                                   # 受擊
-    make_action('Death', [(1, ready), (5, HIT)] + [(5 + 3 * k, pose_fall(ready, k / 9)) for k in range(1, 10)] + [(40, pose_fall(ready, 1.0))])   # 往後倒地
+    make_action('Death', [(1, ready), (5, HIT)] + [(5 + 3 * k, pose_fall(ready, k / 9, drop)) for k in range(1, 10)]
+                + [(40, pose_fall(ready, 1.0, drop))])                                                  # 受擊後跪下, 往前趴倒; 兵器脫手
     scene.frame_start, scene.frame_end = 1, 32
     scene.frame_set(1)
 
@@ -1601,11 +1663,14 @@ PALETTES = {}             # 換色版: 名稱 -> dict(remap={原材質: 換上�
 
 
 def swap_materials(obs, remap):
-    """把物件材質欄裡的材質照 remap 換掉 (名稱 -> 名稱)"""
+    """把物件材質欄裡的材質照 remap 換掉 (名稱 -> 名稱); 回傳 [(物件, 欄位, 原材質)] 供還原"""
+    saved = []
     for o in obs:
         for i, m in enumerate(o.data.materials):
             if m and m.name in remap:
+                saved.append((o, i, m))
                 o.data.materials[i] = bpy.data.materials[remap[m.name]]
+    return saved
 
 
 def _bake_vis(gname, obs):
@@ -1676,35 +1741,46 @@ def bake_textures(samples=24):
         for m in mats:
             _bake_setup(m, 'normal', imgs['normal'])
         baked[gname] = imgs
-    for pal in PALETTES.values():                # 換色版: 同一組物件換上另一套材質, 只烘底色
+    for pal in PALETTES.values():                # 換色版: 同一組物件換上另一套材質, 只烘底色 (kinds 有 'orm' 時連粗糙度 / 金屬也重烘)
+        kinds = pal.get('kinds', ('color',))
         for src, dst in pal['atlas'].items():
             size, prefixes = ATLAS[src]
-            path = os.path.join(cache, f'{dst}_color.png')
-            if only and dst not in only and os.path.exists(path):
-                img = bpy.data.images.load(path)
-                img.name = f'{dst}_color'
-                img.pack()
+            paths = {k: os.path.join(cache, f'{dst}_{k}.png') for k in kinds}
+            imgs = {}
+            if only and dst not in only and all(os.path.exists(q) for q in paths.values()):
+                for k, path in paths.items():
+                    img = bpy.data.images.load(path)
+                    img.name = f'{dst}_{k}'
+                    if k != 'color':
+                        img.colorspace_settings.name = 'Non-Color'
+                    img.pack()
+                    imgs[k] = img
                 print('cached', dst, flush=True)
             else:
                 obs = atlas_objects(prefixes)
                 _bake_vis(src, obs)
-                swap_materials(obs, pal['remap'])
+                saved = swap_materials(obs, pal['remap'])
                 mats = {m for o in obs for m in o.data.materials}
-                img = bpy.data.images.new(f'{dst}_color', size, size, alpha=False)
-                for m in mats:
-                    _bake_setup(m, 'color', img)
-                scene.cycles.samples = samples
-                _select(obs)
-                bpy.ops.object.bake(type='EMIT')
-                img.filepath_raw = path
-                img.file_format = 'PNG'
-                img.save()
-                img.pack()
+                for k in kinds:
+                    img = bpy.data.images.new(f'{dst}_{k}', size, size, alpha=False)
+                    if k != 'color':
+                        img.colorspace_settings.name = 'Non-Color'
+                    for m in mats:
+                        _bake_setup(m, k, img)
+                    scene.cycles.samples = samples if k == 'color' else max(4, samples // 4)
+                    _select(obs)
+                    bpy.ops.object.bake(type='EMIT')
+                    img.filepath_raw = paths[k]
+                    img.file_format = 'PNG'
+                    img.save()
+                    img.pack()
+                    imgs[k] = img
+                    print('baked', dst, k, flush=True)
                 for m in mats:
                     _bake_setup(m, 'normal', baked[src]['normal'])
-                swap_materials(obs, {v: k for k, v in pal['remap'].items()})
-                print('baked', dst, 'color', flush=True)
-            baked[dst] = {'color': img, 'orm': baked[src]['orm'], 'normal': baked[src]['normal']}
+                for o, i_, m in saved:
+                    o.data.materials[i_] = m
+            baked[dst] = {'color': imgs['color'], 'orm': imgs.get('orm', baked[src]['orm']), 'normal': baked[src]['normal']}
     arm_data.pose_position = 'POSE'
     show_face('A')
     return baked
