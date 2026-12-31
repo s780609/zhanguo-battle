@@ -80,7 +80,7 @@ namespace Zhanguo.Core.Campaign
             (Marching.Season + ((h.Hero?.Skill[Hero.Wit] ?? Hero.Plain) - Hero.Plain) / 5.0 + (h.Hero?.Trait == Trait.Swift ? 15 : 0)) * (season % 4 == Winter ? .75 : 1);
 
         /// <summary>補給剩這麼多時，有多少人上得了場：三成以上沒有影響，見底時少 8%。</summary>
-        private static double FitOf(Host h) => h.Supply >= 30 ? 1 : .92 + .08 * h.Supply / 30;
+        private static double FitOf(Host h) => h.Supply >= Thin ? 1 : .92 + .08 * h.Supply / Thin;
 
         /* ---- 忠誠與出走 ---- */
 

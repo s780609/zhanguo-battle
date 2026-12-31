@@ -6,7 +6,7 @@ namespace Zhanguo.Core.Campaign
 {
     public enum Ending { None, Hegemon, Unified, Fallen, TimeUp }
 
-    /// <summary>一季的結算：圍城減糧 → 收入與維護 → 補員 → 建設與招募完工、春天長人口 → 民心與叛變 → 換季。</summary>
+    /// <summary>一季的結算：圍城減糧 → 收入與維護 → 補員 → 發糧 → 建設與招募完工、春天長人口 → 民心與叛變 → 換季。</summary>
     public sealed partial class World
     {
         public void EndSeason()
@@ -14,6 +14,7 @@ namespace Zhanguo.Core.Campaign
             Sieges();
             foreach (Realm r in Realms) if (!r.Dead) Pay(r);
             foreach (Realm r in Realms) if (!r.Dead && !r.Broke && !r.Hungry) Refill(r);
+            Provision();
             foreach (Town t in Towns) { Finish(t); Grow(t); Credit(t.Keeper, 5); }
             Stir();
             Waver();
@@ -43,7 +44,7 @@ namespace Zhanguo.Core.Campaign
             (r.Gold, r.Grain, r.Broke, r.Hungry) = Reckon(r, null);
             if (!r.Broke && !r.Hungry) return;
             Tell(Lords.Name(r.Id) + (r.Broke ? "付不出維護費，士兵逃亡" : "的糧吃完了，士兵逃亡"));
-            foreach (Host h in HostsOf(r.Id)) { foreach (Troop t in h.Troops) t.N -= Math.Max(1, t.N / 10); h.Troops.RemoveAll(t => t.N <= 0); }
+            foreach (Host h in HostsOf(r.Id)) Thinned(h);
         }
 
         private void Refill(Realm r)
