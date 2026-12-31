@@ -727,6 +727,8 @@ def unit_objects(u, weapons=True):
         if o.type != 'MESH':
             continue
         b = base_name(o)
+        if b.startswith('Head_') and b[5:] not in core.UNIT_FACES[u]:
+            continue
         if b in WEAPONS:
             if weapons and (b in spec['weapons'] or b == 'Sword'):
                 out.append(o)
@@ -880,13 +882,13 @@ def show_unit(u=SHOW):
 if __name__ == '__main__':
     WFILES = [('Long_Ji', 'long_ji', None), ('Ge_Long', 'ge_long', None), ('Long_Sword', 'long_sword', None), ('Spear', 'spear', None), ('Crossbow', 'crossbow_light', None),
               ('Shield', 'shield', None), ('Ji_Cross', 'ji_cross', None), ('Ji_Yue', 'ji_yue', None), ('Ji_Duan', 'ji_duan', None), ('Jin_Nu', 'jin_nu', None), ('Mao_Ying', 'mao_ying', None), ('Pi_Chang', 'pi_chang', None)] + PROJ_FILES
-    finish('bu_zu', WEAPONS, WFILES, export_heads=False, shade_extra=shade_bz, cached=('Head_A', 'Head_B', 'Head_C', 'Sword', 'Bow'),
+    finish('bu_zu', WEAPONS, WFILES, export_heads=False, shade_extra=shade_bz, cached=tuple('Head_' + t for t in core.FACE_TAGS) + ('Sword', 'Bow'),
            main=False, pre_save=show_unit)
     if not os.environ.get('NOBAKE'):
         for u, spec in UNITS.items():
             unit_actions(u)
             core.arm.name = spec['prefix']
-            heads = [bpy.data.objects['Head_' + t] for t in 'ABC']
+            heads = [bpy.data.objects['Head_' + t] for t in core.UNIT_FACES[u]]
             body = [o for o in unit_objects(u, False) if o not in heads]
             if spec.get('palette'):
                 use_palette(spec['palette'])

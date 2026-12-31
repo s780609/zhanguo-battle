@@ -16,6 +16,14 @@ python tools/models/build_units.py <烘好的資料夾> Assets/Resources/Art all
 
 第一步把底色烘到頂點，原始檔改了才要重跑（約 2 分鐘）。第二步組兵種、擺姿勢、減面、寫檔，可以只指定幾個兵種（每種約 10 秒）。武卒另外用 `tools/wuzu/build_wuzu.py`。
 
+底色裡有環境遮蔽（四公分內有東西就變暗），而原始檔把所有兵種的零件和八顆頭放在同一個位置。所以第一步照 `<原始檔>_units.json`，每個零件只和同一個兵種身上的東西一起烘，頭只算自己；全部疊著烘會互相遮暗，多做一個兵種，舊兵種就跟著變色。
+
+只想換臉時加 `--faces`：讀回資料夾裡現有的檔，身體照抄，一個位元組都不動，只重做臉那幾塊。
+
+```bash
+python tools/models/build_units.py --faces <烘好的資料夾> Assets/Resources/Art all
+```
+
 箭和弩矢是另一支程式，只換格式和減面，不改形狀（`arrow` 給騎射的弓，`bolt` 給弩）：
 
 ```bash
@@ -53,6 +61,10 @@ python tools/models/build_arrows.py <烘好的資料夾> Assets/Resources/Art
 短兵、勁弩、北騎、主將原作沒有專屬模型，是用現有零件組的；之後有專屬零件，改 `build_units.py` 的 `make` 就好。
 
 `art-source/warring-states/` 現在已經有勁弩（`han_jinnu`）、北騎（`yan_beiqi`，馬是 `horse_yan.blend`）、主將（`zhu_jiang`）、主將騎兵（`jiang_qibing`）和秦銳士新版（`qin_ruishi_hei`）的專屬零件，都在 `bu_zu.blend` 裡；`make` 還沒有改用它們，目前轉出來的仍是用舊零件組的樣子。染色表（`DYE`、`PLATES`、`CORDS`）已經先補上這些零件的材質名稱。
+
+### 每個兵種配哪三張臉
+
+原始檔有八張臉（`Head_A` 到 `Head_H`，樣子見 `art-source/warring-states/README.md`）。`build_units.py` 的 `FACES` 決定每個兵種挑哪三張，第一張排最前面；`H`（長髯）只給主將。鬍鬚的毛束有幾萬面，轉檔時拿掉，只留底下那層。最遠那級是整顆頭先減面，再丟掉被冑蓋住的部分，順序反過來臉會破掉。改了 `FACES` 要重跑 `build_units.py --faces`，`Assets/Resources/Art` 裡的 `.bytes` 才會換；換完再重算部隊卡的肖像（見最後一節）。
 
 ## 檔名
 

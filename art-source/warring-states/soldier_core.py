@@ -6,7 +6,7 @@
 座標: Z 向上, 角色面向 -Y, 角色左手邊 = +X, 單位公尺。Rest pose = T-pose。
 硬質部位 (甲、盔、武器) 以 bone parent 綁在骨頭上; 皮膚、布料、鞋靴用 Armature 蒙皮, 關節處連續彎曲。
 """
-import bpy, bmesh, math, random, bisect, os, sys
+import bpy, bmesh, math, random, bisect, os, sys, json
 from math import sin, cos, pi, radians
 from mathutils import Vector, Matrix
 import numpy as np
@@ -219,6 +219,9 @@ mat('wood', (0.11, 0.055, 0.025), 0.55)
 mat('wood_dark', (0.07, 0.035, 0.02), 0.5)
 mat('scabbard', (0.07, 0.012, 0.012), 0.36)
 mat('hair', (0.012, 0.010, 0.008), 0.55)
+for _n, _c in (('beard', (0.014, 0.011, 0.009)), ('beard_grey', (0.150, 0.140, 0.130))):      # 鬍鬚: 底層; _s = 毛束
+    mat(_n, _c, 0.55)
+    mat(_n + '_s', _c, 0.50)
 mat('plume', (0.10, 0.07, 0.035), 0.6)
 mat('eye_white', (0.62, 0.58, 0.54), 0.14)
 mat('iris', (0.045, 0.02, 0.009), 0.08)
@@ -797,7 +800,10 @@ def shoulder_straps(P, mat_name='leather', studs=False):
 # 頭 (三張臉, 每張是獨立部件) 與手
 # ----------------------------------------------------------------------------
 FACE_TEX = {}
-FACE_TAGS = ('A', 'B', 'C')
+FACE_TAGS = tuple('ABCDEFGH')
+GREY_BEARD = ('E',)                    # 花白鬍鬚的臉
+with open(os.path.join(OUT_DIR, 'faces.json')) as _f:
+    UNIT_FACES = json.load(_f)         # 各兵種配哪三張臉; 第一張是主檔裡預設的那張
 ER = EYE_R * HEAD_S
 
 
@@ -809,7 +815,10 @@ def build_heads():
         FACE_TEX[tag] = os.path.join(OUT_DIR, 'organic', str(hd['tex']))
         add_mesh(P, hd, 'skin_' + tag, fuv=[tuple(float(c) for c in r) for r in hd['fuv']])
         if os.path.exists(os.path.join(OUT_DIR, 'organic', f'hair_{tag.lower()}.npz')):
-            add_mesh(P, load('hair_' + tag.lower()), 'hair')
+            hr = load('hair_' + tag.lower())
+            bn = 'beard_grey' if tag in GREY_BEARD else 'beard'
+            add_mesh(P, hr, bn)
+            add_mesh(P, {'v': hr['sv'], 'f': hr['sf']}, bn + '_s', fuv=[(float(a), float(b), 0.0) for a, b in hr['suv']])
         ex, ey, ez = (float(c) for c in hd['eye'])                                       # 每張臉的眼距不同
         for s in (1, -1):
             ME = T(HC + Vector((s * ex, ey, ez)) * HEAD_S) @ Rx(90, 4)                 # local z = 視線方向 (-Y)
@@ -1535,6 +1544,8 @@ def upgrade_materials(extra=None):
     shade('trim', var=0.14, nscale=30, bump=0.9, bscale=1400, rvar=0.03, dirt=0.30, mud=0.55, ao=0.6, weave=360)
     shade('trimcloth', var=0.2, nscale=30, bump=0.9, bscale=1400, rvar=0.03, dirt=0.3, ao=0.6, weave=360)
     shade('linen', var=0.12, nscale=30, bump=0.8, bscale=1400, rvar=0.03, dirt=0.35, ao=0.7, weave=384)
+    for _n in ('beard', 'beard_grey'):
+        shade(_n, var=0.40, nscale=700, bump=0.8, bscale=2600, rvar=0.12, ao=0.35)
     shade('skin', var=0.10, nscale=55, bump=0.35, bscale=1300, rvar=0.14, sss=0.03, ao=0.55, pores=1400, dirt=0.16)
     for tag in FACE_TEX:
         shade('skin_' + tag, var=0.10, nscale=55, bump=0.22, bscale=1300, rvar=0.14, sss=0.03, ao=0.40, pores=1400, dirt=0.06,
@@ -1575,7 +1586,7 @@ def upgrade_materials(extra=None):
 # 遊戲用貼圖: 展 UV -> 把程序化材質烘成貼圖 -> 換成貼圖材質後匯出 GLB
 # ----------------------------------------------------------------------------
 ATLAS = {}   # 名稱: (貼圖邊長, 物件名稱開頭) —— 由各兵種腳本以 set_atlas() 填入
-HEAD_ATLAS = {'Head_A': (2048, ('Head_A',)), 'Head_B': (2048, ('Head_B',)), 'Head_C': (2048, ('Head_C',))}   # 每張臉各自一組貼圖
+HEAD_ATLAS = {'Head_' + t: (2048, ('Head_' + t,)) for t in FACE_TAGS}   # 每張臉各自一組貼圖
 
 
 def set_atlas(atlas, heads=True):
@@ -1605,6 +1616,31 @@ def _select(obs):
     bpy.context.view_layer.objects.active = obs[0]
 
 
+def strand_uv(o):
+    """鬍鬚的毛束有幾千根, 各自展開會把貼圖切碎: 全部疊在貼圖右緣同一條上 (橫向 = 毛寬, 縱向 = 根到尖), 其餘的縮進左邊"""
+    me = o.data
+    ids = [i for i, m in enumerate(me.materials) if m.name.startswith('beard') and m.name.endswith('_s')]
+    if not ids:
+        return
+    uv = np.empty(len(me.loops) * 2, dtype=np.float32)
+    me.uv_layers.active.data.foreach_get('uv', uv)
+    uv = uv.reshape(-1, 2)
+    vi = np.empty(len(me.loops), dtype=np.int32)
+    me.loops.foreach_get('vertex_index', vi)
+    fu = np.empty(len(me.vertices) * 3, dtype=np.float32)
+    me.attributes['fuv'].data.foreach_get('vector', fu)
+    fu = fu.reshape(-1, 3)[vi]
+    mi = np.empty(len(me.polygons), dtype=np.int32)
+    me.polygons.foreach_get('material_index', mi)
+    lt = np.empty(len(me.polygons), dtype=np.int32)
+    me.polygons.foreach_get('loop_total', lt)
+    s = np.isin(np.repeat(mi, lt), ids)
+    lo, hi = uv[~s].min(0), uv[~s].max(0)
+    uv[~s] = (uv[~s] - lo) / (hi - lo).max() * 0.965 + 0.002          # 毛束原本攤開的格子就空著
+    uv[s] = np.stack([0.978 + 0.016 * fu[s, 0], 0.02 + 0.96 * fu[s, 1]], 1)
+    me.uv_layers.active.data.foreach_set('uv', uv.ravel())
+
+
 def unwrap_all():
     for gname, (size, prefixes) in ATLAS.items():
         obs = atlas_objects(prefixes)
@@ -1614,6 +1650,9 @@ def unwrap_all():
         bpy.ops.uv.smart_project(angle_limit=radians(66), island_margin=2.5 / size, area_weight=0.0,
                                  correct_aspect=True, scale_to_bounds=False)
         bpy.ops.object.mode_set(mode='OBJECT')
+        for o in obs:
+            if o.name.startswith('Head_'):
+                strand_uv(o)
         print('uv', gname, len(obs), 'objects')
 
 
@@ -1865,7 +1904,7 @@ def finish(base, weapons, weapon_files, export_heads=True, shade_extra=None, cac
     print('objects', len([o for o in bpy.data.objects if o.type == 'MESH']), 'tris', tris, 'bones', len(arm_data.bones))
     upgrade_materials(shade_extra)
     unwrap_all()
-    show_face('A')
+    show_face(UNIT_FACES.get(base, 'A')[0])
     if pre_save:
         pre_save()
     blend = os.path.join(OUT_DIR, base + '.blend')
@@ -1886,8 +1925,8 @@ def finish(base, weapons, weapon_files, export_heads=True, shade_extra=None, cac
     arm.hide_render = False
     if main:
         export_glb(os.path.join(OUT_DIR, 'renders', '_full.glb' if base == 'wei_wuzu' else f'_full_{base}.glb'), [arm] + meshes)   # 全部疊在一起, 只給預覽圖用
-        # 主檔: 身體 + 衣甲 + 盔 + 預設的臉 Head_A; 不含武器
-        export_glb(os.path.join(OUT_DIR, base + '.glb'), [arm] + [o for o in meshes if o.name not in tuple(weapons) + ('Head_B', 'Head_C')])
+        # 主檔: 身體 + 衣甲 + 盔 + 預設的臉 (faces.json 的第一張); 不含武器
+        export_glb(os.path.join(OUT_DIR, base + '.glb'), [arm] + [o for o in meshes if o.name not in weapons and (not o.name.startswith('Head_') or o.name == 'Head_' + UNIT_FACES[base][0])])
     if export_heads:   # 臉: 同一副骨架 + 那張臉的蒙皮網格 (骨頭名稱和主檔相同, 換臉 = 換掉 Head_* 這個網格)
         for tag in FACE_TAGS:
             export_glb(os.path.join(OUT_DIR, 'heads', f'head_{tag.lower()}.glb'), [arm, bpy.data.objects['Head_' + tag]], anim=False)
@@ -2119,7 +2158,7 @@ SCALP = [(-90, 0.080), (-62, 0.076), (-42, 0.052), (-22, 0.026), (-6, 0.020), (1
 def hair_fitted(P, band=None, tails=True, pin=False, thick=0.0058):
     """束髮: 直接由頭型往外長一層頭髮 (貼合三張臉共用的顱形), 往頭頂梳成髮髻。
     band = 頭巾材質 (None 不戴); tails = 頭巾在腦後打結垂下兩條帶尾; pin = 橫貫髮髻的髮笄"""
-    hd = load('head_a')
+    hd = load('scalp')                          # 固定的顱形; 不跟著某張臉走, 改臉時髮髻的網格和貼圖才不會變
     V, F = hd['v'].astype(np.float64), hd['f']
     hc = np.array(HC)
     L = (V - hc) / HEAD_S

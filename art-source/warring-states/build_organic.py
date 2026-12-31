@@ -6,6 +6,7 @@ import numpy as np
 import bpy, bmesh
 from sdf_tools import *
 from dims import *
+from face_variants import FACES, paint, strands
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, 'organic')
@@ -13,17 +14,7 @@ os.makedirs(OUT, exist_ok=True)
 SKIN = np.array([0.42, 0.25, 0.16], dtype=F)       # 線性色: 日曬過的膚色
 
 
-# 三種臉: 照 faces_src/faces.png 的三張人像 (左、中、右) 調頭型, 並把人像投影成臉部貼圖
-#   a 年輕、鵝蛋臉、厚唇      b 清瘦、顴骨高、左頰一道疤      c 方臉、闊嘴、較滄桑
-_EYES = dict(eye_a=0.0187, eye_R=0.0225, eye_tilt=7.0, crease=0.5, mus=0, goat=0, tuft=0, stubble=0)
-FACES = {
-    'a': dict(mid_w=0.98, jaw_w=0.90, jaw_r=0.90, chin_w=0.95, chin_z=0.010, brow=0.90, nose_w=0.92, lip_t=1.25, mouth_w=1.03,
-              age=0.3, hollow=0.4, **_EYES),
-    'b': dict(mid_w=0.97, jaw_w=0.92, jaw_r=0.92, chin_w=0.95, chin_z=0.005, cheek=1.06, nose_w=0.96, lip_t=1.10, mouth_w=1.09,
-              age=0.6, hollow=1.0, **_EYES),
-    'c': dict(jaw_w=1.00, jaw_r=1.05, chin_w=1.10, chin_z=0.006, brow=1.06, cheek=1.04, nose_w=1.00, nose_t=1.05, lip_t=1.15,
-              mouth_w=1.16, age=0.8, hollow=0.8, **_EYES),
-}
+# 臉的參數在 face_variants.py (a-h 八種)
 # 人像上的特徵點 (faces.png 的像素座標); 成對的是 (畫面左, 畫面右) = (角色右, 角色左)
 MARKS = {
     'a': dict(eye_o=((118, 360), (337, 358)), eye_i=((180, 368), (268, 368)), eye_t=((150, 353), (302, 353)),
@@ -108,7 +99,7 @@ def head_skin(X, Y, Z, parts=None):
 def _skin(X, Y, Z, parts=None):
     AX = np.abs(X)
     nl, npj, mw = fp('nose_len', 0), fp('nose_proj', 0), fp('mouth_w')
-    jw, nw, nt, lt, age, ck, bw = fp('jaw_w'), fp('nose_w'), fp('nose_t'), fp('lip_t'), fp('age'), fp('cheek'), fp('brow')
+    jw, nw, nt, lt, age, ck, bw = fp('jaw_w'), fp('nose_w'), fp('nose_t'), fp('lip_t'), min(fp('age'), 1.25), fp('cheek'), fp('brow')      # 皺紋刻太深會變成洞, 再老就靠貼圖
     d = ell(X, Y, Z, (0, 0.008, 0.035), (0.076, 0.090, 0.088))                          # 顱
     d = smin(d, ell(X, Y, Z, (0, -0.028, -0.040), (0.060 * fp('mid_w'), 0.058, 0.068)), 0.030)        # 中臉
     d = smin(d, ell(X, Y, Z, (0, -0.032, -0.082), (0.043 * jw, 0.050, 0.035)), 0.022)   # 下顎
@@ -168,7 +159,7 @@ def head_colors(v):
     AX = np.abs(X)
     p = {}
     _skin(X, Y, Z, p)
-    col = np.tile(SKIN * np.array(fp('tone', (1, 1, 1)), dtype=F), (len(v), 1))
+    col = np.tile(SKIN * np.array(fp('skin', (1, 1, 1)), dtype=F), (len(v), 1))
     age = fp('age')
 
     def mix(mask, c, amt=1.0):
@@ -194,6 +185,10 @@ def head_colors(v):
     stub = np.maximum(stub, gauss(cap(AX, Y, Z, (0.0, -0.094, -0.058), (0.028, -0.084, -0.064), 0), 0.008))
     stub *= 0.55 + 0.9 * (noise(X, Y, Z, 900, 900, 900) + 0.5)
     mix(stub, (0.075, 0.06, 0.052), 0.80 * fp('stubble'))
+    if fp('beard'):                                  # 鬢角到下顎的鬚根 (臉側不在人像投影的範圍)
+        e = -0.052 + 0.95 * np.maximum(0, AX - 0.030)
+        r = sstep(e + 0.004, e - 0.007, Z) * (1 - sstep(-0.012, 0.004, Y)) * (1 - sstep(0.000, 0.012, Z)) * (1 - sstep(-0.118, -0.135, Z))
+        mix(r * (0.90 + 0.4 * noise(X, Y, Z, 700, 700, 700)), (0.026, 0.021, 0.018), 0.95)
     mix(1 - sstep(0.0, 0.0012, p['lips']), (0.31, 0.125, 0.105), 0.72)                           # 唇
     mix(1 - sstep(-0.0004, 0.0006, p['slit']), (0.07, 0.03, 0.025), 1.0)                         # 口縫
     mix(1 - sstep(-0.0005, 0.0008, p['nostril']), (0.06, 0.03, 0.02), 1.0)                       # 鼻孔
@@ -213,30 +208,29 @@ def face_hair(X, Y, Z):
     X, Y, Z = warp(X, Y, Z)
     AX = np.abs(X)
     sd = _skin(X, Y, Z)
-    nb = noise(X, Y, Z, 260, 1100, 1100, 3.0)        # 沿 x 的條紋 (眉)
     nm = noise(X, Y, Z, 420, 900, 1100, 5.0)
     nv = noise(X, Y, Z, 1100, 1100, 260, 9.0)        # 垂直條紋 (鬚)
-    h = np.maximum(sd - (0.0007 + nb * 0.0008), poly(AX, Y, Z, fp('brows', BROWS)))
+    h = np.full(X.shape, 1.0, dtype=F)                # 眉在貼圖上, 這裡只有鬚
     ms = fp('mus')
     if ms:
         mus = poly(AX, Y, Z, [(0.000, -0.096, -0.0590, 0.0048 * ms), (0.015, -0.094, -0.0610, 0.0060 * ms),
                               (0.027, -0.086, -0.0670, 0.0050 * ms)] + ([(0.033, -0.079, -0.0800, 0.0022 * ms)] if ms > 0.8 else []))
-        h = np.minimum(h, np.maximum(sd - (0.0017 + nm * 0.0050) * min(ms, 1.0), mus))
-    g = fp('goat')
+        h = np.minimum(h, np.maximum(sd + 0.0006 - (0.0016 + nm * 0.0014) * sstep(0.0, -0.0022, mus), mus))
+    g = fp('goat') or 0.55 * fp('tuft')
     if g:
         cz = fp('chin_z', 0)
         goat = np.minimum(ell(X, Y, Z, (0, -0.080, -0.101 + cz), (0.022 * g, 0.024, 0.021 * g)),
                           ell(X, Y, Z, (0, -0.088, -0.0850), (0.0075, 0.006, 0.0050)))
-        h = np.minimum(h, np.maximum(sd - (0.0028 + nv * 0.0065), goat))
-    if fp('beard', 0):                               # 絡腮鬍: 從鬢角沿下顎包到下巴, 留出嘴唇
-        reg = ell(X, Y, Z, (0, -0.030, -0.094), (0.062, 0.068, 0.050))
+        h = np.minimum(h, np.maximum(sd + 0.0010 - (0.0024 + nv * 0.0022) * sstep(0.0, -0.005, goat), goat))
+    if fp('beard'):                               # 絡腮鬍: 從鬢角沿下顎包到下巴, 留出嘴唇
+        reg = ell(X, Y, Z, (0, -0.030, -0.082), (0.080, 0.072, 0.066))
         reg = np.maximum(reg, -ell(X, Y, Z, (0, -0.094, -0.0705), (0.0235, 0.018, 0.0100)))
         reg = np.maximum(reg, Z + 0.053 - 0.9 * np.maximum(0, AX - 0.028))
-        reg = np.maximum(reg, np.maximum(Y + 0.004, -(Z + 0.134)))
-        h = np.minimum(h, np.maximum(sd - (0.0030 + nv * 0.0055 + 0.003 * sstep(-0.085, -0.115, Z)), reg))
-    if fp('tuft'):
-        tuft = cap(X, Y, Z, (0, -0.079, -0.108), (0, -0.075, -0.138), 0.0120, 0.0030) + nv * 0.0075
-        h = smin(h, tuft, 0.004)
+        reg = np.maximum(reg, np.maximum(Y + 0.004, -(Z + 0.112 + 0.45 * np.maximum(0, -Y - 0.034))))
+        h = np.minimum(h, np.maximum(sd + 0.0012 - (0.0024 + nv * 0.0022 + 0.0026 * sstep(-0.085, -0.115, Z)) * sstep(0.0, -0.007, reg) * (0.62 + 0.38 * sstep(-0.058, -0.082, Z)), reg))
+        if fp('long'):                               # 長髯的芯: 遠處 (低面數) 只剩這層, 也要看得出長鬍子
+            core = ell(X, Y, Z, (0, -0.079, -0.142), (0.024, 0.0095, 0.050)) + nv * 0.006
+            h = smin(h, core, 0.010)
     return np.maximum(h, -(sd + 0.0025))
 
 
@@ -246,7 +240,7 @@ def to_world(v):
 
 def _faces():
     """要做哪幾張臉: 預設全部; 環境變數 FACES=b,c 只做指定的"""
-    return [t for t in os.environ.get('FACES', 'a,b,c').split(',') if t in FACES]
+    return [t for t in os.environ.get('FACES', ','.join(FACES)).split(',') if t in FACES]
 
 
 def _srgb2lin(c):
@@ -261,9 +255,8 @@ def _lin2srgb(c):
 def face_texture(tag, v):
     """把人像對到頭模的正面: 特徵點對特徵點 (薄板樣條), 輸出一張和頭模正投影對齊的貼圖。回傳貼圖檔名和臉頰的平均色"""
     from scipy.interpolate import RBFInterpolator
-    from scipy.ndimage import map_coordinates
+    from scipy.ndimage import map_coordinates, gaussian_filter
     from PIL import Image
-    mk = MARKS[tag]
     fw, fl = fp('face_w'), fp('face_l')
     ex = EC()[0]
     th = np.radians(fp('eye_tilt', 6.0))
@@ -278,41 +271,56 @@ def face_texture(tag, v):
     def width(z):
         m = (np.abs(v[:, 2] - z) < 0.003) & (v[:, 1] < 0.0)
         return float(np.abs(v[m, 0]).max())
-    src, dst = [], []
-    for i, s in enumerate((-1, 1)):
-        pairs = [(real(s * (ex + hw * np.cos(th)), -0.001 + hw * np.sin(th)), mk['eye_o'][i]),
-                 (real(s * (ex - hw * np.cos(th)), -0.001 - hw * np.sin(th)), mk['eye_i'][i]),
-                 (real(s * ex, -0.001 + hh), mk['eye_t'][i]), (real(s * ex, -0.001 - hh), mk['eye_b'][i]),
-                 (real(s * br[0][0], br[0][2]), mk['brow_i'][i]),
-                 (real(s * (br[1][0] + br[2][0]) / 2, (br[1][2] + br[2][2]) / 2), mk['brow_m'][i]),
-                 (real(s * br[3][0], br[3][2]), mk['brow_o'][i]),
-                 (real(s * 0.0205 * nw, -0.0425 + nl), mk['alar'][i]),
-                 (real(s * 0.0245 * mw, -0.0708 - 3.0 * (0.0245 * mw) ** 2), mk['mouth'][i]),
-                 ((s * width(-0.0708 * fl), -0.0708 * fl), (mk['w_mouth'][i], mk['slit'][1])),
-                 ((s * width(-0.093 * fl), -0.093 * fl), (mk['w_jaw'][i], (mk['lip_b'][1] + mk['chin'][1]) / 2))]
-        for p, q in pairs:
-            src.append(p); dst.append(q)
-    for p, q in ((real(0, -0.0500 + nl), mk['sub']), (real(0, -0.0360 + nl), mk['tip']), (real(0, -0.0708), mk['slit']),
-                 (real(0, -0.0664 + 0.0052 * lt), mk['lip_t']), (real(0, -0.0752 - 0.0066 * lt), mk['lip_b']),
-                 (real(0, -0.120 + fp('chin_z', 0)), mk['chin']), (real(0, 0.017), mk['glab'])):
-        src.append(p); dst.append(q)
-    # 特徵點以外 (額頭、頸) 用單純的等比例對應撐住
-    cx = (mk['eye_t'][0][0] + mk['eye_t'][1][0]) / 2
-    ey = (mk['eye_t'][0][1] + mk['eye_b'][0][1] + mk['eye_t'][1][1] + mk['eye_b'][1][1]) / 4
-    S = (mk['eye_t'][1][0] - mk['eye_t'][0][0]) / (2 * ex * fw)
-    for x, z in ((0, 0.060), (-0.05, 0.060), (0.05, 0.060), (-0.085, 0.040), (0.085, 0.040), (0, 0.095), (-0.1, 0.095), (0.1, 0.095),
-                 (-0.07, -0.150), (0.07, -0.150), (0, -0.155), (-0.1, -0.08), (0.1, -0.08)):
-        src.append((x, z)); dst.append((cx + x * S, ey - z * S))
-    tps = RBFInterpolator(np.array(src, dtype=np.float64), np.array(dst, dtype=np.float64), kernel='thin_plate_spline')
     W = int(round((TEX_X[1] - TEX_X[0]) * TEX_PPM)); Hh = int(round((TEX_Z[1] - TEX_Z[0]) * TEX_PPM))
     gx, gz = np.meshgrid(np.linspace(TEX_X[0], TEX_X[1], W), np.linspace(TEX_Z[1], TEX_Z[0], Hh))
-    pix = tps(np.stack([gx.ravel(), gz.ravel()], 1))
-    img = _srgb2lin(np.asarray(Image.open(os.path.join(HERE, 'faces_src', 'faces.png')).convert('RGB'), dtype=np.float64) / 255)
-    out = np.stack([map_coordinates(img[:, :, c], [pix[:, 1], pix[:, 0]], order=1, mode='nearest') for c in range(3)], 1).reshape(Hh, W, 3)
+    img = _srgb2lin(np.asarray(Image.open(os.path.join(HERE, 'faces_src', 'faces_clean.png')).convert('RGB'), dtype=np.float64) / 255)
+
+    def project(mk, flip):
+        src, dst = [], []
+        for i, s in enumerate((-1, 1)):
+            pairs = [(real(s * (ex + hw * np.cos(th)), -0.001 + hw * np.sin(th)), mk['eye_o'][i]),
+                     (real(s * (ex - hw * np.cos(th)), -0.001 - hw * np.sin(th)), mk['eye_i'][i]),
+                     (real(s * ex, -0.001 + hh), mk['eye_t'][i]), (real(s * ex, -0.001 - hh), mk['eye_b'][i]),
+                     (real(s * br[0][0], br[0][2]), mk['brow_i'][i]),
+                     (real(s * (br[1][0] + br[2][0]) / 2, (br[1][2] + br[2][2]) / 2), mk['brow_m'][i]),
+                     (real(s * br[3][0], br[3][2]), mk['brow_o'][i]),
+                     (real(s * 0.0205 * nw, -0.0425 + nl), mk['alar'][i]),
+                     (real(s * 0.0245 * mw, -0.0708 - 3.0 * (0.0245 * mw) ** 2), mk['mouth'][i]),
+                     ((s * width(-0.0708 * fl), -0.0708 * fl), (mk['w_mouth'][i], mk['slit'][1])),
+                     ((s * width(-0.093 * fl), -0.093 * fl), (mk['w_jaw'][i], (mk['lip_b'][1] + mk['chin'][1]) / 2))]
+            if fp('brow_k') != 1:                             # 眉的粗細: 把人像上眉的上下緣拉開或收窄
+                bx, bz = (br[1][0] + br[2][0]) / 2, (br[1][2] + br[2][2]) / 2
+                for e in (-1, 1):
+                    pairs.append((real(s * bx, bz + e * 0.0052 * fp('brow_k')), (mk['brow_m'][i][0], mk['brow_m'][i][1] - e * 13)))
+            for p, q in pairs:
+                src.append(p); dst.append(q)
+        for p, q in ((real(0, -0.0500 + nl), mk['sub']), (real(0, -0.0360 + nl), mk['tip']), (real(0, -0.0708), mk['slit']),
+                     (real(0, -0.0664 + 0.0052 * lt), mk['lip_t']), (real(0, -0.0752 - 0.0066 * lt), mk['lip_b']),
+                     (real(0, -0.120 + fp('chin_z', 0)), mk['chin']), (real(0, 0.017), mk['glab'])):
+            src.append(p); dst.append(q)
+        # 特徵點以外 (額頭、頸) 用單純的等比例對應撐住
+        cx = (mk['eye_t'][0][0] + mk['eye_t'][1][0]) / 2
+        ey = (mk['eye_t'][0][1] + mk['eye_b'][0][1] + mk['eye_t'][1][1] + mk['eye_b'][1][1]) / 4
+        S = (mk['eye_t'][1][0] - mk['eye_t'][0][0]) / (2 * ex * fw)
+        for x, z in ((0, 0.060), (-0.05, 0.060), (0.05, 0.060), (-0.085, 0.040), (0.085, 0.040), (0, 0.095), (-0.1, 0.095), (0.1, 0.095),
+                     (-0.07, -0.150), (0.07, -0.150), (0, -0.155), (-0.1, -0.08), (0.1, -0.08)):
+            src.append((x, z)); dst.append((cx + x * S, ey - z * S))
+        tps = RBFInterpolator(np.array(src, dtype=np.float64), np.array(dst, dtype=np.float64), kernel='thin_plate_spline')
+        pix = tps(np.stack([(-gx if flip else gx).ravel(), gz.ravel()], 1))
+        return np.stack([map_coordinates(img[:, :, c], [pix[:, 1], pix[:, 0]], order=1, mode='nearest') for c in range(3)], 1).reshape(Hh, W, 3)
     ck = (np.abs(np.abs(gx) - 0.034) < 0.012) & (gz < -0.020) & (gz > -0.050)       # 臉頰
+    layers = []
+    for who, w, flip in fp('photo'):
+        im = project(MARKS[who], flip)
+        layers.append((w, im / im[ck].mean(0)))                                       # 先把膚色拉到一樣再混
+    ref = np.array([0.40, 0.215, 0.13])
+    low = sum(w * gaussian_filter(im, (9, 9, 0)) for w, im in layers)                # 大形取混合, 毛孔和毛流只取主要那張, 才不會糊
+    out = np.maximum(low * (layers[0][1] / np.maximum(gaussian_filter(layers[0][1], (9, 9, 0)), 1e-3)), 0) if len(layers) > 1 else layers[0][1]
+    out = out * ref * np.array(fp('tone'))
     mean = out[ck].mean(0)
-    k = 0.255 / (0.2126 * mean[0] + 0.7152 * mean[1] + 0.0722 * mean[2])          # 當底色用: 把亮度壓到皮膚反照率的範圍
+    k = fp('lum') / (0.2126 * mean[0] + 0.7152 * mean[1] + 0.0722 * mean[2])          # 當底色用: 把亮度壓到皮膚反照率的範圍
     out, mean = out * k, mean * k
+    out = paint(out, gx / fw, np.where(gz < 0, gz / fl, gz), fp, SCAR)
     name = f'face_{tag}.png'
     Image.fromarray((_lin2srgb(out) * 255 + 0.5).astype(np.uint8)).save(os.path.join(OUT, name))
     return name, mean
@@ -334,7 +342,7 @@ def build_head():
         v, f = mesh(head_skin, (-0.095, -0.125, z0), (0.095, 0.110, 0.130), 0.0008)
         v, f = decimate(v, f, 60000)
         name, mean = face_texture(tag, v)
-        FACE['tone'] = tuple(float(c) for c in mean / (SKIN * np.array([0.84, 0.76, 0.70], dtype=F)))   # 貼圖以外的皮膚跟著人像的膚色
+        FACE['skin'] = tuple(float(c) for c in mean / (SKIN * np.array([0.84, 0.76, 0.70], dtype=F)))   # 貼圖以外的皮膚跟著人像的膚色
         col = head_colors(v)
         # 貼圖座標 (正投影) 和遮罩: 只用在朝前的臉部, 往側面、額頭上方、下巴底淡出; 眼裂邊緣留給畫上去的睫毛線
         X, Y, Z = v[:, 0], v[:, 1], v[:, 2]
@@ -348,26 +356,35 @@ def build_head():
         fuv = np.stack([(X - TEX_X[0]) / (TEX_X[1] - TEX_X[0]), (Z - TEX_Z[0]) / (TEX_Z[1] - TEX_Z[0]), m], 1).astype(F)
         np.savez_compressed(os.path.join(OUT, f'head_{tag}.npz'), v=to_world(v), f=f, col=col, fuv=fuv, tex=name,
                             eye=np.array([EC()[0] * fp('face_w'), EYE[1], EYE[2]], dtype=F))
-        print('head', tag, len(v), len(f), 'tone', [round(float(c), 3) for c in FACE['tone']], flush=True)
+        print('head', tag, len(v), len(f), 'tone', [round(float(c), 3) for c in FACE['skin']], flush=True)
 
 
 def build_hair():
+    """鬍鬚: hair_x.npz = 薄薄一層底 (v, f) + 毛束 (sv, sf, suv)。眉和鬍渣在貼圖上"""
+    from dims import HEAD_S
     for tag in _faces():
         FACE.clear()
         FACE.update(FACES[tag])
         out = os.path.join(OUT, f'hair_{tag}.npz')
-        if not (fp('mus') or fp('goat') or fp('tuft') or fp('beard', 0)):      # 眉和鬍渣都在貼圖上, 不需要立體的鬚眉
+        if not (fp('mus') or fp('goat') or fp('tuft') or fp('beard')):
             if os.path.exists(out):
                 os.remove(out)
             print('hair', tag, 'none', flush=True)
             continue
-        wide = fp('beard', 0)
-        v, f = mesh(face_hair, (-0.068 if wide else -0.058, -0.112, -0.152), (0.068 if wide else 0.058, 0.0 if wide else -0.045, 0.030),
-                    0.0006 if wide else 0.0005)
-        raw = len(f)
-        v, f = decimate(v, f, 34000 if wide else 26000)
-        np.savez_compressed(out, v=to_world(v), f=f)
-        print('hair', tag, raw, '->', len(f), flush=True)
+        hd = np.load(os.path.join(OUT, f'head_{tag}.npz'))
+        loc = (hd['v'] - np.array(HEAD_C, dtype=F)) / HEAD_S
+        sv, sf, suv = strands(loc, hd['f'], fp)
+        d = dict(sv=to_world(sv), sf=sf, suv=suv)
+        if True:                                     # 底層: 遠處 (低面數) 毛束拿掉以後就靠它
+            wide = fp('beard')
+            v, f = mesh(face_hair, (-0.072 if wide else -0.045, -0.120, -0.205 if fp('long') else -0.155), (0.072 if wide else 0.045, 0.004 if wide else -0.040, 0.010), 0.0008, close=2 if wide else 0)
+            if wide:                                 # 小洞和碎屑減不掉, 低面數版本整張臉的面數會被它吃光而塌掉; 只准留嘴巴那個開口
+                v, f = drop_specks(v, f)
+                assert tunnels(f) <= 1, f'臉 {tag} 的鬍鬚底層有 {tunnels(f)} 個洞'
+            v, f = decimate(v, f, 9000 if wide else 4000)
+            d.update(v=to_world(v), f=f)
+        np.savez_compressed(out, **d)
+        print('hair', tag, 'under', len(d.get('f', ())), 'strands', len(sf), flush=True)
 
 
 # =============================================================================
