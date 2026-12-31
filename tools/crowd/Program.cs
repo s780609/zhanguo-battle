@@ -195,12 +195,12 @@ internal static class Crowd
                 }
             });
             Console.WriteLine($"\n{c.Name}，{n} 場平均");
-            Console.WriteLine("  秒 | 混進別隊 | 離站位遠 | 陣線寬×深(公尺) | 最多幾隊打一隊 | 到了卻打不到 | 有對手的人 | 剩下 | 領先");
+            Console.WriteLine("  秒 | 混進別隊 | 離站位遠 | 陣線寬×深(公尺) | 最多幾隊打一隊 | 到了卻打不到 | 有對手的人 | 剩下 | 領先 | 還在打的場數");
             for (int t = 0; t <= End / Every; t++)
             {
                 List<Look> l = looks.Select(x => x[t]).Where(x => x != null).ToList();
                 if (l.Count == 0) continue;
-                Console.WriteLine($" {t * Every,3} | {l.Average(x => x.Mixed),8:P0} | {l.Average(x => x.Astray),8:P0} | {l.Average(x => x.Wide),7:0} × {l.Average(x => x.Deep),-5:0} | {l.Average(x => x.Gang),8:0.0} | {l.Average(x => x.Idle),10:P0} | {l.Average(x => x.Fight),8:P0} | {l.Average(x => x.Left),4:P0} | {l.Average(x => x.Lead),5:P0}");
+                Console.WriteLine($" {t * Every,3} | {l.Average(x => x.Mixed),8:P0} | {l.Average(x => x.Astray),8:P0} | {l.Average(x => x.Wide),7:0} × {l.Average(x => x.Deep),-5:0} | {l.Average(x => x.Gang),8:0.0} | {l.Average(x => x.Idle),10:P0} | {l.Average(x => x.Fight),8:P0} | {l.Average(x => x.Left),4:P0} | {l.Average(x => x.Lead),5:P0} | {l.Count}");
             }
         }
     }
