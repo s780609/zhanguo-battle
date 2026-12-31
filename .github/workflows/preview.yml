@@ -1,5 +1,5 @@
 # 只在 claude/gifted-ramanujan-115eph 這個開發分支上跑：打包、在 Windows 上啟動、留下截圖。不發佈。
-# 併回 main 之前刪掉。提交訊息有 [只看大地圖] 就跳過戰場那一段，有 [只看軍旗] 就只拍軍旗。
+# 併回 main 之前刪掉。
 name: preview
 on:
   push:
@@ -77,15 +77,20 @@ jobs:
     needs: build
     runs-on: windows-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:      # 三份同時跑，shots 是至少要有幾張截圖
+          - { part: flags, shots: 9 }
+          - { part: battle, shots: 16 }
+          - { part: realm, shots: 6 }
     steps:
       - uses: actions/download-artifact@v8
         with: { name: game, path: game }
       - name: Start the game and fight a short battle
         shell: pwsh
-        env: { SAY: '${{ github.event.head_commit.message }}' }
         run: |
-          $more = if ($env:SAY -match '只看大地圖') { @('-realm') } elseif ($env:SAY -match '只看軍旗') { @('-flags') } else { @() }
-          $p = Start-Process game/ZhanguoBattle/ZhanguoBattle.exe -PassThru -ArgumentList (@('-screen-fullscreen','0','-screen-width','1600','-screen-height','900','-logFile',"$pwd\player.log",'-check',"$pwd\shots") + $more)
+          $p = Start-Process game/ZhanguoBattle/ZhanguoBattle.exe -PassThru -ArgumentList '-screen-fullscreen','0','-screen-width','1600','-screen-height','900','-logFile',"$pwd\player.log",'-check',"$pwd\shots",'-${{ matrix.part }}'
           $null = $p.Handle      # 先取一次，之後才讀得到 ExitCode
           $done = $p.WaitForExit(840000)
           if (-not $done) { $p.Kill() }
@@ -93,7 +98,7 @@ jobs:
           if (Test-Path shots/result.txt) { Get-Content shots/result.txt }
           if (-not $done) { throw '十四分鐘內沒有跑完' }
           if ($p.ExitCode -ne 0) { throw "遊戲檢查沒過，結束代碼 $($p.ExitCode)" }
-          if ((Get-ChildItem shots/*.png).Count -lt $(if ($more -contains "-flags") { 15 } elseif ($more) { 6 } else { 22 })) { throw '截圖不齊' }
+          if ((Get-ChildItem shots/*.png).Count -lt ${{ matrix.shots }}) { throw '截圖不齊' }
       # 開發環境下載不了附件，把截圖縮小印在紀錄裡
       - name: Print the screenshots
         if: always()
@@ -111,7 +116,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: shots
+          name: shots-${{ matrix.part }}
           path: |
             shots
             player.log
