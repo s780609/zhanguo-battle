@@ -277,7 +277,7 @@ namespace Zhanguo.Game
             yield return new WaitForSecondsRealtime(.5f);
             yield return Shot("29-truce");
             for (int i = 0; i < 2; i++) { if (!game.Hud.Modal) Fail("還有國家提議停戰，卻沒有問"); else game.Hud.Acts.Last().Do(); }
-            if (game.Hud.Modal || w.Offers.Count > 0) Fail("兩國都答覆了，表單還開著");
+            if (game.Hud.Modal || w.Offers.Count > 0) Fail("兩國都答覆了，卻還在問");
             game.Hud.CloseSheet();
             // 把魏軍搬到秦軍旁邊，看交戰的表單，再真的打進去
             mine = w.HostsOf("qin").First();
