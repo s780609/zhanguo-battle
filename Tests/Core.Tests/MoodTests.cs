@@ -129,6 +129,19 @@ namespace Zhanguo.Tests
             Assert.That(rebels.Dead); Assert.That(y.Mood, Is.EqualTo(50)); Assert.That(w.HostsOf(Lords.Rebels), Is.Empty);
         }
 
+        [TestCase(false)] [TestCase(true)]
+        public void Every_town_that_turns_rebel_is_at_war_with_its_old_lord(bool truce)
+        {
+            // 叛民已經有城了，另一國的城才自立：一樣要和原主打，就算之前停過戰
+            World w = Open(); At(w, "鄴").Mood = 2; w.EndSeason();
+            Assert.That(At(w, "鄴").Realm, Is.EqualTo(Lords.Rebels)); Assert.That(w.AtWar("qin", Lords.Rebels), Is.False);
+            if (truce) { w.Declare("qin", Lords.Rebels); w.Peace("qin", Lords.Rebels); }
+            At(w, "雍").Mood = 2; First(w, "qin").Cell = World.CellOf(Atlas.Of("咸陽").Id); w.EndSeason();
+            Assert.That(At(w, "雍").Realm, Is.EqualTo(Lords.Rebels)); Assert.That(w.Hostile("qin", Lords.Rebels));
+            int since = w.Between("wei", Lords.Rebels).War; At(w, "少梁").Mood = 2; First(w, "wei").Cell = World.CellOf(Atlas.Of("大梁").Id); w.HostsOf("wei").Last().Cell = World.CellOf(Atlas.Of("大梁").Id); w.EndSeason();
+            Assert.That(At(w, "少梁").Realm, Is.EqualTo(Lords.Rebels)); Assert.That(w.Between("wei", Lords.Rebels).War, Is.EqualTo(since), "本來就在打，不用重新開戰");
+        }
+
         [Test]
         public void Capitals_last_towns_garrisoned_and_besieged_towns_do_not_revolt()
         {

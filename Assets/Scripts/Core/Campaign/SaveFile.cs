@@ -145,8 +145,13 @@ namespace Zhanguo.Core.Campaign
             if (version < 3) w.Enlist(led);
             // 每一塊都要在，而且互相對得起來
             Must(w.Luck != null && w.Realms.Count == Atlas.Start350.Count + 1 && w.Realms.Select(r => r.Id).Distinct().Count() == w.Realms.Count && w.Towns.Count == Atlas.Places.Count(p => p.Town));
-            foreach (Town t in w.Towns) foreach (Work k in Works.All) Must(World.Planned(t, k.Kind) <= k.Most);
+            foreach (Town t in w.Towns)
+            {
+                foreach (Work k in Works.All) Must(World.Planned(t, k.Kind) <= k.Most);
+                Must(w.Filled(t) <= World.Slots(t) && (World.SiteOf(t) != Yield.None || World.Planned(t, World.Site) == 0));
+            }
             foreach (Realm r in w.Realms) Must(r.Dead != w.Towns.Any(t => t.Realm == r.Id) && r.Minor == Lords.IsMinor(r.Id));
+            Must(w.Player == "" || !w.Of(w.Player).Minor && !w.Of(w.Player).Dead);
             Must(w.Hosts.Select(h => h.Id).Distinct().Count() == w.Hosts.Count && w.Hosts.All(h => h.Troops.Count <= Army.MaxUnits && !w.Of(h.Realm).Dead && (h.Siege < 0 || w.Towns[h.Siege].Realm != h.Realm)));
             List<int> ids = w.Hosts.SelectMany(h => h.Troops).Concat(w.Towns.SelectMany(t => t.Watch.Concat(t.Coming))).Select(t => t.Id).Concat(w.Hosts.Select(h => h.Id)).ToList();
             Must(ids.Distinct().Count() == ids.Count && ids.All(i => i < w.NextId));

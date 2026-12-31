@@ -93,18 +93,18 @@ namespace Zhanguo.Game
             Button gold = Chip(() =>
             {
                 Realm r = Era.Of(Me);
-                int net = Era.Income(Me) - Era.Upkeep(Me);
+                int net = Era.Change(Me).Gold;
                 return $"{Tint("金")} {r.Gold:N0}　{(r.Gold + net < 0 ? Alarm(Signed(net)) : Signed(net))}{(r.Broke ? Alarm("　欠餉") : "")}";
             }, ShowBooks);
-            Explain(gold, "金，這一季結算", () => Lines(Era.Ledger(Me).Where(l => l.Gold != 0).Select(l => (l.What, l.Gold)), "合計"), "點一下打開國庫，可以改稅。");
+            Explain(gold, "金，這一季結算", () => Lines(Era.Ledger(Me).Where(l => l.Gold != 0 && !World.Shortfall(l.What)).Select(l => (l.What, l.Gold)), "合計"), "點一下打開國庫，可以改稅。");
             Button grain = Chip(() =>
             {
                 Realm r = Era.Of(Me);
                 bool low = Era.Lacks(Me) > 0;
-                string text = $"{r.Grain:N0}　{Signed(Era.Ledger(Me).Sum(l => l.Grain))}{(r.Hungry ? "　缺糧" : low ? "　撐不到秋收" : "")}";
+                string text = $"{r.Grain:N0}　{Signed(Era.Change(Me).Grain)}{(r.Hungry ? "　缺糧" : low ? "　撐不到秋收" : "")}";
                 return $"{Tint("糧")} {(low || r.Hungry ? Alarm(text) : text)}";
             }, ShowBooks);
-            Explain(grain, "糧，這一季結算", () => Lines(Era.Ledger(Me).Where(l => l.Grain != 0).Select(l => (l.What, l.Grain)), "合計"), "每年秋天收一次，軍隊每季都要吃。");
+            Explain(grain, "糧，這一季結算", () => Lines(Era.Ledger(Me).Where(l => l.Grain != 0 && !World.Shortfall(l.What)).Select(l => (l.What, l.Grain)), "合計"), "每年秋天收一次，軍隊每季都要吃。");
             Explain(Chip(() => $"{Tint("城")} {Era.TownsOf(Me).Count()}", ShowTowns), "城", null, "點一下看每座城的民心和收入。");
             Explain(Chip(() => $"{Tint("軍")} {Era.HostsOf(Me).Count()}／{Era.MostHosts(Me)}", game.NextHost), "軍隊", null, "點一下換看下一支軍隊。兩支軍隊起，每多三座城可以多立一支。");
         }
@@ -312,7 +312,11 @@ namespace Zhanguo.Game
             Line("", "金", "糧", Gilt);
             Line("現在", $"{r.Gold:N0}", $"{r.Grain:N0}");
             List<(string What, int Gold, int Grain)> book = Era.Ledger(Me);
-            foreach ((string what, int g, int f) in book) Line(what, g == 0 ? "" : Signed(g), f == 0 ? "" : Signed(f));
+            foreach ((string what, int g, int f) in book)
+            {
+                if (World.Shortfall(what)) Line(what, g == 0 ? "" : $"差 {g:N0}", f == 0 ? "" : $"差 {f:N0}", Kit.Hex(0xff8a5a));
+                else Line(what, g == 0 ? "" : Signed(g), f == 0 ? "" : Signed(f));
+            }
             VisualElement rule = Quiet(left);
             rule.style.height = 1; rule.style.backgroundColor = Rim;
             rule.style.marginTop = rule.style.marginBottom = 4;

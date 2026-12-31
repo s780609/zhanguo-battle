@@ -137,6 +137,16 @@ namespace Zhanguo.Core.Campaign
         /// <summary>這一季結算會怎麼變，一項一項列出來，加起來就是實際的變動。補員和開工的錢另外算。</summary>
         public List<(string What, int Gold, int Grain)> Ledger(string realm) { var book = new List<(string, int, int)>(); Reckon(Of(realm), book); return book; }
 
+        /// <summary>帳上這一項不是進出，是付不出的部分：國庫最少是 0，差的這些要靠士兵逃亡抵掉。</summary>
+        public static bool Shortfall(string what) => what == "欠餉" || what == "缺糧";
+
+        /// <summary>這一季結算金和糧各會變多少。付不出、不夠吃時，和國庫加起來是負的，差多少就負多少。</summary>
+        public (int Gold, int Grain) Change(string realm)
+        {
+            var book = Ledger(realm).Where(l => !Shortfall(l.What)).ToList();
+            return (book.Sum(l => l.Gold), book.Sum(l => l.Grain));
+        }
+
         private (int Gold, int Grain, bool Broke, bool Hungry) Reckon(Realm r, List<(string What, int Gold, int Grain)> book)
         {
             int gold = r.Gold, grain = r.Grain; bool broke = false, hungry = false;
