@@ -476,6 +476,7 @@ build_side(-1)
 # 裝備: 劍 / 箭箙
 # ----------------------------------------------------------------------------
 MS = sword_and_scabbard('scab_dark')
+SWORD_MS = MS.copy()                          # 鞘的座標系 (拔出來的劍、空鞘要用)
 P = part('Quiver_Strap', 'chest', 'Gear')
 P.soft = torso_w                    # 背帶貼著身甲, 跟著一起動
 quiver_strap(P, 'leather', 0.0165, flip=True)
@@ -683,7 +684,8 @@ exec(open(os.path.join(OUT_DIR, 'projectiles.py'), encoding='utf-8').read())    
 # 兵種組成
 # ----------------------------------------------------------------------------
 OPTIONAL = ('Hair', 'Helmet', 'Pauldron', 'Quiver', 'Qin', 'Cav', 'Zhao', 'Jiji', 'Chu', 'Jinnu', 'Yan', 'Jiang', 'Weiqi', 'Ruishi')
-WEAPONS = ('Long_Ji', 'Ge_Long', 'Long_Sword', 'Spear', 'Crossbow', 'Bow', 'Shield', 'Sword', 'Ji_Cross', 'Ji_Yue', 'Ji_Duan', 'Jin_Nu', 'Mao_Ying', 'Pi_Chang', 'Arrow', 'Bolt')
+WEAPONS = ('Long_Ji', 'Ge_Long', 'Long_Sword', 'Spear', 'Crossbow', 'Bow', 'Shield', 'Sword', 'Ji_Cross', 'Ji_Yue', 'Ji_Duan', 'Jin_Nu', 'Mao_Ying', 'Pi_Chang', 'Arrow', 'Bolt',
+           'Crossbow_Back', 'Jin_Nu_Back', 'Scabbard_Empty', 'Sword_Hand')
 PB = (POLE_BUTT, 0.0)                         # 長柄: 握點到鐏的長度 (走跑時鐏不穿地)
 UNITS = {
     'nu_bing': dict(prefix='NuBing', parts=('Hair', 'Quiver'), weapons=('Crossbow',), ready=pose_nu, swing=(18.0, 5.0), drop=(None, 90)),
@@ -727,6 +729,8 @@ def unit_objects(u, weapons=True):
         if o.type != 'MESH':
             continue
         b = base_name(o)
+        if b.startswith('Head_') and b[5:] not in core.UNIT_FACES[u]:
+            continue
         if b in WEAPONS:
             if weapons and (b in spec['weapons'] or b == 'Sword'):
                 out.append(o)
@@ -866,6 +870,58 @@ for _pal in core.PALETTES.values():             # 換色用的材質平常沒有
         bpy.data.materials[_n].use_fake_user = True
 
 
+def melee_parts():
+    """弩兵近戰用的擺法 (弩揹在背後、劍拔在手上)。都是現有零件的複製品, 平常隱藏:
+    Crossbow_Back / Jin_Nu_Back  弩斜揹在背上 (chest 骨): 弩首朝右肩、弩尾朝左胯, 弩機朝外, 讓開右後腰的箭箙
+    Scabbard_Empty               拔出劍以後的鞘 (scabbard 骨): 位置同 Scabbard, 鞘口是空的
+    Sword_Hand                   腰上那把劍握在右手 (prop.R 骨)"""
+    # 傾 = 弩首往右肩斜幾度, 仰 = 弩尾離背多幾度 (讓開臀和箭箙), 轉 = 右弓臂往後讓開箭箙幾度; 位置是疊起所有動作 (揮戟除外) 的
+    # 輪廓以後, 從背後往前推到剛好不碰的地方
+    for src, name, size, roll, lean, yaw, (x, y, z) in (('Crossbow', 'Crossbow_Back', 1.0, -30, 10, -10, (-0.090, 0.169, 1.460)),
+                                                        ('Jin_Nu', 'Jin_Nu_Back', NUS, -25, 10, 0, (-0.090, 0.193, 1.460))):
+        a = radians(roll)
+        fz = Vector((sin(a), 0, cos(a)))                                                             # 弩首的方向
+        fy = Vector((0, 1, 0))                                                                       # 弩面朝後
+        R = Rz(yaw, 4) @ Rx(lean, 4) @ Matrix((fy.cross(fz), fy, fz)).transposed().to_4x4()
+        M = T(x, y, z) @ R @ T(0, 0, -0.43 * size)                                                   # (x, y, z) = 弓臂中心
+        core.recopy(src, name, 'chest', M @ MC.inverted())
+    core.recopy('Sword', 'Sword_Hand', 'prop.R', core.arm_data.bones['prop.R'].matrix_local @ core.SWORD_HAND @ SWORD_MS.inverted())
+    ob = core.recopy('Scabbard', 'Scabbard_Empty', 'scabbard', Matrix.Identity(4))
+    me, ax = ob.data, SWORD_MS.to_3x3()
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    uv = bm.loops.layers.uv.active
+    lip = min(bm.faces, key=lambda f: (ax.inverted() @ (f.calc_center_median() + core.arm_data.bones['scabbard'].head_local - SWORD_MS.translation)).z)     # 鞘口的平蓋
+    assert len(lip.verts) == 16, len(lip.verts)
+    ring, bronze = list(lip.verts), lip.material_index
+    dark = next(i for i, m in enumerate(me.materials) if m.name.startswith('leather_dark'))
+    spot = next(f for f in bm.faces if f.material_index == dark).loops[0][uv].uv.copy()
+    mid = sum((v.co for v in ring), Vector()) / 16
+    rows = [ring]
+    for k, depth in ((0.80, 0.0), (0.72, 0.012), (0.70, 0.060)):
+        rows.append([bm.verts.new(mid + (v.co - mid) * k + ax @ Vector((0, 0, depth))) for v in ring])
+    luv = [l[uv].uv.copy() for l in lip.loops]
+    bm.faces.remove(lip)
+    for r, (a, b) in enumerate(zip(rows, rows[1:])):
+        for i in range(16):
+            j = (i + 1) % 16
+            f = bm.faces.new((a[i], a[j], b[j], b[i]))
+            f.material_index = dark if r else bronze
+            for l, q in zip(f.loops, (luv[i], luv[j], luv[j], luv[i])):
+                l[uv].uv = spot if r else q
+    f = bm.faces.new(rows[-1])
+    f.material_index = dark
+    for l in f.loops:
+        l[uv].uv = spot
+    bm.to_mesh(me)
+    bm.free()
+
+
+def before_save():
+    melee_parts()
+    show_unit()
+
+
 def show_unit(u=SHOW):
     import json
     json.dump({k: [o.name for o in unit_objects(k)] for k in UNITS}, open(os.path.join(OUT_DIR, 'bu_zu_units.json'), 'w'), indent=1)
@@ -879,14 +935,15 @@ def show_unit(u=SHOW):
 
 if __name__ == '__main__':
     WFILES = [('Long_Ji', 'long_ji', None), ('Ge_Long', 'ge_long', None), ('Long_Sword', 'long_sword', None), ('Spear', 'spear', None), ('Crossbow', 'crossbow_light', None),
-              ('Shield', 'shield', None), ('Ji_Cross', 'ji_cross', None), ('Ji_Yue', 'ji_yue', None), ('Ji_Duan', 'ji_duan', None), ('Jin_Nu', 'jin_nu', None), ('Mao_Ying', 'mao_ying', None), ('Pi_Chang', 'pi_chang', None)] + PROJ_FILES
-    finish('bu_zu', WEAPONS, WFILES, export_heads=False, shade_extra=shade_bz, cached=('Head_A', 'Head_B', 'Head_C', 'Sword', 'Bow'),
-           main=False, pre_save=show_unit)
+              ('Shield', 'shield', None), ('Ji_Cross', 'ji_cross', None), ('Ji_Yue', 'ji_yue', None), ('Ji_Duan', 'ji_duan', None), ('Jin_Nu', 'jin_nu', None), ('Mao_Ying', 'mao_ying', None), ('Pi_Chang', 'pi_chang', None),
+              ('Crossbow_Back', 'parts/crossbow_back', None), ('Jin_Nu_Back', 'parts/jin_nu_back', None), ('Scabbard_Empty', 'parts/scabbard_empty', None)] + PROJ_FILES
+    finish('bu_zu', WEAPONS, WFILES, export_heads=False, shade_extra=shade_bz, cached=tuple('Head_' + t for t in core.FACE_TAGS) + ('Sword', 'Bow'),
+           main=False, pre_save=before_save)
     if not os.environ.get('NOBAKE'):
         for u, spec in UNITS.items():
             unit_actions(u)
             core.arm.name = spec['prefix']
-            heads = [bpy.data.objects['Head_' + t] for t in 'ABC']
+            heads = [bpy.data.objects['Head_' + t] for t in core.UNIT_FACES[u]]
             body = [o for o in unit_objects(u, False) if o not in heads]
             if spec.get('palette'):
                 use_palette(spec['palette'])

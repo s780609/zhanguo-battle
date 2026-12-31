@@ -16,6 +16,18 @@ python tools/models/build_units.py <烘好的資料夾> Assets/Resources/Art all
 
 第一步把底色烘到頂點，原始檔改了才要重跑（約 2 分鐘）。第二步組兵種、擺姿勢、減面、寫檔，可以只指定幾個兵種（每種約 10 秒）。武卒另外用 `tools/wuzu/build_wuzu.py`。
 
+底色裡有環境遮蔽（四公分內有東西就變暗），而原始檔把所有兵種的零件和八顆頭放在同一個位置。所以第一步照 `<原始檔>_units.json`，每個零件只和同一個兵種身上的東西一起烘，頭只算自己；全部疊著烘會互相遮暗，多做一個兵種，舊兵種就跟著變色。
+
+只想換臉時加 `--faces`：讀回現有的檔，身體照抄，一個位元組都不動，只重做臉那幾塊。武卒的臉也是同一套做法。
+
+```bash
+python tools/models/build_units.py --faces <烘好的資料夾> Assets/Resources/Art all
+```
+
+```bash
+python tools/wuzu/build_wuzu.py --faces art-source/warring-states/wei_wuzu.blend Assets/Resources/Art/wuzu.bytes
+```
+
 箭和弩矢是另一支程式，只換格式和減面，不改形狀（`arrow` 給騎射的弓，`bolt` 給弩）：
 
 ```bash
@@ -54,7 +66,7 @@ python tools/models/build_arrows.py <烘好的資料夾> Assets/Resources/Art
 
 馬背上的布是獨立零件（`HarnessPad`、`SaddlePad`），底下的馬身已經挖空，每一級都要放，漏掉馬背會有洞。車廂近看用 `Box_Near`、中遠用 `Box_Far`，都是簡化好的，不再減面；細藤編的 `Box` 有兩萬多面，減面後會碎，不用。
 
-近戰用的四個零件在分支 `claude/gifted-ramanujan-115eph` 的 `bu_zu.blend`（那個檔還帶著尚未採用的新臉）。目前兩個檔是把這四個零件烘好、併進現在這份 `bu_zu.blend` 再轉的；新臉採用後，原始檔換成那一份，直接轉就好。
+`nublade`、`jinnublade` 要和 `nu`、`jinnu` 用同一份烘好的檔轉、配同一組臉（`FACES`），不然拔劍的那一刻衣甲會變色、人會換臉。
 
 短兵原作沒有專屬模型，是用現有零件組的；之後有專屬零件，改 `build_units.py` 的 `make` 就好。
 
@@ -62,6 +74,10 @@ python tools/models/build_arrows.py <烘好的資料夾> Assets/Resources/Art
 表裡自己有頭飾的（技擊、犀甲、銳士、勁弩、北騎、騎射、主將、親衛），檔案裡的頭頂數是 0，遊戲不再加國別頭飾。將軍隊用哪個檔由 `ModelFile.Dress` 決定。
 
 勁弩（`han_jinnu`）、北騎（`yan_beiqi`，馬是 `horse_yan.blend`）、主將（`zhu_jiang`）、主將騎兵（`jiang_qibing`）和秦銳士（`qin_ruishi_hei`）的原始零件都在 `art-source/warring-states/bu_zu.blend`。
+
+### 每個兵種配哪三張臉
+
+原始檔有八張臉（`Head_A` 到 `Head_H`，樣子見 `art-source/warring-states/README.md`）。`build_units.py` 的 `FACES` 決定每個兵種挑哪三張，第一張排最前面；`H`（長髯）只給主將；武卒的三張寫在 `build_wuzu.py`。鬍鬚的毛束有幾萬面，轉檔時拿掉，只留底下那層。最遠那級是整顆頭先減面，再丟掉被冑蓋住的部分，順序反過來臉會破掉；被頭髮和冑蓋住的頭皮往內收，不然會戳出來。改了 `FACES` 要重跑 `build_units.py --faces`，`Assets/Resources/Art` 裡的 `.bytes` 才會換；換完再重算部隊卡的肖像（見最後一節）。
 
 ## 檔名
 
@@ -84,9 +100,11 @@ python tools/models/build_arrows.py <烘好的資料夾> Assets/Resources/Art
 |---|---|---|---|
 | 0 | 16 公尺內 | 步兵約 15,500；騎兵約 24,000；戰車約 36,500 | 3 張（戰車 1 張） |
 | 1 | 16 到 50 公尺 | 步兵約 4,500；騎兵約 6,800；戰車約 14,000 | 3 張（戰車 1 張） |
-| 2 | 更遠，也是平常的視角 | 步兵約 1,500；騎兵約 2,500；戰車約 6,500 | 1 張 |
+| 2 | 更遠，也是平常的視角 | 步兵約 1,500；騎兵約 2,500；戰車約 6,500 | 3 張（戰車 1 張） |
 
 這些數字還沒在顯示卡上量過。
+
+遊戲用「士兵編號 % 臉數」挑臉，所以每一級的臉數要一樣，不然鏡頭拉近時同一個人會換臉。戰車的三個人算一張。
 
 ## 零件編號
 
