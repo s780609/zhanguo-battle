@@ -66,17 +66,21 @@ namespace Zhanguo.Game
             while (game.Loading || game.Hud.Dissolving) yield return null;
             yield return new WaitForSecondsRealtime(1);
             yield return Shot("6-setup");
+            game.Hud.ShowEnlist();
+            while (game.Loading || game.Hud.Dissolving) yield return null;
+            yield return new WaitForSecondsRealtime(1);
+            yield return Shot("8-cards");
             // 像玩家一樣連換國家和地圖，看主執行緒最久停多久；最後一次還沒準備好就按開戰
             string speed = "";
-            foreach ((string a, string b, string map) in new[] { ("wei", "qin", "plain"), ("chu", "qin", "plain"), ("chu", "zhao", "river"), ("wei", "qin", "plain") })
+            foreach ((string a, string b, string map) in new[] { ("wei", "qin", "plain"), ("chu", "qin", "plain"), ("chu", "zhao", "river:2026"), ("wei", "qin", "plain:7") })
             {
                 // 要比對淡出的那一次，得等上一次先淡完，不然拍不到換場前的畫面；其他幾次照玩家連點的樣子接著換
-                if (map == "river") while (game.Hud.Dissolving) yield return null;
+                if (map.StartsWith("river")) while (game.Hud.Dissolving) yield return null;
                 var clock = System.Diagnostics.Stopwatch.StartNew();
                 game.Load(Army.Field(a, b, map, 1500, null));
                 double click = clock.Elapsed.TotalMilliseconds;
                 game.Worst = 0;
-                if (map == "river") yield return Dissolves();
+                if (map.StartsWith("river")) yield return Dissolves();
                 if (a != "wei" || speed == "") while (game.Loading) yield return null;
                 else
                 {
@@ -98,7 +102,8 @@ namespace Zhanguo.Game
             for (int i = 0; i < 30 * 45 && game.W.Won == null; i++) game.W.Step();
             if (game.W.Kills.Sum() < 20) Fail($"打了 {game.W.T:F0} 秒只有 {game.W.Kills.Sum()} 人陣亡");
             Unit front = game.Mine.Where(u => u.Live).OrderBy(u => u.Cz).First();
-            game.Look(front.Cx, front.Cz, 24, .5);
+            game.Only(new[] { front, game.Mine.First(u => u.General != null) });      // 選到的旗要放大發亮，能力圈也看得到
+            game.Look(front.Cx, front.Cz, 40, .5);
             yield return new WaitForSecondsRealtime(1);
             yield return Shot("4-melee");
             Grove wood = game.W.Map.Woods[0];

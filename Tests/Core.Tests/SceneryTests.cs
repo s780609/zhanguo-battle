@@ -182,16 +182,16 @@ namespace Zhanguo.Tests
             FieldArt f = Art("river");
             MeshData w = f.Water;
             double Depth(Func<V3, bool> at) => w.P.Select((p, i) => (p, i)).Where(q => at(q.p)).Average(q => w.Sway[q.i]) * FieldArt.Deepest;
-            Assert.That(Depth(p => Math.Abs(p.X) < 5 && Math.Abs(p.Z - Map.River(p.X)) < 2), Is.GreaterThan(1.3));
-            Assert.That(Depth(p => Math.Abs(p.X - 44) < 5 && Math.Abs(p.Z - Map.River(p.X)) < 2), Is.InRange(.15, .6));
-            Assert.That(Depth(p => Math.Abs(p.Z - Map.River(p.X)) > 14), Is.LessThan(.01));
+            Assert.That(Depth(p => Math.Abs(p.X) < 5 && Math.Abs(p.Z - f.Map.River(p.X)) < 2), Is.GreaterThan(1.3));
+            Assert.That(Depth(p => Math.Abs(p.X - 44) < 5 && Math.Abs(p.Z - f.Map.River(p.X)) < 2), Is.InRange(.15, .6));
+            Assert.That(Depth(p => Math.Abs(p.Z - f.Map.River(p.X)) > 14), Is.LessThan(.01));
         }
 
         [Test]
         public void The_river_runs_on_beyond_the_field()
         {
             FieldArt f = Art("river");
-            foreach (double x in new[] { -320.0, -285, 285, 320 }) Assert.That(f.Rise(x, Map.River(x)), Is.LessThan(-1));
+            foreach (double x in new[] { -320.0, -285, 285, 320 }) Assert.That(f.Rise(x, f.Map.River(x)), Is.LessThan(-1));
             foreach (double x in new[] { -120.0, 0, 77 }) Assert.That(f.Rise(x, 40), Is.EqualTo(f.Map.Height(x, 40)));
         }
 

@@ -62,7 +62,7 @@ namespace Zhanguo.Art
         public readonly List<Planting> Plants = new List<Planting>();
         public int Wooded, Stray;
 
-        private readonly Lehmer rnd = new Lehmer(11);
+        private readonly Lehmer rnd;
         private readonly bool mal;
         private readonly int threads;
         private readonly double fx, fz0, fz1;
@@ -78,13 +78,13 @@ namespace Zhanguo.Art
         public FieldArt(Map map, int threads = 1)
         {
             this.threads = threads;
-            Map = map; Look = Look.Of[map.Id]; mal = map.Id == "maling";
+            Map = map; rnd = new Lehmer(11 + map.Seed % 100000); Look = Look.Of[map.Id]; mal = map.Id == "maling";
             Edge = mal ? Army.Maling().Bounds : new Bounds2(-Map.FieldX, Map.FieldX, -Map.FieldZ, Map.FieldZ);
             double x1 = mal ? 141 : Map.FieldX + 70, z0 = mal ? -240 : -Map.FieldZ - 70, z1 = mal ? 210 : Map.FieldZ + 70, step = mal ? 1.5 : 2;
             fx = mal ? 90 : Map.FieldX + 6; fz1 = mal ? 114 : Map.FieldZ + 6; fz0 = mal ? -168 : -fz1;
             Sky = Art.Props.Sky(Look.Top, Look.Sky);
-            Hills = Art.Props.Mountains(Look, map.Id.Length);
-            Clouds = Art.Props.Clouds(Look, map.Id.Length + 3);
+            Hills = Art.Props.Mountains(Look, map.Id.Length + map.Seed % 97);
+            Clouds = Art.Props.Clouds(Look, map.Id.Length + 3 + map.Seed % 97);
             if (!mal) foreach (MeshData m in new[] { Hills, Clouds }) for (int i = 0; i < m.P.Count; i++) m.P[i] *= Horizon;
             var marks = new Landmarks(this, PathX);
             Marks = marks.Mesh;
@@ -109,16 +109,7 @@ namespace Zhanguo.Art
             return h + (.7 - k * 2.7 - h) * M.Smooth(0, 6, o) * (1 - M.Smooth(15, 46, d));
         }
 
-        private double PathX(double z)
-        {
-            switch (Map.Id)
-            {
-                case "maling": return Map.Road(z);
-                case "pass": return 5 * Math.Sin(z / 20);
-                case "river": return (z > 0 ? Map.Fords[1] : Map.Fords[0]) + Math.Sin(z / 22) * 4;
-                default: return 9 * Math.Sin(z / 40);
-            }
-        }
+        private double PathX(double z) => Map.Track(z);
 
         private double Steep(double x, double z) => M.Hyp(Rise(x + 1, z) - Rise(x - 1, z), Rise(x, z + 1) - Rise(x, z - 1)) / 2;
 
@@ -230,6 +221,9 @@ namespace Zhanguo.Art
             m.Tri(a1, b0, b1, c, c, c);
         }
 
+        /// <summary>路走到這裡是在河裡，或在兩條路中間。</summary>
+        private bool Wet(double z) => Math.Abs(PathX(z)) > 1e3 || Math.Abs(z - Map.River(PathX(z))) < 13;
+
         /// <summary>路上的兩道車轍。</summary>
         private void MakeRuts(double z0, double z1)
         {
@@ -237,7 +231,7 @@ namespace Zhanguo.Art
             foreach (int s in new[] { -1, 1 })
                 for (double z = z0 + 20; z < z1 - 20; z += 2)
                 {
-                    if (Map.HasRiver && Math.Abs(z) < 14) continue;
+                    if (Map.HasRiver && (Wet(z) || Wet(z + 2))) continue;
                     V3 At(double zz, double o) { double x = PathX(zz) + s * .9 + o + Math.Sin(zz * .21) * .12; return On(x, zz, .05); }
                     Strip(Ruts, At(z, -.17), At(z, .17), At(z + 2, -.17), At(z + 2, .17), c);
                 }
@@ -402,7 +396,8 @@ namespace Zhanguo.Art
                 {
                     z = (rnd.Next() - .5) * 88;      // 多半在中間的山口，其餘在兩側的缺口
                     double d = 17 + rnd.Next() * 23, side = rnd.Next() < .5 ? -1 : 1;
-                    x = rnd.Next() < .7 ? 5 * Math.Sin(z / 20) + side * d : (rnd.Next() < .5 ? -190 : 190) + side * (d - 5);
+                    x = rnd.Next() < .7 ? PathX(z) + side * d : Map.Gaps[(int)(rnd.Next() * Map.Gaps.Length)] + side * (d - 5);
+                    z += Map.Ridge(x);
                     return (x, z, .5 + rnd.Next() * rnd.Next() * 3, null);
                 }
                 if (Edge.Outside(x, z) < 0 && rnd.Next() < .8) return null;

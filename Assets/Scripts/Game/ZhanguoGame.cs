@@ -14,7 +14,12 @@ namespace Zhanguo.Game
     [Serializable]
     internal sealed class Choice
     {
-        public string A = "qi", B = "qin", Map = "plain";
+        public string A = "qi", B = "qin";
+        /// <summary>哪一種地形，any 是隨機。Ground 是地圖的種子，換一次就是另一張圖。</summary>
+        public string Map = Any;
+        public int Ground;
+        public const string Any = "any";
+        public string Field => $"{Map}:{Ground}";
         public int Budget = 1500;
         public Skill Skill = Skill.Normal;
         /// <summary>敵軍編制的抽籤，換一次就是另一支敵軍。</summary>
@@ -118,7 +123,8 @@ namespace Zhanguo.Game
             Choice c = null;
             try { c = JsonUtility.FromJson<Choice>(PlayerPrefs.GetString("zhanguo.pick", "")); }
             catch (ArgumentException) { /* 存檔壞了就用預設 */ }
-            if (c == null || c.A == c.B || !States.All.ContainsKey(c.A ?? "") || !States.All.ContainsKey(c.B ?? "") || !Core.Map.Fields.Contains(c.Map) || !Army.Budgets.Contains(c.Budget)) return;
+            if (c == null || c.A == c.B || !States.All.ContainsKey(c.A ?? "") || !States.All.ContainsKey(c.B ?? "") || c.Map != Choice.Any && !Core.Map.Fields.Contains(c.Map) || !Army.Budgets.Contains(c.Budget)) return;
+            if (c.Ground == 0) c.Map = Choice.Any;      // 舊版的存檔，那時地圖還是固定的
             Pick = c;
             if (c.Army == null || c.Army.Count > Army.MaxUnits || c.Army.Any(t => !Army.Roster(c.A).Contains(t)) || c.Army.Sum(Army.CostOf) > c.Budget) SetArmy(null);
         }
@@ -589,14 +595,18 @@ namespace Zhanguo.Game
                 if (!Battle.Leads(g)) continue;
                 bool on = Picked.Contains(g) || Hover == g;
                 Color32 c = g.Side == 0 ? Gold : Red;
-                c.a = (byte)(on ? 235 : g.Side == 0 ? 120 : 80);
-                const int dots = 144;
-                double r = on ? .42 : .3;
-                for (int i = 0; i < dots; i++)
+                c.a = (byte)(on ? 240 : g.Side == 0 ? 170 : 125);
+                // 貼著地面的一圈線。鏡頭拉遠時加粗，才不會細到看不見
+                const int parts = 180;
+                double wide = Math.Max(on ? .55 : .4, Rig.D * (on ? .0055 : .004));
+                Vector3 In(int i) => Edge(i, Pace.Aura - wide);
+                Vector3 Out(int i) => Edge(i, Pace.Aura + wide);
+                Vector3 Edge(int i, double r)
                 {
-                    double a = (i + now * .4) / dots * Math.PI * 2;      // 慢慢轉，和地上別的記號分得開
-                    Lay(g.Cx + Math.Cos(a) * Pace.Aura, g.Cz + Math.Sin(a) * Pace.Aura, r, r, c, 0, .2);
+                    double a = i * Math.PI * 2 / parts, x = g.Cx + Math.Cos(a) * r, z = g.Cz + Math.Sin(a) * r;
+                    return new Vector3((float)x, (float)(W.Map.Height(x, z) + .22), -(float)z);
                 }
+                for (int i = 0; i < parts; i++) marks.Strip(In(i), Out(i), In(i + 1), Out(i + 1), c);
                 if (!on) continue;
                 foreach (Unit u in W.Units)
                     if (u.Inspired && u.Side == g.Side && !Picked.Contains(u))

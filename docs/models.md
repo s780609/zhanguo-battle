@@ -141,3 +141,5 @@ int32     精細度數量（3）
 ## 倒地的姿勢
 
 不用另外做倒地的模型。身體往哪邊倒由 `Packing.cs` 的 `Figure` 決定，手腳、兵器、馬腿、翻車由著色器 `Zhanguo.cginc` 的 `ZgFallen` 算；騎手和馬分開的部分在 `ZgUnseat`，裡面寫死了坐姿的髖、膝位置，改 `build_units.py` 的 `sit` 時要一起改（轉檔時會印出來）。
+
+換完士兵模型，最後重算部隊卡的肖像：`dotnet run -c Release --project tools/cards`。

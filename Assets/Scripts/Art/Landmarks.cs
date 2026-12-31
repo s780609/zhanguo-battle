@@ -27,7 +27,7 @@ namespace Zhanguo.Art
         public Landmarks(FieldArt f, Func<double, double> path)
         {
             rise = f.Rise;
-            r = new Lehmer(f.Map.Id.Length * 7919 + f.Map.Id[0]);
+            r = new Lehmer(f.Map.Id.Length * 7919 + f.Map.Id[0] + f.Map.Seed % 9973);
             switch (f.Map.Id)
             {
                 case "plain":
@@ -48,7 +48,7 @@ namespace Zhanguo.Art
                     Village(OutX + 40, -72, 7); Farm(OutX + 36, -120, 34, 34, -.1); Farm(OutX + 38, -34, 26, 20, 0); Village(OutX + 40, 120, 6); Farm(OutX + 36, 170, 34, 34, -.1);
                     Camp(-40, OutZ + 32, 40, 24, 0x6a3a2c); Camp(48, OutZ + 32, 32, 20, 0x6a3a2c); Camp(-170, OutZ + 32, 34, 22, 0x6a3a2c);
                     Camp(40, -OutZ - 34, 40, 24, 0x3c4a5c); Camp(-52, -OutZ - 34, 32, 20, 0x3c4a5c); Camp(170, -OutZ - 34, 34, 22, 0x3c4a5c);
-                    foreach ((double x, double side, double turn) in new[] { (OutX + 20, 3.0, .25), (OutX + 31, -3.5, .1), (-OutX - 22, -3, -.2), (-OutX - 36, 2.5, .15), (OutX + 48, 2, 0) }) Boat(x, Map.River(x) + side, turn);
+                    foreach ((double x, double side, double turn) in new[] { (OutX + 20, 3.0, .25), (OutX + 31, -3.5, .1), (-OutX - 22, -3, -.2), (-OutX - 36, 2.5, .15), (OutX + 48, 2, 0) }) Boat(x, f.Map.River(x) + side, turn);
                     break;
                 default:      // 馬陵：孫臏減灶，路旁留下的一圈圈舊灶
                     for (int i = 0; i < 26; i++)

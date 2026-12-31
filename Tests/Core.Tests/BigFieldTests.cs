@@ -55,11 +55,11 @@ namespace Zhanguo.Tests
         public void The_longer_river_has_more_fords()
         {
             Map map = Map.All["river"];
-            Assert.That(Map.Fords.Count(x => x < -130), Is.EqualTo(1));
-            Assert.That(Map.Fords.Count(x => x > 130), Is.EqualTo(1));
-            foreach (double x in Map.Fords)
+            Assert.That(map.Fords.Count(x => x < -130), Is.EqualTo(1));
+            Assert.That(map.Fords.Count(x => x > 130), Is.EqualTo(1));
+            foreach (double x in map.Fords)
             {
-                Assert.That(map.Deep(x, Map.River(x)), Is.EqualTo(0));
+                Assert.That(map.Deep(x, map.River(x)), Is.EqualTo(0));
                 Assert.That(map.Detour(x + 3, 40, x + 3, -40, out double vx, out _), Is.True);
                 Assert.That(vx, Is.EqualTo(x));
             }
