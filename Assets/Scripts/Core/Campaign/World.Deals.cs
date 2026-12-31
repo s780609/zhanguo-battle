@@ -66,7 +66,7 @@ namespace Zhanguo.Core.Campaign
             return BarsOf(d, a, b) ?? BarsOf(d, b, a) ?? (d.Give.Any(t => t.Kind == Good.Vassal) && d.Take.Any(t => t.Kind == Good.Vassal) ? "只能有一國稱臣" : null);
         }
 
-        internal static Treaty TreatyOf(Good kind) => (Treaty)(kind - Good.Trade);
+        public static Treaty TreatyOf(Good kind) => (Treaty)(kind - Good.Trade);
 
         /// <summary>by 答應給 to 的這幾條，哪一條做不到。</summary>
         private string BarsOf(Deal d, string by, string to)
