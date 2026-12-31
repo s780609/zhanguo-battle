@@ -24,14 +24,22 @@ namespace Zhanguo.Tests
                 Assert.That(units.Count, Is.EqualTo(wu.Length));
                 for (int i = 0; i < wu.Length; i++)
                 {
-                    Assert.That($"{units[i].Type} {units[i].Name} {units[i].N} {units[i].Files}", Is.EqualTo($"{wu[i][0]} {wu[i][1]} {wu[i][2]} {wu[i][3]}"));
+                    Assert.That($"{units[i].Type} {units[i].Name} {units[i].N} {units[i].Files}", Is.EqualTo($"{wu[i][0]} {wu[i][1]} {wu[i][2]} {wu[i][3]}".Replace("刀兵", "短兵")));      // 網頁版凍結了，還叫舊名
                     Assert.That(units[i].Dx, Is.EqualTo(wu[i][4].GetDouble()).Within(1e-4));
                     Assert.That(units[i].Z, Is.EqualTo(wu[i][5].GetDouble()).Within(1e-4));
                 }
             }
         }
 
-        /// <summary>預設編制：不超支、錢花得差不多、盾戟刀都有、有特色兵，中檔以上至少兩隊弩。</summary>
+        /// <summary>戰國步兵近身用劍，環首刀到漢代才普及，所以兵種叫短兵，介面上不能再出現刀。</summary>
+        [Test]
+        public void No_unit_carries_a_knife_from_the_wrong_century()
+        {
+            Assert.That(Units.Types["dao"].Name, Is.EqualTo("短兵"));
+            foreach (string s in Units.Types.Values.Select(t => t.Name).Concat(Units.About.Values).Concat(States.All.Values.Select(x => x.Text))) Assert.That(s, Does.Not.Contain("刀"));
+        }
+
+        /// <summary>預設編制：不超支、錢花得差不多、盾戟短兵都有、有特色兵，中檔以上至少兩隊弩。</summary>
         [Test]
         public void Default_armies_are_balanced_and_spend_the_money([Values(1000, 1500, 1800)] int budget, [ValueSource(typeof(States), nameof(States.Order))] string id)
         {

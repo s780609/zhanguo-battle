@@ -53,7 +53,7 @@ namespace Zhanguo.Core
     }
 
     /// <summary>
-    /// 相剋：騎馬剋持刀步兵和弓弩兵；槍矛步兵剋騎馬，正面還架得住衝鋒，觸及長；持刀步兵剋槍矛步兵，觸及短。
+    /// 相剋：騎馬剋持劍步兵和弓弩兵；槍矛步兵剋騎馬，正面還架得住衝鋒，觸及長；持劍步兵剋槍矛步兵，觸及短。
     /// </summary>
     public static class Counter
     {
@@ -76,7 +76,8 @@ namespace Zhanguo.Core
         public static readonly Dictionary<string, UnitType> Types = new Dictionary<string, UnitType>
         {
             ["ji"] = new UnitType { Name = "戟兵", Arm = Arm.Pole, Hp = 100, Atk = 33, Def = 38, Armor = .15, Dmg = 34, Reach = 2.7, Speed = 3.5, Gap = 2, Body = .75 },
-            ["dao"] = new UnitType { Name = "刀兵", Arm = Arm.Blade, Hp = 100, Atk = 38, Def = 34, Armor = .12, Dmg = 36, Reach = 1.9, Speed = 3.8, Gap = 2, Body = .75 },
+            // 短兵：《商君書·境內》記各級軍官配短兵若干人。用劍，不用刀（環首刀到漢代才普及）。代號沿用 dao，舊的編制存檔才讀得到
+            ["dao"] = new UnitType { Name = "短兵", Arm = Arm.Blade, Hp = 100, Atk = 38, Def = 34, Armor = .12, Dmg = 36, Reach = 1.9, Speed = 3.8, Gap = 2, Body = .75 },
             ["dun"] = new UnitType { Name = "盾兵", Arm = Arm.Blade, Hp = 110, Atk = 28, Def = 46, Armor = .22, Dmg = 28, Reach = 1.8, Speed = 3.3, Gap = 2, Body = .78, Block = .5, Steady = .85 },
             ["nu"] = new UnitType { Name = "弩兵", Arm = Arm.Bow, Hp = 85, Atk = 16, Def = 16, Armor = .05, Dmg = 24, Reach = 1.9, Speed = 3.5, Gap = 2.1, Body = .75, Range = 78, Ammo = 18, Bolt = 74 },
             ["jiji"] = new UnitType { Name = "技擊", Arm = Arm.Blade, Hp = 158, Atk = 49, Def = 40, Armor = .3, Dmg = 38, Reach = 2, Speed = 4.4, Gap = 2, Body = .75, Block = .15, Fickle = true },
@@ -103,8 +104,8 @@ namespace Zhanguo.Core
 
         public static readonly Dictionary<string, string> About = new Dictionary<string, string>
         {
-            ["ji"] = "長戟剋騎兵和戰車，正面架得住衝鋒，觸及長。怕刀兵近身。",
-            ["dao"] = "持刀近戰，剋槍矛步兵，觸及短。怕騎兵。",
+            ["ji"] = "長戟剋騎兵和戰車，正面架得住衝鋒，觸及長。怕短兵近身。",
+            ["dao"] = "持劍近戰，剋槍矛步兵，觸及短。怕騎兵。",
             ["dun"] = "大盾擋箭，頂得住正面，殺傷低。怕騎兵。",
             ["nu"] = "遠程主力，近戰很弱。被近身纏住就放不了箭，怕騎兵。",
             ["jiji"] = "持劍，攻擊犀利，剋槍矛步兵；落下風容易潰散。",
@@ -112,10 +113,10 @@ namespace Zhanguo.Core
             ["ruishi"] = "輕甲長劍，剋槍矛步兵，斬首累積軍功。",
             ["xijia"] = "甲堅盾厚持劍，適合頂正面。",
             ["jinnu"] = "射程最遠，怕近身、怕騎兵。",
-            ["beidi"] = "衝鋒最猛，不易潰散。剋刀兵和弩兵，怕槍矛。",
+            ["beidi"] = "衝鋒最猛，不易潰散。剋短兵和弩兵，怕槍矛。",
             ["qishe"] = "邊跑邊射，會自動拉開距離。",
-            ["che"] = "衝鋒能同時打倒多人。剋刀兵和弩兵，怕槍矛。",
-            ["qi"] = "機動快，剋刀兵和弩兵，別正面衝槍矛。",
+            ["che"] = "衝鋒能同時打倒多人。剋短兵和弩兵，怕槍矛。",
+            ["qi"] = "機動快，剋短兵和弩兵，別正面衝槍矛。",
         };
 
         private static UnitType MakeGuard()

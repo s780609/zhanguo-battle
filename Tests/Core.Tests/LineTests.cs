@@ -138,7 +138,7 @@ namespace Zhanguo.Tests
             Assert.That(flank, Is.GreaterThan(1), "有人打到側面");
         }
 
-        /// <summary>騎兵衝鋒：正面撞槍矛很慘，撞刀兵才划算。</summary>
+        /// <summary>騎兵衝鋒：正面撞槍矛很慘，撞短兵才划算。</summary>
         [Test]
         public void A_charge_breaks_into_swords_but_not_into_spears()
         {
