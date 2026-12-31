@@ -11,6 +11,7 @@ namespace Zhanguo.Tests
     /// <summary>建設：花費、格子、排隊、取消、拆除，和資源地的位置。</summary>
     public class WorksTests
     {
+        private static World Open(string player = "qin") => Bare(player);
         private static World Rich(out Town city, out Realm qin, string name = "雍")
         {
             World w = Open();
@@ -135,6 +136,7 @@ namespace Zhanguo.Tests
             Assert.That(yong.Building, Is.EqualTo(World.Wall), "跳過馬廄，不要卡住後面的");
             Assert.That(yong.Queue, Is.Empty);
             Assert.That(qin.Gold, Is.EqualTo(before - 150));
+            Assert.That(w.News.Any(n => n.Text.Contains("雍的馬廄")), "排好的東西不蓋了，要說一聲");
         }
 
         [Test]

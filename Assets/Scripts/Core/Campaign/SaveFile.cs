@@ -13,7 +13,7 @@ namespace Zhanguo.Core.Campaign
     public static class SaveFile
     {
         private const string Head = "ZHANGUO ";
-        private const int Version = 2;
+        private const int Version = 3;
 
         private static string N(double v) => v.ToString("R", CultureInfo.InvariantCulture);
         private static string S(string s) => string.IsNullOrEmpty(s) ? "-" : s;
@@ -25,20 +25,22 @@ namespace Zhanguo.Core.Campaign
             void Line(params object[] a) => s.Append(string.Join(" ", a)).Append('\n');
             void Troops(string kind, List<Troop> list) { foreach (Troop t in list) Line(kind, t.Id, t.Type, t.N); }
             Line(Head + Version);
-            Line("game", w.Season, w.NextId, w.Turn, w.Streak, S(w.Player), B(w.Onward), (int)w.Skill, w.Stage);
+            Line("game", w.Season, w.NextId, w.Turn, w.Streak, S(w.Player), B(w.Onward), (int)w.Skill, w.Stage, w.Made);
             foreach (string o in w.Offers) Line("offer", o);
             Line("luck", w.Luck.State);
             foreach (Realm r in w.Realms) Line("realm", r.Id, r.Gold, r.Grain, r.Tax, B(r.Minor), B(r.Dead), B(r.Broke), B(r.Hungry));
+            foreach (Hero h in w.Heroes)
+                Line("hero", h.Name, h.Home, S(h.Realm), string.Join(" ", h.Skill), (int)h.Trait, h.Born, h.Merit, h.Level, h.Spare, h.Loyal, h.Due, h.ToHost, h.ToTown, S(h.Holder), h.Since, h.Turned, h.Gift, h.Asked, S(h.Visit));
             foreach (Town t in w.Towns)
             {
-                Line("town", t.Place, t.Realm, t.People, t.Mood, t.Building, t.Began, t.Due, t.Paid, t.Stores, t.Taken, t.Hired);
+                Line("town", t.Place, t.Realm, t.People, t.Mood, t.Building, t.Began, t.Due, t.Paid, t.Stores, t.Taken, t.Hired, S(t.Keeper?.Name));
                 Line("works", string.Join(" ", t.Level.Skip(1)));
                 if (t.Queue.Count > 0) Line("queue", string.Join(" ", t.Queue));
                 Troops("watch", t.Watch); Troops("coming", t.Coming);
             }
             foreach (Host h in w.Hosts)
             {
-                Line("host", h.Id, h.Realm, S(h.General), h.Cell, h.Guard, h.Siege, h.Leave, N(h.Points), B(h.Withdrew), h.Aim, h.Hold, h.Was, h.Before, h.Sway);
+                Line("host", h.Id, h.Realm, S(h.General), h.Cell, h.Guard, h.Siege, h.Leave, N(h.Points), B(h.Withdrew), h.Aim, h.Hold, h.Was, h.Before, h.Sway, h.Supply);
                 if (h.Route.Count > 0) Line("route", string.Join(" ", h.Route));
                 Troops("troop", h.Troops);
             }
@@ -66,6 +68,7 @@ namespace Zhanguo.Core.Campaign
             var w = new World();
             Terrain map = Terrain.Shared;
             Town town = null; Host host = null;
+            var led = new Dictionary<Host, string>();      // 舊檔只有主將的名字
             foreach (string line in lines.Skip(1).Take(lines.Length - 3))
             {
                 string[] f = line.Split(' ');
@@ -73,12 +76,14 @@ namespace Zhanguo.Core.Campaign
                 bool Yes(int i) => I(i, 0, 1) == 1;
                 int Ground(int i) { int c = I(i, 0, map.Lands.Length - 1); Must(!double.IsInfinity(map.Cost(c))); return c; }
                 string Lord(int i) { Must(Atlas.Start350.ContainsKey(f[i]) || f[i] == Lords.Rebels); return f[i]; }
+                string Great(int i) { if (f[i] == "-") return null; Must(!Lords.IsMinor(Lord(i))); return f[i]; }
+                Hero Man(int i) { if (f[i] == "-") return null; Hero h = w.Who(f[i]); Must(h != null); return h; }
                 Troop Soldiers() { Must(Units.Cost.ContainsKey(f[2])); return new Troop { Id = I(1, 0), Type = f[2], N = I(3, 0, Army.UnitSize(f[2])) }; }
                 switch (f[0])
                 {
                     case "game":
                         w.Season = I(1, 0, 100000); w.NextId = I(2, 1); w.Turn = I(3, 0, Atlas.Start350.Count + 2);      // 各國加叛民；再多一是輪完最後一國、還沒換季
-                        w.Streak = I(4, 0); w.Player = f[5] == "-" ? "" : Lord(5); w.Onward = Yes(6); w.Skill = (Skill)I(7, 0, 2); w.Stage = I(8, 0);
+                        w.Streak = I(4, 0); w.Player = f[5] == "-" ? "" : Lord(5); w.Onward = Yes(6); w.Skill = (Skill)I(7, 0, 2); w.Stage = I(8, 0); w.Made = version > 2 ? I(9, 0) : w.Season * 7 + w.NextId % 97;
                         break;
                     case "offer": w.Offers.Add(Lord(1)); break;
                     case "luck": w.Luck = new Dice(ulong.Parse(f[1], CultureInfo.InvariantCulture)); break;
@@ -89,8 +94,17 @@ namespace Zhanguo.Core.Campaign
                         town.People = (World.Capital(town) ? 4000 : 1920) + 300 * town.Farm;
                         if (town.Building != 0) town.Paid = World.CostOf(town.Building, town.Level[town.Building]).Gold;
                         break;
+                    case "hero":
+                        Must(f.Length == 23 && f[1] != "" && w.Who(f[1]) == null && Atlas.Start350.ContainsKey(f[2]));
+                        w.Heroes.Add(new Hero
+                        {
+                            Name = f[1], Home = f[2], Realm = Great(3) ?? "", Skill = new[] { I(4, 0, 100), I(5, 0, 100), I(6, 0, 100), I(7, 0, 100) }, Trait = (Trait)I(8, 0, (int)Trait.Heart), Born = I(9, -400, 200000),
+                            Merit = I(10, 0, 1000000), Level = I(11, 0, Hero.Top), Spare = I(12, 0, Hero.Top), Loyal = I(13, 0, 100), Due = I(14, -1, 200000), ToHost = I(15, -1), ToTown = I(16, -1, 39),
+                            Holder = Great(17), Since = I(18, 0, 200000), Turned = I(19, -99, 200000), Gift = I(20, -99, 200000), Asked = I(21, -99, 200000), Visit = Great(22),
+                        });
+                        break;
                     case "town":
-                        w.Towns.Add(town = new Town { Place = I(1, w.Towns.Count, w.Towns.Count), Realm = Lord(2), People = I(3, 0, 1000000), Mood = I(4, 0, 100), Building = I(5, 0, World.Kinds - 1), Began = I(6, -1, 200000), Due = I(7, 0, 200000), Paid = I(8, 0, 100000), Stores = I(9, 0, 8), Taken = I(10, -99, 200000), Hired = I(11, 0, 4) });
+                        w.Towns.Add(town = new Town { Place = I(1, w.Towns.Count, w.Towns.Count), Realm = Lord(2), People = I(3, 0, 1000000), Mood = I(4, 0, 100), Building = I(5, 0, World.Kinds - 1), Began = I(6, -1, 200000), Due = I(7, 0, 200000), Paid = I(8, 0, 100000), Stores = I(9, 0, 8), Taken = I(10, -99, 200000), Hired = I(11, 0, 4), Keeper = version > 2 ? Man(12) : null });
                         break;
                     case "works":
                         Must(f.Length == World.Kinds);
@@ -103,9 +117,10 @@ namespace Zhanguo.Core.Campaign
                     case "watch": town.Watch.Add(Soldiers()); break;
                     case "coming": town.Coming.Add(Soldiers()); break;
                     case "host":
-                        w.Hosts.Add(host = new Host { Id = I(1, 0), Realm = Lord(2), General = f[3] == "-" ? null : f[3], Cell = Ground(4), Guard = I(5, 0, World.GuardFull), Siege = I(6, -1, 39), Leave = I(7, -1, 200000), Points = double.Parse(f[8], NumberStyles.Float, CultureInfo.InvariantCulture), Withdrew = Yes(9), Aim = I(10, -1, 39), Hold = I(11, 0, 200000), Was = I(12, -1, map.Lands.Length - 1), Before = I(13, -1, map.Lands.Length - 1), Sway = I(14, 0, 9) });
+                        w.Hosts.Add(host = new Host { Id = I(1, 0), Realm = Lord(2), Hero = version > 2 ? Man(3) : null, Supply = version > 2 ? I(15, 0, 100) : 100, Cell = Ground(4), Guard = I(5, 0, World.GuardMost(Hero.Best)), Siege = I(6, -1, 39), Leave = I(7, -1, 200000), Points = double.Parse(f[8], NumberStyles.Float, CultureInfo.InvariantCulture), Withdrew = Yes(9), Aim = I(10, -1, 39), Hold = I(11, 0, 200000), Was = I(12, -1, map.Lands.Length - 1), Before = I(13, -1, map.Lands.Length - 1), Sway = I(14, 0, 9) });
                         Must(host.Points > -1e-6 && host.Points <= 200);
                         host.Points = Math.Max(0, host.Points);
+                        if (version < 3 && f[3] != "-") led[host] = f[3];
                         break;
                     case "route":
                         for (int i = 1; i < f.Length; i++)
@@ -127,6 +142,7 @@ namespace Zhanguo.Core.Campaign
                 w.Realms.Add(new Realm { Id = Lords.Rebels, Minor = true, Dead = true });
                 foreach (Town t in w.Towns) t.Mood = (int)M.Clamp(w.Goal(t), 35, 60);      // 舊檔沒有民心，不要一讀進來就叛變
             }
+            if (version < 3) w.Enlist(led);
             // 每一塊都要在，而且互相對得起來
             Must(w.Luck != null && w.Realms.Count == Atlas.Start350.Count + 1 && w.Realms.Select(r => r.Id).Distinct().Count() == w.Realms.Count && w.Towns.Count == Atlas.Places.Count(p => p.Town));
             foreach (Town t in w.Towns)
@@ -139,6 +155,8 @@ namespace Zhanguo.Core.Campaign
             Must(w.Hosts.Select(h => h.Id).Distinct().Count() == w.Hosts.Count && w.Hosts.All(h => h.Troops.Count <= Army.MaxUnits && !w.Of(h.Realm).Dead && (h.Siege < 0 || w.Towns[h.Siege].Realm != h.Realm)));
             List<int> ids = w.Hosts.SelectMany(h => h.Troops).Concat(w.Towns.SelectMany(t => t.Watch.Concat(t.Coming))).Select(t => t.Id).Concat(w.Hosts.Select(h => h.Id)).ToList();
             Must(ids.Distinct().Count() == ids.Count && ids.All(i => i < w.NextId));
+            Must(w.Hosts.All(h => h.Guard <= World.GuardMost(h)));
+            foreach (Hero h in w.Heroes) Must(w.Fits(h));
             return w;
         }
 

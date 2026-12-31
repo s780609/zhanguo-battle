@@ -6,7 +6,7 @@ namespace Zhanguo.Core.Campaign
 {
     public enum Ending { None, Hegemon, Unified, Fallen, TimeUp }
 
-    /// <summary>一季的結算：圍城減糧 → 收入與維護 → 補員 → 建設與招募完工、春天長人口 → 民心與叛變 → 換季。</summary>
+    /// <summary>一季的結算：圍城減糧 → 收入與維護 → 補員 → 發糧 → 建設與招募完工、春天長人口 → 民心與叛變 → 換季。</summary>
     public sealed partial class World
     {
         public void EndSeason()
@@ -14,9 +14,13 @@ namespace Zhanguo.Core.Campaign
             Sieges();
             foreach (Realm r in Realms) if (!r.Dead) Pay(r);
             foreach (Realm r in Realms) if (!r.Dead && !r.Broke && !r.Hungry) Refill(r);
-            foreach (Town t in Towns) { Finish(t); Grow(t); }
+            Provision();
+            foreach (Town t in Towns) { Finish(t); Grow(t); Credit(t.Keeper, 5); }
             Stir();
+            Waver();
             Season++;
+            Report();
+            if (Season % 4 == 0) { Wither(); Desert(); Arrive(); Welcome(); }
             foreach (Host h in Hosts.ToArray()) Rest(h);
             Reign();
         }
@@ -40,7 +44,7 @@ namespace Zhanguo.Core.Campaign
             (r.Gold, r.Grain, r.Broke, r.Hungry) = Reckon(r, null);
             if (!r.Broke && !r.Hungry) return;
             Tell(Lords.Name(r.Id) + (r.Broke ? "付不出維護費，士兵逃亡" : "的糧吃完了，士兵逃亡"));
-            foreach (Host h in HostsOf(r.Id)) { foreach (Troop t in h.Troops) t.N -= Math.Max(1, t.N / 10); h.Troops.RemoveAll(t => t.N <= 0); }
+            foreach (Host h in HostsOf(r.Id)) Thinned(h);
         }
 
         private void Refill(Realm r)
@@ -51,7 +55,7 @@ namespace Zhanguo.Core.Campaign
                 double part = home != null ? Besieged(home) ? 0 : .2 : Lord(h.Cell) == r.Id && h.Siege < 0 ? .1 : 0;
                 if (part == 0) continue;
                 Town land = Towns[T.Region[h.Cell]];      // 補的人從這座城徵
-                h.Guard = Math.Min(GuardFull, h.Guard + (int)Math.Ceiling(GuardFull * part));      // 親衛不用錢
+                h.Guard = Math.Min(GuardMost(h), h.Guard + (int)Math.Ceiling(GuardFull * part));      // 親衛不用錢
                 foreach (Troop t in h.Troops)
                 {
                     int add = Math.Min(Math.Min(t.Full - t.N, (int)Math.Ceiling(t.Full * part)), land.People - Stay), price = (int)Math.Ceiling(HireCost(r.Id, t.Type) * add / (double)t.Full);
@@ -72,15 +76,30 @@ namespace Zhanguo.Core.Campaign
                 while (t.Coming.Count > 0 && h.Troops.Count < Army.MaxUnits) { h.Troops.Add(t.Coming[0]); t.Coming.RemoveAt(0); }
         }
 
-        /// <summary>新的一季：體力補滿，路上剩的零頭留著；站在別國地界太久的送回去。</summary>
+        /// <summary>新的一季：體力補滿，路上剩的零頭留著；在別國地界待太久、或四面都不能借道的，三季後送回去。</summary>
         private void Rest(Host h)
         {
-            h.Points = Marching.Season + (h.Route.Count > 0 ? Math.Min(h.Points, 50) : 0);
+            h.Points = StepsOf(h, Season) + (h.Route.Count > 0 ? Math.Min(h.Points, 50) : 0);
             h.Withdrew = false;
             string lord = Lord(h.Cell);
-            if (Passable(h.Realm, lord) || AtWar(h.Realm, lord)) { h.Leave = -1; return; }
+            bool intrudes = !Passable(h.Realm, lord) && !AtWar(h.Realm, lord);
+            if (!intrudes && (lord == h.Realm || AtWar(h.Realm, lord) || Exit(h))) { h.Leave = -1; return; }
             if (h.Leave < 0) h.Leave = Season + 2;
-            else if (Season > h.Leave) { h.Leave = -1; Flee(h); h.Points = Marching.Season; }
+            else if (Season > h.Leave)
+            {
+                h.Leave = -1;
+                string who = $"{h.General ?? Clash.Nameless}的軍隊";
+                if (h.Realm == Player) Tell(intrudes ? $"沒有和{Lords.Name(lord)}開戰，{who}從{Lords.Name(lord)}的地界退回自己的城" : $"四面都是沒有開戰的國家，{who}借道回國");
+                Flee(h, null);
+                h.Points = StepsOf(h, Season);
+            }
+        }
+
+        /// <summary>照現在能走的地界，走不走得到自己的城或敵國的城。停戰以後可能四面都不通。</summary>
+        private bool Exit(Host h)
+        {
+            Dictionary<int, double> reach = Marching.Reach(T, h.Cell, 1e9, c => Passable(h.Realm, Lord(c)) ? Entry.Free : Entry.Shut);
+            return Towns.Any(t => (t.Realm == h.Realm || AtWar(h.Realm, t.Realm)) && reach.ContainsKey(CellOf(t.Place)));
         }
 
         /* ---- 輪流 ---- */

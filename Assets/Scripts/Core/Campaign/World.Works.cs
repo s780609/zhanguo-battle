@@ -51,12 +51,12 @@ namespace Zhanguo.Core.Campaign
             return null;
         }
 
-        /// <summary>再往上一級的價錢和季數，算上已經在排的級數和林場。</summary>
+        /// <summary>再往上一級的價錢和季數，算上已經在排的級數、林場和會營造的郡守。</summary>
         public (int Gold, int Seasons) PriceOf(Town t, int kind) => Price(t, kind, Math.Min(Planned(t, kind), Works.Of(kind).Most - 1));
         private (int Gold, int Seasons) Price(Town t, int kind, int level)
         {
             (int gold, int seasons) = CostOf(kind, level);
-            return (gold * (100 - Timber(t.Realm)) / 100, seasons);
+            return (gold * (100 - Timber(t.Realm)) / 100 * (t.Keeper?.Trait == Trait.Build ? 4 : 5) / 5, seasons);
         }
 
         /// <summary>開工，或排在正在蓋的後面。排隊的等開工時才付錢。</summary>
@@ -80,7 +80,12 @@ namespace Zhanguo.Core.Campaign
             while (t.Queue.Count > 0)
             {
                 int kind = t.Queue[0], level = t.Level[kind];
-                if (Bars(t, kind, level, Works.All.Count(k => k.Slot && t.Level[k.Kind] > 0)) != null) { t.Queue.RemoveAt(0); continue; }
+                if (Bars(t, kind, level, Works.All.Count(k => k.Slot && t.Level[k.Kind] > 0)) != null)
+                {
+                    t.Queue.RemoveAt(0);
+                    if (t.Realm == Player) Tell($"{t.Name}的{(kind == Site ? Works.Sites[SiteOf(t)].Name : Works.Of(kind).Name)}現在蓋不了，不排了");
+                    continue;
+                }
                 (int gold, int seasons) = Price(t, kind, level);
                 if (r.Gold < gold) return;
                 t.Queue.RemoveAt(0);

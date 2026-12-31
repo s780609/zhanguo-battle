@@ -11,6 +11,7 @@ namespace Zhanguo.Tests
     /// <summary>糧：一年收一次、軍隊每季吃；多的賣掉，缺的去買；國庫每一筆都對得起來。</summary>
     public class GrainTests
     {
+        private static World Open(string player = "qin") => Bare(player);
         private const int Autumn = 2;
         private static World At(int season) { World w = Open(); w.Season = season; return w; }
 

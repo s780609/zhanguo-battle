@@ -12,7 +12,7 @@ namespace Zhanguo.Core.Campaign
         public int Full => Army.UnitSize(Type);
     }
 
-    /// <summary>一支軍隊。General 是 null 就由無名的裨將帶。</summary>
+    /// <summary>一支軍隊。Hero 是 null 就由無名的裨將帶。</summary>
     public sealed class Host
     {
         /// <summary>Siege：正在圍哪座城，-1 是沒有。Leave：站在別國地界，到哪一季還沒走就送回去，-1 是沒有這回事。</summary>
@@ -23,7 +23,13 @@ namespace Zhanguo.Core.Campaign
         public int Hold;
         /// <summary>電腦上一季、上上季站在哪，和連續來回走了幾趟。</summary>
         public int Was = -1, Before = -1, Sway;
-        public string Realm, General;
+        public string Realm;
+        /// <summary>主將。</summary>
+        public Hero Hero;
+        /// <summary>主將的名字，裨將是 null。</summary>
+        public string General => Hero?.Name;
+        /// <summary>補給，0 到 100。</summary>
+        public int Supply = 100;
         public double Points = Marching.Season;
         /// <summary>這一季已經在開戰前退過一次。</summary>
         public bool Withdrew;
@@ -43,6 +49,8 @@ namespace Zhanguo.Core.Campaign
         /// <summary>人口（戶）和民心（0 到 100）。</summary>
         public int People, Mood = 60;
         public string Realm;
+        /// <summary>郡守，沒有就是 null。</summary>
+        public Hero Keeper;
         /// <summary>排在後面要蓋的，開工時才付錢。</summary>
         public List<int> Queue = new List<int>();
         /// <summary>Watch 是不花錢的守軍；Coming 是招好了、還沒有軍隊帶的兵。</summary>
@@ -72,7 +80,7 @@ namespace Zhanguo.Core.Campaign
         public int Since;
     }
 
-    /// <summary>各國的名字與開局主將。</summary>
+    /// <summary>各國的名字。</summary>
     public static class Lords
     {
         /// <summary>造反自立的城都算這一國。平時一座城也沒有，算亡國；排在各國的最後。</summary>
@@ -81,12 +89,6 @@ namespace Zhanguo.Core.Campaign
         {
             ["zhou"] = "周", ["song"] = "宋", ["wey"] = "衛", ["lu"] = "魯", ["zhongshan"] = "中山", ["yue"] = "越", ["yiqu"] = "義渠", ["shu"] = "蜀", ["ba"] = "巴", [Rebels] = "叛民",
         };
-        /// <summary>前 350 年前後的主將。趙、燕查不到這一年的將領，人物是虛構的。</summary>
-        public static readonly Dictionary<string, string> Generals = new Dictionary<string, string>
-        {
-            ["qin"] = "商鞅", ["chu"] = "景舍", ["qi"] = "田忌", ["yan"] = "燕固", ["zhao"] = "趙澹", ["wei"] = "龐涓", ["han"] = "孔夜",
-        };
-        public static bool Fictional(string general) => general == "燕固" || general == "趙澹";
         public static string Name(string id) => Minor.TryGetValue(id, out string n) ? n : States.All[id].Name;
         public static bool IsMinor(string id) => Minor.ContainsKey(id);
         /// <summary>小國在戰場上借用哪一國的外觀。foe 是對手，不能和對手穿一樣。</summary>
@@ -121,6 +123,8 @@ namespace Zhanguo.Core.Campaign
         public bool Onward;
         public Skill Skill = Skill.Normal;
         public Dice Luck;
+        /// <summary>下一個虛構的人用第幾個名字。開局隨機起頭，每一局的人才不一樣。</summary>
+        public int Made;
         public List<Realm> Realms = new List<Realm>();
         public List<Host> Hosts = new List<Host>();
         /// <summary>位置和 Atlas.Places 裡的城相同，用 Place.Id 就能查。</summary>
@@ -142,7 +146,7 @@ namespace Zhanguo.Core.Campaign
 
         public static World Open(string player, ulong seed)
         {
-            var w = new World { Player = player, Luck = new Dice(seed) };
+            var w = new World { Player = player, Luck = new Dice(seed), Made = (int)(new Dice(seed ^ 0x5A5A).Next() * 690) };
             foreach (Place p in Atlas.Places) if (p.Town) w.Towns.Add(new Town { Place = p.Id, Stores = Food[0], People = p.Kind == PlaceKind.Capital ? 4000 : 1920 });
             foreach (KeyValuePair<string, string[]> s in Atlas.Start350)
             {
@@ -156,7 +160,7 @@ namespace Zhanguo.Core.Campaign
                     if (Old.Contains(s.Value[i])) { t.Wall = 2; t.Stores = Food[2]; }
                     for (int k = i == 0 ? 4 : 2; k > 0; k--) t.Watch.Add(w.Fresh(k % 2 == 0 ? "ji" : "nu"));
                 }
-                var h = new Host { Id = w.NextId++, Realm = s.Key, General = minor ? null : Lords.Generals[s.Key], Cell = CellOf(Atlas.Of(s.Value[0]).Id) };
+                var h = new Host { Id = w.NextId++, Realm = s.Key, Cell = CellOf(Atlas.Of(s.Value[0]).Id) };
                 IEnumerable<string> types = minor ? new[] { "ji", "ji", "dao", "dun", "nu", "nu" } : Army.AutoPicks(s.Key, 1000).SelectMany(e => Enumerable.Repeat(e.Key, e.Value));
                 foreach (string type in types) h.Troops.Add(w.Fresh(type));
                 w.Hosts.Add(h);
@@ -168,6 +172,8 @@ namespace Zhanguo.Core.Campaign
                 foreach (string type in types.Split(' ')) h.Troops.Add(w.Fresh(type));
                 w.Hosts.Add(h);
             }
+            w.Enroll();
+            foreach (Host h in w.Hosts) h.Points = w.StepsOf(h, 0);
             return w;
         }
 
@@ -191,6 +197,8 @@ namespace Zhanguo.Core.Campaign
         /// <summary>軍隊站在自己的哪座城裡，不在城裡是 null。</summary>
         public Town TownAt(Host h) => Towns.Find(t => t.Realm == h.Realm && CellOf(t.Place) == h.Cell);
         public IEnumerable<Host> Inside(Town t) => Hosts.Where(h => h.Realm == t.Realm && h.Cell == CellOf(t.Place));
+        /// <summary>城裡有兵守著。只剩主將和親衛的空軍隊不算。</summary>
+        public bool Held(Town t) => Inside(t).Any(h => h.Troops.Count > 0);
         public bool Besieged(Town t) => Hosts.Any(h => h.Siege == t.Place);
         /// <summary>這一格歸哪一國，荒野是 null。</summary>
         public string Lord(int cell) => T.Region[cell] < 0 ? null : Towns[T.Region[cell]].Realm;
@@ -225,7 +233,9 @@ namespace Zhanguo.Core.Campaign
         public static bool Close(int target, int from) => ZoneOf(target).Contains(from);
 
         /// <summary>這支軍隊眼裡每一格進不進得去。先把敵人的控制範圍攤開，找路時才不用每格重算。</summary>
-        public Func<int, Entry> RuleFor(Host h)
+        public Func<int, Entry> RuleFor(Host h) => RuleFor(h, true);
+        /// <summary>armies：敵軍擋不擋路。糧道只看地形、地界和敵城，敵軍是另外算有沒有截斷。</summary>
+        private Func<int, Entry> RuleFor(Host h, bool armies)
         {
             var shut = new HashSet<int>(); var stop = new HashSet<int>();
             var centers = new List<int>();
@@ -234,7 +244,7 @@ namespace Zhanguo.Core.Campaign
                 if (Hostile(h.Realm, t.Realm)) { centers.Add(CellOf(t.Place)); shut.Add(CellOf(t.Place)); }
                 else if (t.Realm == h.Realm && Besieged(t)) shut.Add(CellOf(t.Place));
             }
-            foreach (Host e in Hosts) if (Hostile(h.Realm, e.Realm)) { centers.Add(e.Cell); shut.Add(e.Cell); }
+            if (armies) foreach (Host e in Hosts) if (Hostile(h.Realm, e.Realm)) { centers.Add(e.Cell); shut.Add(e.Cell); }
             foreach (int c in centers)
             {
                 HashSet<int> zone = ZoneOf(c);

@@ -16,16 +16,39 @@ namespace Zhanguo.Core.Campaign
             ["ji"] = (167, 1.13), ["dao"] = (108, .75), ["dun"] = (97, 1.08), ["nu"] = (197, 1.06), ["qi"] = (114, .59), ["che"] = (185, 1.01), ["jiji"] = (187, 1.27),
             ["wuzu"] = (243, 1.44), ["ruishi"] = (195, 1.09), ["xijia"] = (116, 1.25), ["jinnu"] = (194, 1.27), ["beidi"] = (213, 1.16), ["qishe"] = (185, .99),
         };
-        private const double GuardMight = 4.9, Steep = 14.6;      // 親衛一人的戰力；戰力差多少就穩贏
+        /// <summary>親衛一人的戰力。</summary>
+        internal const double GuardMight = 4.9;
+        private const double Steep = 14.6;      // 戰力差多少就穩贏
 
         /// <summary>這一方有多能打。和軍費不同：同樣的錢，各兵種的用處差很多。</summary>
-        public static double Might(Side s) => s.Troops.Sum(t => Of[t.Type].Might * t.N / t.Full) + s.Guard * GuardMight;
+        public static double Might(Side s) => s.Troops.Sum(t => Of[t.Type].Might * s.Up(t) / t.Full) + s.Guard * GuardMight;
+
+        /// <summary>主將的統率和特性讓這一方的戰力變成幾倍，裨將是 1。i 是第幾方，0 是動手的；wall 不是 1 就是強攻。</summary>
+        public static double Edge(Side s, int i, double wall)
+        {
+            if (s.Hero == null) return 1;
+            Trait t = s.Hero.Trait;
+            bool on = t == Trait.Rush && i == 0 || t == Trait.Hold && i == 1 || t == Trait.Ruse && wall == 1;
+            return 1 + Hero.Might(s.Hero.Skill[Hero.Lead]) + (on ? .02 : 0);
+        }
+
+        /// <summary>這支軍隊換這個人帶，戰力比裨將帶多幾成。親衛算滿編，特性不算。</summary>
+        public static double Better(Host a, Hero h)
+        {
+            double troops = a.Troops.Sum(t => Of[t.Type].Might * t.N / t.Full);
+            double With(int valor) => troops + World.GuardMost(valor) * GuardMight;
+            return With(h.Skill[Hero.Valor]) * (1 + Hero.Might(h.Skill[Hero.Lead])) / With(Hero.Plain) - 1;
+        }
 
         /// <summary>a 打贏 b 的機會，0 到 1。wall 是城牆讓 b 的戰力變成幾倍。</summary>
         public static double Chance(Side a, Side b, double wall = 1) => 1 / (1 + Math.Exp(-Lead(a, b, wall)));
         public static double Chance(Clash c) => Chance(c.Sides[0], c.Sides[1], c.Wall);
 
-        private static double Lead(Side a, Side b, double wall) => Steep * Math.Log(Math.Max(1, Might(a)) / (Math.Max(1, Might(b)) * wall));
+        private static double Lead(Side a, Side b, double wall)
+        {
+            double climb = a.Hero?.Trait == Trait.Breach ? 1 + (wall - 1) * .7 : wall;
+            return Steep * Math.Log(Math.Max(1, Might(a)) * Edge(a, 0, wall) / (Math.Max(1, Might(b)) * Edge(b, 1, wall) * climb));
+        }
 
         public static Outcome Roll(Clash c, Dice d)
         {
@@ -38,7 +61,7 @@ namespace Zhanguo.Core.Campaign
                 bool up = s == 0 == won;
                 double keep = up ? .36 + .5 * (1 - Math.Exp(-Math.Max(0, edge) / 5.5)) : .14, luck = .8 + .4 * d.Next();
                 int Rest(int n, double k) => (int)Math.Round(n * M.Clamp(k * luck * (.75 + .5 * d.Next()), 0, 1));
-                o.Left[s] = c.Sides[s].Troops.Select(t => Rest(t.N, keep * Of[t.Type].Lasts)).ToArray();
+                o.Left[s] = c.Sides[s].Troops.Select(t => Rest(c.Sides[s].Up(t), keep * Of[t.Type].Lasts)).ToArray();
                 o.Guard[s] = Rest(c.Sides[s].Guard, up ? .9 : .54);
                 o.LeadAlive[s] = d.Next() < (up ? .95 : .67);
             }

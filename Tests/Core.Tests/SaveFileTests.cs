@@ -20,9 +20,13 @@ namespace Zhanguo.Tests
             Host q = First(w, "qin"); q.Cell = t.Around(World.CellOf(Atlas.Of("宜陽").Id)).First(c => t.Lands[c] == Land.Trail);
             w.Besiege(q.Id, Atlas.Of("宜陽").Id);
             w.March(First(w, "wei").Id, World.CellOf(Atlas.Of("鄴").Id));
-            First(w, "chu").General = null;
+            First(w, "chu").Hero = null; First(w, "chu").Guard = World.GuardFull;
             w.Luck.Next(); w.SetTax("qin", 2); w.SetTax("chu", 0); At(w, "陳").Mood = 41; Of(w, "yan").Hungry = true; Of(w, "yan").Grain = 7;
             Assert.That(w.Storm(q.Id), Is.Null);
+            // 武將：正要上任的、被關著的、領過賞的、歸順過來的、在別國等著被用的
+            Hero trip = w.Who("公子虔"), held = w.Who("公子卬"), paid = w.Who("孫臏"), wild = w.Who("甘龍");
+            trip.Due = w.Season + 1; trip.ToTown = At(w, "雍").Place; held.Holder = "qin"; held.Since = 1; held.Asked = 1; paid.Gift = 1; paid.Merit = 130; paid.Level = 1; paid.Spare = 1; paid.Skill[Hero.Rule] = 45; paid.Loyal = 33; wild.Visit = "han";
+            w.Who("江乙").Turned = 0; First(w, "qi").Supply = 41; q.Guard = World.GuardMost(q);
             return w;
         }
 
@@ -34,10 +38,14 @@ namespace Zhanguo.Tests
             World r = SaveFile.Read(text, out string why);
             Assert.That(why, Is.Null);
             Assert.That(SaveFile.Write(r), Is.EqualTo(text));
-            Assert.That(text, Does.StartWith("ZHANGUO 2\n"));
+            Assert.That(text, Does.StartWith("ZHANGUO 3\n"));
             Assert.That(At(r, "商").Queue, Is.EqualTo(new[] { World.Wall, World.Wall })); Assert.That((At(r, "商").Building, At(r, "商").Paid), Is.EqualTo((World.Site, 150)));
             Assert.That(r.Pending.Single().Kind, Is.EqualTo(ClashKind.Storm));
             Assert.That(r.Next().Sides[1].Troops.Count, Is.EqualTo(2));
+            Hero trip = r.Who("公子虔"), held = r.Who("公子卬"), paid = r.Who("孫臏");
+            Assert.That((trip.Due, trip.ToTown, trip.ToHost), Is.EqualTo((2, At(w, "雍").Place, -1))); Assert.That((held.Realm, held.Holder, held.Since, held.Asked), Is.EqualTo(("wei", "qin", 1, 1)));
+            Assert.That((paid.Merit, paid.Level, paid.Spare, paid.Skill[Hero.Rule], paid.Loyal, paid.Gift, paid.Trait), Is.EqualTo((130, 1, 1, 45, 33, 1, Trait.Ruse)));
+            Assert.That((r.Who("甘龍").Visit, r.Who("江乙").Turned, First(r, "qi").Supply, At(r, "咸陽").Keeper.Name), Is.EqualTo(("han", 0, 41, "景監")));
             Assert.That(First(r, "chu").General, Is.Null); Assert.That(First(r, "wei").Route, Is.EqualTo(First(w, "wei").Route)); Assert.That(r.Skill, Is.EqualTo(Skill.Hard));
         }
 
@@ -107,8 +115,28 @@ namespace Zhanguo.Tests
             }
             Assert.That(w.Realms.Last().Id, Is.EqualTo(Lords.Rebels)); Assert.That(w.Realms.Where(r => !r.Minor).Select(r => (r.Grain, r.Tax)), Is.All.EqualTo((300, 1)));
             string text = SaveFile.Write(w);
-            Assert.That(text, Does.StartWith("ZHANGUO 2\n"));
+            Assert.That(text, Does.StartWith("ZHANGUO 3\n"));
             Assert.That(SaveFile.Write(SaveFile.Read(text, out _)), Is.EqualTo(text));
+            w.Player = "";
+            for (int until = w.Season + 40; w.Season < until && w.End == Ending.None;) Regent.Step(w);
+        }
+
+        /// <summary>第二階段的規則玩了 44 季存下來的檔：景舍和孔夜已經戰死，其他五位還在帶兵，兩座城正被圍。</summary>
+        internal static string Second => System.IO.File.ReadAllText(System.IO.Path.Combine(TestContext.CurrentContext.TestDirectory, "save-v2.txt"));
+
+        [Test]
+        public void Saves_from_the_second_release_keep_their_generals_and_the_dead_stay_dead()
+        {
+            World w = SaveFile.Read(Second, out string why);
+            Assert.That(w, Is.Not.Null, why);
+            Assert.That((w.Season, w.Player, w.Hosts.Count(h => h.Siege >= 0), w.Towns.Count(t => t.Queue.Count > 0)), Is.EqualTo((44, "wei", 2, 2)));
+            Assert.That(w.Hosts.Where(h => h.Hero != null).Select(h => (h.Realm, h.General)), Is.EquivalentTo(new[] { ("qin", "商鞅"), ("wei", "龐涓"), ("zhao", "趙澹"), ("qi", "田忌"), ("yan", "燕固") }));
+            foreach (string dead in new[] { "景舍", "孔夜" }) Assert.That(w.Who(dead), Is.Null, dead);
+            Assert.That(w.HeroesOf("chu").Select(h => h.Name), Is.EquivalentTo(new[] { "子發", "昭奚恤", "江乙" })); Assert.That(At(w, "臨淄").Keeper?.Name, Is.EqualTo("鄒忌")); Assert.That(At(w, "郢").Keeper, Is.Null, "郢已經被韓國攻下");
+            Assert.That(w.Who("太子申").Realm, Is.Empty, "該出現的都出現了，等人用"); Assert.That(w.Who("公孫衍"), Is.Null, "還沒到他的年代");
+            Assert.That(w.AgeOf(w.Who("龐涓")), Is.EqualTo(51)); Assert.That(w.Hosts.Select(h => h.Supply), Is.All.EqualTo(100));
+            string text = SaveFile.Write(w);
+            Assert.That(text, Does.StartWith("ZHANGUO 3\n")); Assert.That(SaveFile.Write(SaveFile.Read(text, out _)), Is.EqualTo(text));
             w.Player = "";
             for (int until = w.Season + 40; w.Season < until && w.End == Ending.None;) Regent.Step(w);
         }
@@ -128,16 +156,17 @@ namespace Zhanguo.Tests
         {
             string good = SaveFile.Write(Busy());
             string Swap(string from, string to) { string t = System.Text.RegularExpressions.Regex.Replace(good, from, to, System.Text.RegularExpressions.RegexOptions.Multiline); Assert.That(t, Is.Not.EqualTo(good), from); return t; }
-            var bad = new List<string> { null, "", "隨便寫的東西", good.Replace("ZHANGUO 2", "ZHANGUO 99"), good.Replace(" ji ", " xx "), good.Replace("realm qin", "realm qqq"), good.Replace("\nluck ", "\nluck x"),
+            var bad = new List<string> { null, "", "隨便寫的東西", good.Replace("ZHANGUO 3", "ZHANGUO 99"), good.Replace(" ji ", " xx "), good.Replace("realm qin", "realm qqq"), good.Replace("\nluck ", "\nluck x"),
                 good.Replace("\nqueue ", "\nqueue 3 3 3 3 3 "), good.Replace("\nqueue ", "\nqueue 12 "), good.Replace("\nworks 0", "\nworks 4"), good.Replace("\nworks 0", "\nworks"),
-                Swap(@"^town 0 qin \d+", "town 0 qin -5"), Swap(@"^(town 0 qin \d+) \d+", "$1 101"), Swap("^realm rebel 0 0 1 1 1", "realm rebel 0 0 1 1 0"), Swap("^realm rebel", "realm qin"), Swap("^(realm qin [0-9]+ [0-9]+) 2", "$1 3"),
+                Swap(@"^town 0 qin \d+", "town 0 qin -5"), Swap(@"^(town 0 qin \d+) \d+", "$1 101"), Swap("^hero 公子虔 qin qin", "hero 商鞅 qin qin"), Swap("^hero 景監 qin qin", "hero 景監 qin wei"), Swap("^hero 甘龍 qin -", "hero 甘龍 qin qqq"), Swap("^hero 孫臏 qi qi 60", "hero 孫臏 qi qi 160"),
+                Swap("^(host [0-9]+ qin) 商鞅", "$1 景監"), Swap("^(host [0-9]+ qin) 商鞅", "$1 沒有這人"), Swap("^(hero 公子虔 .* )2 -1 1 ", "${1}2 -1 39 "), Swap("^(host [0-9]+ qi 田忌 .* )41$", "${1}101"), Swap("^realm rebel 0 0 1 1 1", "realm rebel 0 0 1 1 0"), Swap("^realm rebel", "realm qin"), Swap("^(realm qin [0-9]+ [0-9]+) 2", "$1 3"),
                 Swap("^(game .*) qin ", "$1 rebel "), Swap("^(game .*) qin ", "$1 song "), Overbuilt(World.Site, 0), Overbuilt(0, World.Site), Overbuilt(World.Farm, World.Camp) };
             for (int i = 1; i < 20; i++) bad.Add(good.Substring(0, good.Length * i / 20));
             var r = new Random(4);
             foreach (string text in bad)
             {
                 World w = SaveFile.Read(text, out string why);
-                Assert.That(w, Is.Null, text?.Substring(0, Math.Min(40, text.Length)));
+                Assert.That(w, Is.Null, text == null ? "" : string.Join("\n", text.Split('\n').Except(good.Split('\n')).Take(3)));
                 Assert.That(why, Is.Not.Empty);
             }
             for (int i = 0; i < 300; i++)      // 亂改一個字：讀得進來就要能玩，讀不進來就要有理由，都不能當掉

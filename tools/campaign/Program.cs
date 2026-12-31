@@ -11,6 +11,7 @@ using Zhanguo.Core.Campaign;
 /// 大地圖規則的檢查工具。
 /// dotnet run --project tools/campaign -- map 輸出.html [城名…]：畫出規則用的地形和領土，並標出從這些城出發，一季和兩季走得到的範圍。
 /// dotnet run -c Release --project tools/campaign -- odds 輸出.csv [對手組數，200] [每組場數，10] [種子]：真的打很多場，留下編制、勝負、剩餘兵力，給 Odds 的公式對照。種子從 1000000 起用各國預設編制（84 組一輪）。
+/// dotnet run -c Release --project tools/campaign -- hero [場數，112] [統，90] [勇，90] [特性]：同樣的兵，一邊由這樣的主將帶、一邊由裨將帶，真的打，對照自動結算說的勝率。
 /// dotnet run -c Release --project tools/campaign -- play [局數，50] [種子]：七國全由電腦玩完整局，看有沒有出錯、誰贏、會不會來回晃、一季算多久。加環境變數 LOG=1 印出第一局的大事。
 /// dotnet run -c Release --project tools/campaign -- relief Assets/Resources/Art/realm.bytes：重算大地圖的立體地形。改了 Atlas 的山、河、海、路或樹林就要重跑。
 /// </summary>
@@ -26,6 +27,7 @@ internal static class Program
     {
         if (args.Length > 0 && args[0] == "odds") return Measure(args);
         if (args.Length > 1 && args[0] == "check") return Check(args[1]);
+        if (args.Length > 0 && args[0] == "hero") return Better(args);
         if (args.Length > 0 && args[0] == "play") return Play(args);
         if (args.Length > 1 && args[0] == "relief") { var r = new Relief(); r.Write(args[1]); Console.WriteLine($"{r.W} × {r.H}，最高 {r.High.Max():0.0}"); return 0; }
         if (args.Length < 2 || args[0] != "map") { Console.WriteLine("用法：map 輸出.html [城名…]"); return 1; }
@@ -151,9 +153,40 @@ internal static class Program
         return 0;
     }
 
+    /// <summary>hero 場數 統 勇 特性：同樣的兵，一邊由這樣的主將帶、一邊由裨將帶，真的打，看勝率差多少。南北兩邊輪流。</summary>
+    private static int Better(string[] args)
+    {
+        int n = args.Length > 1 ? int.Parse(args[1]) : 112, lead = args.Length > 2 ? int.Parse(args[2]) : 90, valor = args.Length > 3 ? int.Parse(args[3]) : 90;
+        Trait trait = args.Length > 4 ? Enum.Parse<Trait>(args[4]) : Trait.None;
+        var won = new bool[n]; var said = new double[n]; int done = 0;
+        Parallel.For(0, n, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount - 1) }, i =>
+        {
+            int up = i % 2, gold = i / 14 % 2 == 0 ? 1500 : 1000, id = 0; string realm = States.Order[i / 2 % 7];
+            Side One(bool hero)
+            {
+                var h = new Host { Realm = realm, Hero = hero ? new Hero { Name = "名將", Skill = new[] { lead, valor, 30, 30 }, Trait = trait } : null };
+                h.Guard = World.GuardMost(h);
+                h.Troops.AddRange(Army.AutoPicks(realm, gold).SelectMany(e => Enumerable.Repeat(e.Key, e.Value)).Select(t => new Troop { Id = ++id, Type = t, N = Army.UnitSize(t) }));
+                return World.SideOf(h);
+            }
+            var c = new Clash { Kind = ClashKind.Field, Sides = new[] { One(up == 0), One(up == 1) }, Cell = Draw(i).Cell };
+            Scenario sc = c.Open("", Skill.Hard);
+            var w = new Battle(sc, new Random(7000 + i).NextDouble);
+            w.Appoint(0, new Commander(w, 0, Skill.Hard)); w.Appoint(1, new Commander(w, 1, Skill.Hard));
+            while (w.Won == null && w.T < 600) { w.Step(); w.Events.Clear(); }
+            if (w.Won == null) w.Won = w.Alive[0] / (double)w.Total[0] > w.Alive[1] / (double)w.Total[1];
+            won[i] = w.Won == (up == 0); said[i] = up == 0 ? Odds.Chance(c) : 1 - Odds.Chance(c);
+            if (System.Threading.Interlocked.Increment(ref done) % 28 == 0) Console.WriteLine($"{done} 場");
+        });
+        Console.WriteLine($"統 {lead} 勇 {valor} {Traits.Name(trait)}：實際 {won.Count(x => x)}／{n} = {won.Count(x => x) / (double)n:P0}，自動結算說 {said.Average():P0}（{n} 場的誤差約 ±{50 / Math.Sqrt(n):0}%）；在南邊 {won.Where((_, i) => i % 2 == 0).Count(x => x)}、在北邊 {won.Where((_, i) => i % 2 == 1).Count(x => x)}");
+        return 0;
+    }
+
     private sealed class Game { public string[] Rank; public int[] Towns, Fought; public int Sway, Dead, Hands, Wars; public double Slow; public string Where = "", Error; public World W;
         /// <summary>Built：每種建設開工幾次。Revolt、Reborn：叛變和復國。Calm：沒在打仗的大國過了幾季，Poor：其中付不出錢或糧的，Streak：最長連續幾季。</summary>
-        public int[] Built = new int[World.Kinds], Tax = new int[3]; public int Revolt, Reborn, Bandit, Calm, Poor, Streak; public double Gold, Grain, Upkeep, Income; public int Count; public SortedDictionary<int, (double Income, double Upkeep, double People, double Gold, int N)> Years = new SortedDictionary<int, (double, double, double, double, int)>(); }
+        public int[] Built = new int[World.Kinds], Tax = new int[3]; public int Revolt, Reborn, Bandit, Calm, Poor, Streak; public double Gold, Grain, Upkeep, Income; public int Count;
+        /// <summary>People：每季每個大國平均幾人；Led：軍隊有主將的比例；Fate：戰死、被俘、歸順、贖回、出走、老死、錄用各幾次。Out：軍隊在別國地界的季數，Trip：連續待最久的那趟，Dry：補給見底的季數，Cut、Lost：糧道被截斷、太遠或沒有路的季數，Hosts：軍隊總季數。</summary>
+        public double People, Led; public int Checks, Armies, Out, Trip, Trips, Dry, Cut, Lost, Hosts; public int[] Fate = new int[7]; public SortedDictionary<int, (double Income, double Upkeep, double People, double Gold, int N)> Years = new SortedDictionary<int, (double, double, double, double, int)>(); }
 
     private static Game One(int seed)
     {
@@ -162,6 +195,7 @@ internal static class Program
         var fought = new HashSet<string>(); var trail = new Dictionary<int, List<int>>();
         int season = 0; var clock = System.Diagnostics.Stopwatch.StartNew();
         var building = new int[w.Towns.Count]; var poor = new Dictionary<string, int>();
+        var away = new Dictionary<int, int>(); Dictionary<string, (string Realm, string Holder, int Age, bool Guest)> old = null;
         string Near(int c) => Atlas.Places.OrderBy(p => World.Apart(Terrain.Shared.At(p.X, p.Z), c)).First().Name;
         try
         {
@@ -183,6 +217,25 @@ internal static class Program
                     if (season % 20 == 0) { var y = g.Years.TryGetValue(season, out var v) ? v : default; g.Years[season] = (y.Income + w.Income(r.Id), y.Upkeep + w.Upkeep(r.Id), y.People + w.TownsOf(r.Id).Sum(t => t.People), y.Gold + r.Gold, y.N + 1); }
                 }
                 g.Slow = Math.Max(g.Slow, clock.Elapsed.TotalSeconds); clock.Restart();
+                foreach (string id in States.Order.Where(id => !w.Of(id).Dead)) { g.People += w.HeroesOf(id).Count(); g.Checks++; foreach (Host h in w.HostsOf(id).Where(h => h.Troops.Count >= 4)) { g.Armies++; if (h.Hero != null) g.Led++; } }
+                foreach (Host h in w.Hosts.Where(h => !Lords.IsMinor(h.Realm)))
+                {
+                    g.Hosts++;
+                    int n = away.TryGetValue(h.Id, out int had) ? had : 0;
+                    if (w.Lord(h.Cell) is string lord && lord != h.Realm) { g.Out++; if (n == 0) g.Trips++; n++; if (h.Supply == 0) g.Dry++; if (!w.Of(h.Realm).Minor) { var line = w.Line(h); if (line.Cut != null) g.Cut++; else if (line.From == null) g.Lost++; } } else n = 0;
+                    away[h.Id] = n; g.Trip = Math.Max(g.Trip, n);
+                }
+                var now = w.Heroes.GroupBy(h => h.Name).ToDictionary(x => x.Key, x => (x.First().Realm, x.First().Holder, w.AgeOf(x.First()), x.First().Visit != null));
+                if (old != null) foreach (var e in old)
+                {
+                    bool here = now.TryGetValue(e.Key, out var x);
+                    if (!here) { if (e.Value.Realm != "") g.Fate[w.News.Any(q => q.Season >= season - 1 && q.Text.Contains(e.Key + "過世")) ? 5 : 0]++; continue; }
+                    if (x.Holder != null && e.Value.Holder == null) g.Fate[1]++;
+                    if (e.Value.Holder != null && x.Holder == null) g.Fate[x.Realm == e.Value.Holder ? 2 : 3]++;
+                    else if (e.Value.Holder == null && x.Holder == null && e.Value.Realm != "" && x.Realm != "" && x.Realm != e.Value.Realm) g.Fate[4]++;
+                    if (e.Value.Realm == "" && x.Realm != "" && e.Value.Guest) g.Fate[6]++;
+                }
+                old = now;
                 foreach ((int when, string text) in w.News) if (when == season - 1) { if (text.Contains("攻下")) g.Hands++; if (text.Contains("宣戰")) g.Wars++; if (text.Contains("叛變")) g.Revolt++; if (text.Contains("復國")) g.Reborn++; if (seed == 1 && Environment.GetEnvironmentVariable("LOG") != null) Console.WriteLine($"{when} {text}"); }
                 foreach (Host h in w.Hosts)
                 {
@@ -213,6 +266,8 @@ internal static class Program
         Console.WriteLine("開工（每局）：" + string.Join("、", Works.All.Select(k => $"{k.Name} {all.Average(g => g.Built[k.Kind]):0.0}")));
         Console.WriteLine($"每局叛變 {all.Average(g => g.Revolt):0.0}（最多 {all.Max(g => g.Revolt)}，沒有叛變的局 {all.Count(g => g.Revolt == 0)}）、復國 {all.Average(g => g.Reborn):0.0}、鬧盜賊的城季 {all.Average(g => g.Bandit):0}；稅輕 {100.0 * all.Sum(g => g.Tax[0]) / days:0}% 重 {100.0 * all.Sum(g => g.Tax[2]) / days:0}%；沒打仗時欠餉或缺糧 {100.0 * all.Sum(g => g.Poor) / Math.Max(1, all.Sum(g => g.Calm)):0.0}%，最長連續 {all.Max(g => g.Streak)} 季");
         foreach (int y in new[] { 20, 40, 60, 80, 100 }) { var v = all.Where(g => g.Years.ContainsKey(y)).Select(g => g.Years[y]).ToArray(); double c = v.Sum(x => x.N); if (c > 0) Console.WriteLine($"第 {y} 季每國平均：收入 {v.Sum(x => x.Income) / c:0}、維護 {v.Sum(x => x.Upkeep) / c:0}、人口 {v.Sum(x => x.People) / c:0}、存金 {v.Sum(x => x.Gold) / c:0}"); }
+        Console.WriteLine($"武將：每國平均 {all.Sum(g => g.People) / all.Sum(g => g.Checks):0.0} 人，軍隊有主將的 {100 * all.Sum(g => g.Led) / all.Sum(g => g.Armies):0}%；每局 " + string.Join("、", new[] { "戰死", "被俘", "歸順", "放回或贖回", "出走", "老死", "錄用" }.Select((k, i) => $"{k} {all.Average(g => g.Fate[i]):0.0}")));
+        Console.WriteLine($"補給：每局出境 {all.Average(g => g.Trips):0} 趟，平均 {all.Sum(g => g.Out) / (double)all.Sum(g => g.Trips):0.0} 季、最長 {all.Max(g => g.Trip)} 季；補給見底佔在外 {100.0 * all.Sum(g => g.Dry) / all.Sum(g => g.Out):0.0}%、佔全部 {100.0 * all.Sum(g => g.Dry) / all.Sum(g => g.Hosts):0.0}%；在外時糧道被截 {100.0 * all.Sum(g => g.Cut) / all.Sum(g => g.Out):0.0}%、太遠 {100.0 * all.Sum(g => g.Lost) / all.Sum(g => g.Out):0.0}%");
         Console.WriteLine($"來回晃：最長 {all.Max(g => g.Sway)} 季，超過 6 季的有 {all.Count(g => g.Sway > 6)} 局");
         foreach (Game g in all.Where(g => g.Sway > 6).Take(12)) Console.WriteLine($"  {g.Sway}：{g.Where}");
         return 0;

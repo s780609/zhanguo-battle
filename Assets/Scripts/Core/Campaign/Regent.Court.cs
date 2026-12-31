@@ -32,6 +32,7 @@ namespace Zhanguo.Core.Campaign
             wars = Wars(w, r.Id);
             if (wars.Count == 0 && w.Season >= 2 && w.Luck.Next() < .5) Pounce(w, r.Id);
             bool war = Wars(w, r.Id).Count > 0;
+            Council(w, r);
             Levy(w, r, war);
             Shed(w, r);
             Spend(w, r, war);

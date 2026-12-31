@@ -123,7 +123,7 @@ namespace Zhanguo.Tests
         {
             World w = Ring(1, out Host q, out _);
             q.Troops = new List<Troop> { new Troop { Id = 9001, Type = "ji", N = 80 } };
-            Host h = First(w, "han"); h.Troops = new List<Troop> { new Troop { Id = 9002, Type = "ji", N = 80 } };
+            Host h = First(w, "han"); h.Troops = new List<Troop> { new Troop { Id = 9002, Type = "ji", N = 80 } }; h.Hero = null;
             h.Cell = T.Around(q.Cell).First(c => T.Lands[c] == Land.Trail || T.Lands[c] == Land.Road);
             q.Siege = -1; q.Points = 100;
             Assert.That(w.Attack(q.Id, h.Id), Is.Null);
@@ -162,7 +162,7 @@ namespace Zhanguo.Tests
             q.Troops.Clear();
             Assert.That(w.Storm(q.Id), Is.Null);
             Clash c = w.Next();
-            Assert.That(c.Sides[0].Troops, Is.Empty); Assert.That(c.Sides[0].Guard, Is.EqualTo(32));
+            Assert.That(c.Sides[0].Troops, Is.Empty); Assert.That(c.Sides[0].Guard, Is.EqualTo(World.GuardMost(q)));
             Outcome o = Fight(c, false, 0, 1); o.LeadAlive[0] = false;
             w.Settle(c, o);
             Assert.That(w.Hosts, Has.No.Member(q), "主將戰死又沒有兵，就沒有這支軍隊了");
