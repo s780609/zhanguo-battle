@@ -66,6 +66,9 @@ namespace Zhanguo.Art
         /// <summary>劍鞘口、往鞘裡的方向、鞘的寬邊朝哪裡；護手離握點多遠；收好以後劍身露出多少。</summary>
         public static readonly V3 Mouth = new V3(.131, .981, -.238), Down = new V3(-.8195, -.573, 0), Wide = new V3(-.573, .8195, 0);
         public const double Guard = .08, Shown = .02, Whole = 9;
+        /// <summary>左手肘平常往外、往後撐；手抬到臉旁邊就往下垂，不然會架得和肩膀一樣高。握點從 Low 抬到 High 之間慢慢換過去。</summary>
+        public static readonly V3 Out = new V3(-.45, -.25, -.8), Under = new V3(-.05, -1, -.7);
+        public const double Low = 1.05, High = 1.45;
         /// <summary>手搆不到時，肩膀最多往前送多少。</summary>
         public const double Shrug = .06;
 
@@ -358,8 +361,8 @@ namespace Zhanguo.Art
             {
                 case Off.Hilt: to = new V3(.19, 1.045, -.25); turn = .75; break;
                 case Off.Hip: to = new V3(.05 + .04 * b, 1.0, -.235); turn = 1.0; break;
-                case Off.Helmet: to = new V3(.11, 1.66 + rub * .5, -.13); turn = 3.3; break;
-                default: to = new V3(.17, 1.52 + rub, -.05); turn = 2.9; break;
+                case Off.Helmet: to = new V3(.135, 1.64 + rub * .5, -.115); turn = 3.3; break;
+                default: to = new V3(.165, 1.565 + rub, -.045); turn = 2.9; break;
             }
             LeftHand = Lerp(Left.G, to, s) + new V3(to.Y > 1.4 ? .3 : .05, 0, -.05) * Math.Sin(s * Math.PI);      // 往臉上抬的手從身體前面繞
             LeftTurn = turn * s;
@@ -371,6 +374,18 @@ namespace Zhanguo.Art
             Limb l = left ? Left : Of(arms);
             Turn q = left ? Turn.About(new V3(0, 0, 1), LeftTurn) : Weapon;
             return (left ? LeftHand : RightHand) + q.Of(l.W - l.G);
+        }
+
+        /// <summary>左手肘現在在哪裡（測試用，算法和著色器的 ZgReach 一樣）。</summary>
+        public V3 Elbow()
+        {
+            V3 w = Wrist(true), d = w - Left.S, upper = Left.E - Left.S, line = (Left.W - Left.S).Normalized;
+            double a0 = upper.Length, b0 = (Left.W - Left.E).Length, far = d.Length, l = Math.Max(.08, Math.Min(a0 + b0 - .0005, far)), a = (a0 * a0 - b0 * b0 + l * l) / (2 * l);
+            d = d * (1 / Math.Max(far, .001));
+            V3 rest = upper * (1 / a0);
+            rest = (rest - line * V3.Dot(rest, line)).Normalized;
+            V3 way = Lerp(Out, Under, Smooth((LeftHand.Y - Low) / (High - Low))), pole = Lerp(rest, way.Normalized, Smooth(((w - Left.W).Length - .02) / .28)).Normalized;
+            return Left.S + d * (Math.Max(0, Math.Min(Shrug, far - l)) + a) + (pole - d * V3.Dot(pole, d)).Normalized * Math.Sqrt(Math.Max(0, a0 * a0 - a * a));
         }
     }
 
