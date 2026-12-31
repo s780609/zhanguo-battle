@@ -101,6 +101,32 @@ namespace Zhanguo.Tests
             void Reach(V3 v, double t) => Assert.That(v.Length, Is.InRange(.12, .56 + Idle.Shrug), $"{t:0.0} 秒，{v.X:0.00} {v.Y:0.00} {v.Z:0.00}");
         }
 
+        /// <summary>抹臉的時候手肘垂在胸前，扶冑的時候差不多和肩膀一樣高；叉腰才往外撐。中間不能一下子甩過去。</summary>
+        [Test]
+        public void Elbows_hang_down_when_a_hand_goes_to_the_face([Values("dao", "ji", "ruishi")] string type)
+        {
+            const double dt = 1 / 30.0;
+            int face = 0, brim = 0, hip = 0;
+            foreach (Man m in Rank(Of(type, out _)))
+            {
+                Idle d = At(m);
+                V3 was = default;
+                for (double t = 0; t < 60; t += dt)
+                {
+                    d.Pose(t);
+                    if (d.LeftHand.X == 0) { was = default; continue; }
+                    V3 e = d.Elbow();
+                    double over = e.Y - Idle.Left.S.Y;
+                    if (d.LeftTurn > 3.2) { brim++; Assert.That(over, Is.LessThan(.07), $"扶冑，{t:0.0} 秒"); }
+                    else if (d.LeftTurn > 2.85 && d.LeftTurn < 2.95) { face++; Assert.That(over, Is.LessThan(-.05), $"抹臉，{t:0.0} 秒"); Assert.That(e.X, Is.GreaterThan(.15), "在身體前面"); }
+                    else if ((d.LeftHand - new V3(d.LeftHand.X, 1, -.235)).Length < .005) { hip++; Assert.That(e.Z, Is.LessThan(-.33), $"叉腰，{t:0.0} 秒"); }
+                    if (was.X != 0 || was.Y != 0) Assert.That((e - was).Length / dt, Is.LessThan(3.2), $"手肘一秒最多動三公尺，{t:0.00} 秒");
+                    was = e;
+                }
+            }
+            Assert.That(new[] { face, brim, hip }.Min(), Is.GreaterThan(30), "三種都要看得到");
+        }
+
         /// <summary>收好的劍，劍身順著鞘、護手在鞘口。</summary>
         [Test]
         public void A_sheathed_sword_sits_in_its_scabbard([Values("dao", "ruishi")] string type)
@@ -180,6 +206,9 @@ namespace Zhanguo.Tests
                 foreach (V3 p in new[] { l.S, l.E, l.W, l.G })
                     Assert.That(s, Does.Contain(F(p)));
             Assert.That(s, Does.Contain($"ZG_GUARD{N(Idle.Guard)}"));
+            Assert.That(s, Does.Contain($"ZG_OUT{F(Idle.Out)}"));
+            Assert.That(s, Does.Contain($"ZG_UNDER{F(Idle.Under)}"));
+            Assert.That(s, Does.Contain($"lerp(ZG_OUT,ZG_UNDER,smoothstep({N(Idle.Low)},{N(Idle.High)},r.left.y))"));
         }
     }
 }

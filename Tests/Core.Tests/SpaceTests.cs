@@ -155,6 +155,25 @@ namespace Zhanguo.Tests
             AssertApart(w, us, "疊在角落");
         }
 
+        /// <summary>點在河邊的陸地上，後來的隊伍讓開時不能被推進深水。</summary>
+        [Test]
+        public void Units_sent_to_the_river_bank_are_not_pushed_into_deep_water([Values(101, 104, 115)] int seed)
+        {
+            Battle w = Quiet(6, Many, Many, "wei", "qin", $"river:{seed}");
+            List<Unit> us = Foot(w, 0).Take(6).ToList();
+            int tried = 0;
+            for (double x = -200; x <= 200; x += 40)
+            {
+                double mid = w.Map.River(x);
+                if (w.Map.Deep(x, mid) < .9) continue;      // 淺灘
+                tried++;
+                foreach (Unit u in us) Orders.Move(w, new List<Unit> { u }, x, mid + 12, false);
+                AssertApart(w, us, $"x = {x}");
+                foreach (Unit u in us) Assert.That(w.Map.Deep(u.Goal.Value.X, u.Goal.Value.Z), Is.LessThan(.31), $"x = {x}：{u.Name}的落點在深水");
+            }
+            Assert.That(tried, Is.GreaterThan(3));
+        }
+
         /// <summary>騎兵衝過自己人旁邊不受這條規則影響：該撞的還是撞。</summary>
         [Test]
         public void Passing_through_resting_friends_is_still_allowed()

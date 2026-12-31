@@ -511,6 +511,8 @@ struct ZgRest { float4 left, right, blade, body, feet; };
 #define ZG_SEAT float3(.21295, 1.0383, -.238)      // 劍收好時握點的位置
 #define ZG_DOWN float3(-.8195, -.573, 0)      // 往鞘裡的方向
 #define ZG_WIDE float3(-.573, .8195, 0)      // 鞘的寬邊
+#define ZG_OUT float3(-.45, -.25, -.8)      // 左手肘平常往外、往後撐
+#define ZG_UNDER float3(-.05, -1, -.7)      // 手抬到臉旁邊時往下垂
 
 float3 ZgSpin(float4 q, float3 v) { return v + 2 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 
@@ -561,7 +563,7 @@ float3 ZgIdle(float3 p, float4 joint, inout int P, float rider, ZgRest r)
         return ZgReach(p, S, E, W, G, r.right.xyz, r.blade, float3(-.45, -.35, .7));
     }
     if (P == 10 && joint.z < 0 && rider < .5 && abs(r.left.x) + abs(r.left.y) > 0)
-        return ZgReach(p, float3(0, 1.395, -.185), float3(-.006, 1.1, -.235), float3(.025, .843, -.263), float3(.016, .765, -.236), r.left.xyz, float4(0, 0, sin(r.left.w * .5), cos(r.left.w * .5)), float3(-.45, -.25, -.8));
+        return ZgReach(p, float3(0, 1.395, -.185), float3(-.006, 1.1, -.235), float3(.025, .843, -.263), float3(.016, .765, -.236), r.left.xyz, float4(0, 0, sin(r.left.w * .5), cos(r.left.w * .5)), lerp(ZG_OUT, ZG_UNDER, smoothstep(1.05, 1.45, r.left.y)));
     if (P == 9 && rider < .5 && r.feet.w < 5) return ZgPitch(p, joint.xy, r.feet.w);      // 弩：抬高、放低
     if (rider < .5 && abs(r.feet.x) + abs(r.feet.y) > 0)
     {
