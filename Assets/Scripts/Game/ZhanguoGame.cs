@@ -46,7 +46,15 @@ namespace Zhanguo.Game
         internal Sounds Sounds;
         internal Controls Controls;
 
+        /// <summary>開戰、重打時的切換畫面。一開始是遮住的，遊戲準備好就亮起來。</summary>
+        internal readonly Curtain Veil = new Curtain();
+        /// <summary>切換畫面全暗以後就開打。</summary>
+        internal bool Starting { get; private set; }
+
+        private Snapshot snapshot;
+        private float asked;
         private Hud hud;
+        internal Hud Hud => hud;
         private Camera cam;
         private FieldView field;
         private TroopView troops;
@@ -86,6 +94,8 @@ namespace Zhanguo.Game
             cam.farClipPlane = 1800;
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.allowHDR = false;
+            snapshot = cam.gameObject.AddComponent<Snapshot>();
+            snapshot.enabled = false;
 
             Transform root = new GameObject("World").transform;
             field = new FieldView(root);
@@ -101,6 +111,7 @@ namespace Zhanguo.Game
             hud = new Hud(this, gameObject);
             SelfCheck.StartIfAsked(this);      // 要在主選單之前，開場就出錯才抓得到
             hud.Menu();
+            Veil.Lift();
         }
 
         private void LoadChoice()
@@ -137,7 +148,7 @@ namespace Zhanguo.Game
         /* ---- 場次 ---- */
 
         /// <summary>下一場：在背景準備，好了才換上，這段時間繼續畫舊的那場，選單照樣能按。</summary>
-        private sealed class Coming { public Scenario Sc; public Battle W; public Action Then; public bool Go; }
+        private sealed class Coming { public Scenario Sc; public Battle W; public Action Then; }
 
         private Coming coming;
         internal bool Loading => coming != null;
@@ -161,7 +172,7 @@ namespace Zhanguo.Game
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
             bool Late() => clock.Elapsed.TotalMilliseconds > budget;
-            bool done = field.Ready(Late) & troops.Ready(Late);
+            bool done = field.Ready(Late) & troops.Ready(Late) && MaySwap();
             if (done)
             {
                 Coming c = coming;
@@ -171,10 +182,25 @@ namespace Zhanguo.Game
                 Rig.Tilt = 0;
                 Build(c.W);
                 c.Then?.Invoke();
-                if (c.Go) Begin();
             }
             Worst = Math.Max(Worst, clock.Elapsed.TotalMilliseconds);
             return done;
+        }
+
+        /// <summary>現在換場玩家會不會看到畫面跳掉。被切換畫面遮住就直接換，否則先拍下舊的畫面，換了以後讓它慢慢淡掉。</summary>
+        private bool MaySwap()
+        {
+            if (W == null || Veil.Shut) { snapshot.Forget(); return true; }
+            if (Starting || hud.Dissolving) return false;      // 正要全暗，或上一張還沒淡完
+            if (!snapshot.Taken)
+            {
+                if (!snapshot.enabled) asked = now;
+                snapshot.Ask();
+                if (now - asked < .5f) return false;      // 拍不到就算了，不能卡在這裡
+            }
+            else hud.Dissolve(snapshot.Picture);
+            snapshot.Forget();
+            return true;
         }
 
         private void Build(Battle w)
@@ -204,9 +230,18 @@ namespace Zhanguo.Game
             hud?.Muster();
         }
 
+        /// <summary>按了開戰：先降下切換畫面，全暗、也都準備好了才開打。</summary>
         internal void Begin()
         {
-            if (coming != null) { coming.Go = true; hud.Wait(); return; }      // 還在準備，好了自己開打
+            if (Starting || !Veil.Drop()) return;
+            Starting = true;
+            Controls.Cancel();
+            hud.Drape(coming?.Sc ?? Scen);
+        }
+
+        private void Fight()
+        {
+            Starting = false;
             if (Phase != Phase.Title) Build(new Battle(Scen));
             Controls.Cancel();
             Phase = Phase.Play;
@@ -412,7 +447,11 @@ namespace Zhanguo.Game
         {
             float dt = Mathf.Min(.1f, Time.unscaledDeltaTime);
             now += dt;
-            if (coming != null) Prepare(4);
+            // 每幀撥一點時間準備下一場；畫面慢的電腦一幀本來就長，按比例多撥一些才不會等太久
+            float frame = Time.unscaledDeltaTime * 1000;
+            if (coming != null) Prepare(Veil.Shut ? Mathf.Clamp(frame * .6f, 12, 80) : Mathf.Clamp(frame * .25f, 4, 40));
+            Veil.Update(dt, coming == null ? 1 : (field.Share + troops.Share) / 2 * .98);
+            if (Starting && coming == null && Veil.MayLift) { Fight(); Veil.Lift(); }
             hud.Resize();
             if (Phase == Phase.Play) Controls.Keys(dt);
             if (Phase != Phase.Title && !Paused)
@@ -435,6 +474,7 @@ namespace Zhanguo.Game
             MoveCamera(dt);
             Draw(Paused || Phase == Phase.Title ? 1 : (float)(acc / Pace.Dt), dt);
             hud.Tags();
+            hud.Animate(dt);
         }
 
         private void Events()

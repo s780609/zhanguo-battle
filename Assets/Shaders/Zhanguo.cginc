@@ -88,14 +88,154 @@ float3 ZgYaw(float3 p, float2 c, float a)
     return float3(k * p.x + s * p.z + c.x, p.y, -s * p.x + k * p.z + c.y);
 }
 
+// y、z 平面上轉，正的把頭頂往右手邊倒
+float3 ZgRoll(float3 p, float2 c, float a)
+{
+    float k = cos(a), s = sin(a);
+    p.yz -= c;
+    return float3(p.x, k * p.y - s * p.z + c.x, s * p.y + k * p.z + c.y);
+}
+
 float ZgBump(float a, float b, float c, float d, float t)
 {
     return smoothstep(a, b, t) * (1 - smoothstep(c, d, t));
 }
 
-// joint：關節位置和膝蓋距離。anim：x 步伐相位、y 移動量（負的是騎馬）、z 出手（1 到 0）、w 戒備。way：腿往哪邊邁，0 是正前方。part 見 Soldiers.cs
-float3 ZgAnimate(float3 p, float4 joint, float part, float4 anim, float way)
+// 騎兵倒下時的騎手：六成摔出去，和馬分開躺；其餘被馬壓住一條腿，上半身癱在馬背旁。
+// 馬側躺後，地面就是模型的 x、y 平面，所以在這個平面裡轉和移，人就貼著地。髖和膝的位置要和 tools/models 的坐姿一致
+float3 ZgUnseat(float3 p, float4 joint, int P, float3 n, float k, float seed, float4 r, bool arm, inout float sink)
 {
+    float4 q = frac(seed * float4(53.7, 17.3, 91.1, 67.9) + float4(.21, .43, .67, .05));
+    bool off = q.x < .6;
+    float up = n.z < 0 ? -1 : 1, side = P == 21 || P == 23 ? -1 : 1;
+    float roll = off ? (q.y < .5 ? -1 : 1) * (.5 + q.z * 1.3) : (q.y - .5) * .7;      // 趴、仰還是側
+    float2 J = joint.xy, hip = float2(.032, 1.504);
+    if (arm)
+    {
+        sink = smoothstep(.3, .8, distance(p, joint.xyz));
+        if (P == 7) p = ZgPitch(p, J, (r.x - .2) * 1.4 * k);
+        if (P == 9) p = ZgPitch(p, J, (-.9 + r.x * .5) * k);
+        if (off) p = ZgPitch(p, J, (r.z - .4) * 1.6 * k);
+        p = ZgYaw(p, float2(J.x, joint.z), -roll * k);      // 身體翻過去，兵器還是平放
+    }
+    else if (P > 20)
+    {
+        bool trapped = !off && side * up < 0;      // 壓在馬下面的那條腿不動
+        if (!trapped)
+        {
+            float loose = off ? 1 - .5 * frac(q.w * (side + 3.3)) : .25;      // 從跨坐伸直多少
+            if (P > 22) p = ZgPitch(p, float2(.358, 1.304), 1.2 * loose * k);
+            p = ZgPitch(p, hip, (off ? -1.02 * loose : .35 + .8 * q.z) * k);
+            p = ZgRoll(p, float2(hip.y, side * .09), side * (off ? .3 : .75) * k);
+        }
+    }
+    p = ZgYaw(p, float2(hip.x, 0), roll * k);
+    float turn = off ? (q.w - .5) * 5.4 : r.z < .65 ? .6 + r.w * .6 : -.55 - r.w * .5;      // 被壓住的多半往後癱
+    if (off || P <= 20) p = ZgPitch(p, hip, turn * k);
+    if (off)
+    {
+        float2 to = q.z < .7 ? float2((r.w - .4) * 2.2, .9 + r.y * .9) : float2(1.9 + r.w * .5, -.5 + r.y * .8);      // 摔到馬背後面，或從馬頭前面翻出去
+        p.xy += to * k;
+        p += n * (.35 * sin(k * 3.14159) - .1 * k);
+    }
+    else p += n * .06 * k;
+    return p;
+}
+
+// 倒在地上的人、馬、車。身體的方向由矩陣決定（Figure.Lay），這裡讓手腳鬆開、兵器攤平，最後把鑽進地裡的壓回地面。
+// lie.xyz：地面的正上方在模型裡的方向；lie.w：倒下多少，負的是戰車。seed：每個人不同的亂數
+float3 ZgFallen(float3 p, float4 joint, int P, float4 lie, float seed, float rider)
+{
+    float k = abs(lie.w), floorAt = 0;
+    float4 r = frac(seed * float4(7.13, 13.7, 29.3, 41.9) + float4(.13, .57, .31, .79));
+    float2 J = joint.xy, K = joint.xy - float2(0, joint.w);
+    float3 n = normalize(lie.xyz);
+    float sink = 0, flat = -1;      // 離身體遠的兵器要落到地上；flat 是整面平放的東西該離地多高
+    bool arm = P == 3 || P == 7 || P == 8 || P == 9 || P == 10 || P == 14 || P == 19;
+    if (lie.w < 0)
+    {
+        float s = lie.x < 0 ? -1 : 1, at = joint.x > 1.2 ? joint.z : p.z;
+        n = float3(0, 1, 0);
+        if ((p.x > 1.15 && abs(p.z) > .12 || joint.x > 1.2) && P != 6)      // 四匹馬：外側兩匹往外翻，中間兩匹跪倒
+        {
+            float mid = (abs(at) > .87 ? 1.31 : .43) * (at < 0 ? -1 : 1), front = joint.x > 2.2 ? 1 : -1, out4 = step(1, abs(mid));
+            bool shin = P == 15 || P == 16;
+            if (shin) p = ZgPitch(p, K, -lerp(2.5, .5 + r.y, out4) * k);
+            if (shin || P == 4 || P == 5) p = ZgPitch(p, J, lerp(1.35, (r.x - .3) * front, out4) * k);
+            if (P == 13) p = ZgPitch(p, J, -lerp(.75 + r.z * .3, .5 * r.w, out4) * k);
+            if (out4 > .5) { p = ZgRoll(p, float2(0, mid), (mid < 0 ? -1.45 : 1.45) * k); p.y += .29 * k; }
+            else p.y -= .6 * k;
+        }
+        else      // 車翻到側面，車上的人和傘甩在地上
+        {
+            float high = smoothstep(1.3, 1.9, p.y);
+            p = ZgRoll(p, float2(0, s), s * 1.5 * k);
+            p.y -= high * max(0, p.y - .3) * .75 * k;
+        }
+    }
+    else
+    {
+        float up = n.x < 0 ? -1 : 1;
+        floorAt = rider > .5 ? -.29 * k : -.2 * k;
+        if (rider > .5)
+        {
+            bool shin = P == 15 || P == 16;
+            if (shin) p = ZgPitch(p, K, -(.15 + 1.1 * (P == 15 ? r.x : r.y)) * k);
+            if (shin || P == 4 || P == 5) p = ZgPitch(p, J, ((P == 4 || P == 15 ? r.y : r.z) - .4) * 1.1 * k);
+            if (P == 13) p = ZgPitch(p, J, (r.w * .7 - .55) * k);
+            if (arm || P >= 20) p = ZgUnseat(p, joint, P, n, k, seed, r, arm, sink);
+        }
+        else
+        {
+            // 側躺的人，手腳照樣攤在地面上：先把側過去的角度轉回來
+            float roll = atan2(-n.z * up, max(.001, n.x * up)), bend = (r.y - .5) * .55 * k;
+            if (P == 14 && joint.w > .5)      // 持盾的前臂：盾脫手，手臂留在身上垂下來
+            {
+                p = ZgPitch(p, J, -.8 * k);
+                p = ZgRoll(p, float2(J.y, joint.z), (.1 + r.z * .9) * k);
+                p = ZgRoll(p, float2(1.0, 0), bend);
+                sink = .3;
+            }
+            else if (arm)
+            {
+                bool shield = P == 14;
+                if (shield) flat = up > 0 ? p.x - .17 : .38 - p.x;      // 盾不能一點一點往下壓，不然正反兩面會疊在一起
+                float side = shield || joint.z < -.01 ? -1 : 1;
+                if (shield) J = float2(0, 1.35);
+                float2 at = float2(J.x, shield ? -.18 : joint.z);
+                p = ZgYaw(p, at, roll);
+                if (P == 7 || P == 8) p = ZgYaw(p, at, -1.5 * k);                 // 劍身放平
+                if (P == 9) p = ZgPitch(p, J, -1.25 * k);
+                float open = P == 3 ? r.x * .9 - .2 : P == 10 ? .3 + r.z * 1.9 : P == 9 ? (r.x - .5) * 1.3 : shield ? r.z * .7 : P == 19 ? .2 + r.z * .5 : .25 + r.x * 1.5;
+                p = ZgRoll(p, float2(J.y, at.y), -side * open * k);
+                if (shield) p.z -= r.w * .3 * k;
+                sink = P == 10 ? .3 : smoothstep(.35, .7, distance(p, float3(J.x, J.y, at.y)));
+            }
+            else if (P == 1 || P == 2 || P == 11 || P == 12 || P == 17 || P == 18)
+            {
+                bool left = P == 1 || P == 11 || P == 17;
+                float side = left ? -1 : 1, a = left ? r.x : r.w, flat4 = 1 - min(1, abs(roll) * 1.2);
+                float knee = lerp(.4 + a * 1.2, up > 0 ? max(0, a - .55) * 3 : a * .3, flat4);      // 側躺蜷著腿；仰躺偶爾一腳屈膝
+                p = ZgYaw(p, float2(0, 0), roll * .5);
+                if (P == 11 || P == 12) p = ZgPitch(p, K, -knee * k);
+                p = ZgPitch(p, J, knee * (P > 16 ? .25 : .55) * k);
+                p = ZgRoll(p, float2(J.y, joint.z), -side * (.04 + .38 * frac(a * 5.3)) * k);
+            }
+            if (P != 14 || joint.w < .5) p = ZgRoll(p, float2(1.0, 0), bend * (arm ? 1 : smoothstep(.9, 1.35, p.y)));      // 腰往一邊彎
+        }
+    }
+    float h = dot(n, p) - floorAt;
+    h -= sink * max(0, h - .06) * .8 * k;
+    h = max(h, .02 + (h - .02) * .05);
+    if (flat > -1) h = flat;
+    return lerp(p, p + n * (h + floorAt - dot(n, p)), k);
+}
+
+// joint：關節位置和膝蓋距離。anim：x 步伐相位、y 移動量（負的是騎馬）、z 出手（1 到 0）、w 戒備。lie.w 是 0 時 lie.x 是腿往哪邊邁，0 是正前方；不是 0 就是倒地的人，見 ZgFallen，這時 anim.z 是亂數。part 見 Soldiers.cs
+float3 ZgAnimate(float3 p, float4 joint, float part, float4 anim, float4 lie)
+{
+    float seed = anim.z, way = lie.x;
+    if (lie.w != 0) { anim.z = 0; way = 0; }
     p.z = -p.z;      // Unity 的 z 和模型相反，算完再轉回去
     float ph = anim.x, mv = abs(anim.y), rider = step(anim.y, -.0001), gd = saturate(anim.w), gu = saturate(anim.w - 1), aim = saturate(-anim.w), t = 1 - anim.z, hit = step(.001, anim.z);
     float wind = hit * ZgBump(0, .2, .26, .46, t), strike = hit * ZgBump(.26, .46, .62, 1, t);      // 蓄力，然後出手
@@ -139,6 +279,7 @@ float3 ZgAnimate(float3 p, float4 joint, float part, float4 anim, float way)
         p.y += lerp(-(1 - cos(sw)) * .9, abs(cos(ph)) * .11 - .1, run);      // 走路步幅大時身體下沉，後腳才踩得到地；跑步時兩步之間騰空
         if (P != 1 && P != 2 && P != 11 && P != 12) p.y += br * .006;
     }
+    if (lie.w != 0) p = ZgFallen(p, joint, P, lie, seed, rider);
     p.z = -p.z;
     return p;
 }

@@ -26,7 +26,8 @@ namespace Zhanguo.Art
     public static class Part
     {
         public const int Body = 0, LegL = 1, LegR = 2, ArmThrust = 3, LegA = 4, LegB = 5, Wheel = 6, ArmChop = 7, ArmSweep = 8, ArmShoot = 9, ArmOff = 10,
-            ShinL = 11, ShinR = 12, Neck = 13, Shield = 14, ShinA = 15, ShinB = 16, TassetL = 17, TassetR = 18, Crossbow = 19;
+            ShinL = 11, ShinR = 12, Neck = 13, Shield = 14, ShinA = 15, ShinB = 16, TassetL = 17, TassetR = 18, Crossbow = 19,
+            Rider = 20, ThighL = 21, ThighR = 22, CalfL = 23, CalfR = 24;      // 騎手的身體和腿，平常跟著馬，倒下時和馬分開
     }
 
     /// <summary>士兵、馬和戰車：全部用方塊和圓柱拼成，正面朝 +x，單位公尺。武卒另外用 Blender 模型，見 ModelFile。</summary>

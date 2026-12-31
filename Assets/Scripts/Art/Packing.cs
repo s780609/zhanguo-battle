@@ -73,27 +73,58 @@ namespace Zhanguo.Art
     {
         public readonly Man M;
         /// <summary>矩陣前三欄（向前、向上、向側）和位置，已換成 Unity 的座標。</summary>
-        public float Xx, Xy, Xz, Yx, Yy, Yz, Zx, Zz, Px, Py, Pz;
+        public float Xx, Xy, Xz, Yx, Yy, Yz, Zx, Zy, Zz, Px, Py, Pz;
         /// <summary>著色器的 _Anim：步伐、移動量、出手、戒備。</summary>
         public float Step, Move, Swing, Ready;
-        /// <summary>著色器的 _Way：腿往哪個方向擺，0 是正前方，正的是右邊（弧度）。</summary>
+        /// <summary>著色器 _Lie 的 x：腿往哪個方向擺，0 是正前方，正的是右邊（弧度）。</summary>
         public float Way;
+        /// <summary>手腳鬆開多少：0 是站著的人，1 是完全倒地；負的是翻倒的戰車。大於 0 時 Swing 改放姿勢的亂數。</summary>
+        public float Limp;
+        /// <summary>地面的正上方在模型座標裡是哪個方向，倒下的人才用。戰車的 Ux 是往哪一邊翻。</summary>
+        public float Ux, Uy = 1, Uz;
         public bool Hidden;
         /// <summary>倒地後就不再變。</summary>
         public bool Settled;
         private readonly double off, size;
+        private readonly Map map;
         private double fall, aimUntil, lean, guard, thrown;
+        // 這個人倒下的樣子：往後仰（1）或往前撲（-1）、倒的時候轉多少、側多少
+        private bool posed;
+        private double back, turn, roll;
 
         private double ready;
 
         /// <summary>往力道的方向倒：1 是往後仰，-1 是往前撲。</summary>
         private double Back => M.PushX == 0 && M.PushZ == 0 ? off > .5 ? 1 : -1 : M.PushX * Math.Cos(M.A) + M.PushZ * Math.Sin(M.A) < .2 ? 1 : -1;
 
-        public Figure(Man m)
+        /// <summary>躺著時身體中心離地多高（模型座標），要和著色器 ZgFallen 一致。</summary>
+        private const double LieMan = .2, LieHorse = .29;
+
+        /// <summary>有給地圖的話，倒地的人會貼著坡。</summary>
+        public Figure(Man m, Map map = null)
         {
             M = m;
+            this.map = map;
             off = m.Id * 7919 % 100 / 100.0;
             size = 1.12 * (m.Lead ? 1.12 : 1);
+        }
+
+        /// <summary>
+        /// 選一個倒法。大致順著力道，但每個人轉的角度、仰或趴、側多少都不同；被迎面打中的人有些會先跪再往前栽。
+        /// </summary>
+        private void Pose()
+        {
+            if (posed) return;
+            posed = true;
+            double b = M.Id * 104729L % 97 / 97.0, c = M.Id * 15485863L % 89 / 89.0;
+            bool hit = M.PushX != 0 || M.PushZ != 0;
+            double push = hit ? Math.Atan2(M.PushZ, M.PushX) : M.A + Math.PI;
+            bool front = Math.Cos(push - M.A) < .2;
+            back = off < (front ? .6 : .2) ? 1 : -1;
+            turn = Math.IEEERemainder((front ? push + Math.PI : push) + (b * 2 - 1) * 1.15 - M.A, Math.PI * 2);
+            turn = Math.Max(-1.7, Math.Min(1.7, turn));
+            roll = (c < .45 ? (c / .45 * 2 - 1) * .3 : .65 + (c - .45)) * (M.Id % 2 == 0 ? 1 : -1);
+            if (M.U.T.Cav) { back = M.Id % 3 == 0 ? -1 : 1; turn *= .75; roll = 0; }
         }
 
         /// <summary>al 是兩步模擬之間的位置（0 到 1），dt 是這一幀的秒數，now 是模擬時間。</summary>
@@ -101,16 +132,18 @@ namespace Zhanguo.Art
         {
             if (Settled) return;
             if (M.Gone && M.Dead <= 0) { Hidden = Settled = true; return; }
-            double x = M.Px + (M.X - M.Px) * al, z = M.Pz + (M.Z - M.Pz) * al, h = M.Ph + (M.H - M.Ph) * al, f = 0;
-            bool cav = M.U.T.Cav;
+            double x = M.Px + (M.X - M.Px) * al, z = M.Pz + (M.Z - M.Pz) * al, h = M.Ph + (M.H - M.Ph) * al, f = 0, k;
+            bool cav = M.U.T.Cav, big = M.U.T.Big;
             if (M.Dead > 0)
             {
-                fall = Math.Min(1, fall + dt * 2.6);
+                Pose();
+                fall = Math.Min(1, fall + dt * (big ? 1.1 : cav ? 1.4 : 1.5 + off * .5));
                 if (M.Fly > 0) thrown = Math.Min(M.Fly * .2, thrown + M.Fly * dt * .7);      // 被撞死的飛出去一段
                 x += M.PushX * thrown; z += M.PushZ * thrown;
-                f = Math.Max(fall * fall, lean) * 1.5 * Back;
-                h += fall * (cav ? .1 : .22);
-                Move = Swing = Ready = 0;
+                if (map != null) h = map.Height(x, z);
+                k = Math.Max(Drop(fall), Smooth(lean));
+                Move = cav ? -.0002f : 0;      // 負的是騎馬
+                Ready *= (float)(1 - k);
                 Settled = fall >= 1;
             }
             else
@@ -126,16 +159,60 @@ namespace Zhanguo.Art
                 Ready = (float)(ready > -.3 && guard > .02 ? Math.Max(ready, 1) + guard : ready);      // 大於 1 的部分是正在擋
                 // 倒地、爬起來，或只是晃一下
                 bool down = M.Down > .45;
+                if (down) Pose();
                 lean = down ? Math.Min(1, lean + dt * 4) : Math.Max(0, lean - dt * 2.2);
-                f = lean > 0 ? lean * lean * (3 - 2 * lean) * 1.45 * Back : M.Flinch * M.Flinch * (cav ? .07 : .24) * Back;
-                h += lean * (cav ? 0 : .15);
-                if (lean > 0) Move *= (float)(1 - lean);
+                if (lean <= 0) posed = false;
+                k = Smooth(lean);
+                if (lean > 0) { Move *= (float)(1 - lean); Ready *= (float)(1 - k); }
+                else f = M.Flinch * M.Flinch * (cav ? .07 : .24) * Back;
             }
-            double c = Math.Cos(M.A) * size, s = Math.Sin(M.A) * size, cf = Math.Cos(f), sf = Math.Sin(f);
-            Xx = (float)(c * cf); Xy = (float)(sf * size); Xz = (float)(-s * cf);
-            Yx = (float)(-c * sf); Yy = (float)(cf * size); Yz = (float)(s * sf);
-            Zx = (float)s; Zz = (float)c;
-            Px = (float)x; Py = (float)h; Pz = (float)-z;
+            Limp = (float)(big ? -k : k);
+            if (k > 0) Swing = (float)off;
+            Lay(x, h, z, big ? 0 : k, f, cav);
+            if (big) { Ux = (float)back; Uy = 1; Uz = 0; }
+        }
+
+        private static double Smooth(double t) => t * t * (3 - 2 * t);
+
+        /// <summary>先軟腳、再加速倒下，落地時輕輕彈一下。</summary>
+        private static double Drop(double t) => t < .8 ? Math.Pow(t / .8, 2.2) : 1 - .05 * Math.Sin((t - .8) / .2 * Math.PI);
+
+        /// <summary>算出矩陣。k 是倒下多少，f 是站著時晃的角度。</summary>
+        private void Lay(double x, double h, double z, double k, double f, bool cav)
+        {
+            // 模型三軸在「面向 +x 的人」眼中的方向（x 向前、y 向上、z 向右）
+            V3 ax, ay, az;
+            double a = M.A + turn * k;
+            if (cav && k > 0)      // 馬往旁邊倒
+            {
+                double q = 1.5 * k, c = Math.Cos(q), s = Math.Sin(q) * back;
+                ax = new V3(1, 0, 0); ay = new V3(0, c, s); az = new V3(0, -s, c);
+            }
+            else
+            {
+                double q = k > 0 ? 1.5 * k * back : f, r = roll * k, c = Math.Cos(q), s = Math.Sin(q), cr = Math.Cos(r), sr = Math.Sin(r);
+                ax = new V3(cr * c, cr * s, sr); ay = new V3(-s, c, 0); az = new V3(-sr * c, -sr * s, cr);
+            }
+            Ux = (float)ax.Y; Uy = (float)ay.Y; Uz = (float)az.Y;
+            double ca = Math.Cos(a), sa = Math.Sin(a);
+            V3 tilt = new V3(0, 1, 0);
+            if (map != null && k > 0)
+            {
+                double gx = (map.Height(x + .7, z) - map.Height(x - .7, z)) / 1.4 * k, gz = (map.Height(x, z + .7) - map.Height(x, z - .7)) / 1.4 * k;
+                tilt = new V3(-gx, 1, -gz).Normalized;
+            }
+            var about = new V3(tilt.Z, 0, -tilt.X);      // 把正上方轉到坡面法線的軸
+            V3 Out(V3 v)
+            {
+                var w = new V3(v.X * ca - v.Z * sa, v.Y, v.X * sa + v.Z * ca);
+                if (tilt.Y < 1) w = w * tilt.Y + V3.Cross(about, w) + about * (V3.Dot(about, w) / (1 + tilt.Y));
+                return w * size;
+            }
+            ax = Out(ax); ay = Out(ay); az = Out(az);
+            Xx = (float)ax.X; Xy = (float)ax.Y; Xz = (float)-ax.Z;
+            Yx = (float)ay.X; Yy = (float)ay.Y; Yz = (float)-ay.Z;
+            Zx = (float)-az.X; Zy = (float)-az.Y; Zz = (float)az.Z;      // Unity 的 z 和模型相反
+            Px = (float)x; Py = (float)(h + k * size * (cav ? LieHorse : LieMan)); Pz = (float)-z;
         }
 
         /// <summary>跟著身體的一點（模型座標）現在在哪裡，Unity 的座標。身體的起伏和前傾要和著色器 ZgAnimate 的零件 0 一致。</summary>
@@ -148,7 +225,7 @@ namespace Zhanguo.Art
             double k = Math.Cos(a), s = Math.Sin(a), qx = k * x - s * (y - cy), qy = s * x + k * (y - cy) + cy;
             if (!M.U.T.Cav) qy += -(1 - Math.Cos(Math.Sin(ph) * mv * .75)) * .9 * (1 - run) + (Math.Abs(Math.Cos(ph)) * .11 - .1) * run;
             double z = -p.Z;
-            return new V3(Xx * qx + Yx * qy + Zx * z + Px, Xy * qx + Yy * qy + Py, Xz * qx + Yz * qy + Zz * z + Pz);
+            return new V3(Xx * qx + Yx * qy + Zx * z + Px, Xy * qx + Yy * qy + Zy * z + Py, Xz * qx + Yz * qy + Zz * z + Pz);
         }
 
         /// <summary>有模型檔的用哪一級：0 最細。k 是離鏡頭的公尺數。</summary>

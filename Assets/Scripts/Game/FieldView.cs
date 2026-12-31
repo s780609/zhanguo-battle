@@ -37,6 +37,7 @@ namespace Zhanguo.Game
             public GameObject Root;
             public Transform Dome, Clouds;
             public Queue<Action> Todo;
+            public int All;
             public readonly List<Patch> Patches = new List<Patch>();
             public readonly List<Object> Owned = new List<Object>();
 
@@ -75,6 +76,9 @@ namespace Zhanguo.Game
             next = new Stage { Map = map, Work = Task.Run(() => new FieldPack(map, threads)) };
         }
 
+        /// <summary>準備好多少，0 到 1。算圖佔前三成，算不出中途進度；其餘是上傳。</summary>
+        public double Share => next == null ? 1 : next.Todo == null ? 0 : .3 + .7 * (1 - next.Todo.Count / (double)Math.Max(1, next.All));
+
         /// <summary>可以換上了嗎。還沒好就上傳到 late() 為止，下一幀再來。</summary>
         public bool Ready(Func<bool> late)
         {
@@ -84,6 +88,7 @@ namespace Zhanguo.Game
                 if (!next.Work.IsCompleted) return false;
                 Unpack(next, next.Work.GetAwaiter().GetResult());
                 next.Work = null;
+                next.All = next.Todo.Count;
             }
             while (next.Todo.Count > 0)
             {

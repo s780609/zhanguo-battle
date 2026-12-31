@@ -83,6 +83,44 @@ namespace Zhanguo.Tests
             Assert.That(asked, Is.EqualTo(new[] { "qi-han-lead", "lead" }));
         }
 
+        /// <summary>騎射的模型自己戴毛邊皮帽，遊戲不能再疊一頂趙國尖帽上去。</summary>
+        [Test]
+        public void The_horse_archer_wears_only_its_own_cap()
+        {
+            byte[] b = OnDisk("qishe");
+            Assert.That(BitConverter.ToInt32(b, 12 + BitConverter.ToInt32(b, 8) * 20), Is.Zero, "頭頂的數目");
+            foreach (List<MeshData> l in Real("qishe", "zhao"))
+            {
+                MeshData m = l[0];
+                int fur = Enumerable.Range(0, m.P.Count).Count(i => m.P[i].Y > 2 && Math.Abs(m.P[i].Z) < .2 && m.C[i].R > .6 && m.C[i].G > .5 && m.C[i].B > .4);
+                Assert.That(fur, Is.GreaterThan(60), "帽沿的毛");
+                // 從正上方往下看，頭頂要整片被皮帽蓋住：減面時帽殼曾經被減到破掉，只剩一圈毛
+                List<V3> head = m.P.Where(p => Math.Abs(p.X) < .3 && Math.Abs(p.Z) < .2).ToList(), crown = head.Where(p => p.Y > head.Max(q => q.Y) - .06).ToList();
+                double cx = (crown.Min(p => p.X) + crown.Max(p => p.X)) / 2, cz = (crown.Min(p => p.Z) + crown.Max(p => p.Z)) / 2, rim = head.Max(p => p.Y) - .12;
+                int open = 0, all = 0;
+                for (double dx = -.07; dx <= .071; dx += .01) for (double dz = -.07; dz <= .071; dz += .01)
+                {
+                    if (dx * dx + dz * dz > .005) continue;
+                    all++;
+                    if (!Covered(m, cx + dx, cz + dz, rim)) open++;
+                }
+                Assert.That(open, Is.LessThan(all * .05), $"帽頂的破洞（共 {all} 點）");
+            }
+        }
+
+        /// <summary>(x, z) 的正上方，高度 y 以上有沒有朝上的面。</summary>
+        private static bool Covered(MeshData m, double x, double z, double y)
+        {
+            for (int i = 0; i < m.P.Count; i += 3)
+            {
+                V3 a = m.P[i], b = m.P[i + 1], c = m.P[i + 2];
+                if (m.N[i].Y <= 0 || Math.Max(a.Y, Math.Max(b.Y, c.Y)) < y) continue;
+                double u = (b.X - a.X) * (z - a.Z) - (b.Z - a.Z) * (x - a.X), v = (c.X - b.X) * (z - b.Z) - (c.Z - b.Z) * (x - b.X), w = (a.X - c.X) * (z - c.Z) - (a.Z - c.Z) * (x - c.X);
+                if ((u >= 0 && v >= 0 && w >= 0) || (u <= 0 && v <= 0 && w <= 0)) return true;
+            }
+            return false;
+        }
+
         [TestCaseSource(nameof(Files))]
         public void The_file_fits_the_budget(string file)
         {
@@ -103,6 +141,32 @@ namespace Zhanguo.Tests
         public void The_moving_parts_are_there(string file, params int[] parts)
         {
             foreach (List<MeshData> l in Real(file, "qin")) foreach (int p in parts) Assert.That(l[0].Part.Count(q => q == p), Is.GreaterThan(30), $"零件 {p}");
+        }
+
+        /// <summary>左前臂和盾一起舉，但倒下時手要留在身上，不能跟著盾飛走，所以前臂的關節是手肘、膝蓋距離記 1。</summary>
+        [TestCase("dun")] [TestCase("xijia")] [TestCase("jiji")]
+        public void The_shield_arm_can_part_from_the_shield(string file)
+        {
+            foreach (List<MeshData> l in Real(file, "chu"))
+            {
+                var shield = Enumerable.Range(0, l[0].P.Count).Where(i => l[0].Part[i] == Part.Shield).ToList();
+                var arm = shield.Where(i => l[0].Joint[i].Knee == 1).ToList();
+                Assert.That(arm.Count, Is.InRange(9, shield.Count - 30));
+                Assert.That(arm.Max(i => l[0].P[i].X), Is.LessThan(.3), "盾面不能算進手臂");
+                Assert.That(l[0].Joint[arm[0]].J.Y, Is.EqualTo(1.1).Within(.1), "關節要在手肘");
+            }
+        }
+
+        /// <summary>騎手連頭飾都要和馬分開，倒下時人才摔得下來，不會黏在馬背上。</summary>
+        [TestCase("qi")] [TestCase("beidi")] [TestCase("qishe")] [TestCase("lead")] [TestCase("bearerqi")]
+        public void The_rider_can_part_from_the_horse(string file)
+        {
+            foreach (List<MeshData> l in Real(file, "zhao")) foreach (MeshData m in l)
+            {
+                var horse = Enumerable.Range(0, m.P.Count).Where(i => m.Part[i] == Part.Body).Select(i => m.P[i].Y).ToList();
+                Assert.That(horse.Max(), Is.LessThan(1.6), "馬身上還黏著騎手的東西");
+                foreach (int p in new[] { Part.Rider, Part.ThighL, Part.ThighR, Part.CalfL, Part.CalfR }) Assert.That(m.Part.Count(q => q == p), Is.GreaterThan(8), $"零件 {p}");
+            }
         }
 
         [TestCaseSource(nameof(Files))]
