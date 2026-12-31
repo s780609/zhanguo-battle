@@ -36,7 +36,7 @@ namespace Zhanguo.Game
             {
                 double far = (new Vector3((float)s.At.X, (float)s.At.Y, (float)s.At.Z) - eye).magnitude;
                 s.Frame(far, view, want, out V3 x, out V3 y, out V3 z);
-                models[model][Shaft.Detail(far)].Add(new Matrix4x4(Row(x, 0), Row(y, 0), Row(z, 0), Row(s.At, 1)), default, default);
+                models[model][Shaft.Detail(far)].Add(new Matrix4x4(Row(x, 0), Row(y, 0), Row(z, 0), Row(s.At, 1)));
             }
             foreach ((Shaft s, string model) in landed) Add(s, model, 1);
             foreach (Arrow r in w.Arrows) Add(Shaft.Fly(r, M.Clamp((r.T + al * Pace.Dt) / r.Life, 0, 1)), Shaft.ModelOf(r.From), 1.5);      // 飛著的要看得清楚一點

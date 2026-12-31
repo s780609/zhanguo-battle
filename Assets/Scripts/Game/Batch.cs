@@ -9,10 +9,18 @@ namespace Zhanguo.Game
     internal sealed class Batch
     {
         private const int Most = 125;      // 一批的數量，要裝得進顯示卡的常數緩衝
-        private static readonly int AnimId = Shader.PropertyToID("_Anim"), LieId = Shader.PropertyToID("_Lie");
+        /// <summary>每個人的參數，名稱和 Soldier.shader 的一樣：動作、腿和倒地，後面五個是待命時的手腳（Idle）。</summary>
+        private static readonly int[] Ids = System.Array.ConvertAll(new[] { "_Anim", "_Lie", "_Left", "_Right", "_Blade", "_Body", "_Feet" }, Shader.PropertyToID);
+
+        private sealed class Page
+        {
+            public readonly Matrix4x4[] At = new Matrix4x4[Most];
+            public readonly Vector4[][] V = System.Array.ConvertAll(Ids, _ => new Vector4[Most]);
+            public readonly MaterialPropertyBlock Props = new MaterialPropertyBlock();
+        }
 
         private readonly Mesh mesh;
-        private readonly List<(Matrix4x4[] At, Vector4[] Anim, Vector4[] Lie, MaterialPropertyBlock Props)> pages = new List<(Matrix4x4[], Vector4[], Vector4[], MaterialPropertyBlock)>();
+        private readonly List<Page> pages = new List<Page>();
         private int n;
         private Vector3 low, high;      // 這批人的範圍，太大的話影子會不準
 
@@ -20,20 +28,35 @@ namespace Zhanguo.Game
 
         public void Drop() => Object.Destroy(mesh);
 
-        public void Add(Figure f) => Add(new Matrix4x4(new Vector4(f.Xx, f.Xy, f.Xz, 0), new Vector4(f.Yx, f.Yy, f.Yz, 0), new Vector4(f.Zx, f.Zy, f.Zz, 0), new Vector4(f.Px, f.Py, f.Pz, 1)),
-            new Vector4(f.Step, f.Gait, f.Swing, f.Ready), f.Limp == 0 ? new Vector4(f.Way, f.Load, f.Deep, 0) : new Vector4(f.Ux, f.Uy, f.Uz, f.Limp));
-
-        public void Add(Matrix4x4 at, Vector4 anim, Vector4 lie)
+        public void Add(Figure f)
         {
-            int page = n / Most, i = n % Most;
-            if (page == pages.Count) pages.Add((new Matrix4x4[Most], new Vector4[Most], new Vector4[Most], new MaterialPropertyBlock()));
+            Page p = Next(new Matrix4x4(new Vector4(f.Xx, f.Xy, f.Xz, 0), new Vector4(f.Yx, f.Yy, f.Yz, 0), new Vector4(f.Zx, f.Zy, f.Zz, 0), new Vector4(f.Px, f.Py, f.Pz, 1)), out int i);
+            Idle d = f.Idle;
+            p.V[0][i] = new Vector4(f.Step, f.Gait, f.Swing, f.Ready);
+            p.V[1][i] = f.Limp == 0 ? new Vector4(f.Way, f.Load, f.Deep, 0) : new Vector4(f.Ux, f.Uy, f.Uz, f.Limp);
+            p.V[2][i] = Of(d.LeftHand, d.LeftTurn);
+            p.V[3][i] = Of(d.RightHand, d.Swing + (d.Seated ? 2 : 0));
+            p.V[4][i] = new Vector4((float)d.Weapon.X, (float)d.Weapon.Y, (float)d.Weapon.Z, (float)d.Weapon.W);
+            p.V[5][i] = new Vector4((float)d.Weight, (float)d.Look, (float)d.Nod, f.Tint);
+            p.V[6][i] = new Vector4((float)d.FootL, (float)d.FootR, (float)d.Lift, (float)(d.Raise != 0 ? d.Raise : d.Clip));
+        }
+
+        private static Vector4 Of(V3 v, double w) => new Vector4((float)v.X, (float)v.Y, (float)v.Z, (float)w);
+
+        /// <summary>插在地上或飛著的箭，沒有動作。</summary>
+        public void Add(Matrix4x4 at) => Next(at, out _);
+
+        private Page Next(Matrix4x4 at, out int i)
+        {
+            int page = n / Most;
+            i = n % Most;
+            if (page == pages.Count) pages.Add(new Page());
             pages[page].At[i] = at;
-            pages[page].Anim[i] = anim;
-            pages[page].Lie[i] = lie;
             Vector3 p = at.GetColumn(3);
             low = n == 0 ? p : Vector3.Min(low, p);
             high = n == 0 ? p : Vector3.Max(high, p);
             n++;
+            return pages[page];
         }
 
         public void Draw(Material material, bool shadows)
@@ -41,11 +64,10 @@ namespace Zhanguo.Game
             var bounds = new Bounds((low + high) / 2, high - low + Vector3.one * 12);
             for (int page = 0; page * Most < n; page++)
             {
-                (Matrix4x4[] at, Vector4[] anim, Vector4[] lie, MaterialPropertyBlock props) = pages[page];
-                props.SetVectorArray(AnimId, anim);
-                props.SetVectorArray(LieId, lie);
-                var how = new RenderParams(material) { matProps = props, worldBounds = bounds, shadowCastingMode = shadows ? ShadowCastingMode.On : ShadowCastingMode.Off, receiveShadows = true };
-                Graphics.RenderMeshInstanced(how, mesh, 0, at, Mathf.Min(Most, n - page * Most));
+                Page p = pages[page];
+                for (int k = 0; k < Ids.Length; k++) p.Props.SetVectorArray(Ids[k], p.V[k]);
+                var how = new RenderParams(material) { matProps = p.Props, worldBounds = bounds, shadowCastingMode = shadows ? ShadowCastingMode.On : ShadowCastingMode.Off, receiveShadows = true };
+                Graphics.RenderMeshInstanced(how, mesh, 0, p.At, Mathf.Min(Most, n - page * Most));
             }
             n = 0;
         }

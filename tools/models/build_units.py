@@ -401,7 +401,8 @@ def person(folder, blend, names, pose, right=BODY, left=OFF, seated=False, move=
         if p.part == SHIELD and base_name(p.name) not in ('Shield', 'Round'):      # 左前臂：平常和盾一起動，倒下時留在身上
             p.joint = (*at('forearm.L'), 1)
             continue
-        p.joint = (*mid, 0) if both and p.part == SHOOT else joint.get(p.part) or (*arm['L' if p.part == left and p.part != right else 'R'], 0)
+        held = not seated and base_name(getattr(p, 'home', p.name)) in WEAPONS      # 步兵手上的兵器記 1，著色器才分得出是手還是劍（垂下、收進鞘）
+        p.joint = (*mid, 0) if both and p.part == SHOOT else joint.get(p.part) or (*arm['L' if p.part == left and p.part != right else 'R'], int(held))
     lid = next((p for p in got if p.name in ('Helmet', 'Hair')), None)
     crown = None
     if lid is not None:
@@ -410,6 +411,7 @@ def person(folder, blend, names, pose, right=BODY, left=OFF, seated=False, move=
     return got, crown, {b: mv @ fk[b] @ bones[b][0] for b in ('prop.L', 'prop.R')}
 
 
+WEAPONS = {'Long_Sword', 'Ruishi_Sword', 'Sword_Hand', 'Ji_Halberd'}
 REST_TOP = {'Helmet': 1.785, 'Hair': 1.80}
 
 

@@ -144,8 +144,7 @@ namespace Zhanguo.Tests
         [Test]
         public void Leg_joints_are_where_the_maths_expects([Values("qi", "beidi", "che")] string type)
         {
-            string art = null;
-            for (string d = TestContext.CurrentContext.TestDirectory; d != null && art == null; d = Path.GetDirectoryName(d)) if (Directory.Exists(Path.Combine(d, "Assets/Resources/Art"))) art = Path.Combine(d, "Assets/Resources/Art");
+            string art = Path.Combine(Drill.Repo(), "Assets/Resources/Art");
             var g = ModelFile.Load(type, "qin", false, n => File.Exists(Path.Combine(art, n + ".bytes")) ? File.ReadAllBytes(Path.Combine(art, n + ".bytes")) : null)[0][0];
             int seen = 0;
             for (int i = 0; i < g.P.Count; i++)

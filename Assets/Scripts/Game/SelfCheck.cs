@@ -94,6 +94,12 @@ namespace Zhanguo.Game
             }
             note = speed + dissolve;
             while (game.Veil.Busy) yield return null;      // 等切換畫面完全亮起來，截圖才看得清楚
+            // 待命：從正面近看一隊還沒動的短兵，每個人的姿勢都要不一樣
+            Unit rest = game.Mine.First(u => u.Type == "dao");
+            Man post = rest.Men[rest.Files / 2];
+            game.Look(post.X, post.Z, 5, Math.PI);
+            yield return new WaitForSecondsRealtime(.6f);
+            yield return Shot("14-idle");
             // 目的地的框和箭頭
             var some = game.Mine.Where(u => u.General == null).Take(4).ToList();
             game.Only(some);
@@ -126,7 +132,7 @@ namespace Zhanguo.Game
             Man car = game.Mine.First(u => u.Type == "che").Men.OrderByDescending(m => m.X + m.Z).First();
             game.Look(car.X, car.Z, 8, .9);
             yield return new WaitForSecondsRealtime(.4f);
-            yield return Shot("14-chariot");
+            yield return Shot("15-chariot");
             Orders.AllOut(game.W);
             yield return new WaitForSecondsRealtime(3);
             yield return Shot("2-battle");
