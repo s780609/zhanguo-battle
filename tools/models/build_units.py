@@ -21,6 +21,7 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 BODY, LEG_L, LEG_R, THRUST, LEG_A, LEG_B, WHEEL, CHOP, SWEEP, SHOOT, OFF, SHIN_L, SHIN_R, NECK, SHIELD, SHIN_A, SHIN_B, TASSET_L, TASSET_R = range(19)
+NU_STOCK, NU_STRING, NU_BOLT, NU_UPPER, NU_FORE = range(25, 30)      # 弩兵：弩身、弦、弩矢、上臂、前臂和手，裝填時各自動；其他時候一起當作 SHOOT
 RIDER_BODY, THIGH_L, THIGH_R, CALF_L, CALF_R = range(20, 25)      # 騎手和馬分開，倒下時才摔得下來（19 是武卒的弩）
 NONE, CLOTH, DARK, PLATE, TRIM, COAT = range(6)
 DYE = {**dict.fromkeys(['robe', 'robe_col', 'robe_hem', 'robe_alt', 'robe_sk', 'lan_robe', 'han_robe', 'yan_coat', 'jg_red', 'jg_dred', 'lacq_red', 'pad', 'x_cloth'], CLOTH), **dict.fromkeys(['trous', 'khaki', 'lacq_blk', 'han_trous', 'yan_trous', 'jg_black', 'x_dark'], DARK),
@@ -163,7 +164,11 @@ def shield(p):
 
 
 def aim_nu(p):
-    return p.arm(-1, (-.38, -.42, -.82), (.30, -.88, .36), (.02, -1, .03)).roll('prop.R', (1, 0, 0), (0, 0, 1)).arm(1, (.02, -.80, -.60), (-.40, -.80, .42), (-1, 0, .1))
+    """端弩：右手握在扳機後面，左手從下面托著弩身。"""
+    p.arm(-1, (-.30, -.42, -.82), (.46, -.80, .36), (.02, -1, .03)).roll('prop.R', (1, 0, 0), (0, 0, 1))
+    r = p.fk()['prop.R'] @ p.bones['prop.R'][0]
+    grab(p, 1, (r.x, r.y - .15, r.z + .005), (.05, -.45, -.85, -.45, -.75, .45), (1, -.3, 0))
+    return p
 
 
 def aim_bow(p):
@@ -180,12 +185,12 @@ def drive(p):
     return p
 
 
-def grab(p, s, at, elbow):
+def grab(p, s, at, elbow, grip=(0, 0, 1)):
     """手握在 at 的直桿上（舉旗用）：從 elbow 猜的上臂、前臂方向開始，一步步試到握點對上。"""
     x = '.L' if s > 0 else '.R'
     rng = np.random.default_rng(1)
     def off(q):
-        p.arm(s, q[:3], q[3:], (0, 0, 1))
+        p.arm(s, q[:3], q[3:], grip)
         return (p.fk()['prop' + x] @ p.bones['prop' + x][0] - Vector(at)).length
     best, step = np.array(elbow, float), .3
     d = off(best)
@@ -298,6 +303,36 @@ def human_part(name, right, left, seated):
     return BODY
 
 
+def load_nu(bones, got):
+    """把弦從弩身拆出來、拉到弩機上，原模型的弩矢放進矢道：檔案裡是裝好箭的樣子，著色器再放開或拉上。這時還是 T-pose：-y 向前、x 是上下、z 是左右。"""
+    nu, bolt = next(p for p in got if p.name in ('Crossbow', 'Jin_Nu')), next(p for p in got if p.name == 'Bolt')
+    on = np.array(nu.mats)[nu.m] == 'string'
+    string = Piece('Nu_String', nu.v.copy(), nu.t[on], nu.m[on], nu.mats, nu.c, nu.w)
+    nu.t, nu.m = nu.t[~on], nu.m[~on]
+    used = np.unique(string.t)
+    middle = used[np.abs(string.v[used, 2] - (string.v[used, 2].min() + string.v[used, 2].max()) / 2) < .05]      # 弦有三圈點，中間那圈往後拉
+    string.v[middle, 1] += PULL
+    nock, lo, hi = string.v[middle].mean(0), bolt.v[np.unique(bolt.t)].min(0), bolt.v[np.unique(bolt.t)].max(0)
+    got.remove(bolt)
+    bolt = Piece('Nu_Bolt', bolt.v + nock + (.006, 0, 0) - ((lo[0] + hi[0]) / 2, hi[1], (lo[2] + hi[2]) / 2), bolt.t, bolt.m, bolt.mats, bolt.c, nu.w)
+    bolt.w = {'prop.R': np.ones(len(bolt.v))}
+    string.part = bolt.part = SHOOT
+    got.append(string)
+    return bolt
+
+
+def nu_parts(got):
+    """弩兵的兩隻手和弩分開記，裝填時才能各自動。關節一樣是兩肩中間；膝蓋距離的欄位記弩頭在前方多遠（手臂記左手負、右手正）。"""
+    nose = max(-p.v[:, 1].min() for p in got if p.name in ('Crossbow', 'Jin_Nu'))
+    for p in got:
+        if p.part == SHOOT:
+            b = base_name(p.name)
+            p.part = {'Nu_String': NU_STRING, 'Nu_Bolt': NU_BOLT, 'Crossbow': NU_STOCK, 'Jin_Nu': NU_STOCK, 'UpperArm': NU_UPPER, 'Pauldron': NU_UPPER}.get(b, NU_FORE)
+            p.joint = (*p.joint[:3], -nose if p.name.endswith('.L') else nose)
+    return got
+
+
+PULL = .2      # 弦拉到弩機的距離
 GRIP = .82, 1.364      # 握點（T-pose）的 |x| 和 z
 
 
@@ -586,12 +621,12 @@ def make(unit, folder):
         pheasant(got)
         return got, []
     if unit == 'nu':
-        got, c, _ = person(folder, 'bu_zu', foot + ['Hair', 'Scabbard', 'Quiver', 'Quiver_Strap', 'Crossbow'], lambda b: aim_nu(stand(b)), SHOOT, SHOOT)
-        return got, [c]
+        got, c, _ = person(folder, 'bu_zu', foot + ['Hair', 'Scabbard', 'Quiver', 'Quiver_Strap', 'Crossbow', 'Bolt'], lambda b: aim_nu(stand(b)), SHOOT, SHOOT, extra=[load_nu])
+        return nu_parts(got), [c]
     if unit == 'jinnu':      # 韓國專屬的模型（han_jinnu）。皮弁是自己的，不記頭頂
-        got, _, _ = person(folder, 'bu_zu', BUZU + SKIRT + SHOULDER + BRACER + ['Wrap.L', 'Wrap.R', 'Quiver_Strap', 'Scabbard', 'Sword', 'Jin_Nu'] + JINNU, lambda b: aim_nu(stand(b)), SHOOT, SHOOT)
+        got, _, _ = person(folder, 'bu_zu', BUZU + SKIRT + SHOULDER + BRACER + ['Wrap.L', 'Wrap.R', 'Quiver_Strap', 'Scabbard', 'Sword', 'Jin_Nu', 'Bolt'] + JINNU, lambda b: aim_nu(stand(b)), SHOOT, SHOOT, extra=[load_nu])
         recolor(got, HAN_COLOR)
-        return got, []
+        return nu_parts(got), []
     if unit == 'ruishi':      # 秦國銳士高辨識度版（qin_ruishi_hei），長鈹換成雙手長劍。束髮，不記頭頂
         got, _, _ = person(folder, 'bu_zu', BUZU + SKIRT + SHOULDER + BRACER + ['Wrap.L', 'Wrap.R', 'Scabbard', 'Long_Sword'] + HEI, lambda b: hang(two_edge(stand(b)), 1), SWEEP, OFF, edit={'Long_Sword': lambda p: shorter(p, 1.12)})
         recolor(got, HEI_COLOR)
@@ -722,7 +757,7 @@ def pheasant(got, source='JijiLanTails'):
         print(name, len(t), flush=True)
 
 
-WHOLE = {'TailNear', 'TailFar'}      # 已經簡化好的，不再減面
+WHOLE = {'TailNear', 'TailFar', 'Nu_String', 'Nu_Bolt'}      # 已經簡化好的，不再減面
 PAINT = {'chu_cloud': (.200, .018, .013), 'pheasant': (.330, .220, .105), 'pheasant_d': (.060, .036, .022)}      # 顏色直接給定的材質
 CLOUD = (.062, 1.307, .046), (.050, 1.220, .036)      # 渦卷的 |x|、高度、半徑
 
@@ -732,7 +767,7 @@ FOOT = [dict(tris=11000, face=4600, faces=3), dict(tris=3000, face=1300, faces=3
 MOUNT = [dict(tris=20000, face=4000, faces=3), dict(tris=5600, face=900, faces=3), dict(tris=2100, face=60, faces=1)]
 CAR = [dict(tris=29000, face=6000, faces=1), dict(tris=10000, face=1200, faces=1), dict(tris=3100, face=180, faces=1)]
 SKIP = [{'TailFar', 'TasselFar'}, {'TailFar', 'TasselNear', 'Reins', 'Harness', 'ZhaoTuft', 'JiangJade'},
-        {'TailNear', 'TasselNear', 'JiangJade', 'JiangCuff', 'JiangBelt', 'WeiqiBelt', 'RuishiBelt', 'RuishiWrap', 'JinnuSash', 'JinnuGuard', 'YanTailTie', 'YanTack', 'YanBelt', 'Stirrup', 'Fur_YanTack', 'Fur_YanBootFur', 'JijiLanFlap_Front', 'JijiLanFlap_Back', 'ZhaoTuft', 'Fingers', 'Thumb', 'Quiver_Strap', 'Sword', 'Reins', 'QinBrow', 'Tack', 'WrapTail', 'Harness'}]
+        {'TailNear', 'TasselNear', 'Nu_String', 'Nu_Bolt', 'JiangJade', 'JiangCuff', 'JiangBelt', 'WeiqiBelt', 'RuishiBelt', 'RuishiWrap', 'JinnuSash', 'JinnuGuard', 'YanTailTie', 'YanTack', 'YanBelt', 'Stirrup', 'Fur_YanTack', 'Fur_YanBootFur', 'JijiLanFlap_Front', 'JijiLanFlap_Back', 'ZhaoTuft', 'Fingers', 'Thumb', 'Quiver_Strap', 'Sword', 'Reins', 'QinBrow', 'Tack', 'WrapTail', 'Harness'}]
 WEIGHT = [
     dict(RuishiHair=1.5, JinnuCap=1.6, YanCap=1.8, JiangCape=1.4, JiangCrest=1.4, Mao_Ying=1.4, Jin_Nu=1.5, JijiLanHair=1.5, JijiLanCrown=1.4, ChuPlume=1.6, ChuAntlers=2, ChuCrest=1.5, Fingers=1.6, Thumb=1.5, Hand=1.2, Helmet=2, ZhaoCap=2, Long_Sword=2, Crossbow=1.5, Horse=2.2, Tail=.6, Mane=.6, Foot=.7, Harness=1.6),
     dict(RuishiHair=1.6, JinnuCap=1.8, YanCap=2, Fur_YanCap=1.4, JiangCape=1.3, JiangCrest=1.4, Mao_Ying=1.6, Jin_Nu=1.5, JijiLanHair=1.6, ChuPlume=1.4, ChuAntlers=2, Fingers=.35, Thumb=.3, Hand=.5, Helmet=2, Torso_Chest=1.4, ZhaoTorso=1.4, ZhaoCap=2, Long_Sword=1.6, Crossbow=1.5, Horse=2.6, Tail=.5, Mane=.5, Foot=.5, Wrap=.6, Tack=.5, Hips_Belt=.5, RationBag=.4, Scabbard=.6, Wheel=3.4, Box=1.5),
@@ -925,7 +960,7 @@ def convert(unit, folder, out):
             if b in SKIP[li] or li and b.startswith('Tuft_'):
                 continue
             t, m = (p.t, p.m) if li else fronts(p)
-            drop = {i for i, x in enumerate(p.mats) if (li and x in PLATES and ('lacing' in p.mats or 'chu_back' in p.mats)) or (x in CORDS and not (li == 0 and x.endswith('_lace')))
+            drop = {i for i, x in enumerate(p.mats) if (li and x in PLATES and ('lacing' in p.mats or 'chu_back' in p.mats)) or (x in CORDS and b not in WHOLE and not (li == 0 and x.endswith('_lace')))
                     or (li and b.startswith('Chu') and x in ('chu_rim', 'quill', 'leather_dark')) or (li and b == 'JijiLanCrown' and x != 'lan_black')}      # 冑、領、腰帶上的鎏金細線，遠了看不到又減不下去
             if li and p.name in ('Crossbow', 'Jin_Nu'):
                 drop |= {i for i, x in enumerate(p.mats) if x == 'leather_dark'}

@@ -84,6 +84,12 @@ namespace Zhanguo.Art
         public float Limp;
         /// <summary>地面的正上方在模型座標裡是哪個方向，倒下的人才用。戰車的 Ux 是往哪一邊翻。</summary>
         public float Ux, Uy = 1, Uz;
+        /// <summary>弩裝填到哪裡（0 剛射完，1 裝好了）；上弦時腰彎多深：步弩兵踩著弩拉，是 1；武卒用手拉，比較淺；不用弩的是 0。著色器 _Lie 的 y、z。</summary>
+        public float Load = 1, Deep;
+        /// <summary>弦在裝填到幾成時扣上弩機，和著色器的 ZG_LATCHED 一樣。</summary>
+        public const double Latched = .36;
+        /// <summary>這個人正在裝填。</summary>
+        public static bool Loading(Man m) => m.Aim && m.Foe == null && m.Dead <= 0 && m.Down <= 0 && m.U.Ammo > 0 && m.Load < 1;
         public bool Hidden;
         /// <summary>倒地後就不再變。</summary>
         public bool Settled;
@@ -115,6 +121,7 @@ namespace Zhanguo.Art
             M = m;
             this.map = map;
             off = m.Id * 7919 % 100 / 100.0;
+            Deep = m.U.T.Cav || m.U.T.Range <= 0 ? 0 : m.U.T.SideArm ? .35f : 1;
             size = 1.12 * (m.Lead ? 1.12 : 1);
         }
 
@@ -167,6 +174,7 @@ namespace Zhanguo.Art
                 else Way += (float)((M.Way - Way) * Math.Min(1, dt * 12));
                 Swing = (float)M.Swing;
                 if (M.Swing > .4 && !M.Aim) aimUntil = now + 3.5;
+                Load = Deep <= 0 || M.Reload <= 0 ? 1 : M.U.Ammo <= 0 ? 0 : (float)Math.Max(0, M.Load - (M.Cd > 0 ? (1 - al) * Pace.Dt / M.Reload : 0));
                 bool shoot = M.Aim && (M.U.T.SideArm || M.Foe == null);
                 double want = shoot ? M.Row > 0 && !cav ? -2 : -1 : M.Foe != null || aimUntil > now ? 1 : 0;      // 戒備：眼前有敵人，或剛打過；-1 是平端著弓弩瞄準，-2 是後排抬高，箭從前排頭上過去
                 ready += (want - ready) * Math.Min(1, dt * 6);

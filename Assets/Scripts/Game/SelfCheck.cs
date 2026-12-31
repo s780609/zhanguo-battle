@@ -3,6 +3,7 @@ using System.Collections;
 using System.IO;
 using System.Linq;
 using UnityEngine;
+using Zhanguo.Art;
 using Zhanguo.Core;
 
 namespace Zhanguo.Game
@@ -108,7 +109,18 @@ namespace Zhanguo.Game
             game.Look(wuzu.Cx, wuzu.Cz, 9, Math.PI + .6);
             yield return new WaitForSecondsRealtime(1);
             yield return Shot("3-wuzu");
-            for (int i = 0; i < 30 * 45 && game.W.Won == null; i++) game.W.Step();
+            // 弩兵裝填：等到有人正彎腰上弦
+            Man loader = null;
+            int steps = 0;
+            for (; steps < 30 * 40 && loader == null && game.W.Won == null; steps++) { game.W.Step(); loader = game.W.Men.FirstOrDefault(m => m.U.T.Archer && !m.U.T.Cav && Figure.Loading(m) && m.Load > .17 && m.Load < .2); }
+            if (loader == null) Fail("打了四十秒沒有弩兵在裝填");
+            else
+            {
+                game.Look(loader.X, loader.Z, 7, Math.PI / 2 - loader.A + .9);
+                yield return new WaitForSecondsRealtime(.4f);
+                yield return Shot("10-reload");
+            }
+            for (int i = steps; i < 30 * 45 && game.W.Won == null; i++) game.W.Step();
             if (game.W.Kills.Sum() < 20) Fail($"打了 {game.W.T:F0} 秒只有 {game.W.Kills.Sum()} 人陣亡");
             Unit front = game.Mine.Where(u => u.Live).OrderBy(u => u.Cz).First();
             game.Only(new[] { front, game.Mine.First(u => u.General != null) });      // 選到的旗要放大發亮，能力圈也看得到
@@ -119,6 +131,8 @@ namespace Zhanguo.Game
             game.Look(wood.X + wood.Rx, wood.Z, 26, .8);
             yield return new WaitForSecondsRealtime(1);
             yield return Shot("5-woods");
+            note += "\n放過的音樂：" + string.Join("、", game.Sounds.Played);
+            if (game.Sounds.Missing.Count > 0) Fail("音樂沒有打包進去：" + string.Join("、", game.Sounds.Missing));
             Finish();
         }
 

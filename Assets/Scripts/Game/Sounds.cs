@@ -8,47 +8,66 @@ using Zhanguo.Core;
 namespace Zhanguo.Game
 {
     /// <summary>
-    /// 音效和音樂。短聲音（刀劍、放箭、慘叫）照距離和左右播；持續的聲音（混戰、人聲、馬蹄、行軍、風、河）一直循環，只調大小。
+    /// 音效和音樂。短聲音（刀劍、放箭、慘叫）照距離和左右播，越遠越悶；持續的聲音（混戰、人聲、馬蹄、行軍、風、河）一直循環，只調大小。
+    /// 拉近時聽得到每個射手自己的弦聲、破空聲和上弦聲，拉遠就混成整隊的齊射。音樂放哪一首由 Conductor 看戰況決定，兩首之間淡接。
     /// 錄音在 Resources/Sound，由 tools/build_sounds.py 產生，授權見同資料夾的 LICENSE.txt。戰鼓的單擊是用算的。
     /// </summary>
     internal sealed class Sounds
     {
-        private const int Rate = 44100, Voices = 20;
+        private const int Rate = 44100, Voices = 28;
 
         private sealed class Loop { public AudioSource Source; public float Want, Most; }
+        private struct Voice { public AudioSource Source; public AudioLowPassFilter Filter; }
+        private sealed class Deck { public AudioSource Source; public string Song; public float Gain, Since; }
+        private struct Cue { public string Kind; public double X, Z; public float When, Volume; }
 
         public bool On = true, Music = true;
         /// <summary>沒載入成功的檔名，發佈前的檢查會看。</summary>
         public readonly List<string> Missing = new List<string>();
 
-        private readonly AudioSource[] pool = new AudioSource[Voices];
+        /// <summary>這次開遊戲以來放過哪些曲子，給發佈前的檢查記錄。</summary>
+        public readonly List<string> Played = new List<string>();
+
+        private readonly Voice[] pool = new Voice[Voices];
         private readonly Dictionary<string, AudioClip[]> clips = new Dictionary<string, AudioClip[]>();
         private readonly Dictionary<string, float> last = new Dictionary<string, float>();
         private readonly Dictionary<string, Loop> loops = new Dictionary<string, Loop>();
         private readonly HashSet<Unit> charging = new HashSet<Unit>();
         private readonly List<float> beats = new List<float>();
         private readonly System.Random random = new System.Random();
-        private readonly AudioSource music;
+        private readonly List<Cue> cues = new List<Cue>();
+        private readonly Conductor conductor;
         private readonly AudioClip drum;
+        // 兩個唱盤：一個在放，一個淡出或準備下一首
+        private Deck playing = new Deck(), fading = new Deck();
+        private ResourceRequest coming;
+        private string cued;
+        private float level;
+        private double heard;
         private int next;
-        private string tune, song = "music_battle1";
         private double x, z, d = 100;
         private Vector3 right = Vector3.right;
 
         public Sounds(GameObject on)
         {
-            for (int i = 0; i < Voices; i++) pool[i] = Source(on, false);
-            foreach ((string name, int n) in new[] { ("clash", 8), ("shield", 5), ("arrow", 4), ("die", 10), ("horse", 5), ("horn", 3), ("volley", 3), ("crash", 3), ("shout", 3) })
+            conductor = new Conductor(random.NextDouble);
+            for (int i = 0; i < Voices; i++)
+            {
+                var own = new GameObject("Voice");      // 濾波器管整個物件，所以一個聲音一個
+                own.transform.SetParent(on.transform, false);
+                pool[i] = new Voice { Source = Source(own, false), Filter = own.AddComponent<AudioLowPassFilter>() };
+            }
+            foreach ((string name, int n) in Clatter.Kinds)
                 clips[name] = Enumerable.Range(1, n).Select(i => Clip(name + i)).Where(c => c != null).ToArray();
             foreach ((string name, float most) in new[] { ("loop_melee", .75f), ("loop_voices", .55f), ("loop_hooves", .8f), ("loop_march", .5f), ("air_wind", .3f), ("air_river", .35f) })
             {
                 var l = new Loop { Source = Source(on, true), Most = most };
                 l.Source.clip = Clip(name);
                 l.Source.volume = 0;
+                l.Source.priority = 32;
                 loops[name] = l;
             }
-            music = Source(on, true);
-            music.volume = 0;
+            foreach (Deck k in new[] { playing, fading }) { k.Source = Source(on, false); k.Source.volume = 0; k.Source.priority = 0; }
             drum = Drum();
         }
 
@@ -97,10 +116,12 @@ namespace Zhanguo.Game
             if (On && i < clips["horn"].Length) Play(clips["horn"][i], .5f, 0, 1);
         }
 
-        private void Play(AudioClip clip, float volume, float pan, float pitch)
+        private void Play(AudioClip clip, float volume, float pan, float pitch, float clear = 22000)
         {
             if (clip == null || volume < .01f) return;
-            AudioSource s = pool[next = (next + 1) % Voices];
+            Voice v = pool[next = (next + 1) % Voices];
+            AudioSource s = v.Source;
+            v.Filter.cutoffFrequency = clear;
             s.clip = clip; s.volume = volume; s.panStereo = pan; s.pitch = pitch;
             s.Play();
         }
@@ -109,10 +130,10 @@ namespace Zhanguo.Game
         private void At(string kind, double sx, double sz, float volume, float gap)
         {
             float t = Time.unscaledTime, near = (float)Hearing.Near(x, z, d, sx, sz);
-            if (last.TryGetValue(kind, out float then) && t - then < gap || clips[kind].Length == 0 || near < .03f) return;
+            if (last.TryGetValue(kind, out float then) && t - then < gap || clips[kind].Length == 0 || near < .03f || volume < .01f) return;
             last[kind] = t;
             float pan = Mathf.Clamp((right.x * (float)(sx - x) - right.z * (float)(sz - z)) / Mathf.Max(20, (float)d * .8f), -.8f, .8f);
-            Play(clips[kind][random.Next(clips[kind].Length)], volume * Mathf.Sqrt(near), pan, .92f + (float)random.NextDouble() * .16f);
+            Play(clips[kind][random.Next(clips[kind].Length)], volume * Mathf.Sqrt(near), pan, .92f + (float)random.NextDouble() * .16f, (float)Hearing.Clear(near));
         }
 
         /// <summary>這一幀戰鬥裡發生的事。</summary>
@@ -125,12 +146,43 @@ namespace Zhanguo.Game
                 BattleEvent e = events[k];
                 switch (e.Kind)
                 {
-                    case EventKind.Shot: At("volley", e.X, e.Z, .5f, .3f); break;
-                    case EventKind.Hit: if (e.Arrow != null) At("arrow", e.X, e.Z, .4f, .07f); else At("clash", e.X, e.Z, .35f, .09f); break;
-                    case EventKind.Parry: At("clash", e.X, e.Z, .45f, .08f); break;
+                    case EventKind.Shot: Shot(e); break;
+                    case EventKind.Hit: At(Clatter.Of(e, 0), e.X, e.Z, e.Arrow != null ? .4f : .5f, e.Arrow != null ? .07f : .06f); break;
+                    case EventKind.Parry: At(Clatter.Of(e, random.NextDouble()), e.X, e.Z, .42f, .08f); break;
                     case EventKind.Block: At("shield", e.X, e.Z, .5f, .07f); break;
                     case EventKind.Crash: At("crash", e.X, e.Z, .9f, .22f); break;
                     case EventKind.Death: if (e.U.T.Cav) At("horse", e.X, e.Z, .4f, .5f); else At("die", e.X, e.Z, .4f, .16f); break;
+                }
+            }
+        }
+
+        /// <summary>有人放箭：近的聽到他自己的弦聲，箭接著破空飛出去；遠的混成整隊的齊射聲。</summary>
+        private void Shot(BattleEvent e)
+        {
+            float close = (float)Hearing.Close(x, z, d, e.X, e.Z);
+            At("volley", e.X, e.Z, .5f * (1 - .8f * close), .3f);
+            if (close < .06f) return;
+            At(Clatter.Loose(e.U.T), e.X, e.Z, .85f * close, .03f);
+            if (cues.Count < 12 && random.Next(3) > 0) Later("whiz", e.X + Math.Cos(e.U.A) * 4, e.Z + Math.Sin(e.U.A) * 4, .05f, .4f * close);
+        }
+
+        private void Later(string kind, double sx, double sz, float wait, float volume) => cues.Add(new Cue { Kind = kind, X = sx, Z = sz, When = Time.unscaledTime + wait, Volume = volume });
+
+        /// <summary>鏡頭邊的弩兵拉弦上弦的聲音，和裝填的動作對準：聲音裡「喀」一聲在 .59 秒，正好是弦扣上的時候。</summary>
+        private void Cock(Battle w)
+        {
+            double step = w.T - heard;
+            heard = w.T;
+            if (step <= 0 || step > 1 || d > 45) return;
+            foreach (Unit u in w.Units)
+            {
+                if (!u.T.Archer || u.T.Cav || u.Hidden || M.Hyp(u.Cx - x, u.Cz - z) > 60) continue;
+                foreach (Man m in u.Men)
+                {
+                    if (!Figure.Loading(m)) continue;
+                    double at = Figure.Latched - .59 / m.Reload, now = m.Load;
+                    if (now < at || now - step / m.Reload >= at) continue;
+                    At("cock", m.X, m.Z, .5f * (float)Hearing.Close(x, z, d, m.X, m.Z), .09f);
                 }
             }
         }
@@ -153,10 +205,18 @@ namespace Zhanguo.Game
                 }
             }
             else foreach (Loop l in loops.Values) l.Want = 0;
+            if (On && field) Cock(w);
+            for (int i = cues.Count - 1; i >= 0; i--)
+            {
+                Cue c = cues[i];
+                if (c.When > Time.unscaledTime) continue;
+                cues.RemoveAt(i);
+                if (On) At(c.Kind, c.X, c.Z, c.Volume, .04f);
+            }
             Want("air_wind", paused ? .3 : 1);
             Want("air_river", w.Map.HasRiver ? Hearing.Near(0, z, d, 0, 0) * (paused ? .3 : 1) : 0);
             foreach (Loop l in loops.Values) Fade(l.Source, On ? l.Want * l.Most : 0, dt * 1.6f);
-            Tune(w, phase, dt);
+            Tune(w, phase, paused, dt);
             for (int i = beats.Count - 1; i >= 0; i--)
             {
                 if (beats[i] > Time.unscaledTime) continue;
@@ -175,29 +235,56 @@ namespace Zhanguo.Game
             else if (s.volume <= .002f && to <= 0 && s.isPlaying) s.Stop();
         }
 
-        /// <summary>選單放一首，交戰後才起戰鼓；接戰前只有風聲和腳步聲。</summary>
-        private void Tune(Battle w, Phase phase, float dt)
+        /// <summary>照戰況換曲。新的一首讀好了才開始，兩首一起淡入淡出；暫停時壓低。</summary>
+        private void Tune(Battle w, Phase phase, bool paused, float dt)
         {
-            string want = null;
-            if (phase == Phase.Title) { want = "music_menu"; song = null; }
-            else if (phase == Phase.Play && w.Won == null)
+            if (phase == Phase.Title) conductor.Menu();
+            else if (phase == Phase.Play && w.Won == null && !paused) conductor.Fight(w, dt);
+            string want = Music ? conductor.Song : null;
+            AudioSource s = playing.Source;
+            if (playing.Song != null && playing.Song == want && s.clip != null && (playing.Since += dt) > 2 && (!s.isPlaying || !conductor.Alone && s.time > s.clip.length - 3.5f))
             {
-                if (song == null && w.Units.Count(u => u.Busy > 4) > 1) song = random.Next(2) == 0 ? "music_battle1" : "music_battle2";
-                want = song;
+                conductor.Next();      // 快放完了，換同一種的下一首
+                want = conductor.Song;
+                if (want == playing.Song) { s.time = 0; s.Play(); playing.Since = 0; }      // 只有一首的就重頭放
             }
-            if (!Music) want = null;
-            if (want != tune)
+            if (want != playing.Song)
             {
-                music.volume = Mathf.MoveTowards(music.volume, 0, dt * .4f);
-                if (music.volume > .002f) return;
-                music.Stop();
-                music.clip = want == null ? null : Clip(want);
-                tune = want;
+                if (cued != want) { cued = want; coming = want == null ? null : Resources.LoadAsync<AudioClip>("Sound/" + want); }
+                if ((want == null || coming.isDone) && fading.Gain <= 0) Change(want, coming?.asset as AudioClip);
             }
-            if (tune != null) Fade(music, tune == "music_menu" ? .5f : .38f, dt * .25f);
+            float most = conductor.Mood == Mood.Menu || conductor.Mood == Mood.Win || conductor.Mood == Mood.Lost ? .5f : conductor.Mood == Mood.Eve ? .34f : .34f + .14f * Mathf.Clamp01((float)conductor.Heat * 3);
+            level = Mathf.MoveTowards(level, paused ? most * .45f : most, dt * .15f);
+            Slide(playing, 1, dt / 2.5f);
+            Slide(fading, 0, dt / 3);
         }
 
+        private void Change(string want, AudioClip clip)
+        {
+            if (want != null && clip == null && !Missing.Contains(want)) { Missing.Add(want); Debug.LogWarning("找不到音樂 " + want); }
+            (playing, fading) = (fading, playing);
+            playing.Song = want;
+            playing.Gain = playing.Since = 0;
+            playing.Source.clip = clip;
+            if (clip == null) return;
+            playing.Source.Play();
+            Played.Add(want);
+        }
+
+        private void Slide(Deck k, float to, float step)
+        {
+            k.Gain = Mathf.MoveTowards(k.Gain, to, step);
+            k.Source.volume = level * Mathf.Sin(k.Gain * Mathf.PI / 2);      // 等功率：交接的時候不會突然變小聲
+            if (k.Gain > 0 || to > 0 || k.Source.clip == null) return;
+            k.Source.Stop();
+            k.Source.clip = null;      // 音樂是邊放邊讀的，放完留著不佔多少記憶體
+            k.Song = null;
+        }
+
+        /// <summary>分出勝負。</summary>
+        public void End(bool win) => conductor.End(win);
+
         /// <summary>新的一場：忘掉上一場誰喊過。</summary>
-        public void Reset() { charging.Clear(); song = null; }
+        public void Reset() { charging.Clear(); cues.Clear(); heard = 0; conductor.Reset(); }
     }
 }

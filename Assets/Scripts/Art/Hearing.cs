@@ -15,6 +15,16 @@ namespace Zhanguo.Art
             return 1 / (1 + k * k);
         }
 
+        /// <summary>聽得到多少單獨一個人發出的聲音（弩弦、破空、上弦）：拉近看才有，拉遠很快就聽不見，混進整隊的聲音裡。</summary>
+        public static double Close(double x, double z, double d, double sx, double sz)
+        {
+            double k = (M.Hyp(sx - x, sz - z) + d * .5) / 18;
+            return 1 / (1 + k * k * k * k);
+        }
+
+        /// <summary>聲音隔著距離會變悶：near 是 Near 的結果，回傳留下多高的頻率（赫茲）。</summary>
+        public static double Clear(double near) => 1100 + 19000 * Math.Pow(M.Clamp(near, 0, 1), 1.4);
+
         public static Hearing At(Battle w, double x, double z, double d)
         {
             double melee = 0, voices = 0, hooves = 0, march = 0;

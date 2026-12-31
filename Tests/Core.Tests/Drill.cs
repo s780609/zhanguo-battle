@@ -8,6 +8,14 @@ namespace Zhanguo.Tests
     /// <summary>操練場：測試用的空戰場，把隊伍擺到想要的位置。</summary>
     internal static class Drill
     {
+        /// <summary>版本庫的最上層。這支檔案就在裡面，所以編譯到別的資料夾也找得到。</summary>
+        public static string Repo([System.Runtime.CompilerServices.CallerFilePath] string me = null)
+        {
+            string d = System.IO.Path.GetDirectoryName(me);
+            while (!System.IO.Directory.Exists(System.IO.Path.Combine(d, "Assets/Resources"))) d = System.IO.Path.GetDirectoryName(d);
+            return d;
+        }
+
         public static readonly Dictionary<string, int> Picks = new Dictionary<string, int> { ["ji"] = 2, ["dao"] = 2, ["dun"] = 1, ["nu"] = 1, ["qi"] = 1, ["che"] = 1 };
 
         /// <summary>雙方都不會自己動的戰場。</summary>

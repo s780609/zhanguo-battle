@@ -183,11 +183,11 @@ namespace Zhanguo.Core
             double trees = rush ? Math.Max(Map.Wood(m.X, m.Z), Map.Wood(o.X, o.Z)) : 0;
             double charge = rush ? Map.WoodCharge(Counter.ChargeOf(a, d, dir), trees) : 1;
             bool braced = rush && charge < a.Charge - .2;
-            m.Swing = 1; m.Cd = Pace.Swing * (.8 + random() * .4) * (1 + m.U.Tired * Pace.TiredSlow) * (m.U.Break > 0 ? 1.6 : 1);
+            m.Swing = 1; m.Reload = 0; m.Cd = Pace.Swing * (.8 + random() * .4) * (1 + m.U.Tired * Pace.TiredSlow) * (m.U.Break > 0 ? 1.6 : 1);
             if (random() * 100 > ch && (!rush || braced))      // 衝鋒必中，除非撞上正面架好的槍矛，或在樹林裡
             {
                 if (dir == 0 && o.Down <= 0) o.Guard = 1;
-                Events.Add(new BattleEvent { Kind = EventKind.Parry, X = o.X, Z = o.Z, H = o.H, U = o.U });
+                Events.Add(new BattleEvent { Kind = EventKind.Parry, X = o.X, Z = o.Z, H = o.H, U = o.U, By = m.U });
                 return;
             }
             Aimed(o, m.X, m.Z);
@@ -203,7 +203,7 @@ namespace Zhanguo.Core
                     foreach (Man q in c)
                         if (k > 0 && q != o && q.U.Side != m.U.Side && q.Hp > 0 && M.Hyp(q.X - m.X, q.Z - m.Z) < a.Reach + 1.2) { k--; Strike(m, q, true); }
             }
-            Events.Add(new BattleEvent { Kind = EventKind.Hit, X = o.X, Z = o.Z, H = o.H });
+            Events.Add(new BattleEvent { Kind = EventKind.Hit, X = o.X, Z = o.Z, H = o.H, U = o.U, By = m.U });
         }
 
         /// <summary>撞不開的對手：騎兵、戰車，和正面架好槍矛的步兵。</summary>
@@ -309,7 +309,7 @@ namespace Zhanguo.Core
             double d = M.Hyp(o.X - m.X, o.Z - m.Z), life = d / 48 + .12, s = (.45 + d * .026) * m.U.T.Sharp;
             double tx = o.X + (o.X - o.Px) / Dt * life * .8 + M.Gauss(random) * s, tz = o.Z + (o.Z - o.Pz) / Dt * life * .8 + M.Gauss(random) * s;
             Arrows.Add(new Arrow { X0 = m.X, Z0 = m.Z, H0 = m.H + 1.5, X = tx, Z = tz, H = Map.Height(tx, tz), Life = life, Arc = .4 + d * .045, Side = m.U.Side, From = m.U.Type, Dmg = m.U.T.Bolt * Pace.Bolt });
-            m.U.Ammo--; m.Swing = 1; m.Cd = Pace.Reload * (.85 + random() * .3); m.A = M.Atan2(o.Z - m.Z, o.X - m.X); Shots++;
+            m.U.Ammo--; m.Swing = 1; m.Reload = m.Cd = Pace.Reload * (.85 + random() * .3); m.A = M.Atan2(o.Z - m.Z, o.X - m.X); Shots++;
             Events.Add(new BattleEvent { Kind = EventKind.Shot, X = m.X, Z = m.Z, H = m.H, U = m.U });
         }
 

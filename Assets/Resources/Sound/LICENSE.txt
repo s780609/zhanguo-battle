@@ -7,14 +7,25 @@
 原始檔案：https://github.com/0ad/0ad （binaries/data/mods/public/audio，版本 61a3b9507d974084e6badb88a0826bd89a6d5b8b）
 授權：Creative Commons Attribution-ShareAlike 3.0 (CC BY-SA 3.0)  https://creativecommons.org/licenses/by-sa/3.0/
 
-做過的修改：剪短、調整音量和音高、濾掉雜訊，並把很多段短錄音疊成一片混戰聲、馬蹄聲、腳步聲、吶喊和齊射。
-音樂只調整了音量並重新壓縮。用到哪些原檔、怎麼處理，都寫在 tools/build_sounds.py。
+做過的修改：剪短、調整音量和音高、濾掉雜訊、加上算出來的金屬共鳴和野外的回音，並把很多段短錄音疊成一片混戰聲、馬蹄聲、腳步聲、吶喊和齊射。
+音樂剪掉太長的前奏或結尾、頭尾淡入淡出、調整音量並重新壓縮。用到哪些原檔、怎麼處理，都寫在 tools/build_sounds.py。
 這些改作同樣以 CC BY-SA 3.0 授權，可以自由使用、修改、散布，但要保留這份說明並用相同授權。
 
 音樂：
-  music_menu      Eastern_Dreams
-  music_battle1   Taiko_1
-  music_battle2   Taiko_2
+  主選單    music_menu      Eastern_Dreams
+  佈陣      music_eve1      Red_Dawn
+            music_eve2      Hill_of_Sorrows
+  接戰      music_battle1   Taiko_1
+            music_battle2   Taiko_2
+            music_battle3   Harsh_Lands_Rugged_People
+            music_battle4   Bandit_Country
+  激戰      music_fierce1   Expedition
+            music_fierce2   Alba_Longa_Burns
+            music_fierce3   Northern_Frontier
+  危急      music_peril1    Only_300_Stood
+            music_peril2    Point_of_No_Return
+  得勝      music_win       You_are_Victorious!
+  敗退      music_lost      Dried_Tears
 
 0 A.D. 致謝名單中的作曲：Omri Lahav、Allan Brown、Sam Gossner、Boris Hansen、Jeff Willet、Mike Skalandunas、Shlomi Nogay。
 0 A.D. 致謝名單中的音效：Damian Kastbauer、Carsten Rojahn、Mike Stanton、Evan Bogunia、Kaitlynn Hegarty、Marcio Durón、Matt Sherman、
