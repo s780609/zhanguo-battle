@@ -79,7 +79,40 @@ namespace Zhanguo.Tests
             World a = Ready(0), b = Ready(3);
             Assert.That(First(a, "wei").Cell, Is.Not.EqualTo(Cell("大梁")), "平常會出兵");
             Assert.That(First(b, "wei").Cell, Is.EqualTo(Cell("大梁")));
-            Assert.That(First(b, "wei").Hold, Is.EqualTo(b.Season + 4));
+            Assert.That(First(b, "wei").Hold, Is.GreaterThan(b.Season + 3));
+        }
+
+        [Test]
+        public void After_giving_up_not_even_a_far_siege_lures_it_out_for_a_year()
+        {
+            // 在城裡時想去救遠處被圍的城，走到半路又回頭，會一直重來
+            World w = Open("yan"); w.Declare("wei", "han"); w.EndSeason();
+            Host v = First(w, "wei"), h = First(w, "han");
+            v.Cell = Cell("鄴"); v.Was = Cell("邯鄲"); v.Before = v.Cell; v.Sway = 3;
+            w.Hosts.RemoveAll(x => x.Realm == "wei" && x != v);
+            h.Troops = h.Troops.Take(2).ToList(); h.Cell = T.Around(Cell("大梁")).First(c => T.Lands[c] == Land.Road);
+            Assert.That(w.Besiege(h.Id, Atlas.Of("大梁").Id), Is.Null);
+            var stay = new List<bool>();
+            for (int i = 0; i < 5; i++) { Turn(w, "wei"); stay.Add(v.Cell == Cell("鄴")); w.Season++; v.Points = 100; }
+            Assert.That(stay, Is.EqualTo(new[] { true, true, true, true, false }));
+        }
+
+        [Test]
+        public void An_army_on_its_way_to_a_siege_is_not_turned_back_by_some_other_enemy()
+        {
+            World w = Open("yan"); w.Declare("wei", "han"); w.EndSeason();
+            Host h = First(w, "han"), strong = First(w, "wei"), weak = w.HostsOf("wei").Skip(1).First();
+            weak.Troops = weak.Troops.Take(1).ToList(); weak.Cell = T.Around(Cell("新鄭")).First(c => T.Lands[c] == Land.Road);
+            Assert.That(w.Besiege(weak.Id, Atlas.Of("新鄭").Id), Is.Null);
+            int[] road = Marching.Path(T, Cell("宜陽"), weak.Cell, _ => Entry.Free).ToArray();
+            h.Cell = road[road.Length / 3];
+            strong.Cell = T.Around(Cell("宜陽")).First(c => T.Lands[c] != Land.Peak && T.Lands[c] != Land.River);
+            while (strong.Troops.Count < 10) strong.Troops.Add(new Troop { Id = w.NextId++, Type = "wuzu", N = 80 });
+            double before = World.Apart(h.Cell, weak.Cell);
+            Assert.That(World.Apart(strong.Cell, h.Cell), Is.LessThan(before)); Assert.That(World.Close(strong.Cell, h.Cell), Is.False);
+            Assert.That(Odds.Chance(World.SideOf(h), World.SideOf(strong)), Is.LessThan(.4)); Assert.That(Odds.Chance(World.SideOf(h), World.SideOf(weak)), Is.GreaterThan(.7));
+            Turn(w, "han");
+            Assert.That(World.Apart(h.Cell, weak.Cell), Is.LessThan(before - 20), "去救新鄭，不是掉頭回家");
         }
 
         [Test]
@@ -164,7 +197,7 @@ namespace Zhanguo.Tests
                 Turn(w, "chu");
                 return w;
             }
-            World a = Poor(0), b = Poor(3000);
+            World a = Poor(0), b = Poor(1400);
             Assert.That(a.Upkeep("chu"), Is.LessThanOrEqualTo(a.Income("chu")));
             Assert.That(First(a, "chu").Troops.Count, Is.InRange(7, 9), "只遣散到付得出來為止");
             Assert.That(First(b, "chu").Troops.Count, Is.EqualTo(Army.MaxUnits), "還有存款就不急");

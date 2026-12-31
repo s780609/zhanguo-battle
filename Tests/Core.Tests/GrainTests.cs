@@ -42,8 +42,8 @@ namespace Zhanguo.Tests
         public void Grain_comes_in_only_in_autumn()
         {
             World w = Open(); Realm q = Of(w, "qin");
-            Assert.That(q.Grain, Is.EqualTo(500)); Assert.That(w.Barn("qin"), Is.EqualTo(300 + 4 * 100));
-            First(w, "qin").Troops.Clear();
+            Assert.That(q.Grain, Is.EqualTo(300)); Assert.That(w.Barn("qin"), Is.EqualTo(200 + 4 * 50));
+            First(w, "qin").Troops.Clear(); WorldTests.At(w, "雍").Level[World.Granary] = 2;      // 裝得下，不賣
             for (int season = 0; season < 4; season++)
             {
                 q.Grain = 100; First(w, "qin").Guard = 0;
@@ -57,11 +57,11 @@ namespace Zhanguo.Tests
         public void What_does_not_fit_the_barns_is_sold_and_granaries_make_room()
         {
             World w = At(Autumn); Realm q = Of(w, "qin"); First(w, "qin").Troops.Clear(); First(w, "qin").Guard = 0;
-            q.Grain = 690; int crop = Atlas.Start350["qin"].Sum(n => w.CropOf(WorldTests.At(w, n))), gold = q.Gold + w.Income("qin");
+            q.Grain = 390; int crop = Atlas.Start350["qin"].Sum(n => w.CropOf(WorldTests.At(w, n))), gold = q.Gold + w.Income("qin");
             w.EndSeason();
-            Assert.That(q.Grain, Is.EqualTo(700)); Assert.That(q.Gold, Is.EqualTo(gold + (690 + crop - 700) / 2));
+            Assert.That(q.Grain, Is.EqualTo(400)); Assert.That(q.Gold, Is.EqualTo(gold + (390 + crop - 400) / 2));
             WorldTests.At(w, "雍").Level[World.Granary] = 2; WorldTests.At(w, "商").Level[World.Granary] = 1;
-            Assert.That(w.Barn("qin"), Is.EqualTo(700 + 450));
+            Assert.That(w.Barn("qin"), Is.EqualTo(400 + 450));
         }
 
         [Test]
@@ -78,7 +78,7 @@ namespace Zhanguo.Tests
         [Test]
         public void Hunger_and_missing_pay_together_cost_one_desertion()
         {
-            foreach ((int gold, int grain, bool broke, bool hungry) in new[] { (0, 600, true, false), (0, 0, true, true), (30, 0, false, true) })
+            foreach ((int gold, int grain, bool broke, bool hungry) in new[] { (0, 390, true, false), (0, 0, true, true), (30, 0, false, true) })
             {
                 World w = Open(); Realm q = Of(w, "qin"); Host h = First(w, "qin");
                 h.Cell = Array.IndexOf(Terrain.Shared.Region, -1);
@@ -127,6 +127,41 @@ namespace Zhanguo.Tests
                 Assert.That(book.Select(e => e.What).Distinct().Count(), Is.EqualTo(book.Count), name);
                 Assert.That(book.All(e => e.Gold != 0 || e.Grain != 0), name);
             }
+        }
+
+        [Test]
+        public void The_treasury_page_can_ask_what_other_taxes_would_bring()
+        {
+            World w = Open();
+            int now = w.Income("qin");
+            int[] would = { w.IncomeAt("qin", 0), w.IncomeAt("qin", 1), w.IncomeAt("qin", 2) };
+            Assert.That(would[1], Is.EqualTo(now)); Assert.That(would, Is.Ordered.Ascending); Assert.That(would, Is.Unique);
+            Assert.That(Of(w, "qin").Tax, Is.EqualTo(1), "只是問問看");
+            w.SetTax("qin", 2);
+            Assert.That(w.Income("qin"), Is.EqualTo(would[2])); Assert.That(w.IncomeAt("qin", 1), Is.EqualTo(now));
+        }
+
+        [TestCase(0, 2)] [TestCase(1, 1)] [TestCase(2, 0)] [TestCase(3, 3)]
+        public void Grain_has_to_last_until_the_next_harvest(int season, int meals)
+        {
+            World w = Open(); Realm q = Of(w, "qin");
+            w.Season = season;
+            int eat = w.EatOf("qin");
+            q.Grain = eat * meals; Assert.That(w.Lacks("qin"), Is.Zero);
+            q.Grain = 0; Assert.That(w.Lacks("qin"), Is.EqualTo(eat * meals));
+            if (meals > 0) { q.Grain = eat * meals - 5; Assert.That(w.Lacks("qin"), Is.EqualTo(5)); }
+        }
+
+        [Test]
+        public void The_player_is_told_what_the_harvest_brought()
+        {
+            World w = World.Open("qin", 5);
+            int crop = w.TownsOf("qin").Sum(w.CropOf);
+            for (int i = 0; i < 2; i++) w.EndSeason();
+            Assert.That(w.News.Any(n => n.Text.Contains("秋收")), Is.False);
+            crop = w.TownsOf("qin").Sum(w.CropOf);
+            w.EndSeason();
+            Assert.That(w.News.Where(n => n.Text.Contains("秋收")).Select(n => n.Text), Is.EqualTo(new[] { $"秋收入倉 {crop} 糧" }));
         }
     }
 }

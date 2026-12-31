@@ -36,6 +36,7 @@ namespace Zhanguo.Core.Campaign
         /// <summary>收錢收糧、付維護費、吃糧。付不出或沒得吃，士兵逃掉一成；兩樣一起也只逃一次。</summary>
         private void Pay(Realm r)
         {
+            if (r.Id == Player && Season % 4 == Autumn) Tell($"秋收入倉 {TownsOf(r.Id).Sum(CropOf)} 糧");
             (r.Gold, r.Grain, r.Broke, r.Hungry) = Reckon(r, null);
             if (!r.Broke && !r.Hungry) return;
             Tell(Lords.Name(r.Id) + (r.Broke ? "付不出維護費，士兵逃亡" : "的糧吃完了，士兵逃亡"));

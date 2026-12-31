@@ -82,7 +82,7 @@ namespace Zhanguo.Core.Campaign
                         break;
                     case "offer": w.Offers.Add(Lord(1)); break;
                     case "luck": w.Luck = new Dice(ulong.Parse(f[1], CultureInfo.InvariantCulture)); break;
-                    case "realm" when version == 1: w.Realms.Add(new Realm { Id = Lord(1), Gold = I(2, 0, 100000000), Grain = Lords.IsMinor(f[1]) ? 0 : 500, Minor = Yes(3), Dead = Yes(4), Broke = Yes(5) }); break;
+                    case "realm" when version == 1: w.Realms.Add(new Realm { Id = Lord(1), Gold = I(2, 0, 100000000), Grain = Lords.IsMinor(f[1]) ? 0 : 300, Minor = Yes(3), Dead = Yes(4), Broke = Yes(5) }); break;
                     case "realm": w.Realms.Add(new Realm { Id = Lord(1), Gold = I(2, 0, 100000000), Grain = I(3, 0, 1000000), Tax = I(4, 0, World.Taxes.Length - 1), Minor = Yes(5), Dead = Yes(6), Broke = Yes(7), Hungry = Yes(8) }); break;
                     case "town" when version == 1:      // 第一階段的存檔：只有三種建設，沒有排隊
                         w.Towns.Add(town = new Town { Place = I(1, w.Towns.Count, w.Towns.Count), Realm = Lord(2), Farm = I(3, 0, 3), Camp = I(4, 0, 3), Wall = I(5, 0, 3), Building = I(6, 0, 3), Due = I(7, 0, 200000), Stores = I(8, 0, 6), Taken = I(9, -99, 200000), Hired = I(10, 0, 4) });

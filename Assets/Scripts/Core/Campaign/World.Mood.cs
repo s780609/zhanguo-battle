@@ -8,7 +8,7 @@ namespace Zhanguo.Core.Campaign
     public sealed partial class World
     {
         /// <summary>民心低於這個數就叛變。</summary>
-        public const int Revolt = 10;
+        public const int Revolt = 20;
         /// <summary>攻下來的城，要這麼多季才不再記恨。</summary>
         private const int Grudge = 15;
 
@@ -27,13 +27,14 @@ namespace Zhanguo.Core.Campaign
             Add("百姓本來的", 60);
             if (r.Minor) return list;
             Add("都城", Capital(t) && Native(t) ? 5 : 0);
-            Add(Taxes[r.Tax], r.Tax == 0 ? 12 : r.Tax == 2 ? -18 : 0);
+            Add(Taxes[r.Tax], r.Tax == 0 ? 12 : r.Tax == 2 ? -24 : 0);
             Add("官署", 6 * t.Level[Office]);
             Add("駐軍", Inside(t).Any() ? 10 : 0);
             int since = Season - t.Taken;
             if (!Native(t) && since < Grudge)
             {
-                Add("剛歸附", since * 2 - 30);
+                Add("剛歸附", since * 2 - 2 * Grudge);
+                Add("亡國之恨", Of(Atlas.Natives[t.Place]).Dead ? -10 : 0);
                 Add("連年用兵", -10 * TownsOf(t.Realm).Count(o => o != t && !Native(o) && Season - o.Taken < 8));
             }
             Add("人口太多", -(int)M.Clamp((t.People / (double)MostPeople(t) - 1) * 100 + .5, 0, 20));
@@ -55,8 +56,13 @@ namespace Zhanguo.Core.Campaign
                 if (t.Realm == Player && was >= Unrest && t.Mood < Unrest) Tell($"{t.Name}鬧盜賊");
             }
             foreach (Town t in Towns)
-                if (t.Mood < Revolt && !Of(t.Realm).Minor && !(Capital(t) && Native(t)) && !Besieged(t) && !Inside(t).Any() && TownsOf(t.Realm).Skip(1).Any()) Rise(t);
+                if (t.Mood < Revolt && Loose(t)) Rise(t);
         }
+
+        /// <summary>民心掉到底就會叛變，沒有東西攔著：不是都城，沒有軍隊守著，也沒被圍；最後一座城不會叛。</summary>
+        private bool Loose(Town t) => !Of(t.Realm).Minor && !(Capital(t) && Native(t)) && !Besieged(t) && !Inside(t).Any() && TownsOf(t.Realm).Skip(1).Any();
+        /// <summary>照現在這樣下去，再過幾季就會叛變。</summary>
+        public bool Shaky(Town t) => t.Mood < Revolt + 20 && Loose(t) && Goal(t) < Revolt;
 
         /// <summary>
         /// 叛變：別國的故土回到原來的主人，那一國亡了就復國；自己的城就變成「叛民」。

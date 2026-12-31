@@ -65,7 +65,7 @@ namespace Zhanguo.Tests
             World w = Open(); Town y = At(w, "雍");
             y.Mood = 100; Assert.That(w.IncomeOf(y), Is.EqualTo(144));
             y.Mood = 30; Assert.That(w.IncomeOf(y), Is.EqualTo(102)); Assert.That(w.Bandits(y), Is.False);
-            y.Mood = 29; Assert.That(w.Bandits(y)); Assert.That(w.IncomeOf(y), Is.EqualTo((int)(120 * .845 * .6)));
+            y.Mood = 29; Assert.That(w.Bandits(y)); Assert.That(w.IncomeOf(y), Is.EqualTo((int)(120 * .845 * .75)));
             y.Mood = 60;
             foreach (int since in new[] { 0, 3, 4 }) { y.Taken = 10; w.Season = 10 + since; Assert.That(w.IncomeOf(y), Is.EqualTo(since < 4 ? 60 : 120)); }
         }
@@ -78,12 +78,12 @@ namespace Zhanguo.Tests
             Assert.That(w.Routes(z), Is.EqualTo(4), "洛陽、大梁、陳，還有穿過方城的宛");
             Assert.That(w.Routes(d), Is.Zero, "只通往自己的雍");
             z.Level[World.Market] = 1; d.Level[World.Market] = 2;
-            Assert.That(w.IncomeOf(z), Is.EqualTo((int)(250 + 4000 / 120.0 + 20))); Assert.That(w.IncomeOf(d), Is.EqualTo(120 + 32));
+            Assert.That(w.IncomeOf(z), Is.EqualTo((int)(250 + 4000 / 90.0 + 24))); Assert.That(w.IncomeOf(d), Is.EqualTo(120 + 1920 * 2 / 90));
             w.Declare("han", "chu");
-            Assert.That(w.Routes(z), Is.EqualTo(2)); Assert.That(w.IncomeOf(z), Is.EqualTo((int)(250 + 4000 / 120.0 + 10)));
+            Assert.That(w.Routes(z), Is.EqualTo(2)); Assert.That(w.IncomeOf(z), Is.EqualTo((int)(250 + 4000 / 90.0 + 12)));
         }
 
-        [TestCase("安邑", 30)] [TestCase("少梁", 15)] [TestCase("狄道", 10)] [TestCase("商", 10)] [TestCase("鄴", 0)]
+        [TestCase("安邑", 40)] [TestCase("少梁", 20)] [TestCase("狄道", 15)] [TestCase("商", 15)] [TestCase("鄴", 0)]
         public void Sites_pay_by_the_season(string town, int gold)
         {
             World w = Open(); Town t = At(w, town);
@@ -130,7 +130,7 @@ namespace Zhanguo.Tests
             Assert.That((World.MostPeople(y), World.MostPeople(x), World.MostPeople(s)), Is.EqualTo((3400, 5000, 2400)));
             Assert.That(w.Season % 4, Is.Zero);
             w.EndSeason();
-            Assert.That(x.People, Is.EqualTo(4000 + 160)); Assert.That(y.People, Is.EqualTo(1920 + (int)(1920 * .2 * (1 - 1920 / 3400.0))));
+            Assert.That(x.People, Is.EqualTo(4000 + 240)); Assert.That(y.People, Is.EqualTo(1920 + (int)(1920 * .3 * (1 - 1920 / 3400.0))));
             Assert.That(s.People, Is.EqualTo(2700), "養不起的，一年走掉四分之一");
             int[] after = w.Towns.Select(t => t.People).ToArray();
             for (int i = 0; i < 3; i++) { w.EndSeason(); Assert.That(w.Towns.Select(t => t.People), Is.EqualTo(after), "其他三季不長"); }

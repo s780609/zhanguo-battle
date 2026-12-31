@@ -26,13 +26,9 @@ namespace Zhanguo.Core.Campaign
         /// <summary>這種資源地開發到幾級；不是這一種就是 0。</summary>
         private static int Worked(Town t, Yield kind) => SiteOf(t) == kind ? t.Level[Site] : 0;
         /// <summary>資源地停產了沒有：城被圍，或有敵軍站在旁邊。</summary>
-        public bool Halted(Town t)
-        {
-            if (Besieged(t)) return true;
-            if (!Atlas.Sites.TryGetValue(t.Place, out var s)) return false;
-            int at = T.At(s.X, s.Z);
-            return Hosts.Any(h => Apart(h.Cell, at) <= Marching.Zone && Hostile(h.Realm, t.Realm) && Close(at, h.Cell));
-        }
+        public bool Halted(Town t) => Besieged(t) || Hosts.Any(h => Harries(h, t));
+        /// <summary>這支敵軍站在 t 的資源地旁邊，害它停產。</summary>
+        public bool Harries(Host h, Town t) => Atlas.Sites.TryGetValue(t.Place, out var s) && T.At(s.X, s.Z) is int at && Apart(h.Cell, at) <= Marching.Zone && Hostile(h.Realm, t.Realm) && Close(at, h.Cell);
         /// <summary>這種資源地現在算幾級，停產就是 0。</summary>
         private int Running(Town t, Yield kind) => Worked(t, kind) is int n && n > 0 && !Halted(t) ? n : 0;
         /// <summary>林場讓全國的建設便宜百分之幾。</summary>

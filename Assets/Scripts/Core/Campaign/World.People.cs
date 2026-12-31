@@ -37,6 +37,15 @@ namespace Zhanguo.Core.Campaign
 
         public int IncomeOf(Town t) => Tally(t, null);
         public int Income(string realm) => TownsOf(realm).Sum(IncomeOf);
+        /// <summary>如果改收這一檔的稅，一季會有多少收入。只是問問看，不會真的改。</summary>
+        public int IncomeAt(string realm, int tax)
+        {
+            Realm r = Of(realm); int was = r.Tax;
+            r.Tax = tax;
+            int gold = Income(realm);
+            r.Tax = was;
+            return gold;
+        }
         /// <summary>一座城一季的收入，一項一項怎麼來的，加起來就是 IncomeOf。被圍的城沒有收入。</summary>
         public List<(string What, int Gold)> Earn(Town t) { var list = new List<(string, int)>(); Tally(t, list); return list; }
 
@@ -58,13 +67,13 @@ namespace Zhanguo.Core.Campaign
                 double land = t.People / Hearth;
                 Add(land, "田賦");
                 Add(land * (Rate[r.Tax] - 1), Taxes[r.Tax]);
-                Add(t.Level[Market] * (t.People / 120.0 + (t.Level[Market] > 0 ? Routes(t) * 5 : 0)), "市");
+                Add(t.Level[Market] * (t.People / 90.0 + (t.Level[Market] > 0 ? Routes(t) * 6 : 0)), "市");
                 Yield site = SiteOf(t);
-                Add(Running(t, site) * (site == Yield.Salt ? 30 : site == Yield.Iron ? 15 : site == Yield.Horse || site == Yield.Wood ? 10 : 0), site == Yield.None ? null : Works.Sites[site].Name);
+                Add(Running(t, site) * (site == Yield.Salt ? 40 : site == Yield.Iron ? 20 : site == Yield.Horse || site == Yield.Wood ? 15 : 0), site == Yield.None ? null : Works.Sites[site].Name);
                 Add(sum * (t.Mood - 60) / 200, "民心");
             }
             if (Season - t.Taken < 4) Add(-sum / 2, "剛攻下");
-            if (Bandits(t)) Add(-sum * .4, "盜賊");
+            if (Bandits(t)) Add(-sum * .25, "盜賊");
             if (!r.Minor) Add(-sum * Graft(t.Realm) / 100 * (3 - t.Level[Office]) / 3, "貪耗");
             return shown;
         }
@@ -113,8 +122,10 @@ namespace Zhanguo.Core.Campaign
         /// <summary>軍隊一季吃多少糧，照現有人數算。</summary>
         public int EatOf(string realm) => Of(realm).Minor ? 0
             : HostsOf(realm).Sum(h => h.Guard / 10) + (int)Math.Ceiling(HostsOf(realm).SelectMany(h => h.Troops).Concat(TownsOf(realm).SelectMany(t => t.Coming)).Sum(t => Meal * t.N / t.Full) - 1e-9);
+        /// <summary>撐到下一次秋收還差多少糧，夠吃就是 0。秋天是先收糧再吃。</summary>
+        public int Lacks(string realm) => Math.Max(0, EatOf(realm) * ((Autumn - Season % 4 + 4) % 4) - Of(realm).Grain);
         /// <summary>國庫最多存多少糧，再多就賣掉。</summary>
-        public int Barn(string realm) => 300 + TownsOf(realm).Sum(t => 100 + 150 * t.Level[Granary]);
+        public int Barn(string realm) => 200 + TownsOf(realm).Sum(t => 50 + 150 * t.Level[Granary]);
 
         /// <summary>這一季結算會怎麼變，一項一項列出來，加起來就是實際的變動。補員和開工的錢另外算。</summary>
         public List<(string What, int Gold, int Grain)> Ledger(string realm) { var book = new List<(string, int, int)>(); Reckon(Of(realm), book); return book; }
@@ -146,7 +157,7 @@ namespace Zhanguo.Core.Campaign
         {
             if (Season % 4 != 0 || Besieged(t)) return;
             int most = MostPeople(t);
-            t.People += t.People > most ? -(int)Math.Ceiling((t.People - most) / 4.0) : (int)(t.People * .2 * (1 - t.People / (double)most) * t.Mood / 60 + 1e-9);
+            t.People += t.People > most ? -(int)Math.Ceiling((t.People - most) / 4.0) : (int)(t.People * .3 * (1 - t.People / (double)most) * t.Mood / 60 + 1e-9);
         }
     }
 }

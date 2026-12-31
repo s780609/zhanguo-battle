@@ -20,18 +20,24 @@ namespace Zhanguo.Core.Campaign
 
         private string Working(Town t) => Of(t.Realm).Broke ? "欠著維護費" : Besieged(t) ? "城被圍著" : null;
 
-        public string Hire(int town, string type)
+        /// <summary>現在為什麼不能在這座城招這種兵；null 是可以。</summary>
+        public string NoHire(Town t, string type)
         {
-            Town t = Towns[town]; Realm r = Of(t.Realm);
             string no = Working(t) ?? Trains(t, type);
             if (no != null) return no;
             if (t.Hired > t.Camp) return "這一季的名額用完了";
             Host[] inside = Inside(t).ToArray();
             if (t.Coming.Count >= (inside.Length == 0 ? Army.MaxUnits : inside.Sum(h => Army.MaxUnits - h.Troops.Count))) return "軍隊已經滿十隊";
             if (t.People < Stay + Army.UnitSize(type)) return $"人口不夠，城裡至少要留 {Stay} 戶";
-            int cost = HireCost(r.Id, type);
-            if (r.Gold < cost) return "金不夠";
-            r.Gold -= cost;
+            return Of(t.Realm).Gold < HireCost(t.Realm, type) ? "金不夠" : null;
+        }
+
+        public string Hire(int town, string type)
+        {
+            Town t = Towns[town]; Realm r = Of(t.Realm);
+            string no = NoHire(t, type);
+            if (no != null) return no;
+            r.Gold -= HireCost(r.Id, type);
             t.People -= Army.UnitSize(type);
             t.Hired++;
             t.Coming.Add(Fresh(type));

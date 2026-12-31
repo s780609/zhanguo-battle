@@ -61,6 +61,7 @@ namespace Zhanguo.Tests
             Assert.That(w.Hire(At(w, "咸陽").Place, "ji"), Is.Not.Null, "滿十隊");
             Of(w, "qin").Gold = 99;
             Assert.That(w.Hire(At(w, "雍").Place, "ji"), Is.Not.Null);
+            Assert.That(w.NoHire(At(w, "雍"), "ji"), Is.EqualTo("金不夠"), "不用真的招，也問得到為什麼不行"); Assert.That(w.NoHire(At(w, "雍"), "qi"), Is.EqualTo("要先蓋兵營"));
             Assert.That(Of(w, "qin").Gold, Is.EqualTo(99));
             Assert.That(w.Raise(At(w, "雍").Place), Is.Null); Assert.That(w.Raise(At(w, "雍").Place), Is.Null);
             Assert.That(w.Raise(At(w, "雍").Place), Is.Not.Null, "四城只能有三支軍隊");

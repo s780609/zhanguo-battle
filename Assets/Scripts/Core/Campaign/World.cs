@@ -147,7 +147,7 @@ namespace Zhanguo.Core.Campaign
             foreach (KeyValuePair<string, string[]> s in Atlas.Start350)
             {
                 bool minor = Lords.IsMinor(s.Key);
-                w.Realms.Add(new Realm { Id = s.Key, Minor = minor, Gold = minor ? 300 : 1000, Grain = minor ? 0 : 500 });
+                w.Realms.Add(new Realm { Id = s.Key, Minor = minor, Gold = minor ? 300 : 1000, Grain = minor ? 0 : 300 });
                 for (int i = 0; i < s.Value.Length; i++)
                 {
                     Town t = w.Towns[Atlas.Of(s.Value[i]).Id];
@@ -194,7 +194,8 @@ namespace Zhanguo.Core.Campaign
         public bool Besieged(Town t) => Hosts.Any(h => h.Siege == t.Place);
         /// <summary>這一格歸哪一國，荒野是 null。</summary>
         public string Lord(int cell) => T.Region[cell] < 0 ? null : Towns[T.Region[cell]].Realm;
-        public int MostHosts(string realm) => 2 + TownsOf(realm).Count() / 4;
+        /// <summary>最多幾支軍隊：兩支，過了第一座城每三座多一支。</summary>
+        public int MostHosts(string realm) => 2 + Math.Max(0, TownsOf(realm).Count() - 1) / 3;
 
         public Pact Between(string a, string b) => Pacts.Find(p => p.A == a && p.B == b || p.A == b && p.B == a);
         public bool AtWar(string a, string b) => Between(a, b)?.War >= 0;

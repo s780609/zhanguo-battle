@@ -9,7 +9,7 @@ using Zhanguo.Core.Campaign;
 
 namespace Zhanguo.Game
 {
-    /// <summary>大地圖的介面：上方國情、左側城或軍隊、城名、各種表單。命令一律交給 World，被拒時把它給的理由照著說。</summary>
+    /// <summary>大地圖的介面：上方國情、左側的軍隊、城名、各種表單。城和國庫在 Hud.Town.cs。命令一律交給 World，被拒時把它給的理由照著說。</summary>
     internal sealed partial class Hud
     {
         private VisualElement realm, signs, crown, side, sheetBack, sheetBox;
@@ -21,6 +21,7 @@ namespace Zhanguo.Game
         private Vector2? point;
         private bool confirmed;
         private int sure = -1;      // 解散要按兩次，第一次記住是哪一隊
+        private Town shown;
 
         private sealed class Sign { public Label Box; public Vector2 At; public bool On; public string Realm; }
 
@@ -86,8 +87,10 @@ namespace Zhanguo.Game
             Pad(crown, 6, 14);
             crownText = Text(crown, "", 20, serif);
             crownText.style.color = Gilt;
-            purse = Text(crown, "", 16, plain);
-            purse.style.marginLeft = 26;
+            crownText.style.marginRight = 14;
+            MakePurse(crown);
+            purse = Text(crown, "", 16, bold);
+            purse.style.marginLeft = 10;
             purse.style.flexGrow = 1;
             void Tool(string text, Action click)
             {
@@ -132,6 +135,7 @@ namespace Zhanguo.Game
             Round(hint, 4);
             Pad(hint, 4, 8);
 
+            MakeNote();
             sheetBack = Add(realm, new VisualElement());
             Fill(sheetBack);
             sheetBack.style.backgroundColor = Kit.Hex(0x0c0605, .35f);
@@ -157,6 +161,7 @@ namespace Zhanguo.Game
             CloseSheet();
             side.Clear();
             Visible(side, false);
+            Visible(note, false);
             RealmSay(null);
         }
 
@@ -189,7 +194,8 @@ namespace Zhanguo.Game
         {
             ("左鍵", "選城或軍隊"), ("右鍵", "選到的軍隊走過去；點敵軍進攻，點敵城圍城，圍住後再點是強攻"), ("金線", "這一季走得到的範圍，偏紅的地方一進去就會被敵人纏住"),
             ("WASD、QE", "移動、旋轉視角，滾輪縮放，中鍵轉動"), ("Tab", "下一支還沒動的軍隊"), ("Enter", "結束這一季"), ("宣戰", "要等下一季才能動手。沒有開戰不能進大國的地界"),
-            ("山路與樹林", "走得慢。高山過不去，只能走隘口；大河要從渡口過"), ("圍城", "城裡的糧食吃完，守軍就得出城決戰或開城投降"), ("稱霸", "佔 16 座城，其中有自己和另外兩國的都城，連續四季"),
+            ("山路與樹林", "走得慢。高山過不去，只能走隘口；大河要從渡口過"), ("圍城", "城裡的糧食吃完，守軍就得出城決戰或開城投降"), ("糧", "每年秋天收一次，軍隊每季都要吃，存不夠就得花錢買"),
+            ("民心", "低於 30 鬧盜賊，低於 20 又沒有軍隊守著就叛變。減稅、官署和駐軍都有用"), ("資源地", "鹽場、鐵山這些在城外，敵軍站在旁邊就停產"), ("稱霸", "佔 16 座城，其中有自己和另外兩國的都城，連續四季"),
         };
 
         /* ---- 每幀 ---- */
@@ -211,7 +217,7 @@ namespace Zhanguo.Game
 
         public void RealmSay(string text)
         {
-            sayLeft = text == null ? 0 : 4.5f;
+            sayLeft = text == null ? 0 : 3.5f + text.Length * .06f;
             realmSay.text = text ?? "";
             Visible(realmSay, text != null);
         }
@@ -236,8 +242,9 @@ namespace Zhanguo.Game
                 if (s.Realm != t.Realm) { s.Realm = t.Realm; s.Box.style.backgroundColor = Kit.Hex(RealmProps.Dye(t.Realm), .9f); }
                 Place p = Atlas.Places[t.Place];
                 bool capital = p.Kind == PlaceKind.Capital, siege = Era.Besieged(t);
-                s.Box.text = siege ? $"{t.Name}　圍，糧 {t.Stores} 季" : t.Name;
-                Border(s.Box, 1, t.Place == game.PickedTown ? Color.white : siege ? Kit.Hex(0xff6a3a) : capital ? Gilt : Color.clear);
+                string bad = siege ? $"圍，糧 {t.Stores} 季" : t.Realm != Me ? null : Era.Shaky(t) ? "快叛變" : Era.Bandits(t) ? "盜賊" : null;
+                s.Box.text = bad == null ? t.Name : $"{t.Name}　{bad}";
+                Border(s.Box, 1, t.Place == game.PickedTown ? Color.white : bad != null ? Kit.Hex(0xff6a3a) : capital ? Gilt : Color.clear);
                 s.On = game.OnScreen(game.View.At(p.X, p.Z + 7), out s.At) && s.At.y > 50 && (d < 900 || capital || t.Realm == Me || siege);
                 float wide = 16 * s.Box.text.Length + 16;
                 var r = new Rect(s.At.x - wide / 2, s.At.y, wide, 24);
@@ -286,14 +293,15 @@ namespace Zhanguo.Game
         public void RealmRefresh()
         {
             if (game.Era == null) return;
-            Realm r = Era.Of(Me);
-            int gain = Era.Income(Me), keep = Era.Upkeep(Me), net = gain - keep;
             crownText.text = $"{Lords.Name(Me)}　{Era.Date}";
-            purse.text = $"{Tint("金")} {r.Gold:N0}　{(net >= 0 ? "+" : "−")}{Math.Abs(net):N0}（收入 {gain:N0}，維護 {keep:N0}）　{Tint("城")} {Era.TownsOf(Me).Count()}　{Tint("軍")} {Era.HostsOf(Me).Count()}／{Era.MostHosts(Me)}{(r.Broke ? "　<color=#FF9A7A>欠著維護費，招不了兵</color>" : "")}{(Era.Streak > 0 && !Era.Onward ? $"　{Tint($"霸業 {Era.Streak}／4 季")}" : "")}";
+            foreach ((Button box, Func<string> say) in chips) box.text = say();
+            purse.text = Era.Streak > 0 && !Era.Onward ? Tint($"霸業 {Era.Streak}／4 季") : "";
+            Visible(note, false);
             side.Clear();
             Host h = game.Chosen;
             Town t = game.ChosenTown;
             Visible(side, h != null || t != null);
+            if (t == null || t != shown) { shown = t; tile = -1; razing = false; }
             if (h != null) HostPanel(h); else if (t != null) TownPanel(t);
         }
 
@@ -311,7 +319,7 @@ namespace Zhanguo.Game
             return body;
         }
 
-        private void Fact(VisualElement body, string name, string value)
+        private VisualElement Fact(VisualElement body, string name, string value)
         {
             VisualElement r = Row(body);
             Pad(r, 2, 0);
@@ -319,6 +327,7 @@ namespace Zhanguo.Game
             k.style.color = Gilt; k.style.width = 62;
             Label v = Text(r, value, 15, plain);
             v.style.flexShrink = 1; v.style.whiteSpace = WhiteSpace.Normal;
+            return r;
         }
 
         private Button Mini(VisualElement parent, string text, bool on, Action click)
@@ -357,61 +366,6 @@ namespace Zhanguo.Game
 
         private static string Count(IEnumerable<Troop> ts) => string.Join("、", ts.GroupBy(t => t.Type).Select(g => $"{Units.Types[g.Key].Name} {g.Count()} 隊")) is string s && s.Length > 0 ? s : "沒有";
 
-        private void TownPanel(Town t)
-        {
-            Place p = Atlas.Places[t.Place];
-            bool mine = t.Realm == Me;
-            VisualElement body = Head(t.Realm, t.Name, Lords.Name(t.Realm) + (p.Kind == PlaceKind.Capital ? "　都城" : ""));
-            Fact(body, "收入", $"每季 {Era.IncomeOf(t)} 金{(Era.Besieged(t) ? "（被圍）" : Era.Season - t.Taken < 4 ? "（剛攻下，減半）" : "")}");
-            Fact(body, "城牆", $"{t.Wall} 級，存糧 {t.Stores} 季");
-            Fact(body, "守軍", Count(t.Watch.Where(x => x.N > 0)));
-            foreach (Host h in Era.Inside(t))
-            {
-                Host one = h;
-                Mini(body, $"城裡的軍隊：{h.General ?? Clash.Nameless}　{h.Troops.Sum(x => x.N) + h.Guard} 人", true, () => game.PickHost(one.Id)).style.marginTop = 4;
-            }
-            if (!mine) { Relation(body, t.Realm); return; }
-
-            Heading(body, "建設");
-            foreach ((int kind, string name, string gives) in new[] { (World.Farm, "農田", "多收金"), (World.Camp, "兵營", "招騎兵、特色兵"), (World.Wall, "城牆", "多撐幾季") })
-            {
-                int k = kind, level = t.Level[kind];
-                VisualElement r = Row(body);
-                r.style.alignItems = Align.Center;
-                r.style.marginBottom = 4;
-                Text(r, $"{name} {level} 級", 15, bold).style.width = 78;
-                Label g = Text(r, gives, 14, plain);
-                g.style.flexGrow = 1; g.style.opacity = .8f;
-                if (t.Building == kind) { Text(r, $"施工中，還要 {Math.Max(1, t.Due - Era.Season)} 季", 14, bold).style.color = Gilt; continue; }
-                if (level >= 3) { Text(r, "最高", 14, bold).style.color = Gilt; continue; }
-                (int gold, int seasons) = World.CostOf(kind, level);
-                Mini(r, $"{gold} 金　{seasons} 季", MyTurn && t.Building == 0 && Era.Of(Me).Gold >= gold, () => game.Did(Era.Build(t.Place, k)));
-            }
-
-            Heading(body, "招募");
-            VisualElement hire = Row(body);
-            hire.style.flexWrap = Wrap.Wrap;
-            string look = Lords.Look(Me, null);
-            Label tip = null;
-            foreach (string type in Army.Roster(Me).Where(x => x != null))
-            {
-                string one = type, no = Era.Trains(t, type) ?? (Era.Of(Me).Gold < Era.HireCost(Me, type) ? "金不夠" : t.Hired > t.Camp ? "這一季的名額用完了" : null);
-                Card c = MakeCard(hire, look, type, Units.Types[type].Name, 58);
-                Margin(c.Box, 2);
-                c.Foot.text = $"{Era.HireCost(Me, type)}";
-                c.Foot.style.color = no == null ? Gilt : Kit.Hex(0xff9a7a);
-                c.Bars(0, 0);
-                Visible(c.Corner, false);
-                c.Box.SetEnabled(MyTurn);
-                c.Box.style.opacity = no == null ? 1 : .55f;
-                c.Box.clicked += () => game.Did(Era.Hire(t.Place, one));
-                c.Box.RegisterCallback<PointerEnterEvent>(_ => tip.text = $"{Tint(Units.Types[one].Name)}　{no ?? Units.About[one]}");
-            }
-            tip = Para(body, $"一季招 {t.Camp + 1} 隊，下一季到。{(t.Coming.Count > 0 ? "等著編入：" + Count(t.Coming) + "。" : "")}", 14, 2);
-            tip.style.minHeight = 38;
-            Mini(body, "在這裡新立一軍", MyTurn, () => { if (game.Did(Era.Raise(t.Place))) game.PickHost(Era.Hosts[Era.Hosts.Count - 1].Id); }).style.marginTop = 4;
-        }
-
         private void HostPanel(Host h)
         {
             bool mine = h.Realm == Me;
@@ -421,7 +375,7 @@ namespace Zhanguo.Game
             if (mine)
             {
                 Fact(body, "行軍", h.Points <= 0 ? "這一季不能再動" : $"還能走 {Math.Round(h.Points)}／{Marching.Season}{(h.Route.Count > 0 ? "，路還沒走完" : "")}");
-                Fact(body, "維護", $"每季 {h.Troops.Sum(t => Era.KeepOf(h.Realm, t))} 金");
+                Fact(body, "維護", $"每季 {h.Troops.Sum(t => Era.KeepOf(h.Realm, t))} 金，全國的軍隊吃 {Era.EatOf(Me)} 糧");
             }
             Fact(body, "親衛", $"{h.Guard} 人");
             VisualElement row = Row(body);
@@ -505,17 +459,19 @@ namespace Zhanguo.Game
         public void AskEndSeason()
         {
             if (!game.OnMap || game.Thinking || Modal && !confirmed) return;
-            var left = new List<string>();
-            Host[] idle = game.Idle.Where(h => h.Troops.Count > 0 && Era.Realms.Any(r => !r.Dead && Era.AtWar(Me, r.Id))).ToArray();
-            if (idle.Length > 0) left.Add($"{idle.Length} 支軍隊還沒動：{string.Join("、", idle.Select(h => h.General ?? Clash.Nameless))}");
-            Town[] bare = Era.TownsOf(Me).Where(t => t.Building == 0 && !Era.Besieged(t) && new[] { World.Farm, World.Camp, World.Wall }.Any(k => t.Level[k] < 3 && World.CostOf(k, t.Level[k]).Gold <= Era.Of(Me).Gold)).ToArray();
-            if (bare.Length > 0) left.Add($"{bare.Length} 座城沒在蓋東西：{string.Join("、", bare.Select(t => t.Name))}");
-            Town[] ringed = Era.TownsOf(Me).Where(Era.Besieged).ToArray();
-            if (ringed.Length > 0) left.Add("被圍的城：" + string.Join("、", ringed.Select(t => $"{t.Name}（糧 {t.Stores} 季）")));
-            if (Era.Offers.Count > 0) left.Add($"{string.Join("、", Era.Offers.Select(Lords.Name))}提議停戰，還沒答覆");
+            List<(string Text, Action See)> left = Reminders();
             if (left.Count == 0) { game.EndSeason(); return; }
-            VisualElement b = Form("結束這一季？", 460, ("結束這一季", game.EndSeason), ("再看看", CloseSheet));
-            foreach (string s in left) Para(b, s, 16, 8);
+            VisualElement b = Form("結束這一季？", 500, ("結束這一季", game.EndSeason), ("再看看", CloseSheet));
+            foreach ((string text, Action see) in left)
+            {
+                VisualElement r = Row(b);
+                r.style.alignItems = Align.Center;
+                r.style.marginBottom = 8;
+                Label l = Text(r, text, 16, plain);
+                l.style.whiteSpace = WhiteSpace.Normal;
+                l.style.flexGrow = 1; l.style.flexShrink = 1; l.style.flexBasis = 0; l.style.marginRight = 10;
+                Mini(r, "去看", true, () => { CloseSheet(); see(); });
+            }
         }
 
         private void AskWar(string id)
@@ -530,7 +486,7 @@ namespace Zhanguo.Game
         {
             VisualElement b = Form("列國", 620, ("關閉", CloseSheet));
             List<string> rank = Era.Ranking();
-            foreach (Realm r in Era.Realms.OrderBy(r => r.Dead).ThenBy(r => r.Minor).ThenBy(r => rank.IndexOf(r.Id)))
+            foreach (Realm r in Era.Realms.Where(r => !r.Dead || r.Id != Lords.Rebels).OrderBy(r => r.Dead).ThenBy(r => r.Minor).ThenBy(r => rank.IndexOf(r.Id)))
             {
                 string id = r.Id;
                 VisualElement row = Row(b);
@@ -610,7 +566,10 @@ namespace Zhanguo.Game
         public void SeasonNews(string bad)
         {
             if (bad != null) { VisualElement x = Form("自動存檔沒有成功", 460, ("知道了", () => { CloseSheet(); SeasonNews(null); })); Para(x, bad, 16, 0); return; }
-            string[] news = Era.News.Where(n => n.Season >= Era.Season - 1).Select(n => n.Text).Reverse().Take(3).ToArray();
+            // 自己的事先說，其他的最多三條
+            string[] all = Era.News.Where(n => n.Season >= Era.Season - 1).Select(n => n.Text).Reverse().ToArray(), names = Era.TownsOf(Me).Select(t => t.Name).Append(Lords.Name(Me)).ToArray();
+            string[] news = all.Where(Ours).Take(4).Concat(all.Where(n => !Ours(n)).Take(3)).Take(5).ToArray();
+            bool Ours(string n) => n.StartsWith("秋收") || names.Any(n.Contains);
             foreach (string id in Era.Offers.ToArray())
             {
                 string one = id;
@@ -618,7 +577,7 @@ namespace Zhanguo.Game
                 Para(b, "停戰後八季之內互不宣戰，在對方地界的軍隊要在三季內走回來。", 16, 0);
                 return;
             }
-            RealmSay(news.Length > 0 ? $"{Era.Date}。" + string.Join("；", news) + "。" : Era.Date);
+            RealmSay(string.Join("\n", news.Prepend(Era.Date)));
         }
 
         /* ---- 交戰 ---- */

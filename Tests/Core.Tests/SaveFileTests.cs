@@ -105,7 +105,7 @@ namespace Zhanguo.Tests
                 Assert.That(w.Filled(t), Is.LessThanOrEqualTo(World.Slots(t)), t.Name);
                 Assert.That(t.People, Is.InRange(1920, World.MostPeople(t)), t.Name); Assert.That(t.Mood, Is.InRange(35, 60), t.Name + "：一讀進來不能馬上叛變");
             }
-            Assert.That(w.Realms.Last().Id, Is.EqualTo(Lords.Rebels)); Assert.That(w.Realms.Where(r => !r.Minor).Select(r => (r.Grain, r.Tax)), Is.All.EqualTo((500, 1)));
+            Assert.That(w.Realms.Last().Id, Is.EqualTo(Lords.Rebels)); Assert.That(w.Realms.Where(r => !r.Minor).Select(r => (r.Grain, r.Tax)), Is.All.EqualTo((300, 1)));
             string text = SaveFile.Write(w);
             Assert.That(text, Does.StartWith("ZHANGUO 2\n"));
             Assert.That(SaveFile.Write(SaveFile.Read(text, out _)), Is.EqualTo(text));

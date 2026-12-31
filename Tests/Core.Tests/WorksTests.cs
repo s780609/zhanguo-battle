@@ -218,13 +218,13 @@ namespace Zhanguo.Tests
             int Salt() => w.Earn(y).Where(e => e.What == "鹽場").Sum(e => e.Gold);
             Host q = First(w, "qin"), z = First(w, "zhao");
             int at = t.At(Atlas.Sites[y.Place].X, Atlas.Sites[y.Place].Z);
-            Assert.That(Salt(), Is.EqualTo(60)); Assert.That(w.Halted(y), Is.False);
+            Assert.That(Salt(), Is.EqualTo(80)); Assert.That(w.Halted(y), Is.False);
             q.Cell = at;
             Assert.That(w.Halted(y), Is.False, "沒在打仗，路過不算");
             w.Declare("qin", "wei"); w.EndSeason();
             Assert.That(w.Halted(y)); Assert.That(Salt(), Is.Zero);
             q.Cell = World.ZoneOf(at).OrderByDescending(c => World.Apart(c, at)).First(); Assert.That(w.Halted(y), "旁邊 25 公里都算");
-            q.Cell = World.CellOf(Atlas.Of("咸陽").Id); Assert.That(w.Halted(y), Is.False); Assert.That(Salt(), Is.EqualTo(60));
+            q.Cell = World.CellOf(Atlas.Of("咸陽").Id); Assert.That(w.Halted(y), Is.False); Assert.That(Salt(), Is.EqualTo(80));
             q.Siege = y.Place; Assert.That(w.Halted(y), "城被圍"); q.Siege = -1;
 
             int crop = w.CropOf(g); q.Cell = t.At(Atlas.Sites[g.Place].X, Atlas.Sites[g.Place].Z);

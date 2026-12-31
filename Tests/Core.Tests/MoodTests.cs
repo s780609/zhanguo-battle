@@ -19,7 +19,7 @@ namespace Zhanguo.Tests
         {
             World w = Open(); Town y = At(w, "雍"), x = At(w, "咸陽"); First(w, "qin").Cell = World.CellOf(At(w, "商").Place);
             Assert.That((w.Goal(y), w.Goal(x)), Is.EqualTo((60, 65)));
-            w.SetTax("qin", 0); Assert.That(w.Goal(y), Is.EqualTo(72)); w.SetTax("qin", 2); Assert.That(w.Goal(y), Is.EqualTo(42)); w.SetTax("qin", 1);
+            w.SetTax("qin", 0); Assert.That(w.Goal(y), Is.EqualTo(72)); w.SetTax("qin", 2); Assert.That(w.Goal(y), Is.EqualTo(36)); w.SetTax("qin", 1);
             y.Level[World.Office] = 2; Assert.That(w.Goal(y), Is.EqualTo(72)); y.Level[World.Office] = 0;
             Assert.That(Goal(w, "商"), Is.EqualTo(70), "有軍隊駐守"); Assert.That(Points(w, At(w, "商"), "駐軍"), Is.EqualTo(10));
             y.People = 2640; Assert.That(w.Goal(y), Is.EqualTo(50), "比住得下的多一成"); y.People = 5000; Assert.That(w.Goal(y), Is.EqualTo(40)); y.People = 1920;
@@ -46,7 +46,7 @@ namespace Zhanguo.Tests
         public void The_mood_walks_towards_its_goal_a_quarter_at_a_time()
         {
             World w = Open(); Town y = At(w, "雍");
-            foreach ((int from, int to) in new[] { (60, 60), (59, 60), (52, 54), (40, 45), (10, 16), (62, 61), (80, 75), (100, 94) })
+            foreach ((int from, int to) in new[] { (60, 60), (59, 60), (52, 54), (40, 45), (20, 26), (62, 61), (80, 75), (100, 94) })
             {
                 y.Mood = from; y.People = 1920; w.Season = 1;
                 w.EndSeason();
@@ -55,12 +55,12 @@ namespace Zhanguo.Tests
             Assert.That(At(w, "睢陽").Mood, Is.EqualTo(60), "小國的不變");
         }
 
-        /// <summary>秦兩年內連下五城，都不駐軍，走過 n 季。</summary>
-        private static World Blitz(Action<World> then, int n = 14)
+        /// <summary>秦一年內連下幾城，都不駐軍，走過 n 季。</summary>
+        private static World Blitz(Action<World> then, int towns = 3, int n = 14)
         {
             World w = Open("yan"); w.Hosts.RemoveAll(h => h.Realm != "qin"); First(w, "qin").Troops.Clear();
             foreach (Realm r in w.Realms) r.Gold = 100000;
-            foreach (string town in new[] { "宜陽", "少梁", "平陽", "雕陰", "安邑" }) { w.Capture(At(w, town), "qin", null); w.EndSeason(); }
+            foreach (string town in new[] { "宜陽", "少梁", "平陽", "雕陰", "安邑" }.Take(towns)) { w.Capture(At(w, town), "qin", null); w.EndSeason(); }
             then(w);
             for (int i = 0; i < n; i++) { foreach (Realm r in w.Realms) r.Grain = 500; w.EndSeason(); }
             return w;
@@ -71,7 +71,8 @@ namespace Zhanguo.Tests
         public void Taking_too_much_too_fast_ends_in_revolt_unless_it_is_held_down_or_bought_off()
         {
             Assert.That(Lost(Blitz(w => { })), Is.GreaterThan(0), "不駐軍、不減稅");
-            Assert.That(Lost(Blitz(w => w.SetTax("qin", 0))), Is.Zero, "輕稅");
+            Assert.That(Lost(Blitz(w => w.SetTax("qin", 0))), Is.Zero, "三座：減稅就撐得過去"); Assert.That(Lost(Blitz(w => w.SetTax("qin", 0), 5)), Is.GreaterThan(0), "五座：光減稅不夠");
+            Assert.That(Lost(Blitz(w => { foreach (Town t in w.TownsOf("qin")) t.Level[World.Office] = 2; })), Is.Zero, "官署也管用");
             Assert.That(Lost(Blitz(w => w.SetTax("qin", 2))), Is.GreaterThan(Lost(Blitz(w => { }))), "重稅更糟");
             Assert.That(Lost(Blitz(w => { foreach (Town t in w.TownsOf("qin").ToArray()) w.Hosts.Add(new Host { Id = w.NextId++, Realm = "qin", Cell = World.CellOf(t.Place), Guard = 8 }); })), Is.Zero, "每座城都有駐軍");
         }
@@ -80,7 +81,7 @@ namespace Zhanguo.Tests
         public void A_town_in_revolt_goes_back_to_its_old_master()
         {
             World w = Open("yan"); Town y = At(w, "宜陽"); w.Capture(y, "qin", null);
-            y.Level[World.Market] = 2; y.Mood = 3; y.People = 1700;
+            y.Level[World.Market] = 2; y.Mood = 13; y.People = 1700;
             foreach (Host h in w.HostsOf("han").ToArray()) w.Hosts.Remove(h);
             w.EndSeason();
             Assert.That(y.Realm, Is.EqualTo("han")); Assert.That(y.Mood, Is.EqualTo(60)); Assert.That(y.Level[World.Market], Is.EqualTo(2), "自己人回來，東西沒壞");
@@ -150,6 +151,19 @@ namespace Zhanguo.Tests
             Assert.That(y.Realm, Is.EqualTo(Lords.Rebels)); Assert.That(w.PlayerTurn); Assert.That((y.Building, y.Queue.Count, y.Coming.Count), Is.EqualTo((0, 0, 0)));
             Assert.That(w.End, Is.EqualTo(Ending.None));
             w.EndTurn(); RegentTests.Run(w); Assert.That(w.PlayerTurn);
+        }
+
+        [Test]
+        public void Towns_about_to_revolt_are_pointed_out_in_time()
+        {
+            World w = Open(); Town y = WorldTests.At(w, "鄴"), x = WorldTests.At(w, "咸陽");
+            y.Realm = "qin"; y.Taken = w.Season; y.Mood = 30; w.SetTax("qin", 2);
+            w.Hosts.RemoveAll(h => h.Cell == World.CellOf(y.Place));
+            Assert.That(w.Goal(y), Is.LessThan(World.Revolt)); Assert.That(w.Shaky(y));
+            y.Mood = 50; Assert.That(w.Shaky(y), Is.False, "還早"); y.Mood = 30;
+            Host h = First(w, "qin"); int was = h.Cell; h.Cell = World.CellOf(y.Place); Assert.That(w.Shaky(y), Is.False, "有軍隊守著"); h.Cell = was;
+            w.SetTax("qin", 0); Assert.That(w.Goal(y), Is.GreaterThanOrEqualTo(World.Revolt)); Assert.That(w.Shaky(y), Is.False);
+            x.Mood = 5; Assert.That(w.Shaky(x), Is.False, "都城不叛");
         }
     }
 }
