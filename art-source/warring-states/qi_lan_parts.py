@@ -16,7 +16,7 @@ mat('lan_sash', (0.060, 0.078, 0.140), 0.92)      # 織紋腰帶: 藍灰底夾�
 mat('pheasant', (0.400, 0.275, 0.135), 0.80)      # 雉尾: 赭黃
 mat('pheasant_d', (0.060, 0.036, 0.022), 0.82)    # 雉尾的深色橫斑
 mat('lan_down', (0.600, 0.570, 0.500), 0.90)      # 羽根的白色絨羽
-QILAN_REMAP = {'robe': 'lan_robe', 'robe_alt': 'lan_red', 'robe_col': 'lan_red', 'robe_hem': 'lan_red', 'trous': 'lan_trous'}
+QILAN_REMAP = {'robe': 'lan_robe', 'robe_sk': 'lan_robe', 'robe_alt': 'lan_red', 'robe_col': 'lan_red', 'robe_hem': 'lan_red', 'trous': 'lan_trous'}
 
 # --- 束髮與頭帶 ---
 P = part('JijiLanHair', 'head', 'Gear')

@@ -8,7 +8,7 @@ mat('qi_trim', (0.062, 0.082, 0.135), 0.95)       # 藍灰的領與下襬
 mat('qi_trous', (0.036, 0.027, 0.038), 0.94)      # 玄色的褲
 mat('feather', (0.330, 0.185, 0.075), 0.80)       # 雉尾: 赭褐帶深色橫斑
 mat('quill', (0.560, 0.470, 0.320), 0.55)         # 羽軸
-QI_REMAP = {'robe': 'qi_robe', 'robe_alt': 'qi_robe', 'robe_col': 'qi_trim', 'robe_hem': 'qi_trim', 'trous': 'qi_trous'}
+QI_REMAP = {'robe': 'qi_robe', 'robe_sk': 'qi_robe', 'robe_alt': 'qi_robe', 'robe_col': 'qi_trim', 'robe_hem': 'qi_trim', 'trous': 'qi_trous'}
 
 # --- 盔頂的羽 ---
 P = part('JijiPlume', 'head', 'Gear')

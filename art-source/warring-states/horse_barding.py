@@ -224,6 +224,8 @@ def S_seat(u, v):
     q = S_cloth(uu, vv)
     top = cos(pi * (u - 0.5)) ** 2                                         # 1 = 馬背正上方, 0 = 鞍翼下緣
     h = 0.012 + 0.018 * top + (0.050 * math.exp(-((v - 0.04) / 0.11) ** 2) + 0.074 * math.exp(-((v - 0.98) / 0.13) ** 2)) * top ** 1.3
+    if YAN:                                                                # 高橋鞍: 前後鞍橋更高更陡
+        h = 0.012 + 0.018 * top + (0.082 * math.exp(-((v - 0.03) / 0.085) ** 2) + 0.092 * math.exp(-((v - 0.99) / 0.100) ** 2)) * top ** 1.3 * math.exp(-((u - 0.5) / 0.27) ** 4)
     return q + (q - in_back(q)).normalized() * h
 
 

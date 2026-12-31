@@ -52,6 +52,8 @@ python tools/models/build_arrows.py <烘好的資料夾> Assets/Resources/Art
 
 短兵、勁弩、北騎、主將原作沒有專屬模型，是用現有零件組的；之後有專屬零件，改 `build_units.py` 的 `make` 就好。
 
+`art-source/warring-states/` 現在已經有技擊（`qi_jiji`、`qi_jiji_lan`）、勁弩（`han_jinnu`）、北騎（`yan_beiqi`，馬是 `horse_yan.blend`）、主將（`zhu_jiang`）、主將騎兵（`jiang_qibing`）和秦銳士新版（`qin_ruishi_hei`）的專屬零件，都在 `bu_zu.blend` 裡；`make` 還沒有改用它們，目前轉出來的仍是用舊零件組的樣子。染色表（`DYE`、`PLATES`、`CORDS`）已經先補上這些零件的材質名稱。
+
 ## 檔名
 
 - 一般士兵先找 `<兵種>-<國>.bytes`，再找 `<兵種>.bytes`。要給某一國專屬的樣子時才需要前者。

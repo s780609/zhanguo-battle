@@ -21,7 +21,8 @@ from soldier_core import _finish
 import horse_sdf as H
 
 ARMORED = os.environ.get('UNIT') == 'armored'    # UNIT=armored: 重騎兵的披甲戰馬 (同一匹馬身, 換成面簾、頸甲、當胸、搭後與鞍)
-RIDING = os.environ.get('UNIT') == 'riding'      # UNIT=riding: 趙國胡服騎射的戰馬 (同一匹馬身, 不披甲: 鞍、鞍韉、攀胸、鞧帶)
+YAN = os.environ.get('UNIT') == 'yan'            # UNIT=yan: 燕國北騎的戰馬 (深色馬身、長鬃; 騎乘戰馬的鞍具再加行囊、銅鈴、馬鐙, 寫在 horse_yan.py)
+RIDING = os.environ.get('UNIT') == 'riding' or YAN      # UNIT=riding: 趙國胡服騎射的戰馬 (同一匹馬身, 不披甲: 鞍、鞍韉、攀胸、鞧帶)
 SADDLED = ARMORED or RIDING
 
 J = {k: Vector(v) for k, v in H.J.items()}
@@ -141,7 +142,7 @@ X_, Y_, Z_ = Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
 # 馬身
 # ----------------------------------------------------------------------------
 P = part('Horse', group='Body', wfn=horse_w)
-add_mesh(P, load('horse'), 'skin_horse', tint=(1, 1, 1))
+add_mesh(P, load('horse'), 'skin_horse', tint=(0.30, 0.41, 0.52) if YAN else (1, 1, 1))
 for s in (1, -1):
     sphere(P, (s * H.EYE[0], H.EYE[1], H.EYE[2]), H.EYE_R - 0.0012, 'h_eye', seg=14, rings=8)
 
@@ -158,13 +159,17 @@ for k in range(NM):
     side = 1 if k % 3 else -1
     ln = random.uniform(0.75, 1.0) * (0.55 + 0.45 * sin(pi * t))
     angs = [0, 9, 20, 20 + 15 * ln, 20 + 27 * ln]                          # 短鬃, 順著頸脊倒向兩側
+    if YAN:                                                                # 燕馬不剪鬃: 長鬃披到頸側, 大半倒向左邊
+        side = 1 if k % 4 else -1
+        ln = random.uniform(0.70, 1.0) * (0.60 + 0.40 * sin(pi * t))
+        angs = [0, 12, 30, 30 + 48 * ln, 30 + 92 * ln] if side > 0 else [0, 9, 20, 20 + 24 * ln, 20 + 44 * ln]
     pts, nr = surf(c, [NECK_UP * cos(radians(a)) + X_ * side * sin(radians(a)) for a in angs], 0.010)
     sway = random.uniform(-0.03, 0.03)
     pts = [q + NECK_D * (sway * i / 4) + n * (0.014 * (i == 1) + 0.008 * (i == 0)) for i, (q, n) in enumerate(zip(pts, nr))]
     tube(P, pts, [(0.0030, 0.012), (0.0034, 0.015), (0.0032, 0.014), (0.0026, 0.010), (0.0012, 0.002)], 'hair', seg=4, normals=nr)
 for k in range(22):                                                       # 額毛
     a = radians(-38 + 76 * k / 21 + random.uniform(-4, 4))
-    ln = random.uniform(0.09, 0.17)
+    ln = random.uniform(0.15, 0.27) if YAN else random.uniform(0.09, 0.17)
     pts = []
     for i in range(5):
         q, n = surf(hp(-0.020 + ln * i / 4, 0.02), [HF * cos(a) + X_ * sin(a)], 0.008 + 0.004 * (k % 2))
@@ -296,11 +301,13 @@ if not SADDLED:
 
 else:
     exec(open(os.path.join(OUT_DIR, 'horse_barding.py'), encoding='utf-8').read())
+    if YAN:
+        exec(open(os.path.join(OUT_DIR, 'horse_yan.py'), encoding='utf-8').read())
 
 # ----------------------------------------------------------------------------
 # 骨架 / 動作
 # ----------------------------------------------------------------------------
-build_rig('HorseArmored' if ARMORED else 'HorseRiding' if RIDING else 'Horse')
+build_rig('HorseArmored' if ARMORED else 'HorseYan' if YAN else 'HorseRiding' if RIDING else 'Horse')
 core.arm.animation_data_create()
 
 
@@ -367,6 +374,8 @@ def shade_horse():
     shade('h_eye', var=0.0, nscale=10, bump=0.0, bscale=10, rvar=0.0)
     if SADDLED:
         shade_barding()
+    if YAN:
+        shade_yan_horse()
 
 
 if ARMORED:
@@ -375,6 +384,11 @@ if ARMORED:
         'Horse': (4096, ('Horse', 'Mane', 'Tail')),          # 馬身貼圖和 horse.gltf 共用
         'HorseArmor': (4096, ('Chamfron', 'Crinet', 'Peytral', 'Crupper')),
         'HorseSaddle': (2048, ('Tack', 'Saddle', 'Reins', 'WrapTail')),
+    }, heads=False)
+elif YAN:
+    set_atlas({
+        'HorseYan': (4096, ('Horse', 'Mane', 'Tail')),       # 深色馬身, 自己一張貼圖
+        'HorseYanTack': (2048, ('Tack', 'Saddle', 'Reins', 'WrapTail', 'YanTack', 'YanTailTie', 'YanPack', 'Stirrup')),
     }, heads=False)
 elif RIDING:
     set_atlas({
@@ -395,6 +409,8 @@ def hide_mane():
 if __name__ == '__main__':
     if ARMORED:
         finish('horse_armored', ('Mane',), [], export_heads=False, shade_extra=shade_horse, cached=('Horse',), pre_save=hide_mane)
+    elif YAN:
+        finish('horse_yan', (), [], export_heads=False, shade_extra=shade_horse)
     elif RIDING:
         finish('horse_riding', (), [], export_heads=False, shade_extra=shade_horse, cached=('Horse',))
     else:

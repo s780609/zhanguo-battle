@@ -4,11 +4,12 @@
 對位規則: 騎兵骨架的原點放到馬骨架的 saddle 骨頭上並跟著它轉; 馬的 rein 骨 (韁繩末端) 移到騎兵執韁那隻手的握點
           (重騎兵 prop.L; 胡服騎射左手拿弓, 用 prop.R; 開弓的動作 Ride_Aim_Bow 放開韁繩, rein 留在鞍前不動)。"""
 import bpy, os
-from mathutils import Matrix
+from mathutils import Matrix, Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HACT, RACT, FRAME = os.environ.get('HACT', 'Idle'), os.environ.get('RACT', 'Ride'), int(os.environ.get('FRAME', '1'))
-ZHAO = os.environ.get('TEAM') == 'zhao'
+TEAM = os.environ.get('TEAM', '')
+ZHAO = TEAM == 'zhao'
 bpy.ops.wm.read_factory_settings(use_empty=True)
 
 
@@ -34,7 +35,15 @@ def load(path, action, hide=(), face=None):
     return arm
 
 
-if ZHAO:
+if TEAM == 'yan':                                # 燕國北騎 + 燕馬 (有馬鐙: 把 stirrup.L/R 兩根骨頭轉向騎者的腳)
+    horse = load('renders/_full_horse_yan.glb', HACT)
+    rider = load('renders/_full_yan_beiqi.glb', RACT, face=os.environ.get('FACE', 'A'))
+    REIN_HAND = None if RACT == 'Ride_Aim_Bow' else 'prop.R'
+elif TEAM in ('jiang', 'weiqi'):                 # 主將 / 主將騎兵 + 騎乘戰馬
+    horse = load('renders/_full_horse_riding.glb', HACT)
+    rider = load('renders/_full_%s.glb' % ('zhu_jiang' if TEAM == 'jiang' else 'jiang_qibing'), RACT, face=os.environ.get('FACE', 'A'))
+    REIN_HAND = 'prop.L'
+elif ZHAO:
     horse = load('renders/_full_horse_riding.glb', HACT)
     rider = load('renders/_full_zhao_qishe.glb', RACT, face=os.environ.get('FACE', 'A'))
     REIN_HAND = None if RACT == 'Ride_Aim_Bow' else 'prop.R'
@@ -54,6 +63,27 @@ if REIN_HAND:
     M.translation = horse.matrix_world.inverted() @ hand
     rb.matrix = M
     bpy.context.view_layer.update()
-OUT = 'zhao_team.blend' if ZHAO else 'cavalry_team.blend'
+for sfx in ('.L', '.R'):                         # 馬鐙: 繞掛點轉並沿掛點到踏板的方向伸縮, 讓踏板對到騎者的腳底
+    pb = horse.pose.bones.get('stirrup' + sfx)
+    if pb is None:
+        continue
+    ob = bpy.data.objects['Stirrup' + sfx]
+    vs = [ob.matrix_world @ v.co for v in ob.data.vertices]
+    zmin = min(v.z for v in vs)
+    low = [v for v in vs if v.z < zmin + 0.012]
+    tread = horse.matrix_world.inverted() @ (sum(low, Vector()) / len(low))             # 踏板的位置 (glTF 的骨頭沒有長度, 由網格最低的一圈點取得)
+    fb = rider.pose.bones['foot' + sfx]
+    sole = horse.matrix_world.inverted() @ rider.matrix_world @ (fb.head.lerp(fb.tail, 0.30))
+    sole.z -= 0.085
+    h = pb.head.copy()
+    q = (tread - h).normalized().rotation_difference((sole - h).normalized())
+    k = (sole - h).length / (tread - h).length
+    ax = (sole - h).normalized()
+    S = Matrix.Scale(k, 4, ax)                                                       # 只沿鐙革的方向伸縮
+    pb.matrix = Matrix.Translation(h) @ S @ q.to_matrix().to_4x4() @ Matrix.Translation(-h) @ pb.matrix
+    bpy.context.view_layer.update()
+    for path in ('location', 'rotation_quaternion', 'scale'):                        # 動作裡每根骨頭都有關鍵格: 把這一格寫回去, 換影格重算時才不會被蓋掉
+        pb.keyframe_insert(path, frame=FRAME)
+OUT = {'yan': 'yan_team.blend', 'jiang': 'jiang_team.blend', 'weiqi': 'weiqi_team.blend', 'zhao': 'zhao_team.blend'}.get(TEAM, 'cavalry_team.blend')
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, OUT))
 print('saved', OUT)
