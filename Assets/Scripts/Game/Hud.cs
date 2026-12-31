@@ -190,9 +190,12 @@ namespace Zhanguo.Game
 
         private static void Visible(VisualElement e, bool on) => e.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
 
+        /// <summary>介面會把全形空格縮成半形，兩段字就黏在一起，所以換成固定寬度的空白。</summary>
+        private static string Wide(string text) => text?.Replace("　", "<space=0.6em>");
+
         private static Label Text(VisualElement parent, string text, float size, Font font)
         {
-            var l = Add(parent, new Label(text) { pickingMode = PickingMode.Ignore });
+            var l = Add(parent, new Label(Wide(text)) { pickingMode = PickingMode.Ignore });
             Font(l, font, size);
             l.style.flexShrink = 0;
             Margin(l, 0);
@@ -202,7 +205,7 @@ namespace Zhanguo.Game
 
         private Button Btn(VisualElement parent, string text, Action click)
         {
-            var b = Add(parent, new Button(click) { text = text, focusable = false });
+            var b = Add(parent, new Button(click) { text = Wide(text), focusable = false });
             Font(b, bold, 16);
             b.style.color = Pale;
             b.style.backgroundColor = Lacquer2;

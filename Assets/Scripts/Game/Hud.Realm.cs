@@ -214,7 +214,7 @@ namespace Zhanguo.Game
             Visible(hint, h != null);
             if (h != null)
             {
-                hint.text = h;
+                hint.text = Wide(h);
                 hint.style.translate = new Translate(point.Value.x + 18, point.Value.y + 14);
             }
             endSeason.text = game.Thinking ? (Era.Turn > 0 && Era.Turn <= Era.Realms.Count ? $"{Lords.Name(Era.Realms[Era.Turn - 1].Id)}正在行動" : "行動中") : "結束這一季";
@@ -250,7 +250,7 @@ namespace Zhanguo.Game
                 Place p = Atlas.Places[t.Place];
                 bool capital = p.Kind == PlaceKind.Capital, siege = Era.Besieged(t);
                 string bad = siege ? $"圍，糧 {t.Stores} 季" : t.Realm != Me ? null : Era.Shaky(t) ? "快叛變" : Era.Bandits(t) ? "盜賊" : null;
-                s.Box.text = bad == null ? t.Name : $"{t.Name}　{bad}";
+                s.Box.text = bad == null ? t.Name : Wide($"{t.Name}　{bad}");
                 Border(s.Box, 1, t.Place == game.PickedTown ? Color.white : bad != null ? Kit.Hex(0xff6a3a) : capital ? Gilt : Color.clear);
                 s.On = game.OnScreen(game.View.At(p.X, p.Z + 7), out s.At) && s.At.y > 50 && (d < 900 || capital || t.Realm == Me || siege);
                 float wide = 16 * s.Box.text.Length + 16;
@@ -282,7 +282,7 @@ namespace Zhanguo.Game
                 game.OnScreen(foot, out at);
                 Visible(l, on);
                 if (!on) continue;
-                l.text = $"{h.Troops.Sum(t => t.N) + h.Guard}{(h.Realm == Me && h.Supply < World.Thin ? Alarm("　缺糧") : "")}";
+                l.text = Wide($"{h.Troops.Sum(t => t.N) + h.Guard}{(h.Realm == Me && h.Supply < World.Thin ? Alarm("　缺糧") : "")}");
                 l.style.color = h.Realm == Me ? Gilt : Era.Hostile(Me, h.Realm) ? Kit.Hex(0xff9a7a) : Pale;
                 l.style.translate = Era.TownAt(h) != null ? new Translate(at.x + 14, at.y - 20) : new Translate(at.x - 12, at.y + 3);      // 在城裡時放旗子旁邊，不蓋住城名
             }
@@ -349,7 +349,7 @@ namespace Zhanguo.Game
         public void RealmRefresh()
         {
             if (game.Era == null) return;
-            crownText.text = $"{Lords.Name(Me)}　{Era.Date}";
+            crownText.text = Wide($"{Lords.Name(Me)}　{Era.Date}");
             foreach ((Button box, Func<string> say) in chips) box.text = say();
             purse.text = Era.Streak > 0 && !Era.Onward ? Tint($"霸業 {Era.Streak}／4 季") : "";
             Visible(note, false);
@@ -467,7 +467,7 @@ namespace Zhanguo.Game
             h.style.marginBottom = 8;
             var body = Add(sheetBox, new ScrollView(ScrollViewMode.Vertical));
             body.style.flexShrink = 1;
-            body.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+            Dress(body);
             VisualElement acts = Row(sheetBox);
             acts.style.justifyContent = Justify.Center;
             acts.style.marginTop = 12;
@@ -525,8 +525,14 @@ namespace Zhanguo.Game
 
         internal void ShowRealmKeys()
         {
-            VisualElement b = Form("操作說明", 600, ("關閉", CloseSheet));
-            Rows(b, RealmHow);
+            VisualElement two = Row(Form("操作說明", 1080, ("關閉", CloseSheet)));
+            for (int i = 0, half = (RealmHow.Length + 1) / 2; i < 2; i++)
+            {
+                VisualElement c = Quiet(two);
+                c.style.flexGrow = 1; c.style.flexBasis = 0;
+                c.style.marginRight = i == 0 ? 26 : 0;
+                Rows(c, RealmHow.Skip(i * half).Take(half));
+            }
         }
 
         private void ShowRealmMenu()
@@ -577,7 +583,7 @@ namespace Zhanguo.Game
             string[] all = Era.News.Where(n => n.Season >= Era.Season - 1).Select(n => n.Text).Reverse().ToArray(), names = Era.TownsOf(Me).Select(t => t.Name).Concat(Era.HeroesOf(Me).Select(h => h.Name)).Append(Lords.Name(Me)).ToArray();
             string[] news = all.Where(Ours).Take(4).Concat(all.Where(n => !Ours(n)).Take(3)).Take(5).ToArray();
             bool Ours(string n) => n.StartsWith("秋收") || names.Any(n.Contains);
-            if (Era.Asks.Count > 0) { AskDeal(news); return; }
+            if (Era.Asks.Count > 0) { RealmSay(null); AskDeal(news); return; }
             RealmSay(string.Join("\n", news.Prepend(Era.Date)));
         }
 

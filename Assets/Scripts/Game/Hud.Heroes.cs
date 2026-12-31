@@ -26,7 +26,7 @@ namespace Zhanguo.Game
         {
             var s = Add(parent, new ScrollView(ScrollViewMode.Vertical));
             s.style.flexShrink = 1;
-            s.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+            Dress(s);
             float was = scrolled.TryGetValue(id, out float y) ? y : 0;
             void Back(GeometryChangedEvent e)      // 第一次排好版面，才知道可以捲多長
             {
@@ -36,6 +36,32 @@ namespace Zhanguo.Game
             }
             s.contentContainer.RegisterCallback<GeometryChangedEvent>(Back);
             return s.contentContainer;
+        }
+
+        /// <summary>只能上下捲，捲軸換成漆色的細條，不用內建的白色那種。</summary>
+        private static void Dress(ScrollView s)
+        {
+            s.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+            Scroller bar = s.verticalScroller;
+            bar.style.width = 12;
+            bar.style.backgroundColor = Color.clear;
+            Border(bar, 0, Color.clear);
+            Visible(bar.lowButton, false);
+            Visible(bar.highButton, false);
+            bar.slider.style.marginTop = bar.slider.style.marginBottom = 0;      // 兩頭的箭頭拿掉了，軌道補滿
+            bar.slider.style.width = 12;
+            void Paint(string part, float left, float wide, Color c)
+            {
+                VisualElement e = bar.slider.Q(className: "unity-base-slider__" + part);
+                if (e == null) return;
+                e.style.left = left; e.style.width = wide; e.style.marginLeft = 0;
+                e.style.backgroundColor = c;
+                Border(e, 0, Color.clear);
+                Round(e, wide / 2);
+            }
+            Paint("tracker", 5, 4, Lacquer2);
+            Paint("dragger", 3, 8, Rim);
+            Paint("dragger-border", 3, 8, Color.clear);
         }
 
         private static string Skilled(Hero h) => string.Join("　", Hero.Skills.Select((n, i) => $"{n} {h.Skill[i]}"));

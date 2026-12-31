@@ -284,7 +284,7 @@ namespace Zhanguo.Game
                 c.Box.SetEnabled(MyTurn);
                 c.Box.style.opacity = no == null ? 1 : .55f;
                 c.Box.clicked += () => game.Did(Era.Hire(t.Place, one));
-                c.Box.RegisterCallback<PointerEnterEvent>(_ => tip.text = $"{Tint(Units.Types[one].Name)}　{(no == null ? "" : Alarm(no + "。"))}{Units.About[one]}　從城裡徵 {Army.UnitSize(one)} 戶，每季維護 {Era.KeepOf(Me, new Troop { Type = one, N = Army.UnitSize(one) })} 金。");
+                c.Box.RegisterCallback<PointerEnterEvent>(_ => tip.text = Wide($"{Tint(Units.Types[one].Name)}　{(no == null ? "" : Alarm(no + "。"))}{Units.About[one]}　從城裡徵 {Army.UnitSize(one)} 戶，每季維護 {Era.KeepOf(Me, new Troop { Type = one, N = Army.UnitSize(one) })} 金。"));
             }
             tip = Para(body, $"點一張就招一隊，下一季到。{(t.Coming.Count > 0 ? "等著編入：" + Count(t.Coming) + "。" : "")}", 14, 2);
             tip.style.minHeight = 58;
