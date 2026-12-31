@@ -399,9 +399,7 @@ namespace Zhanguo.Game
                 Card c = MakeCard(hire, look, type, Units.Types[type].Name, 58);
                 Margin(c.Box, 2);
                 c.Foot.text = $"{Army.CostOf(type)}";
-                c.Foot.style.color = no == null ? Gilt : Kit.Hex(0xff9a7a);
-                c.Bars(0, 0);
-                Visible(c.Corner, false);
+                if (no != null) c.Foot.style.color = Kit.Hex(0xff9a7a);
                 c.Box.SetEnabled(MyTurn);
                 c.Box.style.opacity = no == null ? 1 : .55f;
                 c.Box.clicked += () => game.Did(Era.Hire(t.Place, one));
@@ -435,8 +433,7 @@ namespace Zhanguo.Game
                 Card c = MakeCard(row, look, t.Type, Units.Types[t.Type].Name, 58);
                 Margin(c.Box, 2);
                 c.Foot.text = $"{t.N}";
-                c.Bars(0, t.N / (float)t.Full);
-                Visible(c.Corner, false);
+                c.Bars(-1, t.N / (float)t.Full);
                 c.Choose(sure == t.Id, false);
                 if (mine && MyTurn) c.Box.clicked += () => { sure = sure == one.Id ? -1 : one.Id; RealmRefresh(); };
             }
@@ -657,8 +654,7 @@ namespace Zhanguo.Game
                     Margin(k.Box, 2);
                     k.Box.pickingMode = PickingMode.Ignore;
                     k.Foot.text = $"{x.N}";
-                    k.Bars(0, x.N / (float)x.Full);
-                    Visible(k.Corner, false);
+                    k.Bars(-1, x.N / (float)x.Full);
                 }
             }
             double win = me == 0 ? Odds.Chance(c) : 1 - Odds.Chance(c);

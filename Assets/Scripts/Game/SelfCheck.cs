@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using UnityEngine;
@@ -124,6 +125,19 @@ namespace Zhanguo.Game
             }
             yield return Shot("12-skill");
             game.UseSkill(Abilities.Evade);
+            // 兵符：動搖裂開、快潰逃缺角、潰逃斷成兩截，士氣回來要補好。暫停著改數字，看完改回去
+            game.Paused = true;
+            List<Unit> hurt = game.Mine.Where(u => u.General == null).Skip(1).Take(3).ToList();
+            double[] spirit = hurt.Select(u => u.Morale).ToArray();
+            hurt[0].Morale = Pace.Waver - 4; hurt[1].Morale = Tally.Ruin - 4; hurt[2].Morale = 5; hurt[2].Rout = true;
+            game.Look(hurt[1].Cx, hurt[1].Cz - 10, 45, .3);
+            yield return new WaitForSecondsRealtime(.5f);
+            if (!hurt.Select(game.Hud.TallyOf).SequenceEqual(new[] { Tally.Cracked, Tally.Ruined, Tally.Snapped })) Fail("士氣掉了，牌沒有跟著破：" + string.Join("、", hurt.Select(game.Hud.TallyOf)));
+            yield return Shot("16-tally");
+            for (int i = 0; i < hurt.Count; i++) { hurt[i].Morale = spirit[i]; hurt[i].Rout = false; }
+            yield return new WaitForSecondsRealtime(.3f);
+            if (hurt.Any(u => game.Hud.TallyOf(u) != Tally.Whole)) Fail("士氣回來了，牌沒有補好");
+            game.Paused = false;
             // 跑步：從側面看一隊正在跑的短兵
             Unit runner = game.Mine.First(u => u.Type == "dao");
             game.Only(new[] { runner });

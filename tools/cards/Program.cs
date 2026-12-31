@@ -1,125 +1,143 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
-using System.IO.Compression;
 using System.Linq;
 using System.Threading.Tasks;
 using Zhanguo.Art;
 using Zhanguo.Core;
 
 /// <summary>
-/// 用遊戲裡的士兵模型算出部隊卡的肖像，畫上漆器風格的框和絹底，拼成一張圖 Assets/Resources/Art/cards.bytes（內容是 PNG）。
-/// 換了士兵模型就重跑一次：dotnet run -c Release --project tools/cards
+/// 用遊戲裡的士兵模型鑄部隊牌（兵符）：上面伏一隻錯金虎，下面是有合符齒的銅節，國色的漆底上浮著那個兵種。
+/// 每張有四種樣子：完整、裂開、快碎、斷成兩截。一國存一個檔 Assets/Resources/Art/tally-國名.bytes。
+/// 換了士兵模型就重跑一次，只會重算換過的那幾國：dotnet run -c Release --project tools/cards
+/// 改了牌的畫法要全部重算：後面加 -- --all；只想看圖：-- --png 資料夾 [國 [兵種,兵種]]
 /// </summary>
 internal static class Cards
 {
-    private const int W = CardSheet.Wide, H = CardSheet.High, Fine = 3;      // 每個像素取 3 × 3 點，邊才平滑
+    private const int W = CardSheet.Wide, H = CardSheet.High;
 
-    private struct Shot { public V3 At; public double Tall, Yaw, Pitch; }
-
-    /// <summary>鏡頭：看哪一點、畫面高幾公尺、從右前方幾度看。步兵取半身，車騎取全身的前半。</summary>
-    private static Shot Aim(string type)
+    /// <summary>每個兵種在牌上的樣子：鏡頭，和哪些零件要繞關節轉多少（弧度，負的往前倒），才看得清楚拿什麼兵器。</summary>
+    private static (Figurine.Shot, (int Part, double Turn)[]) Aim(string type, bool lead)
     {
-        UnitType t = Units.Types[type];
-        if (t.Big) return new Shot { At = new V3(.6, 1.35, 0), Tall = 4.6, Yaw = .62, Pitch = .16 };
-        if (t.Cav) return new Shot { At = new V3(.42, 1.78, 0), Tall = 2.15, Yaw = .62, Pitch = .06 };
-        return new Shot { At = new V3(.02, 1.36, 0), Tall = 1.28, Yaw = .5, Pitch = .05 };
+        Figurine.Shot On(double x, double y, double scale, double yaw, double pitch, double atX, double atY) => new Figurine.Shot { At = new V3(x, y, 0), Scale = scale, Yaw = yaw, Pitch = pitch, X = atX, Y = atY };
+        var still = new (int, double)[0];
+        if (lead) return (On(.35, 1.75, 62, .72, .04, 104, 166), new[] { (Part.ArmThrust, -.75) });
+        switch (type)
+        {
+            case "ji": return (On(.1, 1.42, 86, .62, .04, 102, 166), new[] { (Part.ArmThrust, -.98) });
+            case "dao": return (On(.2, 1.36, 92, .92, .04, 112, 168), new[] { (Part.ArmChop, .12) });
+            case "dun": return (On(.12, 1.32, 88, .7, .04, 109, 168), new[] { (Part.ArmChop, .05) });
+            case "xijia": case "jiji": return (On(.12, 1.36, 84, .7, .04, 107, 168), new[] { (Part.ArmChop, .05) });
+            case "ruishi": return (On(.2, 1.38, 90, .95, .04, 110, 168), new[] { (Part.ArmSweep, -.2) });
+            case "nu": case "jinnu": return (On(.2, 1.36, 94, .95, .04, 100, 168), still);
+            case "wuzu": return (On(.08, 1.33, 88, .5, .04, 106, 168), still);
+            case "qi": case "beidi": return (On(.35, 1.75, 62, .72, .04, 104, 166), new[] { (Part.ArmThrust, -.8) });
+            case "qishe": return (On(.3, 1.72, 64, .85, .04, 104, 166), still);
+            default: return (On(1.35, 1.35, 43, .78, .12, 100, 168), new[] { (Part.ArmThrust, -.7) });
+        }
     }
 
-    private static Pic Portrait(string type, string state, bool lead, Func<string, byte[]> read)
+    private static MeshData Pose(MeshData m, (int Part, double Turn)[] turns)
     {
-        MeshData m = ModelFile.Load(type, state, lead, read)[0][0];
-        Shot s = Aim(type);
-        int w = W * Fine, h = H * Fine;
-        // x 向前、z 向右手邊。鏡頭在右前方，朝人看
-        var to = new V3(Math.Cos(s.Pitch) * Math.Cos(s.Yaw), Math.Sin(s.Pitch), Math.Cos(s.Pitch) * Math.Sin(s.Yaw));
-        V3 right = V3.Cross(new V3(0, 1, 0), to).Normalized, up = V3.Cross(to, right);
-        double k = h / s.Tall, far = s.Tall * 3.2;
-        var depth = new double[w * h];
-        var color = new Rgb[w * h];
-        var solid = new bool[w * h];
-        Array.Fill(depth, double.NegativeInfinity);
-        (double X, double Y, double D) Flat(V3 p)
-        {
-            V3 q = p - s.At;
-            double d = V3.Dot(q, to), near = far / (far - d);      // 一點點透視
-            return (w / 2.0 + V3.Dot(q, right) * k * near, h * .5 - V3.Dot(q, up) * k * near, d);
-        }
-        V3 sun = (to * .7 + up * .75 - right * .75).Normalized, rim = (up * .35 + right * .95 - to * .35).Normalized;
-        for (int i = 0; i + 2 < m.P.Count; i += 3)
-        {
-            var a = Flat(m.P[i]); var b = Flat(m.P[i + 1]); var c = Flat(m.P[i + 2]);
-            double area = (b.X - a.X) * (c.Y - a.Y) - (b.Y - a.Y) * (c.X - a.X);
-            if (Math.Abs(area) < 1e-9) continue;
-            int x0 = Math.Max(0, (int)Math.Min(a.X, Math.Min(b.X, c.X))), x1 = Math.Min(w - 1, (int)Math.Max(a.X, Math.Max(b.X, c.X)) + 1);
-            int y0 = Math.Max(0, (int)Math.Min(a.Y, Math.Min(b.Y, c.Y))), y1 = Math.Min(h - 1, (int)Math.Max(a.Y, Math.Max(b.Y, c.Y)) + 1);
-            V3 n = m.N[i].Normalized;
-            if (V3.Dot(n, to) < -.02) continue;
-            double light = .5 + .16 * V3.Dot(n, up) + .78 * Math.Max(0, V3.Dot(n, sun)), edge = Math.Pow(Math.Max(0, V3.Dot(n, rim)), 2) * .4;
-            Rgb own = m.C[i], lit = new Rgb(own.R * (light * 1.04 + edge) + edge * .06, own.G * light + own.G * edge * .9 + edge * .05, own.B * (light * .95 + edge * .8) + edge * .03);
-            for (int y = y0; y <= y1; y++)
-                for (int x = x0; x <= x1; x++)
-                {
-                    double px = x + .5, py = y + .5, u = ((b.X - px) * (c.Y - py) - (b.Y - py) * (c.X - px)) / area, v = ((c.X - px) * (a.Y - py) - (c.Y - py) * (a.X - px)) / area, q = 1 - u - v;
-                    if (u < 0 || v < 0 || q < 0) continue;
-                    double d = a.D * u + b.D * v + c.D * q;
-                    int at = y * w + x;
-                    if (d <= depth[at]) continue;
-                    depth[at] = d; color[at] = lit; solid[at] = true;
-                }
-        }
-        // 隙縫、腋下這些被擋住的地方壓暗：和附近比起來越深越暗
-        var shade = new double[w * h];
-        int reach = Fine * 4;
-        for (int y = 0; y < h; y++)
-            for (int x = 0; x < w; x++)
+        foreach ((int part, double turn) in turns)
+            for (int i = 0; i < m.P.Count; i++)
             {
-                int at = y * w + x, hits = 0, all = 0;
-                if (!solid[at]) continue;
-                for (int j = 0; j < 12; j++)
-                {
-                    double t = j * Math.PI / 6, r = reach * (.4 + j % 3 * .5);
-                    int xx = x + (int)(Math.Cos(t) * r), yy = y + (int)(Math.Sin(t) * r);
-                    all++;
-                    if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
-                    double over = depth[yy * w + xx] - depth[at];
-                    if (over > s.Tall * .012 && over < s.Tall * .3) hits++;
-                }
-                shade[at] = 1 - .55 * hits / all;
+                if (m.Part[i] != part) continue;
+                V3 j = m.Joint[i].J; double c = Math.Cos(turn), n = Math.Sin(turn);
+                V3 On(V3 v) => new V3(v.X * c - v.Y * n, v.X * n + v.Y * c, v.Z);
+                m.P[i] = On(m.P[i] - j) + j; m.N[i] = On(m.N[i]);
             }
-        var pic = new Pic(W, H);
-        for (int y = 0; y < H; y++)
-            for (int x = 0; x < W; x++)
-            {
-                double r = 0, g = 0, b = 0, n = 0;
-                for (int j = 0; j < Fine * Fine; j++)
-                {
-                    int at = (y * Fine + j / Fine) * w + x * Fine + j % Fine;
-                    if (!solid[at]) continue;
-                    r += Math.Min(1, color[at].R * shade[at]); g += Math.Min(1, color[at].G * shade[at]); b += Math.Min(1, color[at].B * shade[at]); n++;
-                }
-                if (n > 0) pic.Set(x, y, new Rgb(r / n, g / n, b / n), n / (Fine * Fine));
-            }
-        return pic;
+        return m;
+    }
+
+    /// <summary>牌面填的漆：國色壓暗，金色的人才跳得出來。</summary>
+    private static Rgb Lacquer(string state) => new Rgb(state switch { "zhao" => 0x5e3208, "han" => 0x1f565c, "qin" => 0x2a2c40, "wei" => 0x86190f, "chu" => 0x125a36, "qi" => 0x3b3596, _ => 0x154f82 });
+
+    private static Relief Blank(bool lead)
+    {
+        var r = new Relief(W, H);
+        Plate.Put(r);
+        Tiger.Put(r, 12, 95, .845, 5, lead);
+        return r;
+    }
+
+    /// <summary>一張牌的四種樣子。seed 決定裂在哪裡，同一國每張都不一樣。</summary>
+    private static Pic[] Cast(Relief blank, string state, string type, int seed, Func<string, byte[]> read)
+    {
+        bool lead = type == CardSheet.General;
+        string kind = lead ? "qi" : type;
+        (Figurine.Shot shot, (int, double)[] turns) = Aim(kind, lead);
+        Relief r = blank.Copy(Lacquer(state));
+        Figurine.Put(r, Pose(ModelFile.Load(kind, state, lead, read)[0][0], turns), shot, (x, y) => Relief.Smooth(-.5, .8, -Plate.Field(x, y) - 1.2), 1.5, 9);
+        Relief cracked = r.Copy(), ruined = r.Copy();
+        Ruin.Damage(cracked, 1, seed);
+        Ruin.Damage(ruined, 2, seed);
+        return new[] { r.Light(), cracked.Light(), ruined.Light(.94), Ruin.Snap(ruined, seed).Light(.86) };
     }
 
     private static void Main(string[] args)
     {
-        string root = args.Length > 0 ? args[0] : ".", art = Path.Combine(root, "Assets/Resources/Art");
+        var watch = Stopwatch.StartNew();
+        string root = ".", art = Path.Combine(root, "Assets/Resources/Art");
         byte[] Read(string name) { string p = Path.Combine(art, name + ".bytes"); return File.Exists(p) ? File.ReadAllBytes(p) : null; }
-        var sheet = new Pic(CardSheet.Size, CardSheet.Size);
-        var jobs = new List<Action>();
-        foreach (string state in States.Order)
-            foreach (string type in Army.Roster(state).Append(CardSheet.General))
+        int show = Array.IndexOf(args, "--png");
+        bool all = args.Contains("--all") || show >= 0;
+        var stamp = States.Order.ToDictionary(s => s, s => CardSheet.Stamp(s, Read));
+        string[] states = States.Order.Where(s => all || !(Read(CardSheet.File(s)) is { } old) || CardSheet.StampOf(old) != stamp[s]).ToArray();
+        if (show >= 0 && args.Length > show + 2) states = args[show + 2].Split(',');
+        if (states.Length == 0) { Console.WriteLine("士兵模型都沒換過，不用重算。"); return; }
+
+        Relief plain = null, gilt = null;
+        Parallel.Invoke(() => plain = Blank(false), () => gilt = Blank(true));
+        var jobs = (from s in states from t in Army.Roster(s).Append(CardSheet.General) where show < 0 || args.Length <= show + 3 || args[show + 3].Split(',').Contains(t) select (State: s, Type: t)).ToArray();
+        var done = new Dictionary<(string, string), Pic[]>();
+        Parallel.ForEach(jobs, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount) }, j =>
+        {
+            int seed = j.Type == CardSheet.General ? 0 : Array.IndexOf(Army.Roster(j.State), j.Type) + 1;
+            Pic[] four = Cast(j.Type == CardSheet.General ? gilt : plain, j.State, j.Type, seed, Read);
+            lock (done) done[j] = four;
+        });
+        if (show >= 0)
+        {
+            Directory.CreateDirectory(args[show + 1]);
+            foreach (var d in done) for (int i = 0; i < 4; i++) File.WriteAllBytes(Path.Combine(args[show + 1], $"{d.Key.Item1}-{d.Key.Item2}-{i}.png"), d.Value[i].Png());
+            Console.WriteLine($"{done.Count} 張，{watch.ElapsedMilliseconds} ms");
+            return;
+        }
+        foreach (string s in states)
+        {
+            var sheet = new byte[CardSheet.SizeX * CardSheet.SizeY * 4];
+            foreach (string t in Army.Roster(s).Append(CardSheet.General))
+                for (int crack = 0; crack < CardSheet.Down; crack++)
+                {
+                    byte[] one = done[(s, t)][crack].Rgba();
+                    (int x, int y) = CardSheet.Cell(s, t, crack);
+                    for (int row = 0; row < H; row++) Array.Copy(one, row * W * 4, sheet, ((y + row) * CardSheet.SizeX + x) * 4, W * 4);
+                }
+            var raw = new byte[CardSheet.Bytes];
+            for (int l = 0, at = 0, w = CardSheet.SizeX, h = CardSheet.SizeY; l < CardSheet.Levels; l++, w /= 2, h /= 2)
             {
-                string s = state, t = type;
-                jobs.Add(() => sheet.Paste(Portrait(t == CardSheet.General ? "qi" : t, s, t == CardSheet.General, Read), CardSheet.Portrait(s, t)));
+                at += Dxt.Encode(sheet, w, h, raw, at);
+                sheet = Dxt.Half(sheet, w, h);
             }
-        jobs.Add(() => sheet.Paste(Lacquer.Silk(W, H), CardSheet.Silk));
-        jobs.Add(() => sheet.Paste(Lacquer.Frame(W, H, false), CardSheet.Frame));
-        jobs.Add(() => sheet.Paste(Lacquer.Frame(W, H, true), CardSheet.Chosen));
-        Parallel.ForEach(jobs, new ParallelOptions { MaxDegreeOfParallelism = 3 }, j => j());
-        File.WriteAllBytes(Path.Combine(art, "cards.bytes"), sheet.Png(("models", CardSheet.Stamp(Read))));
-        Console.WriteLine($"{jobs.Count} 張，{new FileInfo(Path.Combine(art, "cards.bytes")).Length / 1024} KB");
+            byte[] file = CardSheet.Pack(raw, stamp[s]);
+            File.WriteAllBytes(Path.Combine(art, CardSheet.File(s) + ".bytes"), file);
+            Console.WriteLine($"{s} {file.Length / 1024} KB");
+        }
+        File.WriteAllBytes(Path.Combine(art, CardSheet.Glow + ".bytes"), Glow(plain));
+        Console.WriteLine($"{watch.ElapsedMilliseconds} ms");
+    }
+
+    /// <summary>牌的外形糊開成一圈光。</summary>
+    private static byte[] Glow(Relief r)
+    {
+        const int e = CardSheet.GlowEdge, w = W + 2 * e, h = H + 2 * e, gw = CardSheet.GlowWide, gh = CardSheet.GlowHigh;
+        var a = new float[w * h];
+        for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) a[(y + e) * w + x + e] = r.A[(y * Relief.Fine + 1) * r.Nw + x * Relief.Fine + 1];
+        float[] near = Relief.Blur(a, w, h, 4), far = Relief.Blur(a, w, h, 11);
+        var o = new byte[gw * gh];
+        for (int y = 0; y < gh; y++) for (int x = 0; x < gw; x++) { int i = y * 2 * w + x * 2; o[y * gw + x] = (byte)(255 * Math.Min(1, near[i] * .75 + far[i] * .75)); }
+        return o;
     }
 }
