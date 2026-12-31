@@ -101,12 +101,12 @@ namespace Zhanguo.Core
             return (M.Clamp(g.X, b.X0 + rx, b.X1 - rx) - g.X, M.Clamp(g.Z, b.Z0 + rz, b.Z1 - rz) - g.Z);
         }
 
-        /// <summary>這個落點在界內，又沒有疊到 there 裡的隊伍。</summary>
-        private static bool Clear(Battle w, Unit u, Goal g, List<(Unit U, Goal G)> there)
+        /// <summary>這個落點在界內，又沒有疊到 there 裡的隊伍。離別的隊伍留一公尺，同一批（us）的可以並肩貼著。</summary>
+        private static bool Clear(Battle w, Unit u, Goal g, List<Unit> us, List<(Unit U, Goal G)> there)
         {
             (double ix, double iz) = Inward(w, u, g);
             if (Math.Abs(ix) + Math.Abs(iz) > .01) return false;
-            foreach ((Unit v, Goal at) in there) if (Battle.Overlap(u, g, v, at, 1, out _, out _, out double deep) && deep >= .05) return false;
+            foreach ((Unit v, Goal at) in there) if (Battle.Overlap(u, g, v, at, us.Contains(v) ? 0 : 1, out _, out _, out double deep) && deep >= .05) return false;
             return true;
         }
 
@@ -122,13 +122,13 @@ namespace Zhanguo.Core
             {
                 for (int i = 0; i < us.Count; i++)
                 {
-                    if (!Clear(w, us[i], to[i], there)) to[i] = Near(w, us, to, new[] { i }, from[i], there);
+                    if (!Clear(w, us[i], to[i], us, there)) to[i] = Near(w, us, to, new[] { i }, from[i], there);
                     there.Add((us[i], to[i]));
                 }
                 return;
             }
             var every = Enumerable.Range(0, us.Count).ToArray();
-            if (us.Count == 0 || every.All(i => Clear(w, us[i], to[i], there))) return;
+            if (us.Count == 0 || every.All(i => Clear(w, us[i], to[i], us, there))) return;
             Array.Copy(from, to, to.Length);
             Goal g = Near(w, us, to, every, to[0], there);
             double mx = g.X - to[0].X, mz = g.Z - to[0].Z;
@@ -146,7 +146,7 @@ namespace Zhanguo.Core
                 {
                     double at = want.A + Math.PI + Math.PI * 2 / n * ((k + 1) / 2) * (k % 2 == 0 ? 1 : -1), x = want.X + M.Cos(at) * r, z = want.Z + M.Sin(at) * r;
                     if (r > 0 && w.Map.Deep(x, z) > .3) continue;
-                    if (which.All(i => Clear(w, us[i], new Goal(to[i].X - head.X + x, to[i].Z - head.Z + z, to[i].A), there))) return new Goal(x, z, head.A);
+                    if (which.All(i => Clear(w, us[i], new Goal(to[i].X - head.X + x, to[i].Z - head.Z + z, to[i].A), us, there))) return new Goal(x, z, head.A);
                 }
             }
             return want;

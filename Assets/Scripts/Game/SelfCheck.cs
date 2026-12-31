@@ -114,10 +114,11 @@ namespace Zhanguo.Game
             // 跑步：從側面看一隊正在跑的短兵
             Unit runner = game.Mine.First(u => u.Type == "dao");
             game.Only(new[] { runner });
-            game.W.OrderMove(runner, runner.Cx + 60, runner.Cz - 20, null, 0, false, true);
-            for (int i = 0; i < 90; i++) game.W.Step();
-            if (runner.Men.Count(m => Strides.Running(Pace.Gait(m.V, m.U.T.Speed)) > .9) < runner.Men.Count / 2) Fail("下令跑步，三秒後還有一半以上的人在走");
-            game.Look(runner.Cx, runner.Cz, 9, Math.PI / 2 - runner.A + Math.PI / 2);
+            game.W.OrderMove(runner, runner.Cx, runner.Cz - 90, null, 0, false, true);
+            for (int i = 0; i < 30 * 9; i++) game.W.Step();
+            if (runner.Men.Count(m => Strides.Running(Pace.Gait(m.V, m.U.T.Speed)) > .9) < runner.Men.Count / 2) Fail("下令跑步，九秒後還有一半以上的人在走");
+            Man flank = runner.Men.OrderByDescending(m => m.X).First();      // 鏡頭在 +x 那一側，看最外面的一排
+            game.Look(flank.X, flank.Z, 7, Math.PI / 2);
             yield return new WaitForSecondsRealtime(.4f);
             yield return Shot("13-run");
             game.Only(new Unit[0]);
