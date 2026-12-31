@@ -151,14 +151,13 @@ namespace Zhanguo.Game
             if (s.Map.Id == "maling") s.Todo.Enqueue(() => Sign(s));
         }
 
-        /// <summary>白樹上的字：龐涓死于此樹之下。</summary>
+        /// <summary>白樹上的字。</summary>
         private void Sign(Stage stage)
         {
             const int w = 64, h = 512;
-            const string text = "龐涓死于此樹之下";
             var px = new Color32[w * h];
             for (int i = 0; i < px.Length; i++) px[i] = Kit.Hex(0xefe3c8);
-            for (int i = 0; i < text.Length; i++) Kit.DrawGlyph(px, w, h, text[i], 32, h - 34 - i * 63, 50, Kit.Hex(0x2a1512));
+            for (int i = 0; i < Kit.Sign.Length; i++) Kit.DrawSign(px, w, h, i, 32, h - 34 - i * 63, 50, Kit.Hex(0x2a1512));
             Texture2D tex = Kit.Paint(w, h, px);
             var m = new Material(cloth) { mainTexture = tex };
             m.SetColor("_Glow", Color.black);

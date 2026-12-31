@@ -9,11 +9,13 @@ namespace Zhanguo.Game
     /// <summary>從 Resources 載入的材質、字型和圖。材質由 Assets/Editor/ProjectSetup.cs 產生。</summary>
     internal static class Kit
     {
-        /// <summary>旗上和白樹上的字，順序和 glyphs.bytes 相同（tools/build_font.py）。</summary>
-        public const string Glyphs = "秦楚齊燕趙魏韓白項田樂李吳暴龐涓死于此樹之下商景孔裨周宋衛魯中義越蜀巴";
-        public const int GlyphSize = 96;
+        /// <summary>軍旗上的字，順序和 glyphs.bytes 相同（tools/build_text.py）。</summary>
+        public const string Glyphs = "秦楚齊燕趙魏韓白項田樂李吳暴龐商景孔裨周宋衛魯中義越蜀巴";
+        /// <summary>馬陵白樹上的字，順序和 sign.bytes 相同。</summary>
+        public const string Sign = "龐涓死于此樹之下";
+        private const int GlyphSize = 128, SignSize = 96;
 
-        private static byte[] glyphs;
+        private static byte[] sign;
 
         public static Material Load(string name)
         {
@@ -30,22 +32,20 @@ namespace Zhanguo.Game
 
         public static Color Of(Rgb c) => new Color((float)c.R, (float)c.G, (float)c.B);
 
-        /// <summary>把一個字畫到像素陣列上；cx、cy 是字中心（y 由下往上），em 是字級。</summary>
-        public static void DrawGlyph(Color32[] px, int w, int h, char ch, float cx, float cy, float em, Color32 ink)
+        /// <summary>把 Sign 的第幾個字畫到像素陣列上；cx、cy 是字中心（y 由下往上），em 是字級。</summary>
+        public static void DrawSign(Color32[] px, int w, int h, int at, float cx, float cy, float em, Color32 ink)
         {
-            if (glyphs == null) glyphs = Resources.Load<TextAsset>("Art/glyphs").bytes;
-            int at = Glyphs.IndexOf(ch);
-            if (at < 0) return;
-            float scale = GlyphSize / em;      // 圖裡的字級就是整格
+            if (sign == null) sign = Resources.Load<TextAsset>("Art/sign").bytes;
+            float scale = SignSize / em;      // 圖裡的字級就是整格
             int x0 = Mathf.Max(0, (int)(cx - em / 2)), x1 = Mathf.Min(w, Mathf.CeilToInt(cx + em / 2)), y0 = Mathf.Max(0, (int)(cy - em / 2)), y1 = Mathf.Min(h, Mathf.CeilToInt(cy + em / 2));
             for (int y = y0; y < y1; y++)
                 for (int x = x0; x < x1; x++)
                 {
-                    float u = (x + .5f - cx) * scale + GlyphSize / 2f - .5f, v = (cy - y - .5f) * scale + GlyphSize / 2f - .5f;
+                    float u = (x + .5f - cx) * scale + SignSize / 2f - .5f, v = (cy - y - .5f) * scale + SignSize / 2f - .5f;
                     int i = (int)u, j = (int)v;
-                    if (i < 0 || j < 0 || i >= GlyphSize - 1 || j >= GlyphSize - 1) continue;
-                    int o = at * GlyphSize * GlyphSize + j * GlyphSize + i;
-                    float a = Mathf.Lerp(Mathf.Lerp(glyphs[o], glyphs[o + 1], u - i), Mathf.Lerp(glyphs[o + GlyphSize], glyphs[o + GlyphSize + 1], u - i), v - j) / 255f;
+                    if (i < 0 || j < 0 || i >= SignSize - 1 || j >= SignSize - 1) continue;
+                    int o = at * SignSize * SignSize + j * SignSize + i;
+                    float a = Mathf.Lerp(Mathf.Lerp(sign[o], sign[o + 1], u - i), Mathf.Lerp(sign[o + SignSize], sign[o + SignSize + 1], u - i), v - j) / 255f;
                     px[y * w + x] = Color32.Lerp(px[y * w + x], ink, a);
                 }
         }

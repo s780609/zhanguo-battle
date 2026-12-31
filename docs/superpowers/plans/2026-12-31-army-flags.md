@@ -51,7 +51,7 @@
 **Interfaces:**
 - Produces: `emblems.bytes`：8 張 256×256 灰階，由下往上；0 到 6 依 `Emblem` 的順序，7 是一個雲紋（上下相接）。`glyphs.bytes`：`Kit.Glyphs` 每字 128×128，由下往上，字的外框置中，整格是字級的 1.12 倍。`sign.bytes`：`Kit.Sign`（「龐涓死于此樹之下」）每字 96×96，由上往下，和原本一樣。
 
-- [ ] **Step 1: 寫測試** `FlagTests.The_marks_are_drawn_with_a_clear_edge`：長度剛好 8×256×256；0 到 6 每張上墨的面積占 .12 到 .6、最外圈 4 點是空的、任兩張差異大於 .1；第 7 張最上和最下一列都是空的。`The_brush_characters_are_drawn_with_a_clear_edge`：`glyphs.bytes` 長度是 128×128 的倍數，每格上墨 .06 到 .5，最外圈 1 點是空的。
+- [ ] **Step 1: 寫測試** `FlagTests.The_marks_are_drawn_with_a_clear_edge`：長度剛好 8×256×256；0 到 6 每張上墨的面積占 .08 到 .6、最外圈 4 點是空的、任兩張差異大於 .1；第 7 張最上和最下一列都是空的。`The_brush_characters_are_drawn_with_a_clear_edge`：`glyphs.bytes` 長度是 128×128 的倍數，每格上墨 .1 到 .4（筆畫多的「龐」不能糊成一團），最外圈 1 點是空的。
 - [ ] **Step 2: 跑，要失敗**（沒有 `emblems.bytes`；`glyphs.bytes` 的格子大小不對）：`dotnet test Tests/Core.Tests --filter FlagTests`
 - [ ] **Step 3: 寫 `build_flags.py`**：筆畫照給使用者看過的圖，每點 (x, y, 半寬)，曲線通過每一點。
 - [ ] **Step 4: 改 `build_text.py` 和 `Kit.cs`**：字型 `yujiboku/YujiBoku-Regular.ttf`，缺的字用 `lxgwwenkaitc/LXGWWenKaiTC-Bold.ttf` 加粗；`Kit.Glyphs` 拿掉只有白樹用的字，新增 `Kit.Sign`、`SignSize = 96`；`--check` 兩個檔都查。
