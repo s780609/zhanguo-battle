@@ -173,7 +173,7 @@ namespace Zhanguo.Core.Campaign
             Pact p = Tie(vassal, lord);
             p.Signed[(int)Treaty.Pass] = p.Signed[(int)Treaty.Ally] = false;      // 主從的約已經包含這兩樣
             p.Vassal = vassal; p.Made = Season;
-            Tell($"{Lords.Name(vassal)}向{Lords.Name(lord)}稱臣");
+            Mark($"{Lords.Name(vassal)}向{Lords.Name(lord)}稱臣");
             return null;
         }
 
@@ -347,7 +347,7 @@ namespace Zhanguo.Core.Campaign
             Son = realm; SonAt = Season;
             Of(realm).Gold += Tripods;
             foreach (Realm r in Realms) if (!r.Dead && !r.Minor && r.Id != realm) Nudge(r.Id, realm, -25);
-            Tell($"{Lords.Name(realm)}滅周，取走九鼎，得 {Tripods} 金。各國都不服");
+            Mark($"{Lords.Name(realm)}滅周，取走九鼎，得 {Tripods} 金。各國都不服");
         }
 
         /// <summary>這一筆邦交說得通：有約的是兩個還在、沒在打仗的大國，臣服的是其中一國，而且一國最多一個宗主、宗主自己不是臣國。存檔讀進來時檢查。</summary>

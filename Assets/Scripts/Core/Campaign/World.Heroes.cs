@@ -294,6 +294,7 @@ namespace Zhanguo.Core.Campaign
         {
             if (h == null) return;
             h.Merit += merit;
+            Shine(h);
             while (h.Level < Hero.Top && h.Merit >= Need(h.Level))
             {
                 h.Level++; h.Spare++;

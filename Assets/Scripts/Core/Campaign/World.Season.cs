@@ -29,6 +29,7 @@ namespace Zhanguo.Core.Campaign
             if (Season % 4 == 0) { Wither(); Desert(); Arrive(); Welcome(); }
             foreach (Host h in Hosts.ToArray()) Rest(h);
             Reign();
+            if (Season % 4 == 0) Chronicle();
         }
 
         private void Sieges()

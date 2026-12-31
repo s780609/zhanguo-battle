@@ -13,7 +13,7 @@ namespace Zhanguo.Core.Campaign
     public static class SaveFile
     {
         private const string Head = "ZHANGUO ";
-        private const int Version = 4;
+        private const int Version = 5;
 
         private static string N(double v) => v.ToString("R", CultureInfo.InvariantCulture);
         private static string S(string s) => string.IsNullOrEmpty(s) ? "-" : s;
@@ -25,7 +25,7 @@ namespace Zhanguo.Core.Campaign
             void Line(params object[] a) => s.Append(string.Join(" ", a)).Append('\n');
             void Troops(string kind, List<Troop> list) { foreach (Troop t in list) Line(kind, t.Id, t.Type, t.N); }
             Line(Head + Version);
-            Line("game", w.Season, w.NextId, w.Turn, w.Streak, S(w.Player), B(w.Onward), (int)w.Skill, w.Stage, w.Made, S(w.Son), w.SonAt, S(w.Feared));
+            Line("game", w.Season, w.NextId, w.Turn, w.Streak, S(w.Player), B(w.Onward), (int)w.Skill, w.Stage, w.Made, S(w.Son), w.SonAt, S(w.Feared), w.Won, w.Lost, w.Took, w.Gave, S(w.Star), w.StarMerit);
             Line("luck", w.Luck.State);
             foreach (Realm r in w.Realms) Line("realm", r.Id, r.Gold, r.Grain, r.Tax, B(r.Minor), B(r.Dead), B(r.Broke), B(r.Hungry), r.Trust, r.Away, r.Done, r.Law, r.LawDue, S(r.Prey));
             foreach (Hero h in w.Heroes)
@@ -54,6 +54,8 @@ namespace Zhanguo.Core.Campaign
             }
             foreach (Clash c in w.Pending) Line("clash", (int)c.Kind, c.Host, c.Foe, c.Town, c.Cell);
             foreach ((int season, string text) in w.News) Line("news", season, text);
+            foreach (Year y in w.Years) Line("year", y.Season, string.Join(" ", y.Towns));
+            foreach ((int season, string text) in w.Epic) Line("epic", season, text);
             Line("END");
             return s.ToString();
         }
@@ -92,6 +94,7 @@ namespace Zhanguo.Core.Campaign
                         w.Season = I(1, 0, 100000); w.NextId = I(2, 1); w.Turn = I(3, 0, Atlas.Start350.Count + 2);      // 各國加叛民；再多一是輪完最後一國、還沒換季
                         w.Streak = I(4, 0); w.Player = f[5] == "-" ? "" : Lord(5); w.Onward = Yes(6); w.Skill = (Skill)I(7, 0, 2); w.Stage = I(8, 0); w.Made = version > 2 ? I(9, 0) : w.Season * 7 + w.NextId % 97;
                         if (version > 3) { w.Son = Great(10); w.SonAt = I(11, 0, 200000); w.Feared = Great(12); }
+                        if (version > 4) { w.Won = I(13, 0); w.Lost = I(14, 0); w.Took = I(15, 0); w.Gave = I(16, 0); w.Star = f[17] == "-" ? null : f[17]; w.StarMerit = I(18, 0, 1000000); }
                         break;
                     case "offer": w.Asks.Add(new Deal { From = Lord(1), To = w.Player, Both = { new Term { Kind = Good.Truce } } }); break;      // 第三階段以前只有提議停戰
                     case "union": Must(w.Union == null); w.Union = new League { Target = Great(1), Since = I(2, 0, 200000), Calm = I(3, 0, World.Calmed) }; for (int i = 4; i < f.Length; i++) w.Union.Members.Add(Great(i)); break;
@@ -155,6 +158,12 @@ namespace Zhanguo.Core.Campaign
                     case "call": w.Calls.Add(new Call { Who = Great(1), Foe = Great(2), For = Great(3), Until = I(4, 0, 200000) }); break;
                     case "clash": w.Pending.Add(new Clash { Kind = (ClashKind)I(1, 0, 3), Host = I(2), Foe = I(3), Town = I(4, -1, 39), Cell = Ground(5) }); break;
                     case "news": w.News.Add((I(1, 0), line.Substring(6 + f[1].Length))); break;
+                    case "epic": w.Epic.Add((I(1, 0, w.Season), line.Substring(6 + f[1].Length))); break;
+                    case "year":
+                        Must(f.Length == States.Order.Length + 3);
+                        w.Years.Add(new Year { Season = I(1, w.Years.Count == 0 ? 0 : w.Years[w.Years.Count - 1].Season + 1, w.Season), Towns = Enumerable.Range(2, f.Length - 2).Select(i => I(i, 0)).ToArray() });
+                        Must(w.Years[w.Years.Count - 1].Towns.Sum() == Atlas.Places.Count(p => p.Town));
+                        break;
                     default: throw new FormatException();
                 }
             }
@@ -164,6 +173,7 @@ namespace Zhanguo.Core.Campaign
                 foreach (Town t in w.Towns) t.Mood = (int)M.Clamp(w.Goal(t), 35, 60);      // 舊檔沒有民心，不要一讀進來就叛變
             }
             if (version < 3) w.Enlist(led);
+            if (version < 5) w.Reopen();
             // 每一塊都要在，而且互相對得起來
             Must(w.Luck != null && w.Realms.Count == Atlas.Start350.Count + 1 && w.Realms.Select(r => r.Id).Distinct().Count() == w.Realms.Count && w.Towns.Count == Atlas.Places.Count(p => p.Town));
             foreach (Town t in w.Towns)
@@ -181,6 +191,7 @@ namespace Zhanguo.Core.Campaign
             foreach (Pact p in w.Pacts) Must(w.Fits(p));
             Must(w.Union == null || w.Union.Target != null && w.Union.Members.All(m => m != null) && w.Fits(w.Union));
             Must(w.Feared == null || !w.Of(w.Feared).Dead);
+            Must(w.Years.Count > 0 && w.Years.Count <= World.MostYears && w.Epic.Count <= World.MostEpics && w.Star == null == (w.StarMerit == 0));
             foreach (Call c in w.Calls) Must(c.Who != null && c.Foe != null && c.For != null && c.Who != c.Foe && c.Foe != c.For && c.For != c.Who);
             return w;
         }

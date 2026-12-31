@@ -62,7 +62,7 @@ namespace Zhanguo.Core.Campaign
             {
                 Feared = rank[0].Who;
                 foreach (var x in rank.Skip(1)) Nudge(x.Who, Feared, -20);
-                Tell($"{Lords.Name(Feared)}一國獨大，各國都有戒心");
+                Mark($"{Lords.Name(Feared)}一國獨大，各國都有戒心");
             }
             if (Union == null) return;
             Union.Calm = Feared == Union.Target ? 0 : Union.Calm + 1;
@@ -116,7 +116,7 @@ namespace Zhanguo.Core.Campaign
             Union = new League { Target = Feared, Since = Season };
             Enlist(by);
             foreach (string r in with) Enlist(r);
-            Tell($"{string.Join("、", Union.Members.Select(Lords.Name))}合縱，聯手對付{Lords.Name(Feared)}");
+            Mark($"{string.Join("、", Union.Members.Select(Lords.Name))}合縱，聯手對付{Lords.Name(Feared)}");
         }
 
         /// <summary>加入合縱：和裡面的國家本來在打的仗都停下來。</summary>

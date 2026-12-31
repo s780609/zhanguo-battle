@@ -1,0 +1,647 @@
+ZHANGUO 4
+game 75 600 0 0 zhao 0 1 0 354 - 0 qi
+luck 5246227934200294414
+realm qin 19 923 0 0 0 0 0 100 0 72 0 67 -
+realm wei 0 0 2 0 1 1 1 70 0 0 0 0 -
+realm han 370 170 1 0 0 0 0 100 0 2048 0 0 -
+realm zhao 245 288 1 0 0 0 0 100 0 128 0 0 -
+realm qi 3862 1002 1 0 0 0 0 100 0 6316 8 77 -
+realm yan 917 1012 1 0 0 0 0 100 0 394 6 76 -
+realm chu 1131 1209 1 0 0 0 0 100 0 1162 0 75 -
+realm zhou 4800 0 1 1 0 0 0 70 0 0 0 0 -
+realm wey 4800 0 1 1 0 0 0 70 0 0 0 0 -
+realm lu 4800 0 1 1 0 0 0 70 0 0 0 0 -
+realm song 4800 0 1 1 0 0 0 70 0 0 0 0 -
+realm zhongshan 4800 0 1 1 0 0 0 70 0 0 0 0 -
+realm yue 4800 0 1 1 0 0 0 70 0 0 0 0 -
+realm yiqu 4236 0 1 1 0 0 0 70 0 0 0 0 -
+realm shu 5160 0 1 1 0 0 0 70 0 0 0 0 -
+realm ba 4800 0 1 1 0 0 0 70 0 0 0 0 -
+realm rebel 0 0 1 1 1 0 0 70 0 0 0 0 -
+hero 商鞅 wey qin 79 51 86 94 3 -160 332 2 0 70 -1 -1 -1 - 0 -99 -99 -99 - -1 - 0
+hero 景監 qin qin 26 30 62 70 0 -184 375 2 0 85 -1 -1 -1 - 0 -99 -99 -99 - -1 - 0
+hero 杜摯 qin - 30 26 56 60 0 -200 0 0 0 70 -1 -1 -1 - 72 -99 -99 -99 zhao -1 - 0
+hero 公孫賈 qin - 26 24 58 58 8 -180 0 0 0 70 -1 -1 -1 - 72 -99 -99 -99 qin -1 - 0
+hero 龍賈 wei qi 72 60 54 55 1 -168 182 1 0 54 -1 -1 -1 - 73 73 73 73 - -1 - 0
+hero 白圭 zhou han 24 20 80 96 9 -160 370 2 0 61 -1 -1 -1 - 23 23 -99 23 - -1 - 0
+hero 公子卬 wei qi 60 61 38 60 4 -136 133 1 0 54 -1 -1 -1 - 73 72 72 72 - -1 - 0
+hero 韓明 han han 73 60 56 46 1 -180 118 1 0 73 -1 -1 -1 - 7 -99 -99 -99 - -1 - 0
+hero 許息 han han 34 30 64 72 0 -160 305 2 0 76 -1 -1 -1 - 65 -99 -99 -99 - -1 - 0
+hero 趙澹 zhao zhao 70 68 52 42 1 -152 83 0 0 85 -1 -1 -1 - 0 -99 -99 -99 - -1 - 0
+hero 趙疵 zhao zhao 71 64 46 40 2 -104 239 1 0 88 -1 -1 -1 - 0 -99 -99 -99 - -1 - 0
+hero 大戊午 zhao zhao 28 28 70 90 8 -200 375 2 0 91 -1 -1 -1 - 40 -99 -99 -99 - -1 - 0
+hero 趙朔方 zhao zhao 62 70 42 34 5 -108 65 0 0 85 -1 -1 -1 - 15 -99 -99 -99 - -1 - 0
+hero 田忌 qi qi 92 70 60 42 5 -168 383 2 0 77 -1 -1 -1 - 0 -99 -99 -99 - -1 - 0
+hero 鄒忌 qi qi 22 22 76 100 11 -176 365 2 0 77 -1 -1 -1 - 40 -99 -99 -99 - -1 - 0
+hero 田盼 qi qi 76 62 62 60 1 -136 15 0 0 71 -1 -1 -1 - 5 -99 -99 -99 - -1 - 0
+hero 孫臏 qi qi 60 12 97 40 3 -144 95 0 0 71 -1 -1 -1 - 21 -99 -99 -99 - -1 - 0
+hero 檀子 qi qin 70 58 54 62 1 -160 0 0 0 64 -1 -1 -1 - 64 -99 -99 -99 - -1 - 0
+hero 黔夫 qi qi 64 50 56 70 11 -152 0 0 0 71 -1 -1 -1 - 48 -99 -99 -99 - -1 - 0
+hero 種首 qi qi 48 54 58 66 11 -144 65 0 0 71 -1 -1 -1 - 62 -99 -99 -99 - -1 - 0
+hero 段干朋 qi qi 36 28 78 58 0 -192 30 0 0 71 -1 -1 -1 - 69 -99 -99 -99 - -1 - 0
+hero 淳于髡 qi qi 18 16 82 64 0 -144 30 0 0 71 -1 -1 -1 - 69 -99 -99 -99 - -1 - 0
+hero 景舍 chu chu 72 62 64 50 7 -168 0 0 0 79 -1 -1 -1 - 0 -99 -99 -99 - -1 - 0
+hero 子發 chu chu 80 72 58 46 4 -136 0 0 0 79 -1 -1 -1 - 0 -99 -99 -99 - -1 - 0
+hero 昭奚恤 chu chu 60 44 68 87 1 -184 110 1 0 82 -1 -1 -1 - 23 -99 -99 -99 - -1 - 0
+hero 江乙 wei chu 22 20 82 68 0 -152 370 2 0 70 -1 -1 -1 - 1 -99 -99 -99 - -1 - 0
+hero 燕固 yan yan 70 68 50 46 1 -160 83 0 0 79 -1 -1 -1 - 0 -99 -99 -99 - -1 - 0
+hero 劇成 yan yan 62 66 48 40 5 -120 15 0 0 79 -1 -1 -1 - 5 -99 -99 -99 - -1 - 0
+hero 范岑 wei chu 25 42 45 75 0 -92 190 1 0 67 -1 -1 -1 - 37 -99 -99 -99 - -1 - 0
+hero 暴渠 han - 39 32 48 60 0 -124 0 0 0 70 -1 -1 -1 - 72 -99 -99 -99 yan -1 - 0
+hero 廉偃 zhao chu 34 31 44 80 0 -104 110 1 0 67 -1 -1 -1 - 53 -99 -99 -99 - -1 - 0
+hero 樓戎 zhao - 50 42 25 36 0 -152 0 0 0 70 -1 -1 -1 - 72 -99 -99 -99 yan -1 - 0
+hero 燕罕 yan yan 75 50 26 32 4 -120 0 0 0 79 -1 -1 -1 - 51 -99 -99 -99 - -1 - 0
+hero 秦壬 yan yan 46 66 40 39 6 -112 83 0 0 79 -1 -1 -1 - 19 -99 -99 -99 - -1 - 0
+hero 韓戎 han han 60 66 44 36 2 -96 0 0 0 70 -1 -1 -1 - 17 -99 -99 -99 - -1 - 0
+hero 州侯 chu chu 30 26 56 71 9 -148 260 1 0 82 -1 -1 -1 - 23 -99 -99 -99 - -1 - 0
+hero 季梁 wei yan 28 24 72 66 0 -160 35 0 0 64 -1 -1 -1 - 68 -99 -99 -99 - -1 - 0
+hero 太子申 wei - 46 50 42 54 0 -68 0 0 0 70 -1 -1 -1 - 72 -99 -99 -99 - -1 - 0
+hero 惠施 song chu 22 18 88 82 11 -108 10 0 0 64 -1 -1 -1 - 73 -99 -99 -99 - -1 - 0
+hero 田嬰 qi qi 54 40 68 81 9 -68 225 1 0 74 -1 -1 -1 - 30 -99 -99 -99 - -1 - 0
+hero 公子少官 qin qin 58 50 50 56 0 -88 0 0 0 79 -1 -1 -1 - 49 -99 -99 -99 - -1 - 0
+hero 公子成 zhao chu 46 42 68 74 0 -48 30 0 0 64 -1 -1 -1 - 69 -99 -99 -99 - -1 - 0
+hero 章子 qi - 80 64 74 44 3 -64 0 0 0 70 -1 -1 -1 - 72 -99 -99 -99 qi -1 - 0
+hero 蘇秦 zhou - 30 20 95 78 0 -48 0 0 0 70 -1 -1 -1 - 72 -99 -99 -99 han -1 - 0
+hero 公孫衍 wei - 76 54 86 66 3 -60 0 0 0 70 -1 -1 -1 - 72 -99 -99 -99 - -1 - 0
+hero 韓舉 zhao - 62 68 42 34 0 -56 0 0 0 70 -1 -1 -1 - 72 -99 -99 -99 zhao -1 - 0
+town 0 qin 4829 65 0 36 37 142 4 -99 0 景監
+works 1 2 1 0 1 0 0 1 1
+watch 1 ji 80
+watch 2 nu 80
+watch 3 ji 80
+watch 4 nu 80
+coming 565 che 12
+coming 570 ruishi 80
+coming 571 ruishi 80
+coming 572 ruishi 80
+coming 575 nu 80
+coming 576 ruishi 80
+coming 577 nu 80
+coming 578 dun 80
+coming 583 dao 80
+coming 584 ji 80
+town 1 qin 2740 56 0 56 57 190 3 -99 0 -
+works 1 0 0 1 0 0 0 1 1
+watch 5 ji 80
+watch 6 nu 80
+coming 445 dao 80
+town 2 qin 2765 56 0 59 60 142 3 -99 0 -
+works 1 0 0 0 0 0 0 1 1
+watch 7 ji 80
+watch 8 nu 80
+town 3 qin 2797 56 0 68 70 285 2 -99 0 -
+works 1 0 0 0 1 0 0 0 2
+watch 9 ji 80
+watch 10 nu 80
+town 4 qi 5185 70 1 74 77 630 6 53 0 種首
+works 2 1 3 0 3 0 1 0 1
+watch 521 ji 80
+watch 522 nu 80
+watch 523 ji 80
+watch 524 nu 80
+town 5 qin 2024 63 0 73 74 180 5 50 0 -
+works 1 0 2 0 1 0 0 1 1
+watch 503 ji 80
+watch 504 nu 80
+town 6 qin 2677 57 0 60 61 190 4 42 0 -
+works 1 0 1 0 0 0 0 1 0
+watch 478 ji 80
+watch 479 nu 80
+town 7 qin 2186 30 0 67 68 135 2 71 0 -
+works 0 0 0 0 0 0 0 0 0
+watch 579 ji 64
+watch 580 nu 64
+town 8 qi 2556 56 0 74 75 180 3 41 0 -
+works 2 0 1 0 3 0 1 0 2
+watch 472 ji 80
+watch 473 nu 80
+town 9 han 5676 74 0 10 11 135 5 -99 0 白圭
+works 1 2 2 0 1 0 0 1 0
+watch 38 ji 80
+watch 39 nu 80
+watch 40 ji 80
+watch 41 nu 80
+town 10 qin 2909 42 0 65 66 190 3 64 0 -
+works 1 0 1 0 1 0 1 0 1
+watch 552 ji 80
+watch 553 nu 80
+town 11 qi 2185 36 0 74 75 180 2 72 0 公子卬
+works 0 1 0 0 1 0 0 0 1
+watch 581 ji 64
+watch 582 nu 64
+town 12 zhao 2942 56 0 65 66 225 2 26 0 -
+works 1 0 0 1 1 0 0 0 1
+watch 400 ji 80
+watch 401 nu 80
+town 13 qi 5922 77 3 74 78 540 4 38 0 鄒忌
+works 3 1 2 0 3 0 1 0 2
+watch 451 ji 80
+watch 452 nu 80
+watch 453 ji 80
+watch 454 nu 80
+coming 561 jiji 80
+town 14 zhao 2421 48 0 68 69 135 3 -99 0 -
+works 1 0 1 0 1 0 0 0 2
+watch 60 ji 80
+watch 61 nu 80
+coming 567 dao 80
+coming 574 nu 80
+town 15 zhao 2753 51 0 64 65 225 2 -99 0 大戊午
+works 1 0 0 0 1 0 0 0 1
+watch 62 ji 80
+watch 63 nu 80
+town 16 yan 2903 55 9 74 76 300 3 38 0 -
+works 2 0 0 0 2 0 0 1 1
+watch 455 ji 80
+watch 456 nu 80
+town 17 qi 5668 76 7 74 76 360 7 -99 0 田嬰
+works 3 2 3 3 3 0 1 1 2
+watch 74 ji 80
+watch 75 nu 80
+watch 76 ji 80
+watch 77 nu 80
+coming 594 che 12
+coming 595 jiji 80
+coming 596 jiji 80
+town 18 qi 3113 61 3 74 76 315 4 -99 0 淳于髡
+works 2 0 1 0 3 0 0 1 2
+watch 78 ji 80
+watch 79 nu 80
+town 19 qi 3107 59 3 74 77 540 5 -99 0 段干朋
+works 2 1 2 0 3 0 0 1 0
+watch 80 ji 80
+watch 81 nu 80
+coming 457 dun 80
+town 20 yan 2393 55 0 71 73 350 5 8 0 -
+works 0 0 2 2 2 2 0 1 2
+watch 328 ji 80
+watch 329 nu 80
+town 21 yan 5697 69 0 73 75 300 4 -99 0 季梁
+works 3 2 1 0 3 0 1 1 2
+watch 92 ji 80
+watch 93 nu 80
+watch 94 ji 80
+watch 95 nu 80
+coming 586 che 12
+coming 587 beidi 56
+coming 588 beidi 56
+coming 591 nu 80
+coming 592 nu 80
+coming 593 dun 80
+coming 597 dao 80
+coming 598 dao 80
+coming 599 ji 80
+town 22 yan 3193 55 0 70 71 200 4 -99 0 -
+works 2 1 1 0 2 0 0 1 2
+watch 96 ji 80
+watch 97 nu 80
+town 23 yan 3164 55 0 73 74 200 3 -99 0 -
+works 2 0 0 0 2 0 1 1 2
+watch 98 ji 80
+watch 99 nu 80
+town 24 chu 5799 60 0 72 75 720 3 -99 0 州侯
+works 2 2 0 0 3 0 0 1 2
+watch 108 ji 80
+watch 109 nu 80
+watch 110 ji 80
+watch 111 nu 80
+coming 369 che 12
+coming 377 xijia 80
+coming 378 xijia 80
+coming 397 xijia 80
+coming 398 dao 80
+coming 430 xijia 80
+coming 450 nu 80
+coming 477 nu 80
+coming 550 dun 80
+coming 551 ji 80
+town 25 chu 3018 55 5 74 76 450 3 -99 0 江乙
+works 2 0 0 0 1 0 0 1 0
+watch 112 ji 80
+watch 113 nu 80
+town 26 chu 2684 65 5 74 76 450 4 51 0 公子成
+works 1 0 1 3 1 0 0 1 1
+watch 506 ji 80
+watch 507 nu 80
+town 27 chu 2375 67 0 73 75 450 4 -99 0 惠施
+works 1 1 1 0 2 0 0 1 0
+watch 116 ji 80
+watch 117 nu 80
+coming 545 ji 80
+coming 546 ji 80
+town 28 chu 2710 66 0 73 75 450 4 -99 0 廉偃
+works 1 0 1 0 2 0 0 1 2
+watch 118 ji 80
+watch 119 nu 80
+town 29 chu 2791 55 0 65 66 225 2 -99 0 范岑
+works 1 0 0 0 1 0 0 0 2
+watch 120 ji 80
+watch 121 nu 80
+town 30 zhou 2397 60 0 -1 0 0 2 -99 0 -
+works 0 0 0 0 0 0 0 0 0
+watch 130 ji 80
+watch 131 nu 80
+watch 132 ji 80
+watch 133 nu 80
+town 31 wey 2397 60 0 -1 0 0 2 -99 0 -
+works 0 0 0 0 0 0 0 0 0
+watch 141 ji 80
+watch 142 nu 80
+watch 143 ji 80
+watch 144 nu 80
+town 32 lu 2397 60 0 -1 0 0 2 -99 0 -
+works 0 0 0 0 0 0 0 0 0
+watch 152 ji 80
+watch 153 nu 80
+watch 154 ji 80
+watch 155 nu 80
+town 33 song 2397 60 0 -1 0 0 2 -99 0 -
+works 0 0 0 0 0 0 0 0 0
+watch 163 ji 80
+watch 164 nu 80
+watch 165 ji 80
+watch 166 nu 80
+town 34 zhongshan 2397 60 0 -1 0 0 2 -99 0 -
+works 0 0 0 0 0 0 0 0 0
+watch 174 ji 80
+watch 175 nu 80
+watch 176 ji 80
+watch 177 nu 80
+town 35 yue 2397 60 0 -1 0 0 2 -99 0 -
+works 0 0 0 0 0 0 0 0 0
+watch 185 ji 80
+watch 186 nu 80
+watch 187 ji 80
+watch 188 nu 80
+town 36 yiqu 2394 60 0 -1 0 0 2 -99 0 -
+works 0 0 0 0 0 0 0 0 0
+watch 196 ji 80
+watch 197 nu 80
+watch 198 ji 80
+watch 199 nu 80
+town 37 shu 2397 60 0 -1 0 0 2 -99 0 -
+works 0 0 0 0 0 0 0 0 0
+watch 207 ji 80
+watch 208 nu 80
+watch 209 ji 80
+watch 210 nu 80
+town 38 qin 2757 56 0 55 56 190 2 7 0 -
+works 1 0 0 0 1 0 0 0 1
+watch 312 ji 80
+watch 313 nu 80
+town 39 ba 2397 60 0 -1 0 0 2 -99 0 -
+works 0 0 0 0 0 0 0 0 0
+watch 220 ji 80
+watch 221 nu 80
+watch 222 ji 80
+watch 223 nu 80
+host 11 qin 商鞅 10548 34 -1 -1 83.4 0 -1 77 10548 9817 1 100
+troop 13 ji 80
+troop 15 ruishi 80
+troop 16 nu 80
+troop 17 nu 80
+troop 255 ruishi 80
+troop 256 ji 80
+troop 262 ruishi 80
+troop 496 ji 80
+host 48 han 許息 15187 32 -1 -1 80.1 0 -1 67 15187 15187 0 100
+troop 50 ji 80
+troop 54 nu 80
+troop 265 nu 80
+troop 271 ji 80
+troop 443 ji 80
+host 66 zhao 趙澹 10579 35 -1 -1 78.30000000000001 0 -1 73 10579 10579 0 100
+troop 72 nu 80
+troop 273 nu 80
+troop 547 ji 80
+troop 554 ji 80
+troop 557 ji 80
+troop 559 ji 80
+host 84 qi 田忌 11119 36 -1 -1 90.75 0 -1 78 11494 11119 0 100
+troop 85 dun 80
+troop 87 dao 80
+troop 88 jiji 80
+troop 89 jiji 80
+troop 90 nu 80
+troop 258 jiji 80
+troop 266 nu 80
+troop 275 ji 80
+troop 548 che 12
+troop 555 jiji 80
+host 100 yan 燕固 9675 35 -1 -1 81.75 0 13 51 9310 9317 0 58
+troop 101 dun 80
+troop 102 ji 80
+troop 103 ji 80
+troop 104 dao 80
+troop 105 beidi 56
+troop 106 nu 80
+troop 259 nu 80
+troop 267 beidi 56
+troop 276 dao 80
+troop 412 ji 80
+host 122 chu 景舍 16302 35 -1 -1 80.1 0 -1 56 16302 16302 0 100
+troop 123 dun 80
+troop 124 ji 80
+troop 125 dao 80
+troop 127 nu 80
+troop 128 nu 80
+troop 476 ji 80
+troop 500 ji 80
+troop 501 ji 80
+troop 537 ji 80
+troop 538 ji 80
+host 134 zhou - 14073 32 -1 -1 75 0 -1 0 14073 14073 0 100
+troop 135 ji 80
+troop 136 ji 80
+troop 137 dao 80
+troop 138 dun 80
+troop 139 nu 80
+troop 140 nu 80
+host 145 wey - 12256 32 -1 -1 75 0 -1 0 12256 12256 0 100
+troop 146 ji 80
+troop 147 ji 80
+troop 148 dao 80
+troop 149 dun 80
+troop 150 nu 80
+troop 151 nu 80
+host 156 lu - 12273 32 -1 -1 75 0 -1 0 12273 12273 0 100
+troop 157 ji 80
+troop 158 ji 80
+troop 159 dao 80
+troop 160 dun 80
+troop 161 nu 80
+troop 162 nu 80
+host 167 song - 14654 32 -1 -1 75 0 -1 0 14654 14654 0 100
+troop 168 ji 80
+troop 169 ji 80
+troop 170 dao 80
+troop 171 dun 80
+troop 172 nu 80
+troop 173 nu 80
+host 178 zhongshan - 6728 32 -1 -1 75 0 -1 0 6728 6728 0 100
+troop 179 ji 80
+troop 180 ji 80
+troop 181 dao 80
+troop 182 dun 80
+troop 183 nu 80
+troop 184 nu 80
+host 189 yue - 21137 32 -1 -1 75 0 -1 0 21137 21137 0 100
+troop 190 ji 80
+troop 191 ji 80
+troop 192 dao 80
+troop 193 dun 80
+troop 194 nu 80
+troop 195 nu 80
+host 200 yiqu - 11819 32 -1 -1 75 0 -1 0 11819 11819 0 100
+troop 201 ji 80
+troop 202 ji 80
+troop 203 dao 80
+troop 204 dun 80
+troop 205 nu 80
+troop 206 nu 80
+host 213 shu - 22275 32 -1 -1 75 0 -1 0 22275 22275 0 100
+troop 214 ji 80
+troop 215 ji 80
+troop 216 dao 80
+troop 217 dun 80
+troop 218 nu 80
+troop 219 nu 80
+host 224 ba - 24506 32 -1 -1 75 0 -1 0 24506 24506 0 100
+troop 225 ji 80
+troop 226 ji 80
+troop 227 dao 80
+troop 228 dun 80
+troop 229 nu 80
+troop 230 nu 80
+host 241 zhao 趙疵 10579 35 -1 -1 77.4 0 -1 73 10579 10579 0 100
+troop 244 ji 80
+troop 245 ji 80
+troop 246 nu 80
+troop 289 nu 80
+troop 344 ji 80
+troop 573 ji 80
+host 248 chu 子發 17568 36 -1 -1 79.19999999999999 0 -1 56 17568 17568 0 100
+troop 250 ji 80
+troop 251 ji 80
+troop 252 nu 80
+troop 253 nu 80
+troop 254 dun 80
+troop 285 dao 80
+troop 292 ji 80
+troop 302 ji 80
+troop 363 che 12
+troop 541 ji 80
+host 261 qin 公子少官 8724 34 -1 76 81.93500320415163 0 -1 78 8177 8367 0 0
+route 8907 9090 9089 9088 9271 9270 9269 9268 9451 9634 9817 9816 9999 10182 10365 10548
+troop 263 ji 65
+troop 269 ruishi 65
+troop 278 ruishi 65
+troop 286 ruishi 65
+troop 294 ruishi 65
+troop 311 ruishi 65
+troop 331 nu 65
+troop 341 nu 65
+troop 519 ji 65
+troop 526 ji 65
+host 270 han 韓明 15187 35 -1 -1 78.9 0 -1 67 15187 15187 0 100
+troop 288 nu 80
+troop 333 nu 80
+troop 406 ji 80
+troop 484 ji 80
+host 274 qi 田盼 11119 35 -1 -1 79.80000000000001 0 -1 76 11119 11119 0 100
+troop 282 che 12
+troop 290 jiji 80
+troop 299 jiji 80
+troop 309 jiji 80
+troop 316 qi 40
+troop 317 nu 80
+troop 318 nu 80
+troop 326 dun 80
+troop 327 dao 80
+troop 337 ji 80
+host 283 yan 劇成 9673 35 13 -1 92.69999999999999 0 13 43 9489 7833 0 35
+troop 284 che 12
+troop 291 nu 80
+troop 300 beidi 56
+troop 301 dao 80
+troop 310 nu 80
+troop 319 dun 80
+troop 338 beidi 56
+troop 339 dao 80
+troop 362 ji 80
+troop 367 ji 80
+host 320 chu 昭奚恤 18158 33 -1 -1 80.69999999999999 0 -1 56 18158 18158 0 100
+troop 322 nu 80
+troop 345 dao 80
+troop 352 nu 80
+troop 353 dun 80
+troop 357 ji 80
+troop 468 ji 80
+troop 542 ji 80
+troop 429 ji 80
+troop 564 ji 80
+troop 569 nu 80
+host 342 han 韓戎 15187 35 -1 -1 77.1 0 -1 68 15187 15187 0 100
+troop 343 ji 80
+troop 407 ji 80
+troop 416 nu 80
+troop 442 nu 80
+host 346 qin - 13325 32 -1 -1 75 0 -1 74 13325 13325 0 100
+troop 354 nu 80
+troop 358 nu 80
+troop 531 ji 80
+troop 532 ji 80
+troop 535 ji 80
+troop 536 ji 80
+troop 539 ji 80
+troop 544 nu 80
+host 360 zhao 趙朔方 10579 36 -1 -1 88.05000000000001 0 -1 39 10579 10579 0 100
+troop 408 nu 80
+troop 410 nu 80
+troop 568 ji 80
+host 366 yan 秦壬 7471 35 -1 -1 91.06627538397416 0 19 0 6546 5079 0 72
+route 7656 7841 8025 8209 8393 8577 8762 8947 9132 9317 9318 9319 9504 9689 9873 10058 10242 10427
+troop 368 ji 80
+troop 371 che 12
+troop 376 nu 80
+troop 426 beidi 56
+troop 427 beidi 56
+troop 428 dao 80
+troop 459 nu 80
+troop 464 dun 80
+troop 474 dao 80
+troop 480 ji 80
+host 384 qi 孫臏 11119 30 -1 -1 85.05000000000001 0 -1 76 11119 11119 0 100
+troop 381 che 12
+troop 385 jiji 80
+troop 386 jiji 80
+troop 423 jiji 80
+troop 425 nu 80
+troop 447 nu 80
+troop 485 dun 80
+troop 486 dao 80
+troop 490 ji 80
+troop 590 ji 80
+host 489 qi 黔夫 11119 34 -1 -1 78.9 0 -1 76 11119 11119 0 100
+troop 433 nu 80
+troop 434 dun 80
+troop 435 dao 80
+troop 438 che 12
+troop 439 jiji 80
+troop 440 jiji 80
+troop 448 nu 80
+troop 458 jiji 80
+troop 471 ji 80
+troop 549 jiji 80
+host 499 yan 燕罕 8021 34 -1 -1 89.18416869389088 0 19 0 7096 5631 0 70
+route 8206 8391 8392 8577 8762 8947 9132 9317 9318 9319 9504 9689 9873 10058 10242 10427
+troop 436 nu 80
+troop 437 dao 80
+troop 441 beidi 56
+troop 444 che 12
+troop 449 beidi 56
+troop 460 nu 80
+troop 465 dun 80
+troop 466 dao 80
+troop 467 ji 80
+troop 475 ji 80
+host 543 qin 檀子 10548 34 -1 -1 78.6 0 -1 78 9999 9269 0 100
+troop 446 ji 80
+troop 470 ji 80
+troop 488 nu 80
+troop 492 nu 80
+troop 502 ruishi 80
+troop 505 ruishi 80
+troop 527 ruishi 80
+host 585 qi 龍賈 9708 22 -1 -1 78.6 0 20 78 8414 9708 0 100
+troop 509 jiji 80
+troop 510 dao 80
+troop 516 che 12
+troop 517 jiji 80
+troop 518 jiji 80
+troop 525 nu 80
+troop 528 nu 80
+troop 529 dun 80
+troop 530 ji 80
+troop 589 jiji 80
+pact qin han -1 72 65 15 -8 0 0 0 -99 - 0 0
+pact qin zhao -1 81 71 0 -34 0 0 0 -99 - 0 0
+pact qin qi -1 72 52 -20 -10 0 0 0 -99 - 0 0
+pact qin yan -1 0 0 18 3 0 0 0 -99 - 0 0
+pact qin chu -1 0 0 8 -7 0 0 0 -99 - 0 0
+pact han zhao -1 0 0 7 15 0 0 0 -99 - 0 0
+pact han qi -1 69 53 -34 15 0 0 0 61 han 0 0
+pact han yan -1 0 0 15 15 0 0 0 -99 - 0 0
+pact han chu -1 81 61 -19 -19 0 0 0 -99 - 0 0
+pact zhao qi -1 56 41 -39 15 0 0 0 48 zhao 0 0
+pact zhao yan -1 58 38 -3 5 0 0 0 -99 - 0 0
+pact zhao chu -1 44 24 21 21 0 0 1 73 - 0 0
+pact qi yan 71 0 71 -38 -30 0 0 0 38 - 0 0
+pact qi chu -1 0 0 15 -11 1 0 0 53 - 0 0
+pact yan chu -1 0 0 18 18 0 0 0 -99 - 0 0
+pact qin shu -1 27 7 0 0 0 0 0 -99 - 0 0
+pact qin yiqu -1 40 20 0 0 0 0 0 -99 - 0 0
+call qin qi yan 77
+call chu qi yan 77
+union qi 74 0 qin yan chu
+news 48 趙向齊稱臣
+news 49 燕變法，推行材官選練
+news 49 齊向韓宣戰
+news 49 韓的糧吃完了，士兵逃亡
+news 50 魏和秦停戰
+news 50 魏向秦稱臣
+news 50 魏把安邑割讓給秦
+news 50 趙和燕停戰
+news 51 秦向趙宣戰
+news 51 韓和楚停戰
+news 51 韓把宛割讓給楚
+news 51 齊向秦宣戰
+news 52 秦和趙停戰
+news 52 秦把雕陰割讓給趙
+news 52 韓付不出維護費，士兵逃亡
+news 53 韓的郡守申不害戰死
+news 53 齊在大梁打敗韓
+news 53 齊攻下韓的大梁
+news 53 韓的糧吃完了，士兵逃亡
+news 55 齊變法，推行廢井田
+news 60 楚向韓宣戰
+news 61 楚變法，推行廢井田
+news 61 韓和齊停戰
+news 61 韓向齊稱臣
+news 64 齊變法，推行循名責實
+news 64 秦和齊停戰
+news 64 秦向韓宣戰
+news 64 韓和秦停戰
+news 64 韓把宜陽割讓給秦
+news 64 齊向魏宣戰
+news 65 秦的糧吃完了，士兵逃亡
+news 66 秦向趙宣戰
+news 67 秦變法，推行廢井田
+news 67 燕變法，推行盡地力
+news 68 齊變法，推行廢世祿
+news 69 魏付不出維護費，士兵逃亡
+news 69 趙的糧吃完了，士兵逃亡
+news 70 燕向齊宣戰
+news 70 魏付不出維護費，士兵逃亡
+news 71 楚變法，推行盡地力
+news 71 秦在雕陰打敗趙
+news 71 秦攻下趙的雕陰
+news 71 魏付不出維護費，士兵逃亡
+news 72 秦的公子虔過世，享年 60
+news 72 魏的主將龐涓戰死
+news 72 齊在平陽打敗魏
+news 72 魏的龍賈被齊俘虜
+news 72 齊攻下魏的平陽
+news 72 魏的公子卬被齊俘虜
+news 72 魏亡國
+news 72 魏的公子卬歸順齊
+news 73 齊變法，推行軍功爵
+news 73 齊一國獨大，各國都有戒心
+news 73 秦和趙停戰
+news 73 韓和楚停戰
+news 73 趙和楚結盟
+news 73 魏的龍賈歸順齊
+news 73 秦的糧吃完了，士兵逃亡
+news 74 秦、燕、楚合縱，聯手對付齊
+news 75 楚變法，推行材官選練
+END
