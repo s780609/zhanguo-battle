@@ -12,6 +12,7 @@ using Zhanguo.Core;
 /// 每張有四種樣子：完整、裂開、快碎、斷成兩截。一國存一個檔 Assets/Resources/Art/tally-國名.bytes。
 /// 換了士兵模型就重跑一次，只會重算換過的那幾國：dotnet run -c Release --project tools/cards
 /// 改了牌的畫法要全部重算：後面加 -- --all；只想看圖：-- --png 資料夾 [國 [兵種,兵種]]
+/// 主選單的竹簡（改了上面的字或畫法）：-- --scroll；只想看圖：-- --scroll --png 檔名
 /// </summary>
 internal static class Cards
 {
@@ -82,6 +83,15 @@ internal static class Cards
         string root = ".", art = Path.Combine(root, "Assets/Resources/Art");
         byte[] Read(string name) { string p = Path.Combine(art, name + ".bytes"); return File.Exists(p) ? File.ReadAllBytes(p) : null; }
         int show = Array.IndexOf(args, "--png");
+        if (args.Contains("--scroll"))
+        {
+            byte[] sheet = Scrolls.Sheet(Glyph.Boku());
+            if (show >= 0) { File.WriteAllBytes(args[show + 1], Pic.Png(sheet, ScrollSheet.SizeX, ScrollSheet.SizeY)); Console.WriteLine($"{watch.ElapsedMilliseconds} ms"); return; }
+            byte[] file = Scrolls.Pack(sheet);
+            File.WriteAllBytes(Path.Combine(art, ScrollSheet.File + ".bytes"), file);
+            Console.WriteLine($"竹簡 {file.Length / 1024} KB，{watch.ElapsedMilliseconds} ms");
+            return;
+        }
         bool all = args.Contains("--all") || show >= 0;
         var stamp = States.Order.ToDictionary(s => s, s => CardSheet.Stamp(s, Read));
         string[] states = States.Order.Where(s => all || !(Read(CardSheet.File(s)) is { } old) || CardSheet.StampOf(old) != stamp[s]).ToArray();

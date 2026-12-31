@@ -71,7 +71,30 @@ namespace Zhanguo.Game
         /// <summary>自由會戰：選單、編制、換地圖、下令、打一小段。</summary>
         private IEnumerator Battle()
         {
+            IEnumerator Unfurled() { while (!game.Hud.Unfurled || game.Hud.Dissolving) yield return null; }
+            yield return Unfurled();
             yield return Shot("1-menu");
+            game.Hud.Press("keys");
+            yield return new WaitForSecondsRealtime(1);
+            yield return Shot("19-keys");
+            game.Hud.Menu();
+            yield return Unfurled();
+            game.Hud.Press("maling");
+            yield return new WaitForSecondsRealtime(.6f);      // 舊的收起來、新的攤到一半
+            yield return Shot("17-unroll");
+            yield return Unfurled();
+            yield return Shot("18-story");
+            // 開始埋伏要換成新的一場，不是背景短片裡走到一半的那場；打到一半回主選單，短片要重新開始
+            Core.Battle film = game.W;
+            game.Hud.Press("ambush");
+            while (game.Phase != Phase.Play || game.Veil.Busy) yield return null;
+            if (game.W == film || game.Filming || game.Scen.Field) Fail("按了開始埋伏，打的還是背景短片");
+            yield return new WaitForSecondsRealtime(2);
+            yield return Shot("26-ambush");
+            game.Hud.Menu();
+            while (game.Loading) yield return null;
+            yield return Unfurled();
+            if (!game.Filming) Fail("回主選單以後背景短片沒有放");
             if (game.Sounds.Missing.Count > 0) Fail("音效沒有打包進去：" + string.Join("、", game.Sounds.Missing));
             game.Hud.Fresh();
             while (game.Loading || game.Hud.Dissolving) yield return null;
@@ -218,6 +241,14 @@ namespace Zhanguo.Game
             game.NewEra("qin", Skill.Normal, 7);
             while (!game.OnMap || game.Veil.Busy) yield return null;
             note += $"\n進大地圖 {clock.Elapsed.TotalSeconds:F1} 秒";
+            // 馬上又回主選單：背景要重新載入戰場，不能留著大地圖的天色
+            Core.Battle film = game.W;
+            game.ToMenu();
+            while (game.Phase != Phase.Title || game.Veil.Busy || !game.Hud.Unfurled) yield return null;
+            if (game.W == film || !game.Filming) Fail("從大地圖回主選單，背景沒有重新載入");
+            yield return Shot("27-menu");
+            game.NewEra("qin", Skill.Normal, 7);
+            while (!game.OnMap || game.Veil.Busy) yield return null;
             IEnumerator Settle(double x, double z, double d, double yaw)
             {
                 game.Bird.X = x; game.Bird.Z = z; game.Bird.D = d; game.Bird.Yaw = yaw;

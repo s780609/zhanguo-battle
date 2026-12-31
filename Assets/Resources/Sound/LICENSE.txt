@@ -8,6 +8,7 @@
 授權：Creative Commons Attribution-ShareAlike 3.0 (CC BY-SA 3.0)  https://creativecommons.org/licenses/by-sa/3.0/
 
 做過的修改：剪短、調整音量和音高、濾掉雜訊、加上算出來的金屬共鳴和野外的回音，並把很多段短錄音疊成一片混戰聲、馬蹄聲、腳步聲、吶喊和齊射。
+主選單竹簡碰撞、攤開的聲音，是木盾和木桿被打到的錄音升高、切短做的。
 音樂剪掉太長的前奏或結尾、頭尾淡入淡出、調整音量並重新壓縮。用到哪些原檔、怎麼處理，都寫在 tools/build_sounds.py。
 這些改作同樣以 CC BY-SA 3.0 授權，可以自由使用、修改、散布，但要保留這份說明並用相同授權。
 

@@ -356,6 +356,21 @@ namespace Zhanguo.Art
             return s.M;
         }
 
+        /// <summary>白樹上寫字的那一塊：多寬、多高、底邊離地多少（公尺）。</summary>
+        public const double WritingWide = .8, WritingHigh = 5.4, WritingFoot = .9;
+
+        /// <summary>白樹的樹幹表面離樹心多遠，字就貼在這裡（往外推兩公分）。x 是離中線的橫向距離，y 是離地高度；south 是朝南那面，不然是朝北那面。</summary>
+        public static double Bole(double x, double y, bool south)
+        {
+            const double one = Math.PI * 2 / 9;      // 樹幹是九角柱，朝北是一條稜，朝南是一個面
+            double r = .85 + (.45 - .85) * y / 7, side = Math.Abs(x);
+            for (double a = south ? one / 2 : 0; ; a += one)
+            {
+                double x1 = Math.Sin(a) * r, z1 = Math.Cos(a) * r, x0 = Math.Sin(a - one) * r, z0 = Math.Cos(a - one) * r;
+                if (side <= x1 || a > Math.PI / 2) return z0 + (z1 - z0) * Math.Min(1, (side - x0) / (x1 - x0)) + .02;
+            }
+        }
+
         // ---- 草：法線一律朝上，受光才會和地面一致；材質兩面都畫，所以只給一面。顏色由每叢再染一次 ----
 
         private static Rgb Grey(double k) => new Rgb(k, k, k);

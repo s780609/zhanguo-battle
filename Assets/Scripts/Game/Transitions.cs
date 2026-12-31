@@ -59,16 +59,68 @@ namespace Zhanguo.Game
 
         private VisualElement sheet;
         private Texture2D shadeSmall, shadeBig;
+        private Scroll scroll, leaving;      // 現在這一頁是竹簡的話；正在收掉的那卷
+
+        /// <summary>舊的一頁淡出；是竹簡就邊捲起來邊淡出。</summary>
+        private void Leave()
+        {
+            Visible(menus, true);
+            if (sheet == null) return;
+            sheet.Query<Button>().ForEach(b => b.pickingMode = PickingMode.Ignore);      // 正在消失的按鈕不能再按
+            scroll?.Close();
+            Show(sheet, false, scroll != null ? .32f : .18f, true);
+            leaving = scroll;
+            scroll = null;
+            sheet = page = null;
+        }
+
+        /// <summary>竹簡的一頁。本來就攤著竹簡，就捲起來換一篇再攤開；不然先讓舊的那頁淡掉。</summary>
+        private void Unfurl(string title, params (string Id, Action Do)[] strips)
+        {
+            pageTitle = title;
+            if (scroll == null)
+            {
+                Leave();
+                sheet = Quiet(menus);
+                Fill(sheet);
+                scroll = Add(sheet, new Scroll(i => i == 0 ? game.Sounds.On : game.Sounds.Music, i =>
+                {
+                    if (i == 0) game.Sounds.On = !game.Sounds.On; else game.Sounds.Music = !game.Sounds.Music;
+                    game.Save();
+                }, game.Sounds.Tap));
+                Label n = Text(sheet, $"第 {Application.version} 版。兩軍人數是縮小後的遊戲設定，不是史料數字。\n音效和音樂改自 0 A.D.（Wildfire Games），授權 CC BY-SA 3.0。", 13, plain);
+                n.style.position = Position.Absolute;
+                n.style.left = 22; n.style.bottom = 16;
+                n.style.opacity = .9f;
+                n.style.textShadow = new TextShadow { color = Color.black, offset = new Vector2(.6f, 1), blurRadius = 2.5f };
+                Show(sheet, true, .3f);
+                NoOrders();
+            }
+            scroll.Write(strips);
+        }
+
+        /// <summary>主選單攤著竹簡，而且全攤開了。自動檢查用。</summary>
+        internal bool Unfurled => scroll != null && scroll.Open;
+
+        /// <summary>自動檢查用：按下竹簡上的這一支，和滑鼠點一樣。</summary>
+        internal void Press(string id) => scroll.Press(id);
+
+        /// <summary>主選單的鍵盤：左右換一支簡，Enter 選，Esc 回上一頁。</summary>
+        private void MenuKeys()
+        {
+            Keyboard k = Keyboard.current;
+            if (k == null || sheet == null || game.Starting || game.Phase != Phase.Title) return;
+            if (k.escapeKey.wasPressedThisFrame && (pageTitle == "馬陵之戰" || pageTitle == "操作說明")) { Menu(); return; }
+            if (scroll == null) return;
+            if (k.leftArrowKey.wasPressedThisFrame) scroll.Move(1);
+            if (k.rightArrowKey.wasPressedThisFrame) scroll.Move(-1);
+            if (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame) scroll.Enter();
+        }
 
         /// <summary>舊的一頁淡出，新的一頁浮上來。每一頁自己帶著漸層底。</summary>
         private void Turn(string title, bool small)
         {
-            if (sheet != null)
-            {
-                sheet.Query<Button>().ForEach(b => b.pickingMode = PickingMode.Ignore);      // 正在消失的按鈕不能再按
-                Show(sheet, false, .18f, true);
-            }
-            Visible(menus, true);
+            Leave();
             pageTitle = title;
             sheet = Quiet(menus);
             Fill(sheet);
@@ -97,6 +149,7 @@ namespace Zhanguo.Game
             fadings.RemoveAll(f => f.E == sheet || f.E == page || f.Drop);
             menus.Clear();
             sheet = page = null;
+            scroll = leaving = null;
             pageTitle = null;
             Visible(menus, false);
         }
@@ -104,7 +157,7 @@ namespace Zhanguo.Game
         /* ---- 換場景 ---- */
 
         private Image old;
-        private float oldLeft;
+        private float oldLeft, oldSeconds;
 
         public bool Dissolving => oldLeft > 0;
 
@@ -116,8 +169,9 @@ namespace Zhanguo.Game
         }
 
         /// <summary>把換場前的畫面疊在新的戰場上，慢慢淡掉。</summary>
-        public void Dissolve(Texture picture)
+        public void Dissolve(Texture picture, float seconds = .55f)
         {
+            oldSeconds = seconds;
             old.image = picture;
             old.MarkDirtyRepaint();
             old.style.opacity = 1;
@@ -191,11 +245,15 @@ namespace Zhanguo.Game
             Step(dt);
             if (oldLeft > 0)
             {
-                oldLeft = Mathf.Max(0, oldLeft - dt / .55f);
+                oldLeft = Mathf.Max(0, oldLeft - dt / oldSeconds);
                 old.style.opacity = Mathf.SmoothStep(0, 1, oldLeft);
                 if (oldLeft <= 0) Visible(old, false);
             }
             Curtain c = game.Veil;
+            scroll?.Step(dt, !c.Busy || c.Lifting);      // 切換畫面亮起來才攤開
+            leaving?.Step(dt, true);
+            if (leaving != null && leaving.Gone) leaving = null;
+            MenuKeys();
             Visible(veil, c.Busy);
             if (c.Busy)
             {

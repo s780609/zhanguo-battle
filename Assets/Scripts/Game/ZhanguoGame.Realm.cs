@@ -121,6 +121,7 @@ namespace Zhanguo.Game
                 Phase = Phase.Map;
                 Paused = false;
                 coming = null;
+                reel = -1;      // 主選單的短片到此為止；回去時重新載入，天色和霧才會換回來
                 leave?.Invoke();
                 leave = null;
                 hud.CloseMenus();
@@ -144,7 +145,7 @@ namespace Zhanguo.Game
             Veil.Update(dt, entering ? View.Share * .98 + (View.Ready ? .02 : 0) : 1);
             hud.Resize();
             if (Keyboard.current?.f11Key.wasPressedThisFrame == true) FullScreen();
-            Sounds.Update(W, Phase, true, dt);
+            Sounds.Update(W, Phase, true, false, dt);
             if (View.Ready)
             {
                 if (OnMap) Glide(dt);

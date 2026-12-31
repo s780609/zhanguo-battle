@@ -69,6 +69,10 @@ namespace Zhanguo.Tests
             if (budget >= 1500) Assert.That(bows, Is.GreaterThanOrEqualTo(2));
         }
 
+        /// <summary>楚軍靠犀甲兵。以前一隊 200 金，1,500 金只帶得了三隊，對上其他六國只贏三成四；至少要帶得了四隊。</summary>
+        [Test]
+        public void Chu_can_afford_a_core_of_rhino_armour() => Assert.That(Army.AutoPicks("chu", 1500)["xijia"], Is.GreaterThanOrEqualTo(4));
+
         [Test]
         public void Terrain_matches_the_web_version()
         {

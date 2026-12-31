@@ -254,7 +254,8 @@ namespace Zhanguo.Core
         };
 
         /// <summary>第一關：馬陵之戰。</summary>
-        public static Scenario Maling()
+        /// <param name="head">魏軍隊伍的前頭從哪裡開始走。</param>
+        public static Scenario Maling(double head = -70)
         {
             Squad Q(string type, string name, int n, int files, double dx = 0, double z = 0, double face = 0, string general = null) =>
                 new Squad { Type = type, Name = name, N = n, Files = files, Dx = dx, Z = z, Face = face, General = general };
@@ -267,7 +268,7 @@ namespace Zhanguo.Core
                     new ArmyPlan { Side = 0, Units = {
                         Q("nu", "左弩", 92, 16, -34.2, 2, 0), Q("nu", "右弩", 92, 16, 34.2, 8, Math.PI), Q("jiji", "技擊", 92, 11, -41, -27, 0),
                         Q("ji", "右戟", 92, 11, 41, -20, Math.PI), Q("ji", "堵口", 92, 13, 0, 70, -Math.PI / 2), Q("qi", "田忌", 44, 8, -2, 89, -Math.PI / 2, "田忌") } },
-                    new ArmyPlan { Side = 1, Column = true, Head = -70, Space = 5, Units = {
+                    new ArmyPlan { Side = 1, Column = true, Head = head, Space = 5, Units = {
                         Q("qi", "龐涓", 36, 6, general: "龐涓"), Q("wuzu", "武卒一", 92, 10), Q("wuzu", "武卒二", 92, 10),
                         Q("ji", "魏戟一", 92, 10), Q("nu", "魏弩", 92, 10), Q("ji", "魏戟二", 92, 10) } },
                 },
