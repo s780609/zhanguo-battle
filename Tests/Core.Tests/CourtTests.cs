@@ -107,6 +107,7 @@ namespace Zhanguo.Tests
             {
                 World w = Quiet("qin", 420);
                 Done(w, "qin", World.Smith, World.Office);
+                w.Of("qin").Law = Laws.Fields; w.Of("qin").LawDue = 99;      // 正在變法，不用為下一條存錢
                 foreach (Host h in w.HostsOf("qin")) { if (units > h.Troops.Count) Fill(w, h, "ji"); else h.Troops = h.Troops.Take(units).ToList(); }
                 Turn(w, "qin");
                 return Begun(w, "qin");

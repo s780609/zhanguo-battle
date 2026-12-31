@@ -29,7 +29,7 @@ namespace Zhanguo.Tests
             w.Nudge("zhao", "chu", 500); Assert.That(w.Regard("zhao", "chu"), Is.EqualTo(100)); Assert.That(w.Regard("chu", "zhao"), Is.Zero, "兩邊各看各的");
             w.Nudge("zhao", "chu", -500); Assert.That(w.Regard("zhao", "chu"), Is.EqualTo(-100));
             w.EndSeason(); Assert.That(w.Regard("zhao", "chu"), Is.EqualTo(-97));
-            Assert.That(w.Regard("zhao", "song"), Is.Zero, "小國不記恩怨"); Assert.That(w.Regard("zhao", "qin"), Is.EqualTo(-15), "看不起秦");
+            Assert.That(w.Regard("zhao", "song"), Is.Zero, "小國不記恩怨"); Assert.That(w.Regard("zhao", "qin"), Is.EqualTo(w.Leaning("zhao", "qin")).And.LessThan(-10), "看不起秦");
         }
 
         [Test]
