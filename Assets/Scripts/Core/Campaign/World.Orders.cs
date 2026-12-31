@@ -61,9 +61,8 @@ namespace Zhanguo.Core.Campaign
         {
             Host h = Find(host);
             if (h.Troops.Count > 0) return "先把兵撥給別的軍隊或解散";
-            if (h.General != null) return "主將還在，不能撤";
-            Lift(h);
-            Hosts.Remove(h);
+            if (h.Hero != null) return "主將還在，不能撤";
+            Drop(h);
             return null;
         }
 
@@ -269,7 +268,7 @@ namespace Zhanguo.Core.Campaign
         /// <summary>城這一方：駐軍在前，守軍在後，最多十隊。沒有駐軍時由裨將帶一小隊親衛。</summary>
         public Side SideOf(Town t)
         {
-            Host[] inside = Inside(t).OrderByDescending(h => h.General != null).ThenByDescending(h => h.Guard).ToArray();
+            Host[] inside = Inside(t).OrderByDescending(h => h.Hero != null).ThenByDescending(h => h.Guard).ToArray();
             Host lead = inside.FirstOrDefault();
             return new Side
             {
@@ -321,7 +320,7 @@ namespace Zhanguo.Core.Campaign
             Lift(h);
             h.Route.Clear(); h.Points = 0;
             List<int> path = Home(h);
-            if (path == null) { Hosts.Remove(h); Tell($"{Lords.Name(h.Realm)}的{h.General ?? Clash.Nameless}沒有退路，全軍覆沒"); }
+            if (path == null) { Tell($"{Lords.Name(h.Realm)}的{h.General ?? Clash.Nameless}沒有退路，全軍覆沒"); Drop(h); }
             else if (path.Count > 0) h.Cell = path[path.Count - 1];
         }
 
@@ -341,10 +340,10 @@ namespace Zhanguo.Core.Campaign
                     {
                         h.Points = 0;
                         if (o.LeadAlive[s]) h.Guard = Math.Max(2, o.Guard[s] + (int)Math.Floor((h.Guard - o.Guard[s]) * back + 1e-9));
-                        else { if (h.General != null) Tell($"{Lords.Name(h.Realm)}的主將{h.General}戰死"); h.General = null; h.Guard = GuardLeast; }
+                        else { if (h.Hero != null) Tell($"{Lords.Name(h.Realm)}的主將{h.General}戰死"); Bury(h.Hero); h.Guard = GuardLeast; }
                     }
                     h.Troops.RemoveAll(t => t.N <= 0);
-                    if (h.Id == side.Host && !o.LeadAlive[s] && h.Troops.Count == 0) { Lift(h); Hosts.Remove(h); }
+                    if (h.Id == side.Host && !o.LeadAlive[s] && h.Troops.Count == 0) Drop(h);
                 }
             }
             Side lost = c.Sides[o.Won ? 1 : 0], win = c.Sides[o.Won ? 0 : 1];
@@ -374,7 +373,8 @@ namespace Zhanguo.Core.Campaign
             if (!TownsOf(old).Any())
             {
                 Of(old).Dead = true;
-                foreach (Host h in HostsOf(old).ToArray()) { Lift(h); Hosts.Remove(h); }
+                foreach (Host h in HostsOf(old).ToArray()) Drop(h);
+                Fall(old);
                 Tell($"{Lords.Name(old)}亡國");
                 return;
             }

@@ -95,6 +95,7 @@ namespace Zhanguo.Core.Campaign
         /// <summary>城換主人時一定要做的：停工、新兵散掉、換守軍。</summary>
         private void Pass(Town t, string realm)
         {
+            Vacate(t);
             t.Realm = realm; t.Taken = Season; t.Building = 0; t.Queue.Clear(); t.Hired = 0; t.Coming.Clear();
             t.Stores = MostStores(t);
             t.Watch.Clear();

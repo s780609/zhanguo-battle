@@ -417,7 +417,7 @@ namespace Zhanguo.Game
         {
             bool mine = h.Realm == Me;
             string general = h.General ?? Clash.Nameless;
-            VisualElement body = Head(h.Realm, general + (h.General != null && Lords.Fictional(h.General) ? "（虛構）" : ""), $"{Lords.Name(h.Realm)}　{h.Troops.Sum(t => t.N) + h.Guard} 人");
+            VisualElement body = Head(h.Realm, general + (h.General != null && Roster.Fictional(h.General) ? "（虛構）" : ""), $"{Lords.Name(h.Realm)}　{h.Troops.Sum(t => t.N) + h.Guard} 人");
             Fact(body, "位置", (Era.TownAt(h) is Town at ? at.Name + "城裡" : ZhanguoGame.LandName(h.Cell)) + (h.Siege >= 0 ? $"，正在圍{Era.Towns[h.Siege].Name}" : ""));
             if (mine)
             {
@@ -718,8 +718,8 @@ namespace Zhanguo.Game
             VisualElement r = Line(b, "國家");
             foreach (string id in States.Order) { string one = id; Choice(r, States.All[id].Name, id == eraRealm, Kit.Hex(Palette.Of[id].Ui), () => { eraRealm = one; RealmMenu(); }); }
             State s = States.All[eraRealm];
-            string general = Lords.Generals[eraRealm];
-            Label p = Para(b, $"{Tint(s.Trait)}　{s.Text}\n開局 {Atlas.Start350[eraRealm].Length} 城：{string.Join("、", Atlas.Start350[eraRealm])}。主將{general}{(Lords.Fictional(general) ? "（虛構）" : "")}。", 14, 9);
+            string general = Roster.Chief(eraRealm);
+            Label p = Para(b, $"{Tint(s.Trait)}　{s.Text}\n開局 {Atlas.Start350[eraRealm].Length} 城：{string.Join("、", Atlas.Start350[eraRealm])}。主將{general}{(Roster.Fictional(general) ? "（虛構）" : "")}。", 14, 9);
             p.style.marginTop = 4;
             VisualElement hard = Line(b, "敵將");
             foreach ((Skill v, string name) in new[] { (Skill.Easy, "平庸"), (Skill.Normal, "老練"), (Skill.Hard, "名將") }) Choice(hard, name, v == eraSkill, null, () => { eraSkill = v; RealmMenu(); });

@@ -17,6 +17,7 @@ namespace Zhanguo.Core.Campaign
             foreach (Town t in Towns) { Finish(t); Grow(t); }
             Stir();
             Season++;
+            Arrive();
             foreach (Host h in Hosts.ToArray()) Rest(h);
             Reign();
         }
