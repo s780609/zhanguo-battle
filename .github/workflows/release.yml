@@ -18,6 +18,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:      # 模型原始檔有三百多 MB，打包用不到，不抓
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/art-source/
       - uses: actions/setup-dotnet@v6
         with: { dotnet-version: 8.0.x }
       - run: dotnet test Tests/Core.Tests
@@ -31,6 +36,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:      # 模型原始檔有三百多 MB，打包用不到，不抓
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/art-source/
       - name: Check Unity secrets
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
@@ -117,7 +127,7 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v7
-        with: { fetch-depth: 0 }
+        with: { fetch-depth: 0, sparse-checkout: .github }      # 只要提交紀錄
       - uses: actions/download-artifact@v8
         with: { path: got }
       - name: Publish
