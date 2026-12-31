@@ -36,7 +36,7 @@ namespace Zhanguo.Core.Campaign
             }
             foreach (Host h in w.Hosts)
             {
-                Line("host", h.Id, h.Realm, S(h.General), h.Cell, h.Guard, h.Siege, h.Leave, N(h.Points), B(h.Withdrew), h.Aim, h.Hold);
+                Line("host", h.Id, h.Realm, S(h.General), h.Cell, h.Guard, h.Siege, h.Leave, N(h.Points), B(h.Withdrew), h.Aim, h.Hold, h.Was, h.Before, h.Sway);
                 if (h.Route.Count > 0) Line("route", string.Join(" ", h.Route));
                 Troops("troop", h.Troops);
             }
@@ -87,7 +87,7 @@ namespace Zhanguo.Core.Campaign
                     case "watch": town.Watch.Add(Soldiers()); break;
                     case "coming": town.Coming.Add(Soldiers()); break;
                     case "host":
-                        w.Hosts.Add(host = new Host { Id = I(1, 0), Realm = Lord(2), General = f[3] == "-" ? null : f[3], Cell = Ground(4), Guard = I(5, 0, World.GuardFull), Siege = I(6, -1, 39), Leave = I(7, -1, 200000), Points = double.Parse(f[8], NumberStyles.Float, CultureInfo.InvariantCulture), Withdrew = Yes(9), Aim = I(10, -1, 39), Hold = I(11, 0, 200000) });
+                        w.Hosts.Add(host = new Host { Id = I(1, 0), Realm = Lord(2), General = f[3] == "-" ? null : f[3], Cell = Ground(4), Guard = I(5, 0, World.GuardFull), Siege = I(6, -1, 39), Leave = I(7, -1, 200000), Points = double.Parse(f[8], NumberStyles.Float, CultureInfo.InvariantCulture), Withdrew = Yes(9), Aim = I(10, -1, 39), Hold = I(11, 0, 200000), Was = I(12, -1, map.Lands.Length - 1), Before = I(13, -1, map.Lands.Length - 1), Sway = I(14, 0, 9) });
                         Must(host.Points > -1e-6 && host.Points <= 200);
                         host.Points = Math.Max(0, host.Points);
                         break;

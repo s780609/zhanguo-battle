@@ -10,7 +10,7 @@ using Zhanguo.Core.Campaign;
 /// <summary>
 /// 大地圖規則的檢查工具。
 /// dotnet run --project tools/campaign -- map 輸出.html [城名…]：畫出規則用的地形和領土，並標出從這些城出發，一季和兩季走得到的範圍。
-/// dotnet run -c Release --project tools/campaign -- odds 輸出.csv [對手組數，200] [每組場數，10] [種子]：真的打很多場，留下編制、勝負、剩餘兵力，給 Odds 的公式對照。
+/// dotnet run -c Release --project tools/campaign -- odds 輸出.csv [對手組數，200] [每組場數，10] [種子]：真的打很多場，留下編制、勝負、剩餘兵力，給 Odds 的公式對照。種子從 1000000 起用各國預設編制（84 組一輪）。
 /// dotnet run -c Release --project tools/campaign -- play [局數，50] [種子]：七國全由電腦玩完整局，看有沒有出錯、誰贏、會不會來回晃、一季算多久。加環境變數 LOG=1 印出第一局的大事。
 /// dotnet run -c Release --project tools/campaign -- relief Assets/Resources/Art/realm.bytes：重算大地圖的立體地形。改了 Atlas 的山、河、海、路或樹林就要重跑。
 /// </summary>
@@ -62,6 +62,7 @@ internal static class Program
     internal static Clash Draw(int seed)
     {
         var d = new Dice((ulong)seed * 977 + 13);
+        if (seed >= Usual) return Default(seed - Usual, d);
         double big = 300 + 1200 * d.Next(), small = big / (1 + d.Next());
         Side One(double budget)
         {
@@ -85,6 +86,16 @@ internal static class Program
         if (d.Next() < .5) (a, b) = (b, a);
         int cell; do cell = (int)(d.Next() * Terrain.Shared.Lands.Length); while (double.IsInfinity(Terrain.Shared.Cost(cell)));
         return new Clash { Kind = ClashKind.Field, Sides = new[] { a, b }, Cell = cell };
+    }
+
+    /// <summary>種子從這裡起，改成電腦在大地圖上真的會帶的兵：各國預設編制，七國兩兩輪流，1,000 和 1,500 金，84 組一輪。</summary>
+    private const int Usual = 1000000;
+    private static Clash Default(int k, Dice d)
+    {
+        int a = k % 42 / 6, b = (a + 1 + k % 6) % 7, gold = k % 84 < 42 ? 1000 : 1500, id = 0;
+        Side One(string s) => new Side { Realm = s, General = "將", Guard = 32, Troops = Army.AutoPicks(s, gold).SelectMany(e => Enumerable.Repeat(e.Key, e.Value)).Select(t => new Troop { Id = ++id, Type = t, N = Army.UnitSize(t) }).ToList() };
+        int cell; do cell = (int)(d.Next() * Terrain.Shared.Lands.Length); while (double.IsInfinity(Terrain.Shared.Cost(cell)));
+        return new Clash { Kind = ClashKind.Field, Sides = new[] { One(States.Order[a]), One(States.Order[b]) }, Cell = cell };
     }
 
     private static int Measure(string[] args)

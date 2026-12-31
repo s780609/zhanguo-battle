@@ -21,6 +21,8 @@ namespace Zhanguo.Core.Campaign
         public int Aim = -1;
         /// <summary>電腦剛退回來，守到這一季才再出門。</summary>
         public int Hold;
+        /// <summary>電腦上一季、上上季站在哪，和連續來回走了幾趟。</summary>
+        public int Was = -1, Before = -1, Sway;
         public string Realm, General;
         public double Points = Marching.Season;
         /// <summary>這一季已經在開戰前退過一次。</summary>
@@ -147,7 +149,7 @@ namespace Zhanguo.Core.Campaign
             }
             // 魏這時最強，西邊另有一軍守河西
             var west = new Host { Id = w.NextId++, Realm = "wei", Cell = CellOf(Atlas.Of("安邑").Id) };
-            foreach (string type in new[] { "wuzu", "ji", "nu", "dun" }) west.Troops.Add(w.Fresh(type));
+            foreach (string type in new[] { "wuzu", "wuzu", "ji", "ji", "nu", "nu", "dun", "che" }) west.Troops.Add(w.Fresh(type));
             w.Hosts.Add(west);
             return w;
         }

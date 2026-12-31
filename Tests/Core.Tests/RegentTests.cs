@@ -64,6 +64,25 @@ namespace Zhanguo.Tests
         }
 
         [Test]
+        public void An_army_that_keeps_going_back_and_forth_gives_up_and_stays_home()
+        {
+            // 兩軍對峙時你出我回，會每季照樣重來
+            World Ready(int sway)
+            {
+                World w = Open("yan"); w.Declare("wei", "han"); w.EndSeason();
+                Host v = First(w, "wei"), h = First(w, "han");
+                h.Troops = h.Troops.Take(1).ToList(); w.Towns[Atlas.Of("新鄭").Id].Watch.Clear();
+                v.Was = Cell("平陽"); v.Before = v.Cell; v.Sway = sway;
+                Turn(w, "wei");
+                return w;
+            }
+            World a = Ready(0), b = Ready(3);
+            Assert.That(First(a, "wei").Cell, Is.Not.EqualTo(Cell("大梁")), "平常會出兵");
+            Assert.That(First(b, "wei").Cell, Is.EqualTo(Cell("大梁")));
+            Assert.That(First(b, "wei").Hold, Is.EqualTo(b.Season + 4));
+        }
+
+        [Test]
         public void The_last_army_does_not_march_off_while_the_enemy_is_at_the_gates()
         {
             World w = Open("yan"); w.Declare("wei", "han"); w.EndSeason();

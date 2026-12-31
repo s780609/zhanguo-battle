@@ -95,7 +95,7 @@ namespace Zhanguo.Core.Campaign
                 if (!minor)
                 {
                     score *= M.Clamp(Might(w, me) / Might(w, t.Realm), .4, 1.6);
-                    if (ranks[0] == t.Realm && w.TownsOf(t.Realm).Count() >= 7) score *= 2.5;      // 合縱：誰坐大就先打誰
+                    if (ranks[0] == t.Realm && w.TownsOf(t.Realm).Count() >= 6) score *= 3;      // 合縱：誰坐大就先打誰
                     if (Wars(w, t.Realm).Count > 0) score *= 1.3;
                 }
                 if (score > high) { high = score; pick = t.Realm; }
@@ -161,6 +161,14 @@ namespace Zhanguo.Core.Campaign
                 Host ring = w.Hosts.First(e => e.Siege == home.Place);
                 if (Odds.Chance(w.SideOf(home), World.SideOf(ring)) >= .55) w.Sally(home.Place);
                 return;
+            }
+            // 兩軍對峙時你出我回，會每季照樣重來。來回兩趟就放棄，回城守一年
+            h.Sway = h.Cell == h.Before && h.Cell != h.Was ? h.Sway + 1 : 0;
+            h.Before = h.Was; h.Was = h.Cell;
+            if (h.Sway >= 4 && h.Siege < 0)
+            {
+                h.Sway = 0; h.Aim = -1; h.Hold = w.Season + 4;
+                if (home == null) { Retire(w, h); return; }
             }
             bool rest = home != null && w.Season < h.Hold;      // 剛退回來，除非有城被圍，不再出去
             // 身邊的敵軍：打得過就打，打不過就走

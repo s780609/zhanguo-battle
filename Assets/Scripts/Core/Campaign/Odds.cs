@@ -6,17 +6,17 @@ namespace Zhanguo.Core.Campaign
 {
     /// <summary>
     /// 自動結算：先算勝率，再擲骰子決定勝負和剩下多少人。
-    /// 數字是讓電腦名將真的對打 950 場量出來的（tools/campaign 的 odds）。戰鬥規則改了就要重量。
+    /// 數字是讓電腦名將真的對打 2,504 場量出來的（tools/campaign 的 odds）。戰鬥規則改了就要重量。
     /// </summary>
     public static class Odds
     {
         /// <summary>滿編一隊的戰力，和仗打贏時這兵種剩得多不多（1 是平均）。</summary>
         private static readonly Dictionary<string, (double Might, double Lasts)> Of = new Dictionary<string, (double, double)>
         {
-            ["ji"] = (152, 1.12), ["dao"] = (119, .69), ["dun"] = (104, 1.05), ["nu"] = (210, 1.05), ["qi"] = (104, .61), ["che"] = (189, .97), ["jiji"] = (171, 1.21),
-            ["wuzu"] = (262, 1.44), ["ruishi"] = (175, 1.07), ["xijia"] = (131, 1.21), ["jinnu"] = (172, 1.23), ["beidi"] = (232, 1.05), ["qishe"] = (216, .89),
+            ["ji"] = (167, 1.13), ["dao"] = (108, .75), ["dun"] = (97, 1.08), ["nu"] = (197, 1.06), ["qi"] = (114, .59), ["che"] = (185, 1.01), ["jiji"] = (187, 1.27),
+            ["wuzu"] = (243, 1.44), ["ruishi"] = (195, 1.09), ["xijia"] = (116, 1.25), ["jinnu"] = (194, 1.27), ["beidi"] = (213, 1.16), ["qishe"] = (185, .99),
         };
-        private const double GuardMight = 4.7, Steep = 12.4;      // 親衛一人的戰力；戰力差多少就穩贏
+        private const double GuardMight = 4.9, Steep = 14.6;      // 親衛一人的戰力；戰力差多少就穩贏
 
         /// <summary>這一方有多能打。和軍費不同：同樣的錢，各兵種的用處差很多。</summary>
         public static double Might(Side s) => s.Troops.Sum(t => Of[t.Type].Might * t.N / t.Full) + s.Guard * GuardMight;
