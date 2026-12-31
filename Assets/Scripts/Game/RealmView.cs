@@ -62,7 +62,7 @@ namespace Zhanguo.Game
 
         public void Want()
         {
-            if (work != null) return;
+            if (work != null || Ready) return;
             byte[] file = Resources.Load<TextAsset>("Art/realm").bytes;
             work = Task.Run(() =>
             {
@@ -168,6 +168,7 @@ namespace Zhanguo.Game
                 slabs.Add(new[] { Make(fine), Make(half) });
                 faces.Add(Put(root, "Land", slabs[slabs.Count - 1][0], ground).GetComponent<MeshFilter>());
             }
+            work = null;      // 都在顯示卡上了，背景算的那幾十 MB 可以還回去
             return Ready = true;
         }
 

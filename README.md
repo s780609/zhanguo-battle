@@ -14,7 +14,7 @@
 
 1. 跑規則測試，檢查字型缺不缺字。
 2. 用 Unity 建出 Windows 執行檔，版本號是 `2.0.<第幾次執行>`。
-3. 在 Windows 上實際啟動，自己打一小段會戰，再開大地圖走一季、打一場、存檔讀檔，一路截圖。畫面空白、著色器壞掉或有任何錯誤就不發佈。
+3. 在 Windows 上實際啟動，分兩份同時跑：一份自己打一小段會戰（`-battle`），一份開大地圖走一季、打一場、存檔讀檔（`-realm`），一路截圖。畫面空白、著色器壞掉或有任何錯誤就不發佈。
 4. 壓成 zip，連同截圖放到 Releases。
 
 只改說明文件或舊網頁版時不會出新版。要手動出一版，到 Actions 的 release 按 Run workflow。
@@ -81,7 +81,7 @@ python tools/build_sounds.py <audio 資料夾>
 
 ## 大地圖的地形
 
-山河的位置、樹林和領土寫在 `Assets/Scripts/Core/Campaign/Atlas.cs`，立體地形由 `tools/campaign -- relief` 算好。近看的地面紋理取自 [Poly Haven](https://polyhaven.com) 的四張空照（CC0，不必標示出處），由 `tools/campaign/detail.py` 合成。設計和史料出處見 `docs/strategy-map/plan.md`。
+山河的位置、樹林和領土寫在 `Assets/Scripts/Core/Campaign/Atlas.cs`，立體地形由 `tools/campaign -- relief` 算好。近看的地面紋理取自 [Poly Haven](https://polyhaven.com) 的四張空照（CC0，不必標示出處），由 `tools/campaign/detail.py` 合成。地面幾乎佔滿整個畫面，所以雜訊、起伏和坡向都在背景先算成貼圖（`RealmNoise`、`RealmLand.Slopes`），著色器每個像素只查十幾次。設計和史料出處見 `docs/strategy-map/plan.md`。
 
 ## 已定案的設計
 
