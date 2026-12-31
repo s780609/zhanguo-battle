@@ -96,6 +96,11 @@ namespace Zhanguo.Art
         /// <summary>倒地後就不再變。</summary>
         public bool Settled;
         private readonly double off, size;
+        /// <summary>待命時的動作。Calm 是這一隊附近沒有敵人，可以放鬆（Lookout）。</summary>
+        public readonly Idle Idle;
+        public bool Calm;
+        /// <summary>衣甲的深淺，每個人差一點點。</summary>
+        public readonly float Tint;
         private readonly Map map;
         private double fall, aimUntil, lean, guard, thrown;
         // 這個人倒下的樣子：往後仰（1）或往前撲（-1）、倒的時候轉多少、側多少
@@ -124,7 +129,10 @@ namespace Zhanguo.Art
             this.map = map;
             off = m.Id * 7919 % 100 / 100.0;
             Deep = m.U.T.Cav || m.U.T.Range <= 0 ? 0 : m.U.T.SideArm ? .35f : 1;
-            size = 1.12 * (m.Lead ? 1.12 : 1);
+            // 高矮、衣甲的深淺每個人差一點，站在一起才不像同一個人
+            size = 1.12 * (m.Lead ? 1.12 : m.U.T.Big ? 1 : 1 + (m.Id * 48271L % 101 / 100.0 - .5) * .06);
+            Tint = m.Lead ? 0 : (float)((m.Id * 69621L % 103 / 102.0 - .5) * .18);
+            Idle = new Idle(m);
         }
 
         /// <summary>
@@ -166,6 +174,7 @@ namespace Zhanguo.Art
                 k = Math.Max(Drop(fall), Smooth(lean));
                 Move = cav ? -.0002f : 0;      // 負的是騎馬
                 Ready *= (float)(1 - k);
+                Idle.Follow(dt, false, false, true);
                 Settled = fall >= 1;
             }
             else
@@ -193,6 +202,7 @@ namespace Zhanguo.Art
                 k = Smooth(lean);
                 if (lean > 0) { Move *= (float)(1 - lean); Ready *= (float)(1 - k); }
                 else f = M.Flinch * M.Flinch * (cav ? .07 : .24) * Back;
+                Idle.Follow(dt, Calm && Math.Abs(Move) < .53, M.V < .3, M.Foe != null || M.Aim || M.Swing > 0 || M.Flinch > 0 || M.Down > 0);
             }
             if (cav && !big) f += Rear(dt, k, now);
             Limp = (float)(big ? -k : k);
@@ -237,7 +247,7 @@ namespace Zhanguo.Art
         {
             // 模型三軸在「面向 +x 的人」眼中的方向（x 向前、y 向上、z 向右）
             V3 ax, ay, az;
-            double a = M.A + turn * k;
+            double a = M.A + turn * k + (cav ? 0 : Idle.Still * (off - .5) * .34);      // 站定時各自偏一點，不會全部像尺量的
             if (cav && k > 0)      // 馬往旁邊倒
             {
                 double q = 1.5 * k, c = Math.Cos(q), s = Math.Sin(q) * back;

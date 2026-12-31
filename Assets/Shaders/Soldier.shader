@@ -11,6 +11,11 @@ Shader "Zhanguo/Soldier"
         UNITY_INSTANCING_BUFFER_START(Props)
             UNITY_DEFINE_INSTANCED_PROP(float4, _Anim)
             UNITY_DEFINE_INSTANCED_PROP(float4, _Lie)
+            UNITY_DEFINE_INSTANCED_PROP(float4, _Left)
+            UNITY_DEFINE_INSTANCED_PROP(float4, _Right)
+            UNITY_DEFINE_INSTANCED_PROP(float4, _Blade)
+            UNITY_DEFINE_INSTANCED_PROP(float4, _Body)
+            UNITY_DEFINE_INSTANCED_PROP(float4, _Feet)
         UNITY_INSTANCING_BUFFER_END(Props)
 
         struct Input3
@@ -24,7 +29,13 @@ Shader "Zhanguo/Soldier"
 
         float3 Pose(Input3 v)
         {
-            return ZgAnimate(v.vertex.xyz, v.texcoord, v.color.a * 255, UNITY_ACCESS_INSTANCED_PROP(Props, _Anim), UNITY_ACCESS_INSTANCED_PROP(Props, _Lie));
+            ZgRest r;
+            r.left = UNITY_ACCESS_INSTANCED_PROP(Props, _Left);
+            r.right = UNITY_ACCESS_INSTANCED_PROP(Props, _Right);
+            r.blade = UNITY_ACCESS_INSTANCED_PROP(Props, _Blade);
+            r.body = UNITY_ACCESS_INSTANCED_PROP(Props, _Body);
+            r.feet = UNITY_ACCESS_INSTANCED_PROP(Props, _Feet);
+            return ZgAnimate(v.vertex.xyz, v.texcoord, v.color.a * 255, UNITY_ACCESS_INSTANCED_PROP(Props, _Anim), UNITY_ACCESS_INSTANCED_PROP(Props, _Lie), r);
         }
         ENDCG
 
@@ -57,7 +68,7 @@ Shader "Zhanguo/Soldier"
                 v.vertex.xyz = Pose(v);
                 o.pos = UnityObjectToClipPos(v.vertex);
                 float3 n = UnityObjectToWorldNormal(v.normal);
-                o.color = v.color.rgb;
+                o.color = v.color.rgb * (1 + UNITY_ACCESS_INSTANCED_PROP(Props, _Body).w);
                 float3 world = mul(unity_ObjectToWorld, v.vertex).xyz;
                 o.ambient = ZgAmbient(n, world);
                 o.sun = float4(ZgSunLight(n) * ZgCloud(world), ZgFogAt(o.pos));
