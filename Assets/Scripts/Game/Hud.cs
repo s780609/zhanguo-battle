@@ -28,7 +28,7 @@ namespace Zhanguo.Game
         private bool swordShown;
         private string infoText;
 
-        private sealed class Tag { public Unit U; public Label Text; public VisualElement Bar; }
+        private sealed class Tag { public Unit U; public VisualElement Box, Cloth, Bar; public Label Text; public Rect At; public Vector2 Want; public float Up; public bool On; }
         private sealed class CardView { public Unit U; public Button Box; public Label State; public VisualElement Bar; }
 
         public Hud(ZhanguoGame game, GameObject on)
@@ -247,20 +247,37 @@ namespace Zhanguo.Game
             tags.Clear();
             foreach (Unit u in game.W.Units)
             {
-                Label l = Text(tagLayer, "", 13, bold);
-                l.style.position = Position.Absolute;
-                l.style.left = l.style.top = 0;
-                l.style.color = Color.white;
-                l.style.paddingLeft = l.style.paddingRight = 6;
-                l.style.paddingTop = 1; l.style.paddingBottom = 4;
-                l.style.translate = new Translate(-9999, 0);
-                Round(l, 3);
-                VisualElement b = Quiet(l);
+                // 一面旗：左邊是杆，右邊是旗面（兵種的頭一個字、士氣），底下是名字和人數
+                VisualElement o = Quiet(tagLayer);
+                o.style.position = Position.Absolute;
+                o.style.left = o.style.top = 0;
+                o.style.width = TagWide; o.style.height = TagHigh;
+                o.style.alignItems = Align.Center;
+                o.style.translate = new Translate(-9999, 0);
+                VisualElement cloth = Quiet(o);
+                cloth.style.width = 46; cloth.style.height = 36;
+                cloth.style.justifyContent = Justify.Center;
+                cloth.style.borderTopRightRadius = cloth.style.borderBottomRightRadius = 5;
+                Label big = Text(cloth, u.Name.Substring(0, 1), 21, bold);
+                big.style.color = Color.white;
+                big.style.unityTextAlign = TextAnchor.MiddleCenter;
+                big.style.marginBottom = 3;
+                VisualElement b = Quiet(cloth);
                 b.style.position = Position.Absolute;
                 b.style.left = b.style.bottom = 0;
-                b.style.height = 3;
+                b.style.height = 4;
                 b.style.backgroundColor = Gilt;
-                tags.Add(new Tag { U = u, Text = l, Bar = b });
+                VisualElement pole = Quiet(o);
+                pole.style.position = Position.Absolute;
+                pole.style.left = (TagWide - 46) / 2 - 3; pole.style.top = -4;
+                pole.style.width = 3; pole.style.height = 44;
+                pole.style.backgroundColor = Kit.Hex(0xc9a24e);
+                Label l = Text(o, "", 12, bold);
+                l.style.color = Color.white;
+                l.style.backgroundColor = Kit.Hex(0x140b0a, .72f);
+                l.style.paddingLeft = l.style.paddingRight = 4;
+                Round(l, 3);
+                tags.Add(new Tag { U = u, Box = o, Cloth = cloth, Text = l, Bar = b });
             }
             cards.Clear();
             cardViews.Clear();
@@ -430,22 +447,37 @@ namespace Zhanguo.Game
                 box.style.width = r.Value.width; box.style.height = r.Value.height;
             }
             float w = Screen.width / Scale, h = Screen.height / Scale;
+            var seen = new List<Tag>();
             foreach (Tag t in tags)
             {
                 Unit u = t.U;
-                int n = u.Men.Count;
-                bool on = n > 0 && game.Phase == Phase.Play && game.ToScreen(u.Cx, game.W.Map.Height(u.Cx, u.Cz) + M.Mix(3.2, 7.4, game.Rig.Near), u.Cz, out Vector2 s) && s.x > -30 && s.x < w + 30 && s.y > 76 && s.y < h;
-                Visible(t.Text, on);
-                if (!on) continue;
-                game.ToScreen(u.Cx, game.W.Map.Height(u.Cx, u.Cz) + M.Mix(3.2, 7.4, game.Rig.Near), u.Cz, out Vector2 p);
-                t.Text.text = u.Name + (u.Rout ? " 潰逃" : u.Morale < Pace.Waver ? $" 動搖 {n}" : $" {n}");
-                float tw = t.Text.resolvedStyle.width, th = t.Text.resolvedStyle.height;
-                t.Text.style.translate = new Translate(p.x - (float.IsNaN(tw) ? 30 : tw / 2), p.y - (float.IsNaN(th) ? 22 : th));
-                t.Text.style.backgroundColor = u.Rout ? Gone : Kit.Hex(Palette.Of[u.State].Ui);
-                bool picked = game.Selected.Contains(u);
-                Border(t.Text, 2, picked ? Color.white : u == game.Hover ? Gilt : Color.clear);
+                t.On = u.Men.Count > 0 && game.Phase == Phase.Play && game.ToScreen(u.Cx, game.W.Map.Height(u.Cx, u.Cz) + M.Mix(5, 7.4, game.Rig.Near), u.Cz, out t.Want) && t.Want.x > -30 && t.Want.x < w + 30 && t.Want.y > 76 && t.Want.y < h;
+                Visible(t.Box, t.On);
+                if (t.On) seen.Add(t); else t.Up = 0;
+            }
+            double[] up = Spread.Up(seen.ConvertAll(t => ((double)t.Want.x, (double)t.Want.y)).ToArray(), TagWide, TagHigh + 3);
+            for (int i = 0; i < seen.Count; i++)
+            {
+                Tag t = seen[i];
+                Unit u = t.U;
+                t.Up = Mathf.Lerp(t.Up, (float)up[i], .2f);      // 慢慢讓開，不要跳來跳去
+                t.At = new Rect(t.Want.x - TagWide / 2, t.Want.y - t.Up - TagHigh, TagWide, TagHigh);
+                t.Box.style.translate = new Translate(t.At.x, t.At.y);
+                t.Text.text = u.Name + (u.Rout ? " 潰逃" : u.Morale < Pace.Waver ? $" 動搖 {u.Men.Count}" : $" {u.Men.Count}");
+                t.Cloth.style.backgroundColor = u.Rout ? Gone : Kit.Hex(Palette.Of[u.State].Ui);
+                Border(t.Cloth, 2, game.Selected.Contains(u) ? Color.white : u == game.Hover ? Gilt : u.Side == 1 ? Kit.Hex(0xe8432a) : Kit.Hex(0x140b0a, .8f));
                 t.Bar.style.width = Length.Percent((float)u.Morale);
             }
+        }
+
+        private const float TagWide = 74, TagHigh = 56;
+
+        /// <summary>這一點落在哪一隊頭上的旗。旗子比人好點，所以優先。</summary>
+        public Unit FlagAt(Vector2 p)
+        {
+            if (game.Phase != Phase.Play) return null;
+            foreach (Tag t in tags) if (t.On && !t.U.Rout && t.At.Contains(p)) return t.U;
+            return null;
         }
     }
 }

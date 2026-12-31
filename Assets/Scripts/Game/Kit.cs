@@ -70,19 +70,38 @@ namespace Zhanguo.Game
             new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4), new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 4),
         };
 
-        public static Mesh Still(MeshData m) => Build(Packing.Still(m), StillLayout);
-        public static Mesh Still(List<Vtx> v) => Build(v.ToArray(), StillLayout);
-        public static Mesh Moving(MeshData m) => Build(Packing.Moving(m), MovingLayout);
+        public static Mesh Still(MeshData m) => Still(new Block(m));
+        public static Mesh Still(Block b) => Build(b.V, StillLayout, new Vector3(b.Low.X, b.Low.Y, b.Low.Z), new Vector3(b.High.X, b.High.Y, b.High.Z));
+        /// <summary>範圍不用算：士兵一批一批畫，範圍另外給。</summary>
+        public static Mesh Moving(JointVtx[] v) => Build(v, MovingLayout, Vector3.zero, Vector3.zero);
 
-        private static Mesh Build<T>(T[] v, VertexAttributeDescriptor[] layout) where T : struct
+        // 每個模型的頂點編號都是 0、1、2……，共用一份就好
+        private static ushort[] small = new ushort[0];
+        private static uint[] large = new uint[0];
+        private const MeshUpdateFlags Trust = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontNotifyMeshUsers;
+
+        private static Mesh Build<T>(T[] v, VertexAttributeDescriptor[] layout, Vector3 low, Vector3 high) where T : struct
         {
-            var mesh = new Mesh { indexFormat = v.Length > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
-            mesh.SetVertexBufferParams(v.Length, layout);
-            mesh.SetVertexBufferData(v, 0, 0, v.Length);
-            var ix = new int[v.Length];
-            for (int i = 0; i < ix.Length; i++) ix[i] = i;
-            mesh.SetTriangles(ix, 0);
-            mesh.RecalculateBounds();
+            int n = v.Length;
+            var mesh = new Mesh();
+            mesh.SetVertexBufferParams(n, layout);
+            mesh.SetVertexBufferData(v, 0, 0, n, 0, Trust);
+            if (n <= 65535)
+            {
+                if (small.Length == 0) { small = new ushort[65535]; for (int i = 0; i < small.Length; i++) small[i] = (ushort)i; }
+                mesh.SetIndexBufferParams(n, IndexFormat.UInt16);
+                mesh.SetIndexBufferData(small, 0, 0, n, Trust);
+            }
+            else
+            {
+                if (large.Length < n) { large = new uint[Mathf.Max(n, 400000)]; for (int i = 0; i < large.Length; i++) large[i] = (uint)i; }
+                mesh.SetIndexBufferParams(n, IndexFormat.UInt32);
+                mesh.SetIndexBufferData(large, 0, 0, n, Trust);
+            }
+            var box = new Bounds((low + high) / 2, high - low);
+            mesh.subMeshCount = 1;
+            mesh.SetSubMesh(0, new SubMeshDescriptor(0, n) { bounds = box, vertexCount = n }, Trust);
+            mesh.bounds = box;
             mesh.UploadMeshData(true);
             return mesh;
         }

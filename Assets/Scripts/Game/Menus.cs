@@ -15,6 +15,7 @@ namespace Zhanguo.Game
 
         private VisualElement menus, page;
         private string lastPick;
+        private Button go;      // 這一頁的主要動作
 
         private void MakeMenus()
         {
@@ -27,7 +28,7 @@ namespace Zhanguo.Game
             page.style.width = Length.Percent(100); page.style.maxWidth = 460;
         }
 
-        private static readonly (string, string)[] How = { ("左鍵、拖框", "選取部隊，Shift 加選，Ctrl+A 全選"), ("右鍵", "移動或進攻，Shift 排多個目的地"), ("連按兩下右鍵", "用跑的。R 鍵切換走和跑，跑步耗體力"), ("右鍵拖曳", "拉出陣線的寬度和朝向"), ("WASD、QE", "移動、旋轉視角，滾輪縮放，中鍵轉動"), ("1–9", "選隊伍，連按兩下飛過去"), ("空白鍵、H", "暫停，固守"), ("F11", "全螢幕、視窗") };
+        private static readonly (string, string)[] How = { ("左鍵、拖框", "選取部隊，Shift 加選，Ctrl+A 全選"), ("點頭上的旗", "點敵人的旗進攻，點自己的旗選隊"), ("右鍵", "移動或進攻，Shift 排多個目的地"), ("連按兩下右鍵", "用跑的。R 鍵切換走和跑，跑步耗體力"), ("右鍵拖曳", "拉出陣線的寬度和朝向"), ("WASD、QE", "移動、旋轉視角，滾輪縮放，中鍵轉動"), ("1–9", "選隊伍，連按兩下飛過去"), ("空白鍵、H", "暫停，固守"), ("F11", "全螢幕、視窗") };
 
         private void Rows(VisualElement parent, IEnumerable<(string, string)> rows)
         {
@@ -80,6 +81,7 @@ namespace Zhanguo.Game
                 Button b = Btn(page, buttons[i].Text, buttons[i].Do);
                 b.style.marginTop = 8;
                 if (i > 0) continue;
+                go = b;
                 b.style.backgroundColor = Cinnabar;
                 Border(b, 1, Kit.Hex(0xf08a5c));
                 b.style.fontSize = 19;
@@ -114,8 +116,7 @@ namespace Zhanguo.Game
 
         public void Menu()
         {
-            game.Load(Army.Maling());
-            game.Look(2, -66, 62, .55);
+            game.Load(Army.Maling(), () => game.Look(2, -66, 62, .55));
             VisualElement b = Page("戰國", null, false, ("自由會戰", Fresh), ("馬陵之戰", Story), ("離開遊戲", game.Quit));
             Rows(b, How);
             b.style.marginBottom = 6;
@@ -135,13 +136,16 @@ namespace Zhanguo.Game
             b.style.marginBottom = 6;
         }
 
+        /// <summary>按了開戰，可是戰場還沒準備好。</summary>
+        public void Wait() { go.text = "準備中…"; Enable(go, false); }
+
         /// <summary>照目前的選擇重新排出兩軍。</summary>
-        private Dictionary<string, int> Muster2()
+        private Dictionary<string, int> Muster2(Action then)
         {
             Dictionary<string, int> mine = game.MyArmy();
             Scenario sc = Army.Field(game.Pick.A, game.Pick.B, game.Pick.Map, game.Pick.Budget, mine, game.FoeArmy());
             sc.Skill = game.Pick.Skill;
-            game.Load(sc);
+            game.Load(sc, then);
             game.Save();
             return mine;
         }
@@ -175,11 +179,13 @@ namespace Zhanguo.Game
         private void Setup()
         {
             Choice c = game.Pick;
-            Dictionary<string, int> mine = Muster2();
             State a = States.All[c.A], b = States.All[c.B];
-            Unit u = game.Mine.FirstOrDefault(v => v.Type == a.Elite) ?? game.Mine.First();
-            double yaw = Math.PI + .55, k = 5;
-            game.Look(u.Cx + Math.Sin(yaw) * k, u.Cz + Math.Cos(yaw) * k, u.T.Cav ? 34 : 27, yaw);
+            Dictionary<string, int> mine = Muster2(() =>
+            {
+                Unit u = game.Mine.FirstOrDefault(v => v.Type == a.Elite) ?? game.Mine.First();
+                double yaw = Math.PI + .55, k = 5;
+                game.Look(u.Cx + Math.Sin(yaw) * k, u.Cz + Math.Cos(yaw) * k, u.T.Cav ? 34 : 27, yaw);
+            });
 
             VisualElement body = Page("自由會戰", null, true, ("開戰", game.Begin), ("編制部隊", Enlist), ("返回", Menu));
             void Nations(string label, bool own)
@@ -228,11 +234,10 @@ namespace Zhanguo.Game
         private void Enlist()
         {
             Choice c = game.Pick;
-            Dictionary<string, int> mine = Muster2();
+            // 鏡頭對著陣後，讓整支軍隊落在面板上方
+            Dictionary<string, int> mine = Muster2(() => game.Look(0, game.W.Men.Where(m => m.U.Side == 0).Min(m => m.Z) + 90, 100, 0));
             int left = c.Budget - Army.CostOf(mine), n = mine.Values.Sum();
             State s = States.All[c.A];
-            // 鏡頭對著陣後，讓整支軍隊落在面板上方
-            game.Look(0, game.W.Men.Where(m => m.U.Side == 0).Min(m => m.Z) + 90, 100, 0);
 
             VisualElement body = Page("編制部隊", null, true, ("完成", Setup), ("預設編制", () => { game.SetArmy(null); lastPick = null; Enlist(); }));
             Para(body, $"剩 {Tint($"{left:N0} 金")}，已編 {Tint($"{n}／{Army.MaxUnits}")} 隊。{s.General}的主將隊不花錢{(s.Extra ? "，另有一隊不花錢的後戟" : "")}。", 14, 8);

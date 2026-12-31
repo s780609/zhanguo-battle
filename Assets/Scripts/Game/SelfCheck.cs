@@ -16,6 +16,7 @@ namespace Zhanguo.Game
         private ZhanguoGame game;
         private string folder, problem;
         private bool broken;
+        private string note = "";
 
         public static void StartIfAsked(ZhanguoGame game)
         {
@@ -47,7 +48,7 @@ namespace Zhanguo.Game
         {
             broken = false;
             StopAllCoroutines();
-            File.WriteAllText(Path.Combine(folder, "result.txt"), problem ?? $"ok，{SystemInfo.graphicsDeviceName}，{SystemInfo.graphicsDeviceType}");
+            File.WriteAllText(Path.Combine(folder, "result.txt"), problem ?? $"ok，{SystemInfo.graphicsDeviceName}，{SystemInfo.graphicsDeviceType}{note}");
             Application.Quit(problem == null ? 0 : 1);
         }
 
@@ -61,8 +62,19 @@ namespace Zhanguo.Game
             yield return new WaitForSecondsRealtime(3);
             yield return Shot("1-menu");
             if (game.Sounds.Missing.Count > 0) Fail("音效沒有打包進去：" + string.Join("、", game.Sounds.Missing));
-            game.Load(Army.Field("wei", "qin", "plain", 1500, null));
-            game.Begin();
+            // 像玩家一樣連換國家和地圖，看主執行緒最久停多久；最後一次還沒準備好就按開戰
+            string speed = "";
+            foreach ((string a, string b, string map) in new[] { ("wei", "qin", "plain"), ("chu", "qin", "plain"), ("chu", "zhao", "river"), ("wei", "qin", "plain") })
+            {
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                game.Load(Army.Field(a, b, map, 1500, null));
+                double click = clock.Elapsed.TotalMilliseconds;
+                game.Worst = 0;
+                if (a != "wei" || speed == "") while (game.Loading) yield return null;
+                else { game.Begin(); while (game.Loading) yield return null; }
+                speed += $"\n換成 {a}、{b}、{map}：按下 {click:F1} ms，之後最久一次 {game.Worst:F1} ms，共 {clock.Elapsed.TotalMilliseconds:F0} ms";
+            }
+            note = speed;
             Orders.AllOut(game.W);
             yield return new WaitForSecondsRealtime(3);
             yield return Shot("2-battle");

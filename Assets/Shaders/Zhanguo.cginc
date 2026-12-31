@@ -93,8 +93,8 @@ float ZgBump(float a, float b, float c, float d, float t)
     return smoothstep(a, b, t) * (1 - smoothstep(c, d, t));
 }
 
-// joint：關節位置和膝蓋距離。anim：x 步伐相位、y 移動量（負的是騎馬）、z 出手（1 到 0）、w 戒備。part 見 Soldiers.cs
-float3 ZgAnimate(float3 p, float4 joint, float part, float4 anim)
+// joint：關節位置和膝蓋距離。anim：x 步伐相位、y 移動量（負的是騎馬）、z 出手（1 到 0）、w 戒備。way：腿往哪邊邁，0 是正前方。part 見 Soldiers.cs
+float3 ZgAnimate(float3 p, float4 joint, float part, float4 anim, float way)
 {
     p.z = -p.z;      // Unity 的 z 和模型相反，算完再轉回去
     float ph = anim.x, mv = abs(anim.y), rider = step(anim.y, -.0001), gd = saturate(anim.w), gu = saturate(anim.w - 1), aim = saturate(-anim.w), t = 1 - anim.z, hit = step(.001, anim.z);
@@ -102,6 +102,8 @@ float3 ZgAnimate(float3 p, float4 joint, float part, float4 anim)
     float sw = sin(ph) * mv * .75, kn = cos(ph) * mv * 1.5, br = sin(_ZgTime * 1.7 + ph * 2.3) * (1 - min(1, mv * 4));
     float2 J = joint.xy, K = joint.xy - float2(0, joint.w);
     int P = (int)(part + .5);
+    bool leg = P == 1 || P == 2 || P == 11 || P == 12 || P == 17 || P == 18;
+    if (leg) { p = ZgYaw(p, float2(J.x, joint.z), way); kn *= max(.35, cos(way)); }      // 橫著踏步：先轉到移動的方向再擺腿
     float run = saturate((mv - .6) / .3);      // 跑步：身體前傾、騰空、手臂擺得大
     if (P == 1) p = ZgPitch(p, J, sw);                                      // 大腿
     else if (P == 2) p = ZgPitch(p, J, -sw);
@@ -129,10 +131,11 @@ float3 ZgAnimate(float3 p, float4 joint, float part, float4 anim)
     else if (P == 15) { p = ZgPitch(p, K, -max(0, kn) * .9); p = ZgPitch(p, J, sw * 1.6); }
     else if (P == 16) { p = ZgPitch(p, K, -max(0, -kn) * .9); p = ZgPitch(p, J, -sw * 1.6); }
     else if (P == 6) p = ZgPitch(p, J, -ph * .7);                           // 車輪
+    if (leg) p = ZgYaw(p, float2(J.x, joint.z), -way);
     if (rider > .5) { p.y += abs(cos(ph)) * mv * .1; if (P != 4 && P != 5 && P != 15 && P != 16 && P != 6) p = ZgPitch(p, float2(0, 1.1), sin(ph) * .06 * run); }      // 奔馳時前後起伏
     else
     {
-        if (P != 1 && P != 2 && P != 11 && P != 12 && P != 17 && P != 18) p = ZgPitch(p, float2(0, .9), -.2 * run);
+        if (!leg) p = ZgPitch(p, float2(0, .9), -.2 * run);
         p.y += lerp(-(1 - cos(sw)) * .9, abs(cos(ph)) * .11 - .1, run);      // 走路步幅大時身體下沉，後腳才踩得到地；跑步時兩步之間騰空
         if (P != 1 && P != 2 && P != 11 && P != 12) p.y += br * .006;
     }

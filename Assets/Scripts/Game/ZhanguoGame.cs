@@ -136,24 +136,55 @@ namespace Zhanguo.Game
 
         /* ---- 場次 ---- */
 
-        internal void Load(Scenario sc)
+        /// <summary>下一場：在背景準備，好了才換上，這段時間繼續畫舊的那場，選單照樣能按。</summary>
+        private sealed class Coming { public Scenario Sc; public Battle W; public Action Then; public bool Go; }
+
+        private Coming coming;
+        internal bool Loading => coming != null;
+        /// <summary>準備下一場時，主執行緒最久的一次花了幾毫秒（給自動檢查看）。</summary>
+        internal double Worst;
+
+        /// <summary>then 在換上之後才做，例如把鏡頭移到新的軍隊前面。</summary>
+        internal void Load(Scenario sc, Action then = null)
         {
-            Scen = sc;
-            Rig.Tilt = 0;
             Phase = Phase.Title;
             Paused = false;
-            flight = null;
-            Build();
+            coming = new Coming { Sc = sc, W = new Battle(sc), Then = then };
+            field.Want(sc.Map);
+            troops.Want(coming.W);
+            // 剛開遊戲還沒有東西可以畫，只能等
+            if (W == null) while (!Prepare(1000)) System.Threading.Thread.Sleep(1);
         }
 
-        private void Build()
+        /// <summary>準備下一場，最多用掉 budget 毫秒。換上了就回傳 true。</summary>
+        private bool Prepare(double budget)
         {
-            field.Show(Scen.Map, High);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            bool Late() => clock.Elapsed.TotalMilliseconds > budget;
+            bool done = field.Ready(Late) & troops.Ready(Late);
+            if (done)
+            {
+                Coming c = coming;
+                coming = null;
+                Scen = c.Sc;
+                flight = null;
+                Rig.Tilt = 0;
+                Build(c.W);
+                c.Then?.Invoke();
+                if (c.Go) Begin();
+            }
+            Worst = Math.Max(Worst, clock.Elapsed.TotalMilliseconds);
+            return done;
+        }
+
+        private void Build(Battle w)
+        {
+            field.Show(High);
             cam.backgroundColor = Kit.Hex(field.Look.Sky);
             dustColor = Color.Lerp(Kit.Hex(field.Look.Path), Color.white, .15f);
             bool mal = !Scen.Field;
             Rig.ReachX = mal ? 80 : 128; Rig.ReachZ0 = mal ? -125 : -148; Rig.ReachZ1 = mal ? 105 : 178; Rig.ReachD = mal ? 190 : 230;
-            W = new Battle(Scen);
+            W = w;
             troops.Muster(W);
             flags.Muster(W);
             Selected.Clear();
@@ -175,7 +206,8 @@ namespace Zhanguo.Game
 
         internal void Begin()
         {
-            if (Phase != Phase.Title) Build();
+            if (coming != null) { coming.Go = true; hud.Wait(); return; }      // 還在準備，好了自己開打
+            if (Phase != Phase.Title) Build(new Battle(Scen));
             Controls.Cancel();
             Phase = Phase.Play;
             Paused = false;
@@ -353,9 +385,13 @@ namespace Zhanguo.Game
         }
 
         /// <summary>點到誰：量游標到「腳—頭」這條線段的距離。拉近後人很大，可點範圍跟著放寬。</summary>
+        /// <summary>點到哪一隊頭上的旗。</summary>
+        internal Unit FlagAt(Vector2 p) => hud.FlagAt(p);
+
         internal Unit UnitAt(Vector2 p)
         {
-            Unit best = null;
+            Unit best = FlagAt(p);
+            if (best != null) return best;
             float bk = 1;
             foreach (Man m in W.Men)
             {
@@ -376,6 +412,7 @@ namespace Zhanguo.Game
         {
             float dt = Mathf.Min(.1f, Time.unscaledDeltaTime);
             now += dt;
+            if (coming != null) Prepare(4);
             hud.Resize();
             if (Phase == Phase.Play) Controls.Keys(dt);
             if (Phase != Phase.Title && !Paused)
@@ -446,8 +483,9 @@ namespace Zhanguo.Game
         private void Draw(float al, float dt)
         {
             Shader.SetGlobalFloat("_ZgTime", now);
+            troops.Bear(flags.Standards);
             troops.Draw(cam, High, al, dt, W.T);
-            flags.Draw((float)Rig.Yaw, al, now);
+            flags.Draw(troops.Of, W.Map, dt, now);
             marks.Clear();
             glow.Clear();
             float half = Mathf.Tan(cam.fieldOfView * Mathf.Deg2Rad / 2) / 2;      // 火光大小用和網頁版相同的算法

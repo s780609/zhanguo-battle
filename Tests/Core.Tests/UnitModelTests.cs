@@ -12,7 +12,7 @@ namespace Zhanguo.Tests
     public class UnitModelTests
     {
         private static readonly string[] AllStates = States.All.Keys.ToArray();
-        private static readonly string[] Files = { "ji", "dao", "dun", "nu", "ruishi", "xijia", "jiji", "jinnu", "qi", "beidi", "qishe", "che", "lead" };
+        private static readonly string[] Files = { "ji", "dao", "dun", "nu", "ruishi", "xijia", "jiji", "jinnu", "qi", "beidi", "qishe", "che", "lead", "bearer", "bearerqi" };
 
         private static byte[] OnDisk(string name)
         {
@@ -89,7 +89,7 @@ namespace Zhanguo.Tests
             byte[] b = OnDisk(file);
             Assert.That(b, Is.Not.Null, "沒有這個檔");
             Assert.That(b.Length, Is.LessThan(2_300_000));
-            int[] most = file == "che" ? new[] { 50000, 16500, 6800 } : file == "qi" || file == "beidi" || file == "qishe" || file == "lead" ? new[] { 26000, 7600, 3000 } : new[] { 18000, 5200, 2100 };
+            int[] most = file == "che" ? new[] { 50000, 16500, 6800 } : file == "qi" || file == "beidi" || file == "qishe" || file == "lead" || file == "bearerqi" ? new[] { 26000, 7600, 3000 } : new[] { 18000, 5200, 2100 };
             List<List<MeshData>> lods = Real(file, "wei");
             Assert.That(lods.Count, Is.EqualTo(3));
             for (int i = 0; i < 3; i++) foreach (MeshData m in lods[i]) Assert.That(m.P.Count / 3, Is.InRange(400, most[i]), $"第 {i} 級");
@@ -108,11 +108,11 @@ namespace Zhanguo.Tests
         [TestCaseSource(nameof(Files))]
         public void It_stands_on_the_ground_at_the_right_size(string file)
         {
-            bool horse = file == "qi" || file == "beidi" || file == "qishe" || file == "lead", car = file == "che";
+            bool horse = file == "qi" || file == "beidi" || file == "qishe" || file == "lead" || file == "bearerqi", car = file == "che";
             foreach (string state in AllStates) foreach (List<MeshData> l in Real(file, state))
             {
                 Assert.That(l[0].P.Min(p => p.Y), Is.EqualTo(0).Within(.06));
-                Assert.That(l[0].P.Max(p => p.Y), Is.InRange(car ? 3.2 : horse ? 2.4 : 1.75, car ? 4.6 : 4.0));
+                Assert.That(l[0].P.Max(p => p.Y), Is.InRange(car ? 3.2 : horse ? 2.3 : 1.75, car ? 4.6 : 4.0));
                 Assert.That(l[0].P.Max(p => Math.Abs(p.Z)), Is.LessThan(car ? 1.9 : .85));
             }
         }

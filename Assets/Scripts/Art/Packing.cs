@@ -52,8 +52,8 @@ namespace Zhanguo.Art
             return v;
         }
 
-        /// <summary>把一棵樹或一叢草照它的位置、轉向、大小、顏色加進一大塊模型。</summary>
-        public static void Plant(List<Vtx> to, MeshData m, Spot s)
+        /// <summary>把一棵樹或一叢草照它的位置、轉向、大小、顏色從 at 開始寫進一大塊模型，回傳下一個位置。</summary>
+        public static int Plant(Vtx[] to, int at, MeshData m, Spot s)
         {
             double c = Math.Cos(s.Turn), n = Math.Sin(s.Turn);
             V3 Turn(double x, double y, double z) => new V3(x * c + z * n, y, z * c - x * n);
@@ -62,8 +62,9 @@ namespace Zhanguo.Art
                 int k = Src(i);
                 V3 p = m.P[k], q = m.N[k];
                 Rgb t = m.C[k];
-                to.Add(Make(Turn(p.X * s.Size, p.Y * s.Tall, p.Z * s.Size) + new V3(s.X, s.Y, s.Z), Turn(q.X / s.Size, q.Y / s.Tall, q.Z / s.Size).Normalized, new Rgb(t.R * s.Tint.R, t.G * s.Tint.G, t.B * s.Tint.B), Still(m, k)));
+                to[at++] = Make(Turn(p.X * s.Size, p.Y * s.Tall, p.Z * s.Size) + new V3(s.X, s.Y, s.Z), Turn(q.X / s.Size, q.Y / s.Tall, q.Z / s.Size).Normalized, new Rgb(t.R * s.Tint.R, t.G * s.Tint.G, t.B * s.Tint.B), Still(m, k));
             }
+            return at;
         }
     }
 
@@ -75,6 +76,8 @@ namespace Zhanguo.Art
         public float Xx, Xy, Xz, Yx, Yy, Yz, Zx, Zz, Px, Py, Pz;
         /// <summary>著色器的 _Anim：步伐、移動量、出手、戒備。</summary>
         public float Step, Move, Swing, Ready;
+        /// <summary>著色器的 _Way：腿往哪個方向擺，0 是正前方，正的是右邊（弧度）。</summary>
+        public float Way;
         public bool Hidden;
         /// <summary>倒地後就不再變。</summary>
         public bool Settled;
@@ -113,7 +116,8 @@ namespace Zhanguo.Art
             else
             {
                 Step = (float)(M.Walk + off * 6);
-                Move = (float)(Gait(M.V, M.U.T.Speed) * (cav ? -1 : 1));
+                Move = (float)(Pace.Gait(M.V, M.U.T.Speed) * (cav ? -1 : 1));
+                Way += (float)((M.Way - Way) * Math.Min(1, dt * 12));
                 Swing = (float)M.Swing;
                 if (M.Swing > .4 && !M.Aim) aimUntil = now + 3.5;
                 double want = M.Aim ? -1 : M.Foe != null || aimUntil > now ? 1 : 0;      // 戒備：眼前有敵人，或剛放過箭；負的是武卒端弩瞄準
@@ -134,11 +138,17 @@ namespace Zhanguo.Art
             Px = (float)x; Py = (float)h; Pz = (float)-z;
         }
 
-        /// <summary>步幅：走路約 .5，全力跑約 1。著色器在 .65 以上改成跑步的姿勢。</summary>
-        private static double Gait(double v, double top)
+        /// <summary>跟著身體的一點（模型座標）現在在哪裡，Unity 的座標。身體的起伏和前傾要和著色器 ZgAnimate 的零件 0 一致。</summary>
+        public V3 Point(V3 p)
         {
-            double k = v / top, walk = .5;
-            return k < walk ? k / walk * .5 : Math.Min(1.05, .5 + (k - walk) / .4 * .5);
+            double ph = Step, mv = Math.Abs(Move), run = Math.Max(0, Math.Min(1, (mv - .6) / .3)), a, cy;
+            double x = p.X, y = p.Y;
+            if (M.U.T.Cav) { y += Math.Abs(Math.Cos(ph)) * mv * .1; a = Math.Sin(ph) * .06 * run; cy = 1.1; }
+            else { a = -.2 * run; cy = .9; }
+            double k = Math.Cos(a), s = Math.Sin(a), qx = k * x - s * (y - cy), qy = s * x + k * (y - cy) + cy;
+            if (!M.U.T.Cav) qy += -(1 - Math.Cos(Math.Sin(ph) * mv * .75)) * .9 * (1 - run) + (Math.Abs(Math.Cos(ph)) * .11 - .1) * run;
+            double z = -p.Z;
+            return new V3(Xx * qx + Yx * qy + Zx * z + Px, Xy * qx + Yy * qy + Py, Xz * qx + Yz * qy + Zz * z + Pz);
         }
 
         /// <summary>有模型檔的用哪一級：0 最細。k 是離鏡頭的公尺數。</summary>

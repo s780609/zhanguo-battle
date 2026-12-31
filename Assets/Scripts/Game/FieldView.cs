@@ -1,15 +1,20 @@
+using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Rendering;
 using Zhanguo.Art;
 using Zhanguo.Core;
+using Object = UnityEngine.Object;
 
 namespace Zhanguo.Game
 {
-    /// <summary>戰場景物和光線。換地圖時整組重建。</summary>
+    /// <summary>
+    /// 戰場景物和光線。換地圖時整組重建：Want 在背景開始算，Ready 每幀上傳一點，全部好了才由 Show 換上，中間照樣畫舊的地圖。
+    /// </summary>
     internal sealed class FieldView
     {
-        private const int Chunk = 70;      // 樹石草木每七十公尺合成一塊，鏡頭外的整塊不畫
+        private const int Chunk = FieldPack.Size;
 
         public Map Map { get; private set; }
         public Look Look { get; private set; }
@@ -23,11 +28,29 @@ namespace Zhanguo.Game
 
         private sealed class Patch { public Vector2 At; public GameObject Near, Far; public bool Grass, Lush; }
 
-        private readonly List<Patch> patches = new List<Patch>();
+        /// <summary>一張地圖在場景裡的東西。</summary>
+        private sealed class Stage
+        {
+            public Map Map;
+            public Look Look;
+            public Task<FieldPack> Work;
+            public GameObject Root;
+            public Transform Dome, Clouds;
+            public Queue<Action> Todo;
+            public readonly List<Patch> Patches = new List<Patch>();
+            public readonly List<Object> Owned = new List<Object>();
+
+            public Mesh Own(Mesh m) { Owned.Add(m); return m; }
+
+            public void Drop()
+            {
+                if (Root != null) Object.Destroy(Root);
+                foreach (Object o in Owned) Object.Destroy(o);
+            }
+        }
+
+        private Stage shown, next;
         private bool best = true;
-        private readonly List<Object> owned = new List<Object>();
-        private GameObject field;
-        private Transform dome, clouds;
         private Vector3 fire;
 
         public FieldView(Transform parent)
@@ -41,76 +64,92 @@ namespace Zhanguo.Game
             sun.shadowNormalBias = .3f;
         }
 
-        public void Show(Map map, bool high)
+        /// <summary>接下來要用這張地圖。</summary>
+        public void Want(Map map)
         {
+            if (next?.Map == map) return;
+            next?.Drop();
+            next = null;
             if (Map == map) return;
-            Map = map;
-            Clear();
-            var art = new FieldArt(map);
-            Look = art.Look;
-            field = new GameObject("Field " + map.Id);
-            field.transform.SetParent(root, false);
-            Transform t = field.transform;
-            Kit.Show(t, "Land", Own(Kit.Still(art.Land)), ground);
-            Kit.Show(t, "Border", Own(Kit.Still(art.Border)), line);
-            Kit.Show(t, "Ruts", Own(Kit.Still(art.Ruts)), ruts);
-            Kit.Show(t, "Props", Own(Kit.Still(MeshData.Merge(art.Props))), lit, true);
-            Kit.Show(t, "Landmarks", Own(Kit.Still(art.Marks)), lit, true);
-            clouds = Kit.Show(t, "Clouds", Own(Kit.Still(art.Clouds)), far).transform;
-            Kit.Show(t, "Hills", Own(Kit.Still(art.Hills)), far);
-            if (art.Water != null) Kit.Show(t, "Water", Own(Kit.Still(art.Water)), water);
-            dome = Kit.Show(t, "Sky", Own(Kit.Still(art.Sky)), sky).transform;
-            // 地圖外一路鋪到霧裡，遠山才不會懸空
-            var plane = new MeshData();
-            var c = new Rgb(Look.Floor);
-            plane.Tri(new V3(-700, -4, -700), new V3(-700, -4, 700), new V3(700, -4, -700), c, c, c);
-            plane.Tri(new V3(700, -4, -700), new V3(-700, -4, 700), new V3(700, -4, 700), c, c, c);
-            Kit.Show(t, "Floor", Own(Kit.Still(plane)), floor);
-            Plant(t, art.Plants);
-            if (map.Id == "maling") Sign(t);
-            Light(map.Id == "maling");
+            int threads = Mathf.Max(1, SystemInfo.processorCount - 2);
+            next = new Stage { Map = map, Work = Task.Run(() => new FieldPack(map, threads)) };
+        }
+
+        /// <summary>可以換上了嗎。還沒好就上傳到 late() 為止，下一幀再來。</summary>
+        public bool Ready(Func<bool> late)
+        {
+            if (next == null) return true;
+            if (next.Todo == null)
+            {
+                if (!next.Work.IsCompleted) return false;
+                Unpack(next, next.Work.GetAwaiter().GetResult());
+                next.Work = null;
+            }
+            while (next.Todo.Count > 0)
+            {
+                if (late()) return false;
+                next.Todo.Dequeue()();
+            }
+            return true;
+        }
+
+        /// <summary>換上準備好的地圖。</summary>
+        public void Show(bool high)
+        {
+            if (next != null)
+            {
+                shown?.Drop();
+                shown = next;
+                next = null;
+                Map = shown.Map;
+                Look = shown.Look;
+                shown.Root.SetActive(true);
+                Light(Map.Id == "maling");
+            }
             SetQuality(high);
         }
 
-        private Mesh Own(Mesh m) { owned.Add(m); return m; }
-
-        private void Clear()
+        /// <summary>把要上傳的東西排成一件一件的小工作。</summary>
+        private void Unpack(Stage s, FieldPack p)
         {
-            if (field != null) Object.Destroy(field);
-            foreach (Object o in owned) Object.Destroy(o);
-            owned.Clear();
-            patches.Clear();
-        }
-
-        private void Plant(Transform t, List<Planting> plants)
-        {
-            var chunks = new Dictionary<(int, int, int), (List<Vtx> Near, List<Vtx> Far)>();
-            foreach (Planting p in plants)
-                for (int i = 0; i < p.Spots.Count; i++)
-                {
-                    // 0 樹石、1 碎石、2 草、3 只有高畫質才有的草（四分之三）
-                    int kind = p.Grass ? (p.Spots.Count > 1000 && i * 4 >= p.Spots.Count ? 3 : 2) : p.Shadow ? 0 : 1;
-                    Spot s = p.Spots[i];
-                    var key = (Mathf.FloorToInt((float)s.X / Chunk), Mathf.FloorToInt((float)s.Z / Chunk), kind);
-                    if (!chunks.TryGetValue(key, out var v)) chunks[key] = v = (new List<Vtx>(), new List<Vtx>());
-                    Packing.Plant(v.Near, p.Mesh, s);
-                    if (kind == 0) Packing.Plant(v.Far, p.Far ?? p.Mesh, s);
-                }
-            foreach (var e in chunks)
+            s.Look = p.Art.Look;
+            s.Root = new GameObject("Field " + s.Map.Id);
+            s.Root.SetActive(false);
+            Transform t = s.Root.transform;
+            t.SetParent(root, false);
+            s.Todo = new Queue<Action>();
+            void Put(string name, Block b, Material m, bool shadow = false, Action<Transform> done = null) => s.Todo.Enqueue(() =>
             {
-                int kind = e.Key.Item3;
-                Material m = kind >= 2 ? grass : lit;
-                patches.Add(new Patch
-                {
-                    At = new Vector2((e.Key.Item1 + .5f) * Chunk, -(e.Key.Item2 + .5f) * Chunk), Grass = kind >= 2, Lush = kind == 3,
-                    Near = Kit.Show(t, "Plants", Own(Kit.Still(e.Value.Near)), m, kind == 0),
-                    Far = e.Value.Far.Count == 0 ? null : Kit.Show(t, "Plants far", Own(Kit.Still(e.Value.Far)), m, true),
-                });
+                GameObject o = Kit.Show(t, name, s.Own(Kit.Still(b)), m, shadow);
+                done?.Invoke(o.transform);
+            });
+            Put("Land", p.Land, ground);
+            Put("Border", p.Border, line);
+            Put("Ruts", p.Ruts, ruts);
+            Put("Props", p.Props, lit, true);
+            Put("Landmarks", p.Marks, lit, true);
+            Put("Clouds", p.Clouds, far, false, o => s.Clouds = o);
+            Put("Hills", p.Hills, far);
+            if (p.Water != null) Put("Water", p.Water, water);
+            Put("Sky", p.Sky, sky, false, o => s.Dome = o);
+            // 地圖外一路鋪到霧裡，遠山才不會懸空
+            var plane = new MeshData();
+            var c = new Rgb(s.Look.Floor);
+            plane.Tri(new V3(-700, -4, -700), new V3(-700, -4, 700), new V3(700, -4, -700), c, c, c);
+            plane.Tri(new V3(700, -4, -700), new V3(-700, -4, 700), new V3(700, -4, 700), c, c, c);
+            Put("Floor", new Block(plane), floor);
+            foreach (FieldPack.Chunk k in p.Chunks)
+            {
+                Material m = k.Kind >= 2 ? grass : lit;
+                var patch = new Patch { At = new Vector2((k.X + .5f) * Chunk, -(k.Z + .5f) * Chunk), Grass = k.Kind >= 2, Lush = k.Kind == 3 };
+                Put("Plants", k.Near, m, k.Kind == 0, o => { patch.Near = o.gameObject; s.Patches.Add(patch); });
+                if (k.Far != null) Put("Plants far", k.Far, m, true, o => patch.Far = o.gameObject);
             }
+            if (s.Map.Id == "maling") s.Todo.Enqueue(() => Sign(s));
         }
 
         /// <summary>白樹上的字：龐涓死于此樹之下。</summary>
-        private void Sign(Transform t)
+        private void Sign(Stage stage)
         {
             const int w = 64, h = 512;
             const string text = "龐涓死于此樹之下";
@@ -120,13 +159,13 @@ namespace Zhanguo.Game
             Texture2D tex = Kit.Paint(w, h, px);
             var m = new Material(cloth) { mainTexture = tex };
             m.SetColor("_Glow", Color.black);
-            owned.Add(tex);
-            owned.Add(m);
-            Mesh board = Own(Board(.8f, 5.4f));
-            V3 at = FieldArt.WhiteTree(Map);
+            stage.Owned.Add(tex);
+            stage.Owned.Add(m);
+            Mesh board = stage.Own(Board(.8f, 5.4f));
+            V3 at = FieldArt.WhiteTree(stage.Map);
             foreach (int s in new[] { 1, -1 })
             {
-                GameObject o = Kit.Show(t, "Sign", board, m);
+                GameObject o = Kit.Show(stage.Root.transform, "Sign", board, m);
                 o.transform.localPosition = new Vector3((float)at.X, (float)at.Y + 3.6f, -(float)at.Z - s * .9f);
                 o.transform.localRotation = Quaternion.Euler(2.9f, s > 0 ? 0 : 180, 0);
             }
@@ -186,10 +225,10 @@ namespace Zhanguo.Game
 
         public void Follow(Vector3 eye, float distance)
         {
-            if (dome != null) dome.position = eye;
-            if (clouds != null) clouds.rotation = Quaternion.Euler(0, Time.time * .12f, 0);
+            shown.Dome.position = eye;
+            shown.Clouds.rotation = Quaternion.Euler(0, Time.time * .12f, 0);
             QualitySettings.shadowDistance = Mathf.Clamp(distance * 2.2f, 60, 260);      // 只罩住鏡頭附近，拉近時影子才夠細
-            foreach (Patch p in patches)
+            foreach (Patch p in shown.Patches)
             {
                 var to = new Vector2(Mathf.Max(0, Mathf.Abs(eye.x - p.At.x) - Chunk / 2f), Mathf.Max(0, Mathf.Abs(eye.z - p.At.y) - Chunk / 2f));
                 float d = new Vector3(to.x, eye.y * .8f, to.y).magnitude;

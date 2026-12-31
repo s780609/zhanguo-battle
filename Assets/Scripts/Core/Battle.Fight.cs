@@ -20,7 +20,7 @@ namespace Zhanguo.Core
         {
             foreach (Unit u in Units)
             {
-                u.Front = null; u.Touch = 0; u.Push = 0; u.Locked = false; u.Close = false;
+                u.Front = null; u.Touch = u.Within = 0; u.Push = 0; u.Locked = false; u.Close = false;
                 if (!u.Rout && !u.March) foreach (Unit v in Units) if (v.Side != u.Side && v.Live && u.Dist(v) < 50) { u.Close = true; break; }
                 if (!u.Live || u.March || u.Hidden) continue;
                 touching.Clear();
@@ -35,6 +35,7 @@ namespace Zhanguo.Core
                     touching.TryGetValue(o.U, out int k);
                     touching[o.U] = k + (i < u.Files ? 1 : 0);
                     if (i < u.Files) u.Touch++;
+                    if (i < u.Files && d < u.T.Reach + Bulk(o.U.T)) u.Within++;
                 }
                 foreach (KeyValuePair<Unit, int> t in touching) if (u.Front == null || t.Value > touching[u.Front]) u.Front = t.Key;
                 u.Locked = u.Touch >= Math.Max(Math.Min(u.Men.Count, u.T.Big ? 2 : 3), Math.Min(u.Files, u.Men.Count) * .2);

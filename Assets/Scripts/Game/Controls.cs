@@ -119,12 +119,18 @@ namespace Zhanguo.Game
                 if (us.Count > 0) Order(us, at, p, was.Queue); else game.Tell("先用左鍵選部隊，再按右鍵下令。", 3);
             }
             else if (at != null && at.Side == 0) Choose(at, was.Add);
+            else if (at != null && game.FlagAt(p) == at)
+            {
+                // 點敵人頭上的旗就是進攻，連點兩下用跑的
+                List<Unit> us = game.Picked;
+                if (us.Count > 0) Order(us, at, p, false); else game.Tell("先選自己的部隊，再點敵人的旗進攻。", 3);
+            }
             else if (!was.Add) game.Selected.Clear();
         }
 
         private void Order(List<Unit> us, Unit at, Vector2 p, bool queue)
         {
-            // 連按兩下右鍵就用跑的。第一下已經下過令，第二下只要改步伐
+            // 連按兩下右鍵（或連點兩下敵旗）就用跑的。第一下已經下過令，第二下只要改步伐
             bool twice = Time.unscaledTime - orderTime < .4f && (p - orderAt).magnitude < 14;
             orderTime = Time.unscaledTime;
             orderAt = p;

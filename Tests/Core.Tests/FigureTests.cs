@@ -28,9 +28,9 @@ namespace Zhanguo.Tests
 
         private static Vtx[] Planted()
         {
-            var to = new List<Vtx>();
-            Packing.Plant(to, Scenery.Pine(0), new Spot { X = 10, Y = 2, Z = 30, Turn = 1, Size = 2, Tall = 3, Tint = new Rgb(1, 1, 1) });
-            return to.ToArray();
+            var to = new Vtx[Scenery.Pine(0).P.Count];
+            Packing.Plant(to, 0, Scenery.Pine(0), new Spot { X = 10, Y = 2, Z = 30, Turn = 1, Size = 2, Tall = 3, Tint = new Rgb(1, 1, 1) });
+            return to;
         }
 
         [Test]
@@ -86,6 +86,26 @@ namespace Zhanguo.Tests
                 Assert.That(Move(cav ? 2.7 : 1.7), Is.InRange(.3, .6));
                 Assert.That(Move(cav ? 6.6 : 3.1), Is.InRange(.85, 1.1));
             }
+        }
+
+        /// <summary>腳踩在地上往後掃的速度要跟得上身體，慢步、快步都一樣，不然看起來像在滑。腿長約 .8 公尺，擺幅見 ZgAnimate。</summary>
+        [Test]
+        public void Feet_keep_up_with_the_ground([Values(.3, .7, 1.2, 1.75)] double speed)
+        {
+            Man m = Field().Men.First(q => q.U.Type == "ji");
+            double sweep = .8 * .75 * Pace.Gait(speed, m.U.T.Speed) * Pace.Beat(speed, m.U.T) * speed;
+            Assert.That(sweep / speed, Is.InRange(.8, 1.25));
+        }
+
+        /// <summary>橫著踏步時，腿要往橫的方向擺。</summary>
+        [Test]
+        public void Side_steps_swing_the_legs_sideways()
+        {
+            Man m = Field().Men.First(q => q.U.Type == "ji");
+            var f = new Figure(m);
+            m.A = 0; m.V = 1; m.Way = Math.PI / 2;
+            for (int i = 0; i < 30; i++) f.Update(1, .03, 0);
+            Assert.That(f.Way, Is.EqualTo(Math.PI / 2).Within(.05));
         }
 
         [Test]

@@ -13,9 +13,15 @@ namespace Zhanguo.Art
         /// <summary>[精細度][臉]。一般士兵依序找 兵種-國、兵種，主將找 兵種-國-lead、lead；都沒有就用 Soldiers 拼的，只有一級一張臉。</summary>
         public static List<List<MeshData>> Load(string type, string state, bool lead, Func<string, byte[]> read)
         {
-            byte[] b = lead ? read($"{type}-{state}-lead") ?? read("lead") : read($"{type}-{state}") ?? read(type);
-            return b != null ? Read(b, state, lead) : new List<List<MeshData>> { new List<MeshData> { Soldiers.Build(type, state, lead) } };
+            return Make(Find(type, state, lead, read), type, state, lead);
         }
+
+        /// <summary>找出這種兵用哪個檔，沒有是 null。遊戲裡讀檔要在主執行緒，所以和 Make 分開。</summary>
+        public static byte[] Find(string type, string state, bool lead, Func<string, byte[]> read) => lead ? read($"{type}-{state}-lead") ?? read("lead") : read($"{type}-{state}") ?? read(type);
+
+        /// <summary>由 Find 找到的檔做出模型，可以在背景執行緒做。</summary>
+        public static List<List<MeshData>> Make(byte[] b, string type, string state, bool lead) =>
+            b != null ? Read(b, state, lead) : new List<List<MeshData>> { new List<MeshData> { Soldiers.Build(type, state, lead) } };
 
         public static List<List<MeshData>> Read(byte[] bytes, string state = "wei", bool lead = false)
         {
@@ -66,7 +72,9 @@ namespace Zhanguo.Art
 
         private static void Append(MeshData m, BinaryReader r, Dictionary<int, (int Part, V3 At, double Knee)> joints, double unit, Rgb[] dyes)
         {
-            for (int t = r.ReadInt32(); t > 0; t--)
+            int more = r.ReadInt32();
+            m.Reserve(more * 3);
+            for (int t = more; t > 0; t--)
             {
                 (int part, V3 at, double knee) = joints[r.ReadByte()];
                 int dye = dyes != null ? r.ReadByte() : 0;

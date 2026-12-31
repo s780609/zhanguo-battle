@@ -1,4 +1,4 @@
-// 士兵：GPU instancing，每個人一組動作參數 _Anim。頂點色的 alpha 是零件編號，uv 是關節。
+// 士兵：GPU instancing，每個人一組動作參數 _Anim，和腿邁的方向 _Way。頂點色的 alpha 是零件編號，uv 是關節。
 Shader "Zhanguo/Soldier"
 {
     SubShader
@@ -10,6 +10,7 @@ Shader "Zhanguo/Soldier"
 
         UNITY_INSTANCING_BUFFER_START(Props)
             UNITY_DEFINE_INSTANCED_PROP(float4, _Anim)
+            UNITY_DEFINE_INSTANCED_PROP(float, _Way)
         UNITY_INSTANCING_BUFFER_END(Props)
 
         struct Input3
@@ -23,7 +24,7 @@ Shader "Zhanguo/Soldier"
 
         float3 Pose(Input3 v)
         {
-            return ZgAnimate(v.vertex.xyz, v.texcoord, v.color.a * 255, UNITY_ACCESS_INSTANCED_PROP(Props, _Anim));
+            return ZgAnimate(v.vertex.xyz, v.texcoord, v.color.a * 255, UNITY_ACCESS_INSTANCED_PROP(Props, _Anim), UNITY_ACCESS_INSTANCED_PROP(Props, _Way));
         }
         ENDCG
 

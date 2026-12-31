@@ -230,8 +230,16 @@ namespace Zhanguo.Art
             for (int i = 0; i < 3; i++) N.Add(n);
         }
 
+        /// <summary>先留好會動的模型還要加的頂點數，載入時才不用一直搬。</summary>
+        public void Reserve(int more)
+        {
+            int n = P.Count + more;
+            P.Capacity = Math.Max(P.Capacity, n); N.Capacity = Math.Max(N.Capacity, n); C.Capacity = Math.Max(C.Capacity, n);
+            Part.Capacity = Math.Max(Part.Capacity, n); Joint.Capacity = Math.Max(Joint.Capacity, n);
+        }
+
         /// <summary>接上另一個會動的模型。</summary>
-        public void Add(MeshData o) { P.AddRange(o.P); N.AddRange(o.N); C.AddRange(o.C); Part.AddRange(o.Part); Joint.AddRange(o.Joint); }
+        public void Add(MeshData o) { Reserve(o.P.Count); P.AddRange(o.P); N.AddRange(o.N); C.AddRange(o.C); Part.AddRange(o.Part); Joint.AddRange(o.Joint); }
 
         /// <summary>合併零件。朝下的面自動壓暗，沒有陰影時形體也立得起來。</summary>
         public static MeshData Merge(IEnumerable<Piece> pieces)

@@ -152,7 +152,7 @@ namespace Zhanguo.Core
                 bool braced = u.Front != null && u.Front.T.Arm == Arm.Pole && t.Cav && Off(u.Front.A, u.A) > 2.2;
                 u.Drive = Math.Max(0, u.Drive - Dt / (t.Big ? 1.6 : t.Cav ? 1 : .4) * (braced ? 5 : 1));
                 if (u.Drive <= 0) u.Running = false;
-                bool thin = u.Touch < Math.Min(u.Files, n) * .5;      // 只有幾個人碰到，其他人繼續靠上去
+                bool thin = u.Touch < Math.Min(u.Files, n) * .5 || u.Within < u.Touch * .5;      // 只有幾個人碰到，或碰到了卻多半打不到，就繼續靠上去
                 double creep = !u.Locked ? .8 : thin && attack ? .3 : 0;
                 double go = Math.Min(d, Math.Max(creep, Stride(u) * u.Drive) * Dt);
                 if (thin && attack) Slow(u, way);
@@ -197,8 +197,9 @@ namespace Zhanguo.Core
 
         /// <summary>
         /// 往目標走一步。free 是可以橫著、倒著走（肉搏、倒退時）；否則人要先轉過去才走，馬和車只能往前，邊走邊轉。
+        /// firm 是在陣線裡：被敵人擋住大半就站定，不貼著敵人滑。
         /// </summary>
-        private double MoveMan(Man m, double tx, double tz, double speed, bool free)
+        private double MoveMan(Man m, double tx, double tz, double speed, bool free, bool firm = false)
         {
             UnitType t = m.U.T;
             double dx = tx - m.X, dz = tz - m.Z, d = M.Hyp(dx, dz);
@@ -212,7 +213,7 @@ namespace Zhanguo.Core
                 else if (t.Cav) { v *= off < .5 ? 1 : Math.Max(.2, M.Cos(off)); dx = M.Cos(m.A); dz = M.Sin(m.A); }
                 else if (off > 1) v = Math.Min(v, .5 * Dt);
             }
-            if (m.U.Close && !Blocked(m, ref dx, ref dz)) return d;
+            if (m.U.Close && !Blocked(m, ref dx, ref dz, firm ? .3 : .01)) { m.Set = firm; return d; }
             double nh = Map.Height(m.X + dx * v, m.Z + dz * v), slope = (nh - m.H) / v;
             double f = M.Clamp(1 - slope * .75, .4, 1.15) * m.U.Slow * (Map.HasRiver ? 1 - .6 * Map.Deep(m.X, m.Z) : 1) * Map.WoodSpeed(t, m.X, m.Z);
             m.X += dx * v * f; m.Z += dz * v * f;
@@ -220,7 +221,7 @@ namespace Zhanguo.Core
         }
 
         /// <summary>前面有敵人擋著就不能穿過去，只能貼著往旁邊滑。完全走不動回傳 false。</summary>
-        private bool Blocked(Man m, ref double dx, ref double dz)
+        private bool Blocked(Man m, ref double dx, ref double dz, double least)
         {
             double body = m.U.T.Body;
             for (int i = -1; i <= 1; i++)
@@ -238,7 +239,7 @@ namespace Zhanguo.Core
                         if (into > 0) { dx -= ex * into; dz -= ez * into; }
                     }
                 }
-            return dx * dx + dz * dz > .01;
+            return dx * dx + dz * dz > least;
         }
 
         /// <summary>轉身。馬和戰車轉得慢。</summary>
@@ -294,10 +295,22 @@ namespace Zhanguo.Core
                 double reach = t.Reach + (rank == 1 && t.Arm == Arm.Pole && u.Touch > 0 ? Pace.SecondRank : 0), side = u.Front != null && !moving ? SideOfSlot(u, i) : 0;
                 bool wrap = u.Front != null && !moving && t.Arm != Arm.Bow && !u.Stand && (side < u.SideMin - 1 || side > u.SideMax + 1);      // 前面沒有敵人的幾路去包側面
                 if (m.Foe != null && (m.Foe.Hp <= 0 || m.Foe.Gone)) m.Foe = null;
-                if ((m.Id + Tick) % 7 == 0) m.Foe = sight <= 0 ? null : FindFoe(m, wrap ? 7 : reach + (moving || rank > 0 && u.Touch > 0 ? 0 : t.Cav ? 3 : Pace.Step));
+                if ((m.Id + Tick) % 7 == 0)
+                {
+                    bool behind = !moving && rank > 0 && u.Touch > 0;      // 站在後面的人
+                    m.Foe = sight <= 0 ? null : FindFoe(m, wrap ? 7 : reach + (moving || behind ? 0 : t.Cav ? 3 : Pace.Step));
+                    if (m.Foe == null && behind && sight > 0 && !t.Cav)
+                    {
+                        // 前面有自己人擋著不用管，但有敵人繞到身側、背後，要轉身迎上去
+                        Man o = FindFoe(m, reach + Pace.Step);
+                        if (o != null && (o.X - m.X) * M.Cos(u.A) + (o.Z - m.Z) * M.Sin(u.A) < 0) m.Foe = o;
+                    }
+                }
                 SlotPos(i, n, u.X, u.Z, u.A, u.Files, t.Gap, out double tx, out double tz);
                 double? look = null;
                 double sp = pace;
+                bool firm = u.Touch > 0 && !moving && !wrap;      // 在陣線裡：站穩了打
+                if (!firm) m.Set = false;
                 if (m.Foe != null)
                 {
                     double dx = m.Foe.X - m.X, dz = m.Foe.Z - m.Z, dd = M.Hyp(dx, dz), leash = wrap ? Pace.Wrap : t.Cav ? 4 : idle ? 2.5 : Pace.Step;
@@ -305,18 +318,26 @@ namespace Zhanguo.Core
                     if (dd < reach + Bulk(m.Foe.U.T))
                     {
                         if (m.Cd <= 0) Strike(m, m.Foe, false);
-                        if (!moving && Near2(tx - m.X, tz - m.Z, leash + 1) && (u.Drive <= 0 || !t.Cav)) { Turn(m, look.Value); continue; }
+                        if (!moving && Near2(tx - m.X, tz - m.Z, leash + 1) && (u.Drive <= 0 || !t.Cav) && (!firm || m.Set || dd < reach + Bulk(m.Foe.U.T) - .2)) { m.Set = firm; Turn(m, look.Value); continue; }
                     }
                     else if (!moving)
                     {
                         // 往前踏一步去搆，但不離開站位太遠；包抄的可以走得遠一點
                         double gx = m.Foe.X - tx, gz = m.Foe.Z - tz, g = M.Hyp(gx, gz), k = Math.Min(1, leash / Math.Max(.01, g));
                         tx += gx * k; tz += gz * k;
+                        if (Near2(tx - m.X, tz - m.Z, .25)) m.Set = firm; else if (dd < reach + Bulk(m.Foe.U.T) + leash) m.Set = false;      // 踏得到就上，踏不到就別擠
                     }
                     sp = t.Speed * (t.Cav ? Pace.Run : .62);
                 }
                 else if (mark != null && m.Cd <= 0) Shoot(m, mark);
-                double d = MoveMan(m, tx, tz, sp, facing || u.Touch > 0 && !t.Cav && !moving);
+                double off = M.Hyp(tx - m.X, tz - m.Z);
+                if (firm)
+                {
+                    // 每個人的耐性不同，才不會整排同時踏步
+                    double loose = (t.Cav ? Pace.LooseCav : Pace.Loose) * (t.Big ? 1.5 : 1) * (.7 + m.Id * 37 % 100 / 100.0 * .6);
+                    if (m.Set && off > loose) m.Set = false; else if (!m.Set && off < .2) m.Set = true;
+                }
+                double d = m.Set ? 0 : MoveMan(m, tx, tz, sp, facing || u.Touch > 0 && !t.Cav && !moving, firm);
                 if (moving && !facing) look = null;      // 走開的時候看路，不回頭
                 Turn(m, look ?? (d > Slip(t) && !facing && (u.Touch == 0 || t.Cav) ? M.Atan2(tz - m.Z, tx - m.X) : mark != null ? M.Atan2(mark.Cz - m.Z, mark.Cx - m.X) : u.A));
             }

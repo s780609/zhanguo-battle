@@ -21,6 +21,10 @@ namespace Zhanguo.Core
         /// <summary>最後一次挨打時力道的方向，和被撞飛的速度（每秒公尺）。</summary>
         public double PushX, PushZ, Fly;
         public bool Lead, Gone;
+        /// <summary>接戰時站定了，站位離得夠遠才會再踏步。</summary>
+        public bool Set;
+        /// <summary>移動的方向和面向差幾弧度，-π/2 到 π/2；倒退算在腳步相位裡。只給畫面用。</summary>
+        public double Way;
     }
 
     public struct Goal
@@ -45,6 +49,8 @@ namespace Zhanguo.Core
         public bool Close;
         /// <summary>正面接觸的人數；推擠的速度（每秒公尺，正的是往前推）；衝鋒剩下的衝勁（1 到 0）。</summary>
         public int Touch;
+        /// <summary>前排有幾個人現在就打得到敵人。</summary>
+        public int Within;
         public double Push, Drive;
         /// <summary>敵人在這一隊前方橫向佔的範圍，超出的幾路可以包抄。</summary>
         public double SideMin, SideMax;
@@ -355,7 +361,8 @@ namespace Zhanguo.Core
                 m.V += (v - m.V) * .2;
                 // 腳步相位：走路步子小、踏得密；倒退時倒著算
                 double ahead = (m.X - m.Px) * M.Cos(m.A) + (m.Z - m.Pz) * M.Sin(m.A);
-                m.Walk += (ahead < 0 ? -v : v) * Dt * (m.U.T.Cav ? 1.5 : m.V > m.U.T.Speed * .68 ? 2.6 : 3.4);
+                m.Walk += (ahead < 0 ? -v : v) * Dt * Pace.Beat(m.V, m.U.T);
+                if (v > .1) { double way = M.AngDiff(M.Atan2(m.Z - m.Pz, m.X - m.Px) - m.A); m.Way = Math.Abs(way) > Math.PI / 2 ? way - Math.Sign(way) * Math.PI : way; }
                 if (m.Hp <= 0 || m.Gone) { RemoveMan(m); changed = true; }
             }
             if (changed) Men.RemoveAll(m => m.Hp <= 0 || m.Gone);
@@ -403,7 +410,11 @@ namespace Zhanguo.Core
                             if (q > 23.04 || q == 0) continue;      // 23.04：兩輛戰車碰在一起的距離平方
                             double reach = body + o.U.T.Body;
                             if (q > reach * reach) continue;
-                            double d = Math.Sqrt(q), p = (reach - d) / d * .8, mo = o.U.T.Big ? 20 : 1, pm = p * mo / (mm + mo), po = p * mm / (mm + mo);
+                            double d = Math.Sqrt(q);
+                            // 站定的人擠一點沒關係，不要推來推去；擠過頭也只推開多出來的部分，不會彈開
+                            double over = reach - d - (m.Set && o.Set ? .5 : m.Set || o.Set ? .35 : 0);
+                            if (over <= 0) continue;
+                            double p = over / d * (m.Set || o.Set ? .3 : .8), me = mm * (m.Set ? 5 : 1), mo = (o.U.T.Big ? 20 : 1) * (o.Set ? 5 : 1), pm = p * mo / (me + mo), po = p * me / (me + mo);      // 站定的人站得穩，讓開的是正在走的
                             m.X -= dx * pm; m.Z -= dz * pm; o.X += dx * po; o.Z += dz * po;
                         }
                     }

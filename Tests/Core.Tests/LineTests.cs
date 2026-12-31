@@ -180,5 +180,50 @@ namespace Zhanguo.Tests
         }
 
         private static readonly string[] Melee = { "ji", "dao", "dun", "wuzu", "jiji", "ruishi", "xijia", "nu", "qi", "che" };
+
+        /// <summary>前面在打的時候有敵人繞到背後，後排的人要轉身迎戰。</summary>
+        [Test]
+        public void Rear_ranks_turn_on_enemies_behind_them()
+        {
+            Battle w = Quiet();
+            Unit u = Of(w, "ji"), f = Of(w, "ji", 1), g = Of(w, "dao", 1);
+            foreach (Unit v in new[] { u, f, g }) foreach (Man m in v.Men) m.Hp = 1e9;
+            Face(w, u, f, 26);
+            Clash(w, u, f);
+            Run(w, 12);
+            double back = u.Men.Max(m => m.Z), deep = g.Men.Count / (double)g.Files * g.T.Gap;
+            Drill.Put(g, u.Cx, back + 3.1 + deep / 2, -Math.PI / 2);
+            w.OrderHold(g);
+            Run(w, .5);
+            List<Man> near = u.Men.Where(m => g.Men.Any(o => M.Hyp(o.X - m.X, o.Z - m.Z) < 3.6)).ToList();
+            Assert.That(near.Count, Is.GreaterThan(2));
+            Assert.That(near.Count(m => m.Foe != null && m.Foe.U == g), Is.GreaterThan(near.Count * .7));
+        }
+
+        /// <summary>接戰中的步兵要站穩了打：多半時間腳不動，要動就好好踏步，不能一直慢慢漂。</summary>
+        [Test]
+        public void Men_in_the_line_stand_firm_instead_of_drifting([Values(1, 2)] int seed)
+        {
+            var w = new Battle(Army.Field("wei", "qin", "plain", 1500, null), new Dice(seed).Next);
+            Orders.AllOut(w);
+            double all = 0, still = 0, drift = 0;
+            Drill.Run(w, 90, () =>
+            {
+                foreach (Unit u in w.Units)
+                {
+                    if (u.Rout || u.Touch == 0 || u.T.Cav || u.Goal != null || u.Break > 0) continue;
+                    foreach (Man m in u.Men)
+                    {
+                        if (m.Down > 0) continue;
+                        double speed = M.Hyp(m.X - m.Px, m.Z - m.Pz) / Pace.Dt;
+                        all++;
+                        if (speed < .1) still++; else if (speed < 1) drift++;
+                    }
+                }
+            });
+            TestContext.WriteLine($"站著 {still / all:P0}，慢慢漂 {drift / all:P0}");
+            Assert.That(still / all, Is.GreaterThan(.45), "站著的時間");
+            Assert.That(drift / all, Is.LessThan(.25), "慢慢漂的時間");
+        }
     }
 }

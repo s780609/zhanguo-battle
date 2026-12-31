@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace Zhanguo.Core
@@ -44,12 +45,26 @@ namespace Zhanguo.Core
         // 攻擊時離多近開始衝；脫離戰鬥要幾秒，有友軍在旁邊接戰就乘 Cover
         public const double ChargeFoot = 24, ChargeCav = 48, BreakFoot = 4, BreakCav = 2, Cover = .5;
         // 陣線：推擠的最快速度；前排離站位最多幾公尺；長兵器第二排多出來的觸及；包抄的人能離開站位多遠
+        /// <summary>接戰時站位離腳下超過這麼多公尺才踏步補過去，不然就站穩了打。</summary>
+        public const double Loose = 1, LooseCav = 1.8;
         public const double Shove = 1.6, Step = 1.4, SecondRank = 1.5, Wrap = 8;
         /// <summary>武卒離敵隊多近就收弩換戈（隊伍中心的距離）。</summary>
         public const double Drop = 22;
         // 士氣 = 100 − 折損比例 × Loss − min(壓力, Cap)，低於 RoutAt 並撐不過 RoutHold 秒就潰逃。
         // 壓力最大時約折損六成才會潰；完全沒壓力要折損九成。主將還在的將軍隊，折損與壓力都只算 Guard 成。
         public const double Loss = 95, Cap = 28, RoutAt = 14, RoutHold = 5, Waver = 42, RallyDist = 30, RallyWait = 7, Guard = .6;
+
+        /// <summary>步幅：慢步也有兩成多，走路約 .5，全力跑約 1。著色器在 .65 以上改成跑步的姿勢。</summary>
+        public static double Gait(double v, double top)
+        {
+            const double walk = .5, least = .24;
+            double k = v / top;
+            if (v < .1) return v / .1 * least;
+            return k < walk ? Math.Max(least, k) : Math.Min(1.05, walk + (k - walk) / .4 * .5);
+        }
+
+        /// <summary>每走一公尺，腳步相位前進多少。步子小就踏得密，腳才踩得住地。</summary>
+        public static double Beat(double v, UnitType t) => t.Cav ? 1.5 : v > t.Speed * .68 ? 2.6 : 1.7 / Math.Max(.24, Gait(v, t.Speed));
     }
 
     /// <summary>

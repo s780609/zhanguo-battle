@@ -179,6 +179,27 @@ def drive(p):
     return p
 
 
+def grab(p, s, at, elbow):
+    """手握在 at 的直桿上（舉旗用）：從 elbow 猜的上臂、前臂方向開始，一步步試到握點對上。"""
+    x = '.L' if s > 0 else '.R'
+    rng = np.random.default_rng(1)
+    def off(q):
+        p.arm(s, q[:3], q[3:], (0, 0, 1))
+        return (p.fk()['prop' + x] @ p.bones['prop' + x][0] - Vector(at)).length
+    best, step = np.array(elbow, float), .3
+    d = off(best)
+    while d > .004 and step > .001:
+        tries = best + rng.normal(0, step, (24, 6))
+        ds = [off(q) for q in tries]
+        if min(ds) < d:
+            best, d = tries[int(np.argmin(ds))], min(ds)
+        else:
+            step *= .6
+    off(best)
+    print('握點差', round(d, 3), '公尺', flush=True)
+    return p
+
+
 def sit(b):
     p = Pose(b)
     p['hips_loc'] = Vector((0, .02, -.785))
@@ -452,6 +473,7 @@ def rider(folder, armored, names, pose, right, left, **more):
     if not armored:
         beast += horse(folder, 'horse', ['Mane'])[0]
     man, crown, _ = person(folder, 'bu_zu', names, pose, right, left, True, Matrix.Translation(bones['saddle']), **more)
+    print('鞍', [round(x, 3) for x in game(bones['saddle'])], flush=True)
     return beast + man, [crown]
 
 
@@ -505,6 +527,12 @@ def make(unit, folder):
         return rider(folder, False, RIDER + ['Hair', 'Scabbard', 'Quiver', 'Bow'], lambda b: aim_bow(sit(b)), SHOOT, SHOOT)
     if unit == 'lead':
         return rider(folder, True, [n for n in RIDER if n not in SKIRT] + SHOULDER + QIN + ['Helmet', 'Scabbard', 'Long_Sword'], lambda b: rein(blade(sit(b))), CHOP, BODY, extra=[cloak(True)])
+    # 旗手：旗杆和旗由遊戲畫（Standard.cs 的 Grip 是旗杆的位置），兩隻手屬於身體，不跟著揮
+    if unit == 'bearer':
+        got, c, _ = person(folder, 'bu_zu', foot + SHOULDER + ['Helmet', 'Scabbard'], lambda b: grab(grab(stand(b), -1, (-.05, -.31, 1.36), (-.3, -.4, -.8, .4, -.9, .4)), 1, (-.05, -.31, 1.05), (.1, -.3, -1, -.6, -.9, 0)), BODY, BODY)
+        return got, [c]
+    if unit == 'bearerqi':
+        return rider(folder, True, RIDER + SHOULDER + ['Helmet', 'Scabbard'], lambda b: rein(grab(sit(b), -1, (-.47, -.24, .50), (-.5, -.4, -.8, -.1, -.9, .4))), BODY, BODY)
     if unit == 'che':
         return chariot(folder)
     raise SystemExit('沒有這個兵種：' + unit)
@@ -678,7 +706,7 @@ def seen(heads, cover):
 def convert(unit, folder, out):
     pieces, crowns = make(unit, folder)
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    lods = CAR if unit == 'che' else MOUNT if unit in ('qi', 'beidi', 'qishe', 'lead') else FOOT
+    lods = CAR if unit == 'che' else MOUNT if unit in ('qi', 'beidi', 'qishe', 'lead', 'bearerqi') else FOOT
     heads, rest = [p for p in pieces if p.name.startswith('Head_')], [p for p in pieces if not p.name.startswith('Head_')]
     if unit == 'che':
         for h in heads:
@@ -757,7 +785,7 @@ def face(h, room, li, mean, joints):
     return np.concatenate(got)
 
 
-ALL = ['ji', 'dao', 'dun', 'nu', 'ruishi', 'xijia', 'jiji', 'jinnu', 'qi', 'beidi', 'qishe', 'lead', 'che']
+ALL = ['ji', 'dao', 'dun', 'nu', 'ruishi', 'xijia', 'jiji', 'jinnu', 'qi', 'beidi', 'qishe', 'lead', 'che', 'bearer', 'bearerqi']
 if __name__ == '__main__':
     src, dst, *want = sys.argv[1:]
     for u in ALL if want == ['all'] else want:
