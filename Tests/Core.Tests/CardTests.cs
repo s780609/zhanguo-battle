@@ -43,7 +43,8 @@ namespace Zhanguo.Tests
                 Assert.That(file, Is.Not.Null, s);
                 Assert.That(CardSheet.StampOf(file), Is.EqualTo(CardSheet.Stamp(s, Read)), $"{s} 的士兵模型換過了，請重跑 dotnet run -c Release --project tools/cards");
             }
-            Assert.That(Read(CardSheet.Glow).Length, Is.EqualTo(CardSheet.GlowWide * CardSheet.GlowHigh));
+            Assert.That(Read(CardSheet.Glow)?.Length, Is.EqualTo(CardSheet.GlowWide * CardSheet.GlowHigh));
+            Assert.That(Read(CardSheet.Coin)?.Length, Is.EqualTo(CardSheet.CoinSize * CardSheet.CoinSize * 8));
         }
 
         /// <summary>這一塊 4 × 4 裡有沒有看得穿的點。DXT5 每塊的第二個位元組是最低的透明度；圖是從最底下一列排起的。</summary>

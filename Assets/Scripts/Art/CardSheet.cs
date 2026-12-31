@@ -22,6 +22,10 @@ namespace Zhanguo.Art
         public const string Glow = "tally-glow";
         public const int GlowEdge = 32, GlowWide = (Wide + 2 * GlowEdge) / 2, GlowHigh = (High + 2 * GlowEdge) / 2;
 
+        /// <summary>牌上方選項的小圓牌：關著的、開著的各一張，每點四個位元組，由上到下。</summary>
+        public const string Coin = "tally-coin";
+        public const int CoinSize = 96;
+
         public static string File(string state) => "tally-" + state;
 
         /// <summary>左上角的像素位置。crack 是 Tally 的四種樣子。</summary>

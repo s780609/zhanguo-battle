@@ -101,6 +101,7 @@ internal static class Cards
         if (show >= 0)
         {
             Directory.CreateDirectory(args[show + 1]);
+            for (int i = 0; i < 2; i++) File.WriteAllBytes(Path.Combine(args[show + 1], $"coin-{i}.png"), Coin(i > 0).Png());
             foreach (var d in done) for (int i = 0; i < 4; i++) File.WriteAllBytes(Path.Combine(args[show + 1], $"{d.Key.Item1}-{d.Key.Item2}-{i}.png"), d.Value[i].Png());
             Console.WriteLine($"{done.Count} 張，{watch.ElapsedMilliseconds} ms");
             return;
@@ -126,8 +127,11 @@ internal static class Cards
             Console.WriteLine($"{s} {file.Length / 1024} KB");
         }
         File.WriteAllBytes(Path.Combine(art, CardSheet.Glow + ".bytes"), Glow(plain));
+        File.WriteAllBytes(Path.Combine(art, CardSheet.Coin + ".bytes"), Coin(false).Rgba().Concat(Coin(true).Rgba()).ToArray());
         Console.WriteLine($"{watch.ElapsedMilliseconds} ms");
     }
+
+    private static Pic Coin(bool lit) { var r = new Relief(CardSheet.CoinSize, CardSheet.CoinSize); Plate.Coin(r, lit); return r.Light(lit ? 1.1 : 1); }
 
     /// <summary>牌的外形糊開成一圈光。</summary>
     private static byte[] Glow(Relief r)

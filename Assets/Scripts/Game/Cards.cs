@@ -24,34 +24,35 @@ namespace Zhanguo.Game
         private static readonly Dictionary<string, Texture2D> sheets = new Dictionary<string, Texture2D>();
         private static Texture2D aura;
 
-        /// <summary>開遊戲就在背景把七國的牌都解開，之後換國家、開戰才不會頓一下。</summary>
+        /// <summary>在背景把一國的牌解開。交給顯示卡以後就從 casting 拿掉。</summary>
+        private static Task<byte[]> Cast(string state)
+        {
+            if (casting.TryGetValue(state, out Task<byte[]> t)) return t;
+            byte[] file = Resources.Load<TextAsset>("Art/" + CardSheet.File(state)).bytes;
+            return casting[state] = Task.Run(() => CardSheet.Open(file));
+        }
+
+        /// <summary>開遊戲就把七國的都先解開，之後換國家、開戰才不會頓一下。</summary>
         private static void WarmCards()
         {
-            foreach (string s in States.Order)
-            {
-                if (casting.ContainsKey(s)) continue;
-                byte[] file = Resources.Load<TextAsset>("Art/" + CardSheet.File(s)).bytes;
-                casting[s] = Task.Run(() => CardSheet.Open(file));
-            }
+            foreach (string s in States.Order) if (!sheets.ContainsKey(s)) Cast(s);
         }
 
         /// <summary>解好的牌一幀最多交一張給顯示卡。</summary>
         private static void WarmSheet()
         {
-            if (sheets.Count == States.Order.Length) return;
-            foreach (string s in States.Order)
-                if (!sheets.ContainsKey(s) && casting.TryGetValue(s, out Task<byte[]> t) && t.IsCompleted) { Sheet(s); return; }
+            foreach (string s in States.Order) if (casting.TryGetValue(s, out Task<byte[]> t) && t.IsCompleted) { Sheet(s); return; }
         }
 
         private static Texture2D Sheet(string state)
         {
             if (sheets.TryGetValue(state, out Texture2D t) && t != null) return t;
-            WarmCards();
+            byte[] px = Cast(state).Result;
+            casting.Remove(state);
             // 牌比圖小一點，往清楚的那一層偏，才不會糊
             t = new Texture2D(CardSheet.SizeX, CardSheet.SizeY, TextureFormat.DXT5, CardSheet.Levels, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, mipMapBias = -.6f };
-            t.LoadRawTextureData(casting[state].Result);
+            t.LoadRawTextureData(px);
             t.Apply(false, true);
-            casting[state] = Task.FromResult<byte[]>(null);      // 已經在顯示卡上，這份可以丟了
             return sheets[state] = t;
         }
 
@@ -67,6 +68,13 @@ namespace Zhanguo.Game
 
         /// <summary>這一隊的牌現在破成什麼樣子，自動檢查用。</summary>
         internal int TallyOf(Unit u) => cardViews.First(c => c.U == u).Card.Look;
+
+        /// <summary>這一隊的牌中間沒有字的那一塊在畫面上的哪裡，單位是像素，左下角是原點。自動檢查用。</summary>
+        internal RectInt CardFace(Unit u)
+        {
+            Rect r = cardViews.First(c => c.U == u).Card.Box.worldBound;
+            return new RectInt((int)((r.x + r.width * .28f) * Scale), Screen.height - (int)((r.y + r.height * .76f) * Scale), (int)(r.width * .42f * Scale), (int)(r.height * .36f * Scale));
+        }
 
         /* ---- 一張牌 ---- */
 
@@ -98,6 +106,7 @@ namespace Zhanguo.Game
                     const float w = CardSheet.SizeX, h = CardSheet.SizeY;
                     (int x, int y) = CardSheet.Cell(State, Type, look);
                     Art.uv = new Rect(x / w, 1 - (y + CardSheet.High) / h, CardSheet.Wide / w, CardSheet.High / h);
+                    Art.MarkDirtyRepaint();      // 只換 uv，Unity 不會自己重畫
                 }
                 this.rout = rout; this.lost = lost;
                 Dye();
@@ -120,7 +129,7 @@ namespace Zhanguo.Game
                 Visible(Groove, morale >= 0);
                 Morale.style.width = Length.Percent(Mathf.Clamp01(morale) * 100);
                 Morale.style.backgroundColor = morale * 100 < Pace.Waver ? Kit.Hex(0xff6a3c) : Kit.Hex(0xf2c65c);
-                Men.style.width = CardSheet.Wide * .68f * Mathf.Clamp01(men) * Wide / CardSheet.Wide;
+                Men.style.width = Wide * .68f * Mathf.Clamp01(men);
             }
 
             /// <summary>蓋上兩個字的狀態印。急的是朱紅，平常的是暗的；平常的至少留一秒，不會一直跳。</summary>
