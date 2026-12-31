@@ -271,6 +271,13 @@ namespace Zhanguo.Game
             note += $"\n各國行動一季 {clock.Elapsed.TotalSeconds:F1} 秒，{waited} 格";
             if (Others() == stood) Fail("過了一季，別國的軍隊沒有動也沒有招兵");
             if (w.Season != 1) Fail($"過了一季，季數卻是 {w.Season}");
+            // 有國家提議停戰時，上一季的消息寫在同一張表單上，答完接著問下一國
+            w.Offers.Clear(); w.Offers.Add("han"); w.Offers.Add("zhao");
+            game.Hud.SeasonNews(null);
+            yield return new WaitForSecondsRealtime(.5f);
+            yield return Shot("29-truce");
+            for (int i = 0; i < 2; i++) { if (!game.Hud.Modal) Fail("還有國家提議停戰，卻沒有問"); else game.Hud.Acts.Last().Do(); }
+            if (game.Hud.Modal || w.Offers.Count > 0) Fail("兩國都答覆了，表單還開著");
             game.Hud.CloseSheet();
             // 把魏軍搬到秦軍旁邊，看交戰的表單，再真的打進去
             mine = w.HostsOf("qin").First();
@@ -313,6 +320,15 @@ namespace Zhanguo.Game
             if (!game.OnScreen(game.View.At(sx, sz, 1.6), out sign) || game.Hud.YieldAt(sign - new Vector2(0, 16)) != yong) Fail("點不到雍的鐵山");
             else if (game.Hint(sign - new Vector2(0, 16))?.Contains("雍的鐵山") != true) Fail("鐵山沒有說明");
             yield return Shot("30-iron");
+            // 軍隊站到鐵山上：點旗子選到軍隊，牌子讓到腳下，還是點得到
+            Core.Campaign.Host stand = w.HostsOf("qin").First();
+            stand.Cell = Core.Campaign.Terrain.Shared.At(sx, sz);
+            yield return new WaitForSecondsRealtime(4);
+            (int _, Vector3 foot, float high) = game.View.Banners.First(b => b.Host == stand.Id);
+            if (!game.OnScreen(foot + Vector3.up * high * .7f, out Vector2 flag)) Fail("看不到站在鐵山上的軍隊");
+            else { game.MapPick(flag); if (game.PickedHost != stand.Id) Fail("點旗子選不到站在鐵山上的軍隊"); }
+            if (!Enumerable.Range(-60, 160).Any(k => game.Hud.YieldAt(sign + new Vector2(0, k)) == yong && game.HostUnder(sign + new Vector2(0, k)) == null)) Fail("軍隊站上去以後，點不到鐵山的牌子");
+            game.PickNone();
             yield return Year(2);
             (_, sx, sz) = Core.Campaign.Atlas.Sites[Core.Campaign.Atlas.Of("大梁").Id];
             yield return Settle(sx + 14, sz + 6, 120, 0);

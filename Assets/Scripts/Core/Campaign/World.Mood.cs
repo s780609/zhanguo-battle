@@ -73,9 +73,9 @@ namespace Zhanguo.Core.Campaign
             string old = t.Realm, to = Native(t) ? Lords.Rebels : Atlas.Natives[t.Place];
             Realm r = Of(to);
             bool back = r.Dead;
-            if (back)
+            if (back) { r.Dead = r.Broke = r.Hungry = false; r.Gold = 300; r.Grain = r.Minor ? 0 : 300; r.Tax = 1; }
+            if ((back || to == Lords.Rebels) && !AtWar(old, to))
             {
-                r.Dead = r.Broke = r.Hungry = false; r.Gold = 300; r.Grain = r.Minor ? 0 : 300; r.Tax = 1;
                 Pact p = Between(old, to);
                 if (p == null) Pacts.Add(p = new Pact { A = to, B = old });
                 p.War = p.Since = Season + 1;

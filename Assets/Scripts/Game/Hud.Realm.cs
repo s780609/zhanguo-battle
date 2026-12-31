@@ -294,6 +294,7 @@ namespace Zhanguo.Game
         /// <summary>拉近時，資源地上面一塊小牌寫一個字。停產是紅邊，還沒開發的暗一點。</summary>
         private void Yields(float d, List<Rect> taken)
         {
+            List<Rect> flags = game.View.Banners.Select(b => game.FlagBox(b.Foot, b.High)).Where(r => r != null).Select(r => r.Value).ToList();
             foreach (KeyValuePair<int, (Yield Kind, double X, double Z)> y in Atlas.Sites)
             {
                 if (!yieldSigns.TryGetValue(y.Key, out Sign s))
@@ -309,6 +310,7 @@ namespace Zhanguo.Game
                 s.On = d < 520 && game.OnScreen(game.View.At(y.Value.X, y.Value.Z, 1.6), out s.At) && s.At.y > 90;
                 s.At.y -= YieldSign + 4;
                 var r = new Rect(s.At.x - YieldSign / 2, s.At.y, YieldSign, YieldSign);
+                if (s.On && flags.Any(f => f.Overlaps(r)) && game.OnScreen(game.View.At(y.Value.X, y.Value.Z, 0), out Vector2 foot)) { s.At.y = foot.y + 24; r.y = s.At.y; }      // 有軍隊站在這裡，牌子移到腳下，不擋住軍旗
                 if (s.On && taken.Any(o => o.Overlaps(r))) s.On = false;
                 if (s.On) taken.Add(r);
                 Visible(s.Box, s.On);
@@ -467,6 +469,7 @@ namespace Zhanguo.Game
 
         private VisualElement Form(string title, float wide, params (string Text, Action Do)[] buttons)
         {
+            Acts = buttons;
             sheetBox.Clear();
             sheetBox.style.width = wide;
             Label h = Text(sheetBox, title, 30, serif);
@@ -490,6 +493,9 @@ namespace Zhanguo.Game
             Visible(sheetBack, true);
             return body.contentContainer;
         }
+
+        /// <summary>最近一張表單的按鈕，發佈前的檢查拿來按。</summary>
+        internal (string Text, Action Do)[] Acts;
 
         public void CloseSheet() { Visible(sheetBack, false); confirmed = false; }
 
@@ -616,11 +622,14 @@ namespace Zhanguo.Game
             string[] all = Era.News.Where(n => n.Season >= Era.Season - 1).Select(n => n.Text).Reverse().ToArray(), names = Era.TownsOf(Me).Select(t => t.Name).Append(Lords.Name(Me)).ToArray();
             string[] news = all.Where(Ours).Take(4).Concat(all.Where(n => !Ours(n)).Take(3)).Take(5).ToArray();
             bool Ours(string n) => n.StartsWith("秋收") || names.Any(n.Contains);
-            foreach (string id in Era.Offers.ToArray())
+            if (Era.Offers.Count > 0)
             {
-                string one = id;
-                VisualElement b = Form($"{Lords.Name(id)}提議停戰", 460, ("答應", () => { Era.Peace(Me, one); game.Did(null); CloseSheet(); }), ("拒絕", () => { Era.Offers.Remove(one); CloseSheet(); }));
-                Para(b, "停戰後八季之內互不宣戰，在對方地界的軍隊要在三季內走回來。", 16, 0);
+                // 先看上一季出了什麼事，再決定要不要停戰；答完再問下一國
+                string one = Era.Offers[0];
+                void Answer(bool yes) { if (yes) Era.Peace(Me, one); else Era.Offers.Remove(one); CloseSheet(); game.Did(null); SeasonNews(null); }
+                VisualElement b = Form($"{Lords.Name(one)}提議停戰", 460, ("答應", () => Answer(true)), ("拒絕", () => Answer(false)));
+                foreach (string n in news) Para(b, n, 15, 3);
+                Para(b, "停戰後八季之內互不宣戰，在對方地界的軍隊要在三季內走回來。", 16, 0).style.marginTop = news.Length > 0 ? 10 : 0;
                 return;
             }
             RealmSay(string.Join("\n", news.Prepend(Era.Date)));

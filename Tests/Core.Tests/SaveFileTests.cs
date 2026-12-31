@@ -113,6 +113,16 @@ namespace Zhanguo.Tests
             for (int until = w.Season + 40; w.Season < until && w.End == Ending.None;) Regent.Step(w);
         }
 
+        /// <summary>手改出來的：陳沒有資源地卻在蓋、在排，或格子塞了四種。打開那座城的面板會出錯，所以不能讀進來。</summary>
+        private static string Overbuilt(int building, int queued)
+        {
+            World w = Open(); Town t = At(w, "陳");
+            Assert.That(World.SiteOf(t), Is.EqualTo(Yield.None)); Assert.That(World.Slots(t), Is.EqualTo(3));
+            if (building == World.Farm) t.Level[World.Smith] = t.Level[World.Market] = 1;
+            t.Building = building; if (building != 0) t.Due = 2; if (queued != 0) t.Queue.Add(queued);
+            return SaveFile.Write(w);
+        }
+
         [Test]
         public void Broken_files_are_refused_with_a_reason()
         {
@@ -120,7 +130,8 @@ namespace Zhanguo.Tests
             string Swap(string from, string to) { string t = System.Text.RegularExpressions.Regex.Replace(good, from, to, System.Text.RegularExpressions.RegexOptions.Multiline); Assert.That(t, Is.Not.EqualTo(good), from); return t; }
             var bad = new List<string> { null, "", "隨便寫的東西", good.Replace("ZHANGUO 2", "ZHANGUO 99"), good.Replace(" ji ", " xx "), good.Replace("realm qin", "realm qqq"), good.Replace("\nluck ", "\nluck x"),
                 good.Replace("\nqueue ", "\nqueue 3 3 3 3 3 "), good.Replace("\nqueue ", "\nqueue 12 "), good.Replace("\nworks 0", "\nworks 4"), good.Replace("\nworks 0", "\nworks"),
-                Swap(@"^town 0 qin \d+", "town 0 qin -5"), Swap(@"^(town 0 qin \d+) \d+", "$1 101"), Swap("^realm rebel 0 0 1 1 1", "realm rebel 0 0 1 1 0"), Swap("^realm rebel", "realm qin"), Swap("^(realm qin [0-9]+ [0-9]+) 2", "$1 3") };
+                Swap(@"^town 0 qin \d+", "town 0 qin -5"), Swap(@"^(town 0 qin \d+) \d+", "$1 101"), Swap("^realm rebel 0 0 1 1 1", "realm rebel 0 0 1 1 0"), Swap("^realm rebel", "realm qin"), Swap("^(realm qin [0-9]+ [0-9]+) 2", "$1 3"),
+                Swap("^(game .*) qin ", "$1 rebel "), Swap("^(game .*) qin ", "$1 song "), Overbuilt(World.Site, 0), Overbuilt(0, World.Site), Overbuilt(World.Farm, World.Camp) };
             for (int i = 1; i < 20; i++) bad.Add(good.Substring(0, good.Length * i / 20));
             var r = new Random(4);
             foreach (string text in bad)

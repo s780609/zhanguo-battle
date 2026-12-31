@@ -377,6 +377,14 @@ namespace Zhanguo.Game
             return s.z > cam.nearClipPlane;
         }
 
+        /// <summary>軍旗和底下那個人在畫面上佔的範圍，看不到是 null。點選和擺牌子都用它。</summary>
+        internal Rect? FlagBox(Vector3 foot, float high)
+        {
+            if (!OnScreen(foot, out Vector2 a) || !OnScreen(foot + Vector3.up * high, out Vector2 b)) return null;
+            float tall = Mathf.Max(24, a.y - b.y), wide = Mathf.Max(14, tall * .26f);
+            return Rect.MinMaxRect(a.x - wide * .7f, a.y - tall - 6, a.x + wide * 1.6f, a.y + 8);
+        }
+
         /// <summary>點到哪支軍隊：先看旗面，沒有是 null。</summary>
         internal Host HostUnder(Vector2 p)
         {
@@ -384,10 +392,8 @@ namespace Zhanguo.Game
             float near = 1e9f;
             foreach ((int id, Vector3 foot, float high) in View.Banners)
             {
-                if (!OnScreen(foot, out Vector2 a) || !OnScreen(foot + Vector3.up * high, out Vector2 b)) continue;
-                float tall = Mathf.Max(24, a.y - b.y), wide = Mathf.Max(14, tall * .26f);
-                if (p.y < a.y - tall - 6 || p.y > a.y + 8 || p.x < a.x - wide * .7f || p.x > a.x + wide * 1.6f) continue;
-                float d = Mathf.Abs(p.x - a.x - wide * .4f);
+                if (!(FlagBox(foot, high) is Rect r) || !r.Contains(p)) continue;
+                float d = Mathf.Abs(p.x - r.center.x);
                 if (d < near) { near = d; best = Era.Find(id); }
             }
             return best;
@@ -405,10 +411,10 @@ namespace Zhanguo.Game
         /// <summary>左鍵。</summary>
         internal void MapPick(Vector2 p)
         {
+            Host h = HostUnder(p);      // 軍旗先，資源地的牌子和城名後
+            if (h != null) { PickHost(h.Id); return; }
             int site = hud.YieldAt(p);
             if (site >= 0) { PickTown(site); hud.ShowYield(); return; }
-            Host h = HostUnder(p);
-            if (h != null) { PickHost(h.Id); return; }
             Town t = TownUnder(p);
             if (t != null) PickTown(t.Place); else PickNone();
         }
@@ -419,9 +425,9 @@ namespace Zhanguo.Game
             if (Thinking || Asked != null) { hud.RealmSay("各國還在行動，等一下。"); return; }
             Host h = Chosen;
             if (h == null || h.Realm != Era.Player) { hud.RealmSay("先用左鍵選自己的軍隊，再按右鍵下令。"); return; }
-            int site = hud.YieldAt(p);
-            if (site >= 0) { Did(Era.March(h.Id, YieldCell(site))); return; }
             Host foe = HostUnder(p);
+            int site = foe == null ? hud.YieldAt(p) : -1;
+            if (site >= 0) { Did(Era.March(h.Id, YieldCell(site))); return; }
             Town t = TownUnder(p);
             if (foe != null && foe.Realm != Era.Player) Did(Era.Strike(h.Id, foe.Id, -1));
             else if (t != null && t.Realm != Era.Player) Did(Era.Strike(h.Id, -1, t.Place));
@@ -435,8 +441,8 @@ namespace Zhanguo.Game
         /// <summary>游標下的地方，用來預覽路線和說明地形。</summary>
         internal string Hint(Vector2 p)
         {
-            int site = hud.YieldAt(p);
-            Host at = site < 0 ? HostUnder(p) : null;
+            Host at = HostUnder(p);
+            int site = at == null ? hud.YieldAt(p) : -1;
             Town t = site < 0 && at == null ? TownUnder(p) : null;
             int cell = site >= 0 ? YieldCell(site) : at != null ? at.Cell : t != null ? World.CellOf(t.Place) : CellUnder(p);
             if (cell < 0) return null;

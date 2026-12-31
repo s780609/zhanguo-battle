@@ -163,5 +163,27 @@ namespace Zhanguo.Tests
             w.EndSeason();
             Assert.That(w.News.Where(n => n.Text.Contains("秋收")).Select(n => n.Text), Is.EqualTo(new[] { $"秋收入倉 {crop} 糧" }));
         }
+
+        /// <summary>上方「金」「糧」旁邊寫的增減，要和真的結算一樣，買糧賣糧都算在內。</summary>
+        [Test]
+        public void The_change_shown_beside_the_treasury_is_what_the_season_does()
+        {
+            bool bought = false, sold = false, broke = false, starved = false;
+            foreach (int gold in new[] { 0, 90, 700, 5000 })
+                foreach (int grain in new[] { 0, 100, 5000 })
+                    foreach (int season in new[] { 0, 2 })
+                        foreach (int extra in new[] { 0, 20 })
+                        {
+                            World w = Open(); Realm r = Of(w, "wei"); w.Season = season; r.Gold = gold; r.Grain = grain;
+                            foreach (Host h in w.HostsOf("wei")) foreach (Troop t in h.Troops) t.N = t.Full;      // 滿員就不用花錢補
+                            for (int i = 0; i < extra; i++) First(w, "wei").Troops.Add(new Troop { Id = w.NextId++, Type = "che", N = 12 });
+                            var book = w.Ledger("wei"); (int g, int f) = w.Change("wei");
+                            bought |= book.Any(l => l.What == "買糧"); sold |= book.Any(l => l.What == "賣糧");
+                            w.EndSeason();
+                            if (r.Broke) { broke = true; Assert.That(gold + g, Is.Negative); Assert.That(r.Gold, Is.Zero); } else Assert.That(r.Gold, Is.EqualTo(gold + g), $"金 {gold} 糧 {grain} 季 {season} 多 {extra}");
+                            if (r.Hungry) { starved = true; Assert.That(grain + f, Is.Negative); } else Assert.That(r.Grain, Is.EqualTo(grain + f));
+                        }
+            Assert.That((bought, sold, broke, starved), Is.EqualTo((true, true, true, true)), "四種情況都要試到");
+        }
     }
 }
