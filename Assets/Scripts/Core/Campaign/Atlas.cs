@@ -89,6 +89,23 @@ namespace Zhanguo.Core.Campaign
             ["ba"] = new[] { "江州" },
         };
 
+        /// <summary>
+        /// 資源地，一座城最多一處，鍵是城的 Id。鐵和鹽照《漢書．地理志》裡設鐵官、鹽官的縣，木、馬、糧照同一篇講各地物產的話；
+        /// 是用漢代的記載推定，不是戰國當時的紀錄。位置是示意，都在城外 32 到 50 公里：近到守得住，又遠到圍城和騷擾分得開。
+        /// </summary>
+        public static readonly Dictionary<int, (Yield Kind, double X, double Z)> Sites = new (string Town, Yield Kind, double Lon, double Lat)[]
+        {
+            ("咸陽", Yield.Grain, 108.95, 34.62), ("雍", Yield.Iron, 107.75, 34.3), ("狄道", Yield.Horse, 104.35, 35.2), ("商", Yield.Wood, 109.75, 34),
+            ("大梁", Yield.Grain, 114.05, 34.95), ("安邑", Yield.Salt, 110.95, 35), ("少梁", Yield.Iron, 110.35, 35.32), ("鄴", Yield.Grain, 114.65, 36.35),
+            ("宜陽", Yield.Iron, 111.65, 34.5), ("平陽", Yield.Iron, 111.35, 35.8), ("上黨", Yield.Wood, 113.2, 36.65),
+            ("邯鄲", Yield.Iron, 114.1, 36.72), ("晉陽", Yield.Salt, 112.2, 37.45), ("離石", Yield.Wood, 111.2, 37.85), ("代", Yield.Horse, 114.85, 40.2),
+            ("臨淄", Yield.Iron, 118, 36.6), ("即墨", Yield.Salt, 119.85, 37.12), ("饒安", Yield.Salt, 117.35, 38.25),
+            ("薊", Yield.Horse, 116.05, 40.2), ("武陽", Yield.Grain, 115.95, 39.3), ("孤竹", Yield.Salt, 118.75, 39.55),
+            ("郢", Yield.Grain, 112.55, 30.6), ("宛", Yield.Iron, 112.2, 33.25), ("下蔡", Yield.Grain, 116.7, 32.4), ("長沙", Yield.Wood, 113.35, 28.05),
+            ("曲阜", Yield.Iron, 117.35, 35.85), ("睢陽", Yield.Grain, 115.45, 34.6), ("靈壽", Yield.Iron, 114.2, 38.6), ("吳", Yield.Salt, 120.9, 31),
+            ("義渠", Yield.Horse, 107.2, 36.05), ("成都", Yield.Salt, 103.7, 30.4), ("南鄭", Yield.Iron, 106.65, 33.15), ("江州", Yield.Salt, 106.81, 29.84),
+        }.ToDictionary(s => Of(s.Town).Id, s => { (double x, double z) = Km(s.Lon, s.Lat); return (s.Kind, x, z); });
+
         // 以下都是（東經, 北緯）
 
         /// <summary>走不過去的山脊：折線和半寬（公里）。路會從中間開出一條窄道。</summary>

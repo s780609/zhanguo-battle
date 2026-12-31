@@ -7,12 +7,6 @@ namespace Zhanguo.Core.Campaign
     /// <summary>命令。成功回傳 null，不行就回傳給玩家看的理由，而且什麼都沒改。</summary>
     public sealed partial class World
     {
-        private static readonly (int Gold, int Seasons)[] Works = { (200, 1), (400, 2), (700, 3) }, Walls = { (150, 1), (350, 2), (600, 3) };
-
-        /// <summary>從 level 級蓋到下一級的花費和季數。</summary>
-        public static (int Gold, int Seasons) CostOf(int kind, int level) => (kind == Wall ? Walls : Works)[level];
-        public static int LevelOf(Town t, int kind) => kind == Farm ? t.Farm : kind == Camp ? t.Camp : t.Wall;
-
         /* ---- 招募 ---- */
 
         /// <summary>這座城招不招得了這種兵，不看錢和名額。</summary>
@@ -82,19 +76,6 @@ namespace Zhanguo.Core.Campaign
             if (t == null) return "沒有這一隊";
             a.Troops.Remove(t); b.Troops.Add(t);
             b.Points = Math.Min(a.Points, b.Points);      // 不能靠換隊多走一趟
-            return null;
-        }
-
-        public string Build(int town, int kind)
-        {
-            Town t = Towns[town]; Realm r = Of(t.Realm);
-            string no = Working(t);
-            if (no != null) return no;
-            if (t.Building != 0) return "這座城正在蓋別的";
-            if (LevelOf(t, kind) >= 3) return "已經是最高級";
-            (int gold, int seasons) = CostOf(kind, LevelOf(t, kind));
-            if (r.Gold < gold) return "金不夠";
-            r.Gold -= gold; t.Building = kind; t.Due = Season + seasons;
             return null;
         }
 
@@ -248,7 +229,7 @@ namespace Zhanguo.Core.Campaign
             if (h.Siege < 0) return;
             Town t = Towns[h.Siege];
             h.Siege = -1;
-            t.Stores = Besieged(t) ? Math.Max(1, t.Stores) : Food[t.Wall];
+            t.Stores = Besieged(t) ? Math.Max(1, t.Stores) : MostStores(t);
         }
 
         /// <summary>下一場待打的仗，雙方兵力照現在的樣子填好。已經打不成的跳過；沒有了是 null。</summary>
@@ -370,9 +351,9 @@ namespace Zhanguo.Core.Campaign
             Host[] inside = Inside(t).ToArray();
             foreach (Host h in Hosts) if (h.Siege == t.Place) { h.Siege = -1; h.Route.Clear(); }
             if (Between(old, realm) is Pact p) p.Since = Season;
-            t.Realm = realm; t.Taken = Season; t.Building = 0; t.Hired = 0; t.Coming.Clear();
-            t.Farm = Math.Max(0, t.Farm - 1); t.Camp = Math.Max(0, t.Camp - 1); t.Wall = Math.Max(0, t.Wall - 1);
-            t.Stores = Food[t.Wall];
+            t.Realm = realm; t.Taken = Season; t.Building = 0; t.Queue.Clear(); t.Hired = 0; t.Coming.Clear();
+            for (int k = 0; k < Kinds; k++) t.Level[k] = Math.Max(0, t.Level[k] - 1);
+            t.Stores = MostStores(t);
             t.Watch.Clear();
             for (int k = WatchSize(t); k > 0; k--) { Troop x = Fresh(k % 2 == 0 ? "ji" : "nu"); x.N /= 5; t.Watch.Add(x); }
             if (by != null) by.Cell = CellOf(t.Place);

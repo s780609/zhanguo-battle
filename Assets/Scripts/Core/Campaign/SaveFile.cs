@@ -13,7 +13,7 @@ namespace Zhanguo.Core.Campaign
     public static class SaveFile
     {
         private const string Head = "ZHANGUO ";
-        private const int Version = 1;
+        private const int Version = 2;
 
         private static string N(double v) => v.ToString("R", CultureInfo.InvariantCulture);
         private static string S(string s) => string.IsNullOrEmpty(s) ? "-" : s;
@@ -31,7 +31,9 @@ namespace Zhanguo.Core.Campaign
             foreach (Realm r in w.Realms) Line("realm", r.Id, r.Gold, B(r.Minor), B(r.Dead), B(r.Broke));
             foreach (Town t in w.Towns)
             {
-                Line("town", t.Place, t.Realm, t.Farm, t.Camp, t.Wall, t.Building, t.Due, t.Stores, t.Taken, t.Hired);
+                Line("town", t.Place, t.Realm, t.Building, t.Began, t.Due, t.Paid, t.Stores, t.Taken, t.Hired);
+                Line("works", string.Join(" ", t.Level.Skip(1)));
+                if (t.Queue.Count > 0) Line("queue", string.Join(" ", t.Queue));
                 Troops("watch", t.Watch); Troops("coming", t.Coming);
             }
             foreach (Host h in w.Hosts)
@@ -53,13 +55,13 @@ namespace Zhanguo.Core.Campaign
             why = null;
             if (string.IsNullOrEmpty(text) || !text.StartsWith(Head, StringComparison.Ordinal)) { why = "這不是戰國爭雄的存檔"; return null; }
             string[] lines = text.Split('\n');
-            if (!int.TryParse(lines[0].Substring(Head.Length), out int version) || version != Version) { why = "這是別的版本的存檔，這一版讀不了"; return null; }
+            if (!int.TryParse(lines[0].Substring(Head.Length), out int version) || version < 1 || version > Version) { why = "這是別的版本的存檔，這一版讀不了"; return null; }
             if (lines.Length < 2 || lines[lines.Length - 1] != "" || lines[lines.Length - 2] != "END") { why = "存檔不完整"; return null; }
-            try { return Parse(lines); }
+            try { return Parse(lines, version); }
             catch (Exception e) when (e is FormatException || e is IndexOutOfRangeException || e is OverflowException || e is ArgumentException || e is NullReferenceException || e is KeyNotFoundException) { why = "存檔壞了，讀不了"; return null; }
         }
 
-        private static World Parse(string[] lines)
+        private static World Parse(string[] lines, int version)
         {
             var w = new World();
             Terrain map = Terrain.Shared;
@@ -81,9 +83,20 @@ namespace Zhanguo.Core.Campaign
                     case "offer": w.Offers.Add(Lord(1)); break;
                     case "luck": w.Luck = new Dice(ulong.Parse(f[1], CultureInfo.InvariantCulture)); break;
                     case "realm": w.Realms.Add(new Realm { Id = Lord(1), Gold = I(2, 0, 100000000), Minor = Yes(3), Dead = Yes(4), Broke = Yes(5) }); break;
-                    case "town":
+                    case "town" when version == 1:      // 第一階段的存檔：只有三種建設，沒有排隊
                         w.Towns.Add(town = new Town { Place = I(1, w.Towns.Count, w.Towns.Count), Realm = Lord(2), Farm = I(3, 0, 3), Camp = I(4, 0, 3), Wall = I(5, 0, 3), Building = I(6, 0, 3), Due = I(7, 0, 200000), Stores = I(8, 0, 6), Taken = I(9, -99, 200000), Hired = I(10, 0, 4) });
-                        Must(town.Building == 0 || World.LevelOf(town, town.Building) < 3);
+                        if (town.Building != 0) town.Paid = World.CostOf(town.Building, town.Level[town.Building]).Gold;
+                        break;
+                    case "town":
+                        w.Towns.Add(town = new Town { Place = I(1, w.Towns.Count, w.Towns.Count), Realm = Lord(2), Building = I(3, 0, World.Kinds - 1), Began = I(4, -1, 200000), Due = I(5, 0, 200000), Paid = I(6, 0, 100000), Stores = I(7, 0, 8), Taken = I(8, -99, 200000), Hired = I(9, 0, 4) });
+                        break;
+                    case "works":
+                        Must(f.Length == World.Kinds);
+                        foreach (Work k in Works.All) town.Level[k.Kind] = I(k.Kind, 0, k.Most);
+                        break;
+                    case "queue":
+                        for (int i = 1; i < f.Length; i++) town.Queue.Add(I(i, 1, World.Kinds - 1));
+                        Must(town.Queue.Count <= World.MostQueue);
                         break;
                     case "watch": town.Watch.Add(Soldiers()); break;
                     case "coming": town.Coming.Add(Soldiers()); break;
@@ -109,6 +122,7 @@ namespace Zhanguo.Core.Campaign
             }
             // 每一塊都要在，而且互相對得起來
             Must(w.Luck != null && w.Realms.Count == Atlas.Start350.Count && w.Realms.Select(r => r.Id).Distinct().Count() == w.Realms.Count && w.Towns.Count == Atlas.Places.Count(p => p.Town));
+            foreach (Town t in w.Towns) foreach (Work k in Works.All) Must(World.Planned(t, k.Kind) <= k.Most);
             foreach (Realm r in w.Realms) Must(r.Dead != w.Towns.Any(t => t.Realm == r.Id) && r.Minor == Lords.IsMinor(r.Id));
             Must(w.Hosts.Select(h => h.Id).Distinct().Count() == w.Hosts.Count && w.Hosts.All(h => h.Troops.Count <= Army.MaxUnits && !w.Of(h.Realm).Dead && (h.Siege < 0 || w.Towns[h.Siege].Realm != h.Realm)));
             List<int> ids = w.Hosts.SelectMany(h => h.Troops).Concat(w.Towns.SelectMany(t => t.Watch.Concat(t.Coming))).Select(t => t.Id).Concat(w.Hosts.Select(h => h.Id)).ToList();

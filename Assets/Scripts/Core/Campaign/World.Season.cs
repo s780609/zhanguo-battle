@@ -64,11 +64,8 @@ namespace Zhanguo.Core.Campaign
         {
             t.Hired = 0;
             if (Besieged(t)) { if (t.Building != 0) t.Due++; return; }      // 圍城期間停工，新兵也進不了軍隊
-            if (t.Building != 0 && Season + 1 >= t.Due)
-            {
-                if (t.Building == Farm) t.Farm++; else if (t.Building == Camp) t.Camp++; else { t.Wall++; t.Stores = Food[t.Wall]; }
-                t.Building = 0;
-            }
+            if (t.Building != 0 && Season + 1 >= t.Due) { t.Level[t.Building]++; t.Building = 0; t.Stores = MostStores(t); }
+            Begin(t, Season + 1);
             foreach (Host h in Inside(t))
                 while (t.Coming.Count > 0 && h.Troops.Count < Army.MaxUnits) { h.Troops.Add(t.Coming[0]); t.Coming.RemoveAt(0); }
         }

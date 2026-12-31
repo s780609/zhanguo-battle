@@ -15,7 +15,7 @@ namespace Zhanguo.Tests
         {
             World w = Open(); Terrain t = Terrain.Shared;
             w.Skill = Skill.Hard;
-            w.Hire(At(w, "咸陽").Place, "ruishi"); w.Hire(At(w, "雍").Place, "ji"); w.Build(At(w, "雍").Place, World.Farm); w.Build(At(w, "商").Place, World.Wall);
+            w.Hire(At(w, "咸陽").Place, "ruishi"); w.Hire(At(w, "雍").Place, "ji"); w.Build(At(w, "雍").Place, World.Farm); w.Build(At(w, "商").Place, World.Wall); w.Build(At(w, "商").Place, World.Site); w.Build(At(w, "商").Place, World.Wall); w.Build(At(w, "商").Place, World.Wall);
             w.Declare("qin", "han"); w.Declare("wei", "wey"); w.EndSeason();
             Host q = First(w, "qin"); q.Cell = t.Around(World.CellOf(Atlas.Of("宜陽").Id)).First(c => t.Lands[c] == Land.Trail);
             w.Besiege(q.Id, Atlas.Of("宜陽").Id);
@@ -34,7 +34,8 @@ namespace Zhanguo.Tests
             World r = SaveFile.Read(text, out string why);
             Assert.That(why, Is.Null);
             Assert.That(SaveFile.Write(r), Is.EqualTo(text));
-            Assert.That(text, Does.StartWith("ZHANGUO 1\n"));
+            Assert.That(text, Does.StartWith("ZHANGUO 2\n"));
+            Assert.That(At(r, "商").Queue, Is.EqualTo(new[] { World.Wall, World.Wall })); Assert.That((At(r, "商").Building, At(r, "商").Paid), Is.EqualTo((World.Site, 150)));
             Assert.That(r.Pending.Single().Kind, Is.EqualTo(ClashKind.Storm));
             Assert.That(r.Next().Sides[1].Troops.Count, Is.EqualTo(2));
             Assert.That(First(r, "chu").General, Is.Null); Assert.That(First(r, "wei").Route, Is.EqualTo(First(w, "wei").Route)); Assert.That(r.Skill, Is.EqualTo(Skill.Hard));
@@ -86,11 +87,33 @@ namespace Zhanguo.Tests
             Assert.That(First(back, "qin").Points, Is.EqualTo(0));
         }
 
+        /// <summary>v2.0.31 玩了 34 季存下來的檔：12 座城換過主人、周亡了、有一座城正被圍。</summary>
+        internal static string First => System.IO.File.ReadAllText(System.IO.Path.Combine(TestContext.CurrentContext.TestDirectory, "save-v1.txt"));
+
+        [Test]
+        public void Saves_from_the_first_release_still_load_and_play_on()
+        {
+            string old = First;
+            World w = SaveFile.Read(old, out string why);
+            Assert.That(w, Is.Not.Null, why);
+            Assert.That((w.Season, w.Player, w.Towns.Count(t => t.Taken >= 0), w.Hosts.Count(h => h.Siege >= 0)), Is.EqualTo((34, "wei", 12, 1)));
+            Assert.That((At(w, "大梁").Farm, At(w, "大梁").Camp, At(w, "安邑").Farm, At(w, "安邑").Wall), Is.EqualTo((2, 2, 2, 3)));
+            Town busy = w.Towns.First(t => t.Building != 0);
+            Assert.That(busy.Paid, Is.EqualTo(World.CostOf(busy.Building, busy.Level[busy.Building]).Gold));
+            foreach (Town t in w.Towns) Assert.That(w.Filled(t), Is.LessThanOrEqualTo(World.Slots(t)), t.Name);
+            string text = SaveFile.Write(w);
+            Assert.That(text, Does.StartWith("ZHANGUO 2\n"));
+            Assert.That(SaveFile.Write(SaveFile.Read(text, out _)), Is.EqualTo(text));
+            w.Player = "";
+            for (int until = w.Season + 8; w.Season < until && w.End == Ending.None;) Regent.Step(w);
+        }
+
         [Test]
         public void Broken_files_are_refused_with_a_reason()
         {
             string good = SaveFile.Write(Busy());
-            var bad = new List<string> { null, "", "隨便寫的東西", good.Replace("ZHANGUO 1", "ZHANGUO 99"), good.Replace(" ji ", " xx "), good.Replace("realm qin", "realm qqq"), good.Replace("\nluck ", "\nluck x") };
+            var bad = new List<string> { null, "", "隨便寫的東西", good.Replace("ZHANGUO 2", "ZHANGUO 99"), good.Replace(" ji ", " xx "), good.Replace("realm qin", "realm qqq"), good.Replace("\nluck ", "\nluck x"),
+                good.Replace("\nqueue ", "\nqueue 3 3 3 3 3 "), good.Replace("\nqueue ", "\nqueue 12 "), good.Replace("\nworks 0", "\nworks 4"), good.Replace("\nworks 0", "\nworks") };
             for (int i = 1; i < 20; i++) bad.Add(good.Substring(0, good.Length * i / 20));
             var r = new Random(4);
             foreach (string text in bad)

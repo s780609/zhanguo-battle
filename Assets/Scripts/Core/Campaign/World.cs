@@ -34,12 +34,21 @@ namespace Zhanguo.Core.Campaign
 
     public sealed class Town
     {
-        /// <summary>Building：0 沒在蓋，其他是 World.Farm、Camp、Wall；Due 是哪一季蓋好。Taken：哪一季被攻下。Hired：這一季招了幾隊，就是 Coming 的最後幾隊。</summary>
-        public int Place, Farm, Camp, Wall, Building, Due, Stores, Taken = -99, Hired;
+        /// <summary>每種建設幾級，用 World.Farm 這些編號查。</summary>
+        public readonly int[] Level = new int[World.Kinds];
+        /// <summary>Building：正在蓋哪一種，0 是沒有；Began、Due 是哪一季開工、哪一季蓋好，Paid 是付了多少金。</summary>
+        public int Place, Building, Began = -1, Due, Paid;
+        /// <summary>Stores：圍城還撐得住幾季。Taken：哪一季被攻下。Hired：這一季招了幾隊，就是 Coming 的最後幾隊。</summary>
+        public int Stores, Taken = -99, Hired;
         public string Realm;
+        /// <summary>排在後面要蓋的，開工時才付錢。</summary>
+        public List<int> Queue = new List<int>();
         /// <summary>Watch 是不花錢的守軍；Coming 是招好了、還沒有軍隊帶的兵。</summary>
         public List<Troop> Watch = new List<Troop>(), Coming = new List<Troop>();
         public string Name => Atlas.Places[Place].Name;
+        public int Farm { get => Level[World.Farm]; set => Level[World.Farm] = value; }
+        public int Camp { get => Level[World.Camp]; set => Level[World.Camp] = value; }
+        public int Wall { get => Level[World.Wall]; set => Level[World.Wall] = value; }
     }
 
     public sealed class Realm
@@ -90,7 +99,7 @@ namespace Zhanguo.Core.Campaign
     /// </summary>
     public sealed partial class World
     {
-        public const int Farm = 1, Camp = 2, Wall = 3, GuardFull = 32, GuardLeast = 8;
+        public const int GuardFull = 32, GuardLeast = 8;
         /// <summary>城牆 0 到 3 級各撐得住幾季。</summary>
         public static readonly int[] Food = { 2, 3, 4, 6 };
         /// <summary>強攻時城牆讓守方的戰力變成幾倍。</summary>

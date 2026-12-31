@@ -98,7 +98,8 @@ namespace Zhanguo.Tests
                 int level = t.Farm;
                 Assert.That(w.Build(t.Place, World.Farm), Is.Null);
                 Assert.That(q.Gold, Is.EqualTo(5000 - cost));
-                Assert.That(w.Build(t.Place, World.Wall), Is.Not.Null, "一次只能蓋一樣");
+                Assert.That(w.Build(t.Place, World.Wall), Is.Null, "一次蓋一樣，這個排在後面"); Assert.That(q.Gold, Is.EqualTo(5000 - cost));
+                w.Cancel(t.Place, World.Wall);
                 Peaceful(w, seasons - 1); Assert.That(t.Farm, Is.EqualTo(level));
                 w.EndSeason(); Assert.That(t.Farm, Is.EqualTo(level + 1));
             }

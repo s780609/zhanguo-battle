@@ -375,7 +375,7 @@ namespace Zhanguo.Game
             Heading(body, "建設");
             foreach ((int kind, string name, string gives) in new[] { (World.Farm, "農田", "多收金"), (World.Camp, "兵營", "招騎兵、特色兵"), (World.Wall, "城牆", "多撐幾季") })
             {
-                int k = kind, level = World.LevelOf(t, kind);
+                int k = kind, level = t.Level[kind];
                 VisualElement r = Row(body);
                 r.style.alignItems = Align.Center;
                 r.style.marginBottom = 4;
@@ -508,7 +508,7 @@ namespace Zhanguo.Game
             var left = new List<string>();
             Host[] idle = game.Idle.Where(h => h.Troops.Count > 0 && Era.Realms.Any(r => !r.Dead && Era.AtWar(Me, r.Id))).ToArray();
             if (idle.Length > 0) left.Add($"{idle.Length} 支軍隊還沒動：{string.Join("、", idle.Select(h => h.General ?? Clash.Nameless))}");
-            Town[] bare = Era.TownsOf(Me).Where(t => t.Building == 0 && !Era.Besieged(t) && new[] { World.Farm, World.Camp, World.Wall }.Any(k => World.LevelOf(t, k) < 3 && World.CostOf(k, World.LevelOf(t, k)).Gold <= Era.Of(Me).Gold)).ToArray();
+            Town[] bare = Era.TownsOf(Me).Where(t => t.Building == 0 && !Era.Besieged(t) && new[] { World.Farm, World.Camp, World.Wall }.Any(k => t.Level[k] < 3 && World.CostOf(k, t.Level[k]).Gold <= Era.Of(Me).Gold)).ToArray();
             if (bare.Length > 0) left.Add($"{bare.Length} 座城沒在蓋東西：{string.Join("、", bare.Select(t => t.Name))}");
             Town[] ringed = Era.TownsOf(Me).Where(Era.Besieged).ToArray();
             if (ringed.Length > 0) left.Add("被圍的城：" + string.Join("、", ringed.Select(t => $"{t.Name}（糧 {t.Stores} 季）")));
