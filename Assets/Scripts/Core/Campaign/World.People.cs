@@ -155,6 +155,7 @@ namespace Zhanguo.Core.Campaign
             void Line(string what, int g, int f) { gold += g; grain += f; if (book != null && (g != 0 || f != 0)) book.Add((what, g, f)); }
             if (book == null) gold += Income(r.Id);
             else foreach (IGrouping<string, (string What, int Gold)> g in TownsOf(r.Id).SelectMany(Earn).GroupBy(e => e.What)) Line(g.Key, g.Sum(e => e.Gold), 0);
+            foreach ((string what, int due) in Dealings(r.Id)) Line(what, due, 0);
             int wage = Salary(r.Id);
             Line("養兵", wage - Upkeep(r.Id), 0);
             Line("俸祿", -wage, 0);

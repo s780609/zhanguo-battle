@@ -115,7 +115,7 @@ namespace Zhanguo.Tests
             foreach (Host h in w.HostsOf("han").ToArray()) w.Hosts.Remove(h);
             w.EndSeason();
             Assert.That(y.Realm, Is.EqualTo("han")); Assert.That(y.Mood, Is.EqualTo(60)); Assert.That(y.Level[World.Market], Is.EqualTo(2), "自己人回來，東西沒壞");
-            Assert.That(w.Between("qin", "han"), Is.Null, "韓還在，要不要為它開戰由雙方自己決定");
+            Assert.That(w.AtWar("qin", "han"), Is.False, "韓還在，要不要為它開戰由雙方自己決定");
             Host up = w.HostsOf("han").Single();
             Assert.That(w.TownAt(up), Is.SameAs(y)); Assert.That(up.Troops.Select(t => t.Type), Is.EqualTo(new[] { "ji", "ji", "nu" })); Assert.That(up.General, Is.Null);
             Assert.That(y.Watch.Count, Is.EqualTo(2)); Assert.That(y.Watch.All(t => t.N == t.Full));

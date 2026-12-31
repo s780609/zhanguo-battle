@@ -53,14 +53,15 @@ namespace Zhanguo.Core.Campaign
             Host best = w.HostsOf(me).OrderByDescending(h => World.Worth(h.Troops, h.Guard)).FirstOrDefault();
             if (best == null || Weary(best) || World.Worth(best.Troops) < 700) return;
             // 別國的邊界走得到，但不能從中間穿過去
-            Dictionary<int, double> reach = Marching.Reach(T, best.Cell, Far, c => w.Passable(me, w.Lord(c)) ? Entry.Free : Entry.Stop);
+            Func<int, bool> open = w.Open(me);
+            Dictionary<int, double> reach = Marching.Reach(T, best.Cell, Far, c => open(c) ? Entry.Free : Entry.Stop);
             var edge = new Dictionary<string, (int Cell, double Cost)>();
             foreach (KeyValuePair<int, double> e in reach)
                 if (w.Lord(e.Key) is string lord && lord != me && (!edge.TryGetValue(lord, out var was) || e.Value < was.Cost || e.Value == was.Cost && e.Key < was.Cell)) edge[lord] = (e.Key, e.Value);
             string giant = w.Giant(Big), pick = null; double high = 6;
             foreach (Town t in w.Towns)
             {
-                if (t.Realm == me || !edge.TryGetValue(t.Realm, out var from) || w.Between(me, t.Realm) is Pact p && w.Season < p.TruceUntil) continue;
+                if (t.Realm == me || !edge.TryGetValue(t.Realm, out var from) || w.Breaks(me, t.Realm) != null) continue;
                 int at = World.CellOf(t.Place);
                 double away = reach.TryGetValue(at, out double straight) ? straight : from.Cost + World.Apart(from.Cell, at) * 1.4, chance = Odds.Chance(World.SideOf(best), w.SideOf(t));
                 bool minor = w.Of(t.Realm).Minor, looms = t.Realm == giant;

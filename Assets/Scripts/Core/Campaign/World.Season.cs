@@ -6,7 +6,7 @@ namespace Zhanguo.Core.Campaign
 {
     public enum Ending { None, Hegemon, Unified, Fallen, TimeUp }
 
-    /// <summary>一季的結算：圍城減糧 → 收入與維護 → 補員 → 發糧 → 建設與招募完工、春天長人口 → 民心與叛變 → 換季。</summary>
+    /// <summary>一季的結算：圍城減糧 → 收入與維護 → 補員 → 發糧 → 建設與招募完工、春天長人口 → 民心與叛變 → 忠誠、各國的態度 → 換季。</summary>
     public sealed partial class World
     {
         public void EndSeason()
@@ -16,10 +16,14 @@ namespace Zhanguo.Core.Campaign
             foreach (Realm r in Realms) if (!r.Dead && !r.Broke && !r.Hungry) Refill(r);
             Provision();
             foreach (Town t in Towns) { Finish(t); Grow(t); Credit(t.Keeper, 5); }
+            foreach (Hero h in Heroes) if (h.Envoy != null && h.Due < 0) Credit(h, 5);
             Stir();
             Waver();
+            Drift();
             Season++;
             Report();
+            Relieve();
+            Muster();
             if (Season % 4 == 0) { Wither(); Desert(); Arrive(); Welcome(); }
             foreach (Host h in Hosts.ToArray()) Rest(h);
             Reign();
@@ -98,7 +102,8 @@ namespace Zhanguo.Core.Campaign
         /// <summary>照現在能走的地界，走不走得到自己的城或敵國的城。停戰以後可能四面都不通。</summary>
         private bool Exit(Host h)
         {
-            Dictionary<int, double> reach = Marching.Reach(T, h.Cell, 1e9, c => Passable(h.Realm, Lord(c)) ? Entry.Free : Entry.Shut);
+            Func<int, bool> open = Open(h.Realm);
+            Dictionary<int, double> reach = Marching.Reach(T, h.Cell, 1e9, c => open(c) ? Entry.Free : Entry.Shut);
             return Towns.Any(t => (t.Realm == h.Realm || AtWar(h.Realm, t.Realm)) && reach.ContainsKey(CellOf(t.Place)));
         }
 

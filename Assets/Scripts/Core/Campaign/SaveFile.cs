@@ -13,7 +13,7 @@ namespace Zhanguo.Core.Campaign
     public static class SaveFile
     {
         private const string Head = "ZHANGUO ";
-        private const int Version = 3;
+        private const int Version = 4;
 
         private static string N(double v) => v.ToString("R", CultureInfo.InvariantCulture);
         private static string S(string s) => string.IsNullOrEmpty(s) ? "-" : s;
@@ -25,12 +25,12 @@ namespace Zhanguo.Core.Campaign
             void Line(params object[] a) => s.Append(string.Join(" ", a)).Append('\n');
             void Troops(string kind, List<Troop> list) { foreach (Troop t in list) Line(kind, t.Id, t.Type, t.N); }
             Line(Head + Version);
-            Line("game", w.Season, w.NextId, w.Turn, w.Streak, S(w.Player), B(w.Onward), (int)w.Skill, w.Stage, w.Made);
+            Line("game", w.Season, w.NextId, w.Turn, w.Streak, S(w.Player), B(w.Onward), (int)w.Skill, w.Stage, w.Made, S(w.Son), w.SonAt);
             foreach (string o in w.Offers) Line("offer", o);
             Line("luck", w.Luck.State);
-            foreach (Realm r in w.Realms) Line("realm", r.Id, r.Gold, r.Grain, r.Tax, B(r.Minor), B(r.Dead), B(r.Broke), B(r.Hungry));
+            foreach (Realm r in w.Realms) Line("realm", r.Id, r.Gold, r.Grain, r.Tax, B(r.Minor), B(r.Dead), B(r.Broke), B(r.Hungry), r.Trust);
             foreach (Hero h in w.Heroes)
-                Line("hero", h.Name, h.Home, S(h.Realm), string.Join(" ", h.Skill), (int)h.Trait, h.Born, h.Merit, h.Level, h.Spare, h.Loyal, h.Due, h.ToHost, h.ToTown, S(h.Holder), h.Since, h.Turned, h.Gift, h.Asked, S(h.Visit));
+                Line("hero", h.Name, h.Home, S(h.Realm), string.Join(" ", h.Skill), (int)h.Trait, h.Born, h.Merit, h.Level, h.Spare, h.Loyal, h.Due, h.ToHost, h.ToTown, S(h.Holder), h.Since, h.Turned, h.Gift, h.Asked, S(h.Visit), S(h.Envoy), B(h.Pledge));
             foreach (Town t in w.Towns)
             {
                 Line("town", t.Place, t.Realm, t.People, t.Mood, t.Building, t.Began, t.Due, t.Paid, t.Stores, t.Taken, t.Hired, S(t.Keeper?.Name));
@@ -44,7 +44,8 @@ namespace Zhanguo.Core.Campaign
                 if (h.Route.Count > 0) Line("route", string.Join(" ", h.Route));
                 Troops("troop", h.Troops);
             }
-            foreach (Pact p in w.Pacts) Line("pact", p.A, p.B, p.War, p.TruceUntil, p.Since);
+            foreach (Pact p in w.Pacts) Line("pact", p.A, p.B, p.War, p.TruceUntil, p.Since, p.Mind[0], p.Mind[1], string.Join(" ", p.Signed.Select(B)), p.Made, S(p.Vassal));
+            foreach (Call c in w.Calls) Line("call", c.Who, c.Foe, c.For, c.Until);
             foreach (Clash c in w.Pending) Line("clash", (int)c.Kind, c.Host, c.Foe, c.Town, c.Cell);
             foreach ((int season, string text) in w.News) Line("news", season, text);
             Line("END");
@@ -84,23 +85,24 @@ namespace Zhanguo.Core.Campaign
                     case "game":
                         w.Season = I(1, 0, 100000); w.NextId = I(2, 1); w.Turn = I(3, 0, Atlas.Start350.Count + 2);      // 各國加叛民；再多一是輪完最後一國、還沒換季
                         w.Streak = I(4, 0); w.Player = f[5] == "-" ? "" : Lord(5); w.Onward = Yes(6); w.Skill = (Skill)I(7, 0, 2); w.Stage = I(8, 0); w.Made = version > 2 ? I(9, 0) : w.Season * 7 + w.NextId % 97;
+                        if (version > 3) { w.Son = Great(10); w.SonAt = I(11, 0, 200000); }
                         break;
                     case "offer": w.Offers.Add(Lord(1)); break;
                     case "luck": w.Luck = new Dice(ulong.Parse(f[1], CultureInfo.InvariantCulture)); break;
                     case "realm" when version == 1: w.Realms.Add(new Realm { Id = Lord(1), Gold = I(2, 0, 100000000), Grain = Lords.IsMinor(f[1]) ? 0 : 300, Minor = Yes(3), Dead = Yes(4), Broke = Yes(5) }); break;
-                    case "realm": w.Realms.Add(new Realm { Id = Lord(1), Gold = I(2, 0, 100000000), Grain = I(3, 0, 1000000), Tax = I(4, 0, World.Taxes.Length - 1), Minor = Yes(5), Dead = Yes(6), Broke = Yes(7), Hungry = Yes(8) }); break;
+                    case "realm": w.Realms.Add(new Realm { Id = Lord(1), Gold = I(2, 0, 100000000), Grain = I(3, 0, 1000000), Tax = I(4, 0, World.Taxes.Length - 1), Minor = Yes(5), Dead = Yes(6), Broke = Yes(7), Hungry = Yes(8), Trust = version > 3 ? I(9, 0, 100) : World.Fair }); break;
                     case "town" when version == 1:      // 第一階段的存檔：只有三種建設，沒有排隊
                         w.Towns.Add(town = new Town { Place = I(1, w.Towns.Count, w.Towns.Count), Realm = Lord(2), Farm = I(3, 0, 3), Camp = I(4, 0, 3), Wall = I(5, 0, 3), Building = I(6, 0, 3), Due = I(7, 0, 200000), Stores = I(8, 0, 6), Taken = I(9, -99, 200000), Hired = I(10, 0, 4) });
                         town.People = (World.Capital(town) ? 4000 : 1920) + 300 * town.Farm;
                         if (town.Building != 0) town.Paid = World.CostOf(town.Building, town.Level[town.Building]).Gold;
                         break;
                     case "hero":
-                        Must(f.Length == 23 && f[1] != "" && w.Who(f[1]) == null && Atlas.Start350.ContainsKey(f[2]));
+                        Must(f.Length == (version > 3 ? 25 : 23) && f[1] != "" && w.Who(f[1]) == null && Atlas.Start350.ContainsKey(f[2]));
                         w.Heroes.Add(new Hero
                         {
                             Name = f[1], Home = f[2], Realm = Great(3) ?? "", Skill = new[] { I(4, 0, 100), I(5, 0, 100), I(6, 0, 100), I(7, 0, 100) }, Trait = (Trait)I(8, 0, (int)Trait.Heart), Born = I(9, -400, 200000),
                             Merit = I(10, 0, 1000000), Level = I(11, 0, Hero.Top), Spare = I(12, 0, Hero.Top), Loyal = I(13, 0, 100), Due = I(14, -1, 200000), ToHost = I(15, -1), ToTown = I(16, -1, 39),
-                            Holder = Great(17), Since = I(18, 0, 200000), Turned = I(19, -99, 200000), Gift = I(20, -99, 200000), Asked = I(21, -99, 200000), Visit = Great(22),
+                            Holder = Great(17), Since = I(18, 0, 200000), Turned = I(19, -99, 200000), Gift = I(20, -99, 200000), Asked = I(21, -99, 200000), Visit = Great(22), Envoy = version > 3 ? Great(23) : null, Pledge = version > 3 && Yes(24),
                         });
                         break;
                     case "town":
@@ -131,7 +133,16 @@ namespace Zhanguo.Core.Campaign
                         }
                         break;
                     case "troop": host.Troops.Add(Soldiers()); break;
-                    case "pact": w.Pacts.Add(new Pact { A = Lord(1), B = Lord(2), War = I(3, -1, 200000), TruceUntil = I(4, 0, 200000), Since = I(5, 0, 200000) }); break;
+                    case "pact":
+                        Must(f[1] != f[2] && w.Between(Lord(1), Lord(2)) == null);
+                        var pact = new Pact { A = f[1], B = f[2], War = I(3, -1, 200000), TruceUntil = I(4, 0, 200000), Since = I(5, 0, 200000) };
+                        w.Pacts.Add(pact);
+                        if (version < 4) break;
+                        for (int i = 0; i < 2; i++) pact.Mind[i] = I(6 + i, -100, 100);
+                        for (int i = 0; i < pact.Signed.Length; i++) pact.Signed[i] = Yes(8 + i);
+                        pact.Made = I(11, -99, 200000); pact.Vassal = Great(12);
+                        break;
+                    case "call": w.Calls.Add(new Call { Who = Great(1), Foe = Great(2), For = Great(3), Until = I(4, 0, 200000) }); break;
                     case "clash": w.Pending.Add(new Clash { Kind = (ClashKind)I(1, 0, 3), Host = I(2), Foe = I(3), Town = I(4, -1, 39), Cell = Ground(5) }); break;
                     case "news": w.News.Add((I(1, 0), line.Substring(6 + f[1].Length))); break;
                     default: throw new FormatException();
@@ -157,6 +168,8 @@ namespace Zhanguo.Core.Campaign
             Must(ids.Distinct().Count() == ids.Count && ids.All(i => i < w.NextId));
             Must(w.Hosts.All(h => h.Guard <= World.GuardMost(h)));
             foreach (Hero h in w.Heroes) Must(w.Fits(h));
+            foreach (Pact p in w.Pacts) Must(w.Fits(p));
+            foreach (Call c in w.Calls) Must(c.Who != null && c.Foe != null && c.For != null && c.Who != c.Foe && c.Foe != c.For && c.For != c.Who);
             return w;
         }
 

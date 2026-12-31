@@ -12,6 +12,7 @@ namespace Zhanguo.Core.Campaign
         /// <summary>攻下來的城，要這麼多季才不再記恨。</summary>
         private const int Grudge = 15;
 
+        private static readonly int Luoyang = Atlas.Of("洛陽").Id;
         /// <summary>開局就是這一國的城。</summary>
         public static bool Native(Town t) => Atlas.Natives[t.Place] == t.Realm;
 
@@ -30,6 +31,7 @@ namespace Zhanguo.Core.Campaign
             Add(Taxes[r.Tax], r.Tax == 0 ? 12 : r.Tax == 2 ? -24 : 0);
             Add("官署", 6 * t.Level[Office]);
             Add("駐軍", Held(t) ? 10 : 0);
+            Add("天子在手", Towns[Luoyang].Realm == t.Realm ? 5 : 0);
             Add("郡守", Hero.Favor(t.Keeper?.Skill[Hero.Rule] ?? 0));
             Add("得民", t.Keeper?.Trait == Trait.Heart ? 8 : 0);
             int since = Season - t.Taken;
@@ -76,12 +78,7 @@ namespace Zhanguo.Core.Campaign
             Realm r = Of(to);
             bool back = r.Dead;
             if (back) { r.Dead = r.Broke = r.Hungry = false; r.Gold = 300; r.Grain = r.Minor ? 0 : 300; r.Tax = 1; }
-            if ((back || to == Lords.Rebels) && !AtWar(old, to))
-            {
-                Pact p = Between(old, to);
-                if (p == null) Pacts.Add(p = new Pact { A = to, B = old });
-                p.War = p.Since = Season + 1;
-            }
+            if ((back || to == Lords.Rebels) && !AtWar(old, to)) { Pact p = Tie(to, old); p.War = p.Since = Season + 1; }
             Host[] inside = Inside(t).ToArray();      // 沒有兵的主將，只有親衛跟著，待不住
             Pass(t, to);
             foreach (Host h in inside) Flee(h, to);

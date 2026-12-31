@@ -67,6 +67,8 @@ namespace Zhanguo.Core.Campaign
         public int Gold, Grain;
         /// <summary>稅率：0 輕、1 中、2 重。</summary>
         public int Tax = 1;
+        /// <summary>信用，0 到 100。背約就掉，慢慢才回得來。</summary>
+        public int Trust = World.Fair;
         /// <summary>Broke：上一季付不出維護費。Hungry：上一季糧吃完了，也買不起。</summary>
         public bool Minor, Dead, Broke, Hungry;
     }
@@ -78,6 +80,13 @@ namespace Zhanguo.Core.Campaign
         public int War = -1, TruceUntil;
         /// <summary>上一次有進展（宣戰或有城易手）是哪一季。</summary>
         public int Since;
+        /// <summary>態度，−100 到 100：[0] 是 A 怎麼看 B，[1] 是 B 怎麼看 A。</summary>
+        public readonly int[] Mind = new int[2];
+        /// <summary>簽了哪些約，用 Treaty 查。Made 是上一次簽約的那一季。</summary>
+        public readonly bool[] Signed = new bool[3];
+        public int Made = -99;
+        /// <summary>兩國裡向對方稱臣的是哪一國，沒有是 null。</summary>
+        public string Vassal;
     }
 
     /// <summary>各國的名字。</summary>
@@ -123,6 +132,9 @@ namespace Zhanguo.Core.Campaign
         public bool Onward;
         public Skill Skill = Skill.Normal;
         public Dice Luck;
+        /// <summary>第一個攻下洛陽的大國，和那是哪一季。還沒有就是 null。</summary>
+        public string Son;
+        public int SonAt;
         /// <summary>下一個虛構的人用第幾個名字。開局隨機起頭，每一局的人才不一樣。</summary>
         public int Made;
         public List<Realm> Realms = new List<Realm>();
@@ -132,6 +144,8 @@ namespace Zhanguo.Core.Campaign
         public List<Pact> Pacts = new List<Pact>();
         /// <summary>等著打的仗，依序處理完才能繼續。</summary>
         public List<Clash> Pending = new List<Clash>();
+        /// <summary>還沒回應的求援。</summary>
+        public List<Call> Calls = new List<Call>();
         /// <summary>向玩家提議停戰的國家。</summary>
         public List<string> Offers = new List<string>();
         /// <summary>最近發生的大事。</summary>
@@ -166,7 +180,7 @@ namespace Zhanguo.Core.Campaign
                 w.Hosts.Add(h);
             }
             w.Realms.Add(new Realm { Id = Lords.Rebels, Minor = true, Dead = true });
-            foreach ((string realm, string town, string types) in Borders)
+            foreach ((string realm, string town, string types) in Outposts)
             {
                 var h = new Host { Id = w.NextId++, Realm = realm, Cell = CellOf(Atlas.Of(town).Id) };
                 foreach (string type in types.Split(' ')) h.Troops.Add(w.Fresh(type));
@@ -178,7 +192,7 @@ namespace Zhanguo.Core.Campaign
         }
 
         /// <summary>地方散、鄰國多的三國，開局另有一支邊軍：魏的武卒守河西，趙守代郡，楚守陳。人數是讓各國互打幾百局調出來的（tools/campaign 的 play）。</summary>
-        private static readonly (string Realm, string Town, string Types)[] Borders =
+        private static readonly (string Realm, string Town, string Types)[] Outposts =
         {
             ("wei", "安邑", "wuzu wuzu wuzu ji ji nu nu dun che"),
             ("zhao", "代", "qishe qishe ji ji nu dun"),
@@ -251,17 +265,18 @@ namespace Zhanguo.Core.Campaign
                 if (!zone.Contains(h.Cell)) { stop.UnionWith(zone); continue; }
                 foreach (int n in zone) if (Apart(c, n) <= Apart(c, h.Cell)) shut.Add(n);      // 已經碰上了，只能往外退
             }
-            string here = Lord(h.Cell);
-            return cell =>
-            {
-                if (shut.Contains(cell)) return Entry.Shut;
-                string lord = Lord(cell);
-                if (lord != here && !Passable(h.Realm, lord)) return Entry.Shut;      // 人已經在別國地界裡（停戰、換了主人），那一國放他走
-                return stop.Contains(cell) ? Entry.Stop : Entry.Free;
-            };
+            Func<int, bool> open = Open(h.Realm, Lord(h.Cell));      // 人已經在別國地界裡（停戰、換了主人），那一國放他走
+            return cell => shut.Contains(cell) || !open(cell) ? Entry.Shut : stop.Contains(cell) ? Entry.Stop : Entry.Free;
         }
-        /// <summary>地界進不進得去。小國擋不住大國借道；大國之間要開戰了才進得去。</summary>
-        public bool Passable(string realm, string lord) => lord == null || lord == realm || Of(lord).Minor && !Of(realm).Minor || Hostile(realm, lord);
+        /// <summary>哪些格子這一國進得去。先把每座城的地界看過一遍，找路時才不用每格重查；but 是另外放行的一國。</summary>
+        internal Func<int, bool> Open(string realm, string but = null)
+        {
+            var open = new bool[Towns.Count];
+            foreach (Town t in Towns) open[t.Place] = t.Realm == but || Passable(realm, t.Realm);
+            return cell => T.Region[cell] < 0 || open[T.Region[cell]];
+        }
+        /// <summary>地界進不進得去。小國擋不住大國借道；大國之間要開戰了，或有約可以借道，才進得去。</summary>
+        public bool Passable(string realm, string lord) => lord == null || lord == realm || Of(lord).Minor && !Of(realm).Minor || Hostile(realm, lord) || Bound(realm, lord, Treaty.Pass);
         public Entry Rule(Host h, int cell) => RuleFor(h)(cell);
 
         /// <summary>這一季還走得到的地方。</summary>

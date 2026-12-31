@@ -22,6 +22,7 @@
     <Content Include="golden.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="save-v1.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="save-v2.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="save-v3.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../Assets/Resources/Art/*.bytes" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

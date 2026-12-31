@@ -48,10 +48,13 @@ namespace Zhanguo.Core.Campaign
         public int Born;
         /// <summary>功勞；升了幾級；還有幾級沒挑能力；忠誠 0 到 100。</summary>
         public int Merit, Level, Spare, Loyal = 70;
-        /// <summary>正要去上任：哪一季到、去哪支軍隊或哪座城。沒有就是 -1。</summary>
+        /// <summary>正要去上任：哪一季到、去哪支軍隊或哪座城（出使看 Envoy）。沒有就是 -1。</summary>
         public int Due = -1, ToHost = -1, ToTown = -1;
-        /// <summary>被哪一國關著，沒有就是 null。Since：從哪一季起被關，或從哪一季起閒著。</summary>
+        /// <summary>出使哪一國，沒有就是 null。Due 不是 -1 就是還在路上。</summary>
+        public string Envoy;
+        /// <summary>被哪一國關著，沒有就是 null；Pledge 是在那裡當質子，不是俘虜。Since：從哪一季起在那裡，或從哪一季起閒著。</summary>
         public string Holder;
+        public bool Pledge;
         public int Since;
         /// <summary>哪一季從別國歸順過來、哪一季領過賞、被關著時哪一季勸過，-99 是沒有。</summary>
         public int Turned = -99, Gift = -99, Asked = -99;

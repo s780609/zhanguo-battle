@@ -63,10 +63,13 @@ namespace Zhanguo.Core.Campaign
         internal bool Fits(Hero h)
         {
             Host[] hosts = Hosts.Where(x => x.Hero == h).ToArray(); Town[] towns = Towns.Where(t => t.Keeper == h).ToArray();
-            bool trip = h.Due >= 0;
-            if (hosts.Length + towns.Length + (trip ? 1 : 0) > 1 || trip != (h.ToHost >= 0 || h.ToTown >= 0) || h.ToHost >= 0 && h.ToTown >= 0) return false;
-            bool busy = hosts.Length + towns.Length > 0 || trip;
+            bool post = h.ToHost >= 0 || h.ToTown >= 0;
+            int jobs = hosts.Length + towns.Length + (h.ToHost >= 0 ? 1 : 0) + (h.ToTown >= 0 ? 1 : 0) + (h.Envoy != null ? 1 : 0);
+            if (jobs > 1 || post && h.Due < 0 || h.Due >= 0 && !post && h.Envoy == null || h.Pledge && h.Holder == null) return false;
+            bool busy = jobs > 0;
             if (h.Realm == "") return !busy && h.Holder == null && (h.Visit == null || !Of(h.Visit).Dead);
+            if (h.Pledge && (AtWar(h.Realm, h.Holder) || Of(h.Realm).Dead)) return false;
+            if (h.Envoy != null && (h.Envoy == h.Realm || Of(h.Envoy).Dead || AtWar(h.Realm, h.Envoy) || Heroes.Any(x => x != h && x.Envoy == h.Envoy && x.Realm == h.Realm))) return false;
             if (h.Visit != null || h.Holder != null && (busy || h.Holder == h.Realm || Of(h.Holder).Dead) || h.Holder == null && Of(h.Realm).Dead) return false;
             return hosts.All(x => x.Realm == h.Realm) && towns.All(t => t.Realm == h.Realm) && (h.ToHost < 0 || Find(h.ToHost)?.Realm == h.Realm) && (h.ToTown < 0 || Towns[h.ToTown].Realm == h.Realm);
         }
@@ -89,7 +92,7 @@ namespace Zhanguo.Core.Campaign
         {
             var list = new List<(string, int)>();
             void Add(string why, int points) { if (points != 0) list.Add((why, points)); }
-            bool busy = h.Due >= 0 || HostOf(h) != null || TownOf(h) != null;
+            bool busy = h.Due >= 0 || h.Envoy != null || HostOf(h) != null || TownOf(h) != null;
             Add("本來的", 60);
             Add("本國人", h.Home == h.Realm ? 15 : 0);
             Add("有差事", busy ? 10 : 0);
@@ -205,7 +208,7 @@ namespace Zhanguo.Core.Campaign
         /// <summary>待命的人在哪座城：都城，丟了就是剩下的第一座。</summary>
         private Town Seat(string realm) => TownsOf(realm).OrderByDescending(t => Capital(t) && Native(t)).First();
         /// <summary>人在哪一格。正要去上任的算還在都城。</summary>
-        public int CellOf(Hero h) => HostOf(h)?.Cell ?? CellOf((TownOf(h) ?? Seat(h.Realm)).Place);
+        public int CellOf(Hero h) => HostOf(h)?.Cell ?? CellOf((TownOf(h) ?? Seat(h.Envoy != null && h.Due < 0 ? h.Envoy : h.Realm)).Place);
         /// <summary>這一格是被圍住的城。</summary>
         private bool Sealed(int cell) => Towns.Any(t => CellOf(t.Place) == cell && Besieged(t));
 
@@ -215,10 +218,10 @@ namespace Zhanguo.Core.Campaign
         /// </summary>
         public string Appoint(Hero h, int host, int town)
         {
-            if (h.Holder != null) return $"他被{Lords.Name(h.Holder)}關著";
+            if (h.Holder != null) return h.Pledge ? $"他在{Lords.Name(h.Holder)}當質子" : $"他被{Lords.Name(h.Holder)}關著";
             Host a = host < 0 ? null : Find(host); Town t = town < 0 ? null : Towns[town];
             if (h.Realm == "" || a != null && a.Realm != h.Realm || t != null && t.Realm != h.Realm) return "不是自己國裡的人和差事";
-            if (a != null ? a.Hero == h : t != null ? t.Keeper == h : HostOf(h) == null && TownOf(h) == null && h.Due < 0) return a == null && t == null ? "他本來就在待命" : "他已經在那裡了";
+            if (a != null ? a.Hero == h : t != null ? t.Keeper == h : HostOf(h) == null && TownOf(h) == null && h.Due < 0 && h.Envoy == null) return a == null && t == null ? "他本來就在待命" : "他已經在那裡了";
             int from = CellOf(h), to = a?.Cell ?? CellOf((t ?? Seat(h.Realm)).Place);
             if (from != to && Sealed(from)) return "城被圍著，他出不來";
             if (from != to && Sealed(to)) return "城被圍著，他進不去";
@@ -249,6 +252,7 @@ namespace Zhanguo.Core.Campaign
             foreach (Hero h in Heroes)
             {
                 if (h.Due < 0 || h.Due > Season) continue;
+                if (h.Envoy != null) { h.Due = -1; if (Ours(h)) Tell($"{h.Name}到了{Lords.Name(h.Envoy)}"); continue; }
                 Host a = h.ToHost < 0 ? null : Find(h.ToHost); Town t = h.ToTown < 0 ? null : Towns[h.ToTown];
                 if (!Sealed(a?.Cell ?? CellOf(t.Place))) { Seated(h, a, t); continue; }
                 Idle(h);
@@ -316,7 +320,7 @@ namespace Zhanguo.Core.Campaign
         /// <summary>勸關著的人歸順，一人一季一次。</summary>
         public string Persuade(Hero h)
         {
-            if (h.Holder == null) return "他沒有被關著";
+            if (h.Holder == null || h.Pledge) return h.Pledge ? "他是來當質子的，不是俘虜" : "他沒有被關著";
             if (h.Asked == Season) return "這一季已經勸過了";
             h.Asked = Season;
             if (Luck.Next() >= Sway(h)) return $"{h.Name}不肯歸順";
@@ -332,7 +336,7 @@ namespace Zhanguo.Core.Campaign
         /// <summary>故國付錢把人贖回去。電腦國家要留 200 金才肯付。</summary>
         public string Ransom(Hero h)
         {
-            if (h.Holder == null) return "他沒有被關著";
+            if (h.Holder == null || h.Pledge) return h.Pledge ? "他是來當質子的，不是俘虜" : "他沒有被關著";
             Realm home = Of(h.Realm), by = Of(h.Holder);
             int price = Price(h);
             if (home.Dead) return "他的國家亡了，沒有人付贖金";
@@ -347,7 +351,7 @@ namespace Zhanguo.Core.Campaign
         /// <summary>處死關著的人。替這一國做事的同鄉會寒心。</summary>
         public string Execute(Hero h)
         {
-            if (h.Holder == null) return "他沒有被關著";
+            if (h.Holder == null || h.Pledge) return h.Pledge ? "他是來當質子的，不是俘虜" : "他沒有被關著";
             Tell($"{Lords.Name(h.Holder)}處死了{Lords.Name(h.Realm)}的{h.Name}");
             foreach (Hero x in HeroesOf(h.Holder)) if (x.Home == h.Home) x.Loyal = Math.Max(0, x.Loyal - 15);
             Bury(h);
@@ -369,10 +373,10 @@ namespace Zhanguo.Core.Campaign
         /* ---- 人的去處 ---- */
 
         /// <summary>手上沒有差事，回都城待命。</summary>
-        private void Idle(Hero h) { h.Due = h.ToHost = h.ToTown = -1; h.Since = Season; }
+        private void Idle(Hero h) { h.Due = h.ToHost = h.ToTown = -1; h.Envoy = null; h.Since = Season; }
 
         /// <summary>放出來：故國還在就回去，不在了就沒有人用他。</summary>
-        private void Free(Hero h) { h.Holder = null; Idle(h); if (Of(h.Realm).Dead) h.Realm = ""; }
+        private void Free(Hero h) { h.Holder = null; h.Pledge = false; Idle(h); if (Of(h.Realm).Dead) h.Realm = ""; }
 
         /// <summary>這支軍隊沒有了：主將回去待命，正要來上任的也不用來了。</summary>
         private void Drop(Host h)
@@ -398,7 +402,8 @@ namespace Zhanguo.Core.Campaign
             foreach (Hero h in Heroes)
             {
                 if (h.Visit == realm) h.Visit = null;
-                if (h.Holder == realm) Free(h);
+                if (h.Envoy == realm) Idle(h);
+                if (h.Holder == realm || h.Pledge && h.Realm == realm) Free(h);
                 if (h.Realm == realm && h.Holder == null) { Idle(h); h.Realm = ""; }
             }
         }

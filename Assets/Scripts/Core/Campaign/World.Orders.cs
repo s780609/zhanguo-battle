@@ -93,28 +93,35 @@ namespace Zhanguo.Core.Campaign
 
         /* ---- 宣戰與停戰 ---- */
 
-        public string Declare(string by, string on)
+        /// <summary>宣戰，下一季才能動手。兩國有約時要 breach 才打：信用當場掉，所有的約作廢。</summary>
+        public string Declare(string by, string on, bool breach = false)
         {
-            Pact p = Between(by, on);
             if (by == on || Of(on).Dead) return "不能對這一國宣戰";
-            if (p?.War >= 0) return "已經在打了";
-            if (p != null && Season < p.TruceUntil) return $"停戰還有 {p.TruceUntil - Season} 季";
-            if (p == null) Pacts.Add(p = new Pact { A = by, B = on });
-            p.War = Season + 1; p.Since = p.War;
-            Tell($"{Lords.Name(by)}向{Lords.Name(on)}宣戰");
+            if (AtWar(by, on)) return "已經在打了";
+            string vows = Breaks(by, on);
+            if (vows != null && !breach) return $"和{Lords.Name(on)}有約：{vows}";
+            if (vows != null) { Shame(by, Stain(by, on)); Nudge(on, by, -40); }
+            Nudge(on, by, -20);
+            Pact p = Tie(by, on);
+            p.War = p.Since = Season + 1; p.TruceUntil = 0; p.Vassal = null;
+            Array.Clear(p.Signed, 0, p.Signed.Length);
+            Recall(by, on);
+            Tell($"{Lords.Name(by)}{(vows == null ? "" : "毀約，")}向{Lords.Name(on)}宣戰");
+            if (Calls.RemoveAll(c => c.Who == by && c.Foe == on) == 0) Summon(on, by);      // 應盟國之請出兵的，不再牽連別國
             return null;
         }
 
         /// <summary>雙方同意之後停戰。站在對方地界的軍隊有三季可以走回來。</summary>
         public void Peace(string a, string b)
         {
-            Pact p = Between(a, b);
-            if (p == null) Pacts.Add(p = new Pact { A = a, B = b });
-            p.War = -1; p.TruceUntil = Season + 8;
+            Pact p = Tie(a, b);
+            p.War = -1; p.TruceUntil = Season + Armistice;
+            Nudge(a, b, 10); Nudge(b, a, 10);
             Offers.Remove(a == Player ? b : a);
             foreach (Host h in Hosts) if (h.Siege >= 0 && !Hostile(h.Realm, Towns[h.Siege].Realm)) Lift(h);
             foreach (Host h in Hosts) if (h.Realm == a || h.Realm == b) h.Route.Clear();
-            foreach (Hero h in Heroes) if (h.Holder == a && h.Realm == b || h.Holder == b && h.Realm == a) Free(h);
+            foreach (Hero h in Heroes) if (!h.Pledge && (h.Holder == a && h.Realm == b || h.Holder == b && h.Realm == a)) Free(h);
+            Calls.RemoveAll(c => !Stands(c));
             string giant = a == Player || b == Player ? null : Giant(Huge);
             Tell($"{Lords.Name(a)}和{Lords.Name(b)}停戰" + (giant == null || giant == a || giant == b ? "" : $"，聯手對付{Lords.Name(giant)}"));
         }
@@ -401,6 +408,7 @@ namespace Zhanguo.Core.Campaign
             Host[] inside = Inside(t).ToArray();
             foreach (Host h in Hosts) if (h.Siege == t.Place) { h.Siege = -1; h.Route.Clear(); }
             if (Between(old, realm) is Pact p) p.Since = Season;
+            Nudge(old, realm, -10);
             for (int k = 0; k < Kinds; k++) t.Level[k] = Math.Max(0, t.Level[k] - 1);
             Credit(by?.Hero, 40);
             Seize(t.Keeper, realm, .5);
@@ -409,12 +417,14 @@ namespace Zhanguo.Core.Campaign
             t.People -= t.People / 10; t.Mood = Native(t) ? 50 : 30;
             if (by != null) by.Cell = CellOf(t.Place);
             Tell($"{Lords.Name(realm)}攻下{Lords.Name(old)}的{t.Name}");
+            if (old == "zhou" && t.Name == "洛陽") Usurp(realm);
             if (!TownsOf(old).Any())
             {
                 Of(old).Dead = true;
                 foreach (Host h in inside) Seize(h.Hero, realm, 1);
                 foreach (Host h in HostsOf(old).ToArray()) Drop(h);
                 Fall(old);
+                Sever(old);
                 Tell(old == Lords.Rebels ? "叛民平定了" : $"{Lords.Name(old)}亡國");
                 return;
             }
