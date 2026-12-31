@@ -117,7 +117,8 @@ namespace Zhanguo.Core
             int n = u.Men.Count;
             bool was = u.Running;
             if (u.Burst && (!Rushing(u) || u.Break > 0)) { u.Burst = false; u.Drive = 0; }
-            u.Running = u.Queued = false;
+            u.Running = false;
+            u.Stay = u.Foe == null || u.Touch > 0 ? 0 : u.Stay - Dt;
             if (u.Foe == null) u.Round = 0;
             if (u.Wait > 0) { u.Wait -= Dt; if (busy == 0) return; }
             if (u.March)
@@ -192,7 +193,7 @@ namespace Zhanguo.Core
                 if (thin && attack) Slow(u, way);
                 dx /= Math.Max(d, .01); dz /= Math.Max(d, .01);
                 if (attack && !t.Cav) Yield(u, ref dx, ref dz);
-                u.Queued = false;
+                u.Stay = 0;
                 u.X += dx * go; u.Z += dz * go;
                 return;
             }

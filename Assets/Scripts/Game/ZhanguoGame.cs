@@ -340,7 +340,7 @@ namespace Zhanguo.Game
         {
             if (!W.Sprung) { Tell("還沒放箭。先按「放箭」發動伏擊。", 4); return; }
             Orders.Attack(W, us, foe, run);
-            PingAt(foe.Cx, foe.Cz, true);
+            foreach (Unit f in us.Where(u => u.Foe != null).Select(u => u.Foe).Append(foe).Distinct()) PingAt(f.Cx, f.Cz, true);      // 分派到別隊的也亮一下
         }
 
         internal void ApplyPlan()

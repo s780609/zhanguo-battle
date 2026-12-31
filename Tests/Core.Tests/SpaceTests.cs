@@ -218,8 +218,12 @@ namespace Zhanguo.Tests
             for (int i = 0; i < 3; i++) Put(us[i], (i - 1) * 17, 30, North);
             Orders.Attack(w, us, f);
             var said = new HashSet<string>();
+            string last = null;
+            int turns = 0;
             Run(w, 25, () =>
             {
+                string now = Officers.Say(us[2])?.Short;
+                if (now != last) { last = now; turns++; }
                 foreach (Unit u in us)
                 {
                     string s = Officers.Say(u)?.Short;
@@ -228,6 +232,7 @@ namespace Zhanguo.Tests
                 }
             });
             Assert.That(said, Does.Contain("繞左").Or.Contain("繞右"));
+            Assert.That(turns, Is.LessThan(8), "話不會一直閃");
         }
     }
 }

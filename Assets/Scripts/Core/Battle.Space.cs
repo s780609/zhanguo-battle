@@ -53,7 +53,7 @@ namespace Zhanguo.Core
                 double into = dx * nx + dz * nz;
                 if (into <= 0) continue;
                 dx -= nx * into; dz -= nz * into;
-                u.Queued |= v.Touch > 0 && dx * dx + dz * dz < .3;
+                if (v.Touch > 0 && dx * dx + dz * dz < .3) u.Stay = 1.5;
             }
         }
 
