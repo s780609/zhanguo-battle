@@ -269,7 +269,7 @@ namespace Zhanguo.Game
                 if (!on) continue;
                 l.text = $"{h.Troops.Sum(t => t.N) + h.Guard}";
                 l.style.color = h.Realm == Me ? Gilt : Era.Hostile(Me, h.Realm) ? Kit.Hex(0xff9a7a) : Pale;
-                l.style.translate = new Translate(at.x - 12, at.y + 3);
+                l.style.translate = Era.TownAt(h) != null ? new Translate(at.x + 14, at.y - 20) : new Translate(at.x - 12, at.y + 3);      // 在城裡時放旗子旁邊，不蓋住城名
             }
             foreach (int id in hostSigns.Keys.Where(k => !seen.Contains(k)).ToList()) { hostSigns[id].RemoveFromHierarchy(); hostSigns.Remove(id); }
         }

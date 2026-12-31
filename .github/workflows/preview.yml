@@ -94,7 +94,7 @@ jobs:
           if (-not $done) { throw '九分鐘內沒有跑完' }
           if ($p.ExitCode -ne 0) { throw "遊戲檢查沒過，結束代碼 $($p.ExitCode)" }
           if ((Get-ChildItem shots/*.png).Count -ne $(if ($more) { 7 } else { 15 })) { throw '截圖不齊' }
-      # 開發環境下載不了附件，把截圖縮小印在紀錄裡（tools 外的小事，隨這個檔一起刪）
+      # 開發環境下載不了附件，把截圖縮小印在紀錄裡
       - name: Print the screenshots
         if: always()
         shell: pwsh

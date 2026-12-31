@@ -123,9 +123,9 @@ Shader "Zhanguo/RealmLand"
 
                 // 移動範圍：裡面微亮，邊上一條金線；會被敵人攔下的地方偏紅
                 float2 go = tex2D(_RReach, p / ((_RSize.xy - 1) * _RSize.z)).rg;
-                float wide = max(fwidth(go.r) * 1.6, .035), rim = saturate(1 - abs(go.r - .5) / wide), inside = smoothstep(.42, .58, go.r);
+                float wide = max(fwidth(go.r) * 2.6, .05), rim = saturate(1 - abs(go.r - .5) / wide), inside = smoothstep(.42, .58, go.r);
                 float3 glow = lerp(float3(1.5, 1.05, .42), float3(1.6, .30, .14), smoothstep(.35, .6, go.g));
-                col = lerp(col, glow * (.25 + grey * .8), _RTint.y * saturate(inside * .26 + rim * .85));
+                col = lerp(col, glow * (.25 + grey * .8), _RTint.y * saturate(inside * .38 + rim));
 
                 return fixed4(RTone(RHaze(col, w)), 1);
             }

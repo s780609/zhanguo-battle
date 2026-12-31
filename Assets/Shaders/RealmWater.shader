@@ -42,7 +42,7 @@ Shader "Zhanguo/RealmWater"
                 float3 body = lerp(float3(.10, .145, .12), float3(.018, .070, .100), smoothstep(.2, 2.6, deep)) * 1.4;
                 float3 sky = lerp(float3(.55, .66, .78), float3(.95, .80, .58), pow(sun, 4) * .7);
                 float3 c = lerp(body, sky, glance) + pow(sun, 220) * 3 * k * float3(1, .85, .6);
-                c += smoothstep(.12, 0, deep) * smoothstep(.45, .7, RN(p * 1.7 + float2(t * .6, 0)) + .2) * .16;
+                c += smoothstep(.12, 0, deep) * smoothstep(.45, .7, RN(p * 1.7 + float2(t * .6, 0)) + .2) * .05;
                 return fixed4(RTone(RHaze(c, w)), saturate(max(clamp(.25 + deep * 1.1, 0, .97) * smoothstep(-.02, .06, deep), smoothstep(0, -1, out1))));
             }
             ENDCG

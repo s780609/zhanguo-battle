@@ -311,7 +311,7 @@ namespace Zhanguo.Game
             painting = Task.Run(() =>
             {
                 int[] own = g.Region.Select(r => r < 0 ? -1 : town[r]).ToArray();
-                return RealmBorder.Paint(own, g.W, g.H, dye, out int _, out int _);
+                return RealmBorder.Paint(RealmBorder.Banks(own, g.Lands.Select(l => l == Core.Campaign.Land.River).ToArray(), g.W, g.H), g.W, g.H, dye, out int _, out int _);
             });
         }
 

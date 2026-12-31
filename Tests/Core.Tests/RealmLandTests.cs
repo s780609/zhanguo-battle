@@ -95,5 +95,14 @@ namespace Zhanguo.Tests
             Assert.That(At(4, 0), Is.EqualTo(255)); Assert.That(At(50, 1), Is.EqualTo(255)); Assert.That(At(76, 3), Is.EqualTo(0), "荒野沒有顏色");
             Assert.That(At(39, 3), Is.GreaterThan(At(30, 3)), "越靠近國界越濃");
         }
+
+        [Test]
+        public void Rivers_take_the_colour_of_the_nearer_bank()
+        {
+            // 一排：甲甲 河河 乙乙 荒野荒野；河分給兩岸，荒野不動
+            var owner = new[] { 0, 0, -1, -1, 1, 1, -1, -1 };
+            var river = new[] { false, false, true, true, false, false, false, false };
+            Assert.That(RealmBorder.Banks(owner, river, 8, 1), Is.EqualTo(new[] { 0, 0, 0, 1, 1, 1, -1, -1 }));
+        }
     }
 }

@@ -175,6 +175,24 @@ namespace Zhanguo.Art
             return o4;
         }
 
+        /// <summary>河的格子不歸任何城，照畫會變成夾在兩岸中間的空白帶：分給最近的那一岸（三格以內）。</summary>
+        public static int[] Banks(int[] owner, bool[] river, int w, int h)
+        {
+            var o = (int[])owner.Clone();
+            for (int c = 0; c < o.Length; c++)
+            {
+                if (owner[c] >= 0 || !river[c]) continue;
+                int x = c % w, y = c / w, best = 10;
+                for (int j = Math.Max(0, y - 3); j <= Math.Min(h - 1, y + 3); j++)
+                    for (int i = Math.Max(0, x - 3); i <= Math.Min(w - 1, x + 3); i++)
+                    {
+                        int d = (i - x) * (i - x) + (j - y) * (j - y);
+                        if (owner[j * w + i] >= 0 && d < best) { best = d; o[c] = owner[j * w + i]; }
+                    }
+            }
+            return o;
+        }
+
         /// <summary>移動範圍的圖，每點兩個位元組：走得到多少、會被攔下多少，128 是邊線。on 每格 0 走不到、1 走得到、2 走得到但會被攔下。</summary>
         public static byte[] Reach(byte[] on, int w, int h)
         {
