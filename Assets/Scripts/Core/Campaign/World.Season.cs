@@ -23,6 +23,7 @@ namespace Zhanguo.Core.Campaign
             Season++;
             Report();
             Relieve();
+            Judge();
             Muster();
             if (Season % 4 == 0) { Wither(); Desert(); Arrive(); Welcome(); }
             foreach (Host h in Hosts.ToArray()) Rest(h);
@@ -136,16 +137,14 @@ namespace Zhanguo.Core.Campaign
 
         private const int Reigning = 16, Long = 120;
 
-        /// <summary>稱霸的條件：16 城，含自己和另外兩國的都城。</summary>
-        private bool Rules(string realm) => TownsOf(realm).Count() >= Reigning && Atlas.Start350.Count(s => !Lords.IsMinor(s.Key) && Towns[Atlas.Of(s.Value[0]).Id].Realm == realm) >= 3
+        /// <summary>稱霸的條件：16 城，含自己和另外兩國的都城。都城在臣服的國家手上也算。</summary>
+        private bool Rules(string realm) => TownsOf(realm).Count() >= Reigning && Atlas.Start350.Count(s => !Lords.IsMinor(s.Key) && Towns[Atlas.Of(s.Value[0]).Id].Realm is string holds && (holds == realm || LordOf(holds) == realm)) >= 3
             && Towns[Atlas.Of(Atlas.Start350[realm][0]).Id].Realm == realm;
 
         private void Reign() => Streak = Player != "" && !Of(Player).Dead && Rules(Player) ? Streak + 1 : 0;
 
         /// <summary>照城數和國力排名。</summary>
         public List<string> Ranking() => Realms.Where(r => !r.Dead && !r.Minor).OrderByDescending(r => TownsOf(r.Id).Count()).ThenByDescending(r => Power(r.Id)).Select(r => r.Id).ToList();
-        /// <summary>有一國到了這麼多城，別的國家就會停戰，聯手對付它。</summary>
-        public const int Huge = 8;
         /// <summary>坐大了的那一國：城最多，比開局時多，而且至少 least 座。還沒有就是 null。</summary>
         public string Giant(int least)
         {

@@ -5,7 +5,7 @@ using System.Linq;
 namespace Zhanguo.Core.Campaign
 {
     /// <summary>可以拿來談的東西。前四種之後的條約雙方都有份；其他是一方給另一方的。</summary>
-    public enum Good { Gold, Grain, Town, Truce, Trade, Pass, Ally, Vassal, Hostage, War, Quit }
+    public enum Good { Gold, Grain, Town, Truce, Trade, Pass, Ally, Vassal, Hostage, War, Quit, Join }
 
     /// <summary>提議裡的一條。N 是金額或城的編號；Who 是質子的名字，或要去打哪一國。</summary>
     public sealed class Term
@@ -52,7 +52,9 @@ namespace Zhanguo.Core.Campaign
             if (d.Both.Any(t => t.Kind < Good.Truce || t.Kind > Good.Ally) || d.Give.Concat(d.Take).Any(t => t.Kind >= Good.Truce && t.Kind <= Good.Ally)) return "這一條放錯地方了";
             if (d.Both.GroupBy(t => t.Kind).Any(g => g.Count() > 1)) return "同一條寫了兩次";
             if (truce && !AtWar(a, b)) return "沒有在打仗";
-            if (!truce && AtWar(a, b)) return "還在打仗，要先停戰";
+            if (!truce && AtWar(a, b) && !d.Has(Good.Join)) return "還在打仗，要先停戰";      // 加入合縱，裡面的仗就停了
+            string rebel = Union == null ? null : a == Union.Target && InUnion(b) ? b : b == Union.Target && InUnion(a) ? a : null;
+            if (rebel != null && !d.Out(rebel).Any(t => t.Kind == Good.Quit) && (truce || d.Has(Good.Pass) || d.Has(Good.Ally) || d.Has(Good.Vassal))) return $"{Lords.Name(rebel)}在合縱裡，要先答應退出";
             bool bows = d.Has(Good.Vassal);
             foreach (Term t in d.Both)
             {
@@ -78,7 +80,9 @@ namespace Zhanguo.Core.Campaign
             {
                 string no = t.Kind == Good.Town ? NoCede(by, to, t.N) : t.Kind == Good.Vassal ? NoSubmit(by, to, true)
                     : t.Kind == Good.Hostage ? Heroes.Find(h => h.Name == t.Who && h.Realm == by) is Hero h ? NoLodge(h, to, true) is string s ? $"{h.Name}：{s}" : null : "他們國裡沒有這個人"
-                    : t.Kind == Good.War ? NoJoin(by, to, t.Who) : t.Kind == Good.Quit ? "沒有合縱" : null;
+                    : t.Kind == Good.War ? NoJoin(by, to, t.Who)
+                    : t.Kind == Good.Quit ? !InUnion(by) ? $"{Lords.Name(by)}不在合縱裡" : to != Union.Target ? $"只有{Lords.Name(Union.Target)}會要人退出合縱" : null
+                    : t.Kind == Good.Join ? NoEnlist(by, to) ?? (Union != null ? null : NoEnlist(to, by) ?? Short(Eager(to).Append(by).Distinct().ToList())) : null;
                 if (no != null) return no;
             }
             int ceded = gives.Count(t => t.Kind == Good.Town);
@@ -129,6 +133,12 @@ namespace Zhanguo.Core.Campaign
         {
             string no = Bars(d);
             if (no != null) return no;
+            foreach (string by in new[] { d.From, d.To })
+                if (d.Out(by).Any(t => t.Kind == Good.Quit))
+                {
+                    Quit(by);
+                    Pact p = Tie(d.From, d.To); p.TruceUntil = Math.Max(p.TruceUntil, Season + Armistice);
+                }
             if (d.Has(Good.Truce)) Peace(d.From, d.To);
             foreach (Term t in d.Both) if (t.Kind != Good.Truce) Sign(d.From, d.To, TreatyOf(t.Kind));
             foreach (string by in new[] { d.From, d.To }) if (d.Out(by).Any(t => t.Kind == Good.Vassal)) Submit(by, d.Other(by));
@@ -142,6 +152,7 @@ namespace Zhanguo.Core.Campaign
                         case Good.Grain: Of(by).Grain -= t.N; Of(to).Grain += t.N; gift += t.N / 2; break;
                         case Good.Town: Cede(Towns[t.N], to); break;
                         case Good.Hostage: Lodge(Who(t.Who), to); break;
+                        case Good.Join: JoinWith(by, to); break;
                     }
                 if (gift > 0 && d.Both.Count == 0 && d.In(by).Count == 0) Thank(to, by, gift);
             }

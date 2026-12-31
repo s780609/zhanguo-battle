@@ -31,7 +31,7 @@ namespace Zhanguo.Core.Campaign
             {
                 if (t.Kind == Good.Trade) Vow("互市", Math.Min(w.Income(side), w.Income(other)) / 20 * 8 + mind * 4 - 40);
                 if (t.Kind == Good.Pass) Vow("借道", mind * 5 - 100 + (both ? 100 : 0));
-                if (t.Kind == Good.Ally) Vow("同盟", mind * 8 - 280 + (both ? 150 : 0) + (w.Giant(World.Huge) is string giant && giant != side && giant != other ? 200 : 0) - 80 * Wars(w, other).Count(x => !w.Of(x).Minor));
+                if (t.Kind == Good.Ally) Vow("同盟", mind * 8 - 280 + (both ? 150 : 0) + (w.Feared != null && w.Feared != side && w.Feared != other ? 200 : 0) - 80 * Wars(w, other).Count(x => !w.Of(x).Minor));
             }
             foreach (Term t in d.Out(side)) if (t.Kind == Good.Vassal) { vows++; Add($"向{name}稱臣", Doomed(w, side, other) ? w.Income(side) * 2 : -w.Income(side) * 6 - 600); }
             if (vows > 0 && w.Of(other).Trust < World.Fair) { int doubt = (w.Of(other).Trust - World.Fair) * 6 * vows; dear += doubt; Add($"{name}的信用不好", doubt); }
@@ -47,6 +47,8 @@ namespace Zhanguo.Core.Campaign
                     case Good.Vassal: Add($"{name}稱臣", w.Income(other) * World.Tithe / 100 * 10); break;
                     case Good.Hostage: Add("收到質子", 80); break;
                     case Good.War: Add($"{name}幫忙打{Lords.Name(t.Who)}", w.AtWar(side, t.Who) ? Might(w, other) * .3 : 0); break;
+                    case Good.Quit: Add($"{name}退出合縱", 200 + Might(w, other) * .3); break;
+                    case Good.Join: Add($"{name}加入合縱", 100 + Might(w, other) * .1); break;
                 }
             /* 給出去的 */
             int gold = d.Out(side).Where(t => t.Kind == Good.Gold).Sum(t => t.N), grain = d.Out(side).Where(t => t.Kind == Good.Grain).Sum(t => t.N);
@@ -58,6 +60,13 @@ namespace Zhanguo.Core.Campaign
                     case Good.Town: Add($"讓出{w.Towns[t.N].Name}", -Prize(w, w.Towns[t.N], side) * 1.6); break;
                     case Good.Hostage: Add($"{t.Who}去當質子", -w.Who(t.Who).Skill.Sum()); break;
                     case Good.War: Add($"出兵打{Lords.Name(t.Who)}", Gets(w, side, t.Who) ? Math.Min(0, -Might(w, t.Who) / Math.Max(1, Might(w, side)) * w.Income(side) * 3 - w.Regard(side, t.Who) * 5) : Never); break;
+                    case Good.Quit: Add("退出合縱", -400 - w.Income(side) * 1.5 + mind * 5); break;
+                    case Good.Join:
+                        string giant = w.Union?.Target ?? w.Feared;
+                        if (giant == null) break;
+                        Add($"聯手對付{Lords.Name(giant)}", -150 - w.Regard(side, giant) * 8 + (w.Borders(side, giant) ? 100 : 0) + (w.AtWar(side, giant) ? 300 : 0));
+                        foreach (string m in w.Union?.Members ?? new List<string> { other }) if (w.AtWar(side, m)) Add($"和{Lords.Name(m)}停戰", Math.Min(0, Truce(w, side, m)));
+                        break;
                 }
             return list;
         }
@@ -74,7 +83,7 @@ namespace Zhanguo.Core.Campaign
         private static double Truce(World w, string side, string foe)
         {
             if (w.Of(side).Minor) return 100;
-            double ratio = Might(w, side) / Math.Max(1, Might(w, foe)), income = w.Income(side);
+            double ratio = Front(w, side, foe) / Math.Max(1, Front(w, foe, side)), income = w.Income(side);
             double Sieges(string of, string by) => w.TownsOf(of).Where(t => w.Hosts.Any(h => h.Siege == t.Place && h.Realm == by)).Sum(t => Prize(w, t, side)) / 2;
             return WantsPeace(w, side, foe) ? 200 + Math.Max(0, 1 - ratio) * income * 6 + Sieges(side, foe) : -150 - M.Clamp(ratio - .4, 0, 2.5) * income * 3 - Sieges(foe, side);
         }

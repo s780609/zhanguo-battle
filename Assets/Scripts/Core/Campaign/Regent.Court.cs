@@ -10,17 +10,20 @@ namespace Zhanguo.Core.Campaign
         /* ---- 和戰 ---- */
 
         private static double Might(World w, string realm) => w.HostsOf(realm).Sum(h => World.Worth(h.Troops, h.Guard)) + w.Income(realm) * .3;
+        /// <summary>me 打 foe 的這一邊有多少兵：一起合縱打它的都算。</summary>
+        private static double Front(World w, string me, string foe) => w.InUnion(me) && w.Union.Target == foe ? w.Union.Members.Where(m => m == me || w.AtWar(m, foe)).Sum(m => Might(w, m)) : Might(w, me);
         private static List<string> Wars(World w, string realm) => w.Realms.Where(x => !x.Dead && x.Id != realm && w.AtWar(realm, x.Id)).Select(x => x.Id).ToList();
 
-        /// <summary>realm 願不願意和 foe 停戰：打不過、打了 12 季沒進展、同時和太多國打，或有第三國坐大到八城，得先騰出手來對付它。</summary>
+        /// <summary>realm 願不願意和 foe 停戰：打不過、打了 12 季沒進展、同時和太多國打，或有第三國獨大，得先騰出手來對付它。</summary>
         public static bool WantsPeace(World w, string realm, string foe)
         {
             Pact p = w.Between(realm, foe);
             if (p == null || p.War < 0) return false;
             if (w.Of(realm).Minor || w.Season - p.Since >= 12) return true;
-            if (w.Giant(World.Huge) is string giant && giant != realm && giant != foe) return true;
+            if (w.Feared != null && w.Feared != realm && w.Feared != foe) return true;
             double mine = Might(w, realm), theirs = Might(w, foe);
-            if (mine < theirs * .55) return true;
+            if (Front(w, realm, foe) < Front(w, foe, realm) * .55) return true;
+            if (w.InUnion(realm) && w.Union.Target == foe) return false;
             List<string> wars = Wars(w, realm).Where(x => !w.Of(x).Minor).ToList();
             return wars.Count > 1 && mine < wars.Sum(x => Might(w, x)) * .7 && theirs >= wars.Max(x => Might(w, x));      // 兩面受敵，先和最強的談
         }

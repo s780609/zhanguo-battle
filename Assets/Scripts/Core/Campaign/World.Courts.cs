@@ -58,6 +58,7 @@ namespace Zhanguo.Core.Campaign
             bool war = p != null && p.War >= 0;
             Add("接壤", Borders(a, b) ? -10 : 0);
             Add("交戰", war ? -40 : 0);
+            Add("獨大", b == Feared ? -40 : 0);
             Add("佔著我們的故土", -Math.Min(40, 8 * Towns.Count(t => t.Realm == b && Atlas.Natives[t.Place] == a)));
             if (p != null && !war)
             {
@@ -68,6 +69,7 @@ namespace Zhanguo.Core.Campaign
                 Add("向我們稱臣", p.Vassal == b ? 10 : 0);
                 Add("向他們稱臣", p.Vassal == a ? -10 : 0);
             }
+            Add("一起合縱", Leagued(a, b) ? 20 : 0);
             Add("共同的敵人", Common(a, b) ? 15 : 0);
             Add("他們的質子在我國", Heroes.Any(h => h.Pledge && h.Realm == b && h.Holder == a) ? 10 : 0);
             Add("他們的使者", EnvoyOf(b, a) is Hero envoy ? envoy.Skill[Hero.Wit] / 5 : 0);
@@ -99,11 +101,11 @@ namespace Zhanguo.Core.Campaign
         /// <summary>有大路從 a 的城直接通到 b 的城。</summary>
         public bool Borders(string a, string b) => Towns.Any(t => t.Realm == a && Atlas.Next[t.Place].Any(n => Towns[n].Realm == b));
 
-        /// <summary>這個約現在有沒有效。同盟和主從本來就能互相借道。</summary>
-        public bool Bound(string a, string b, Treaty t) => Between(a, b) is Pact p && p.War < 0 && (p.Signed[(int)t] || t == Treaty.Pass && (p.Signed[(int)Treaty.Ally] || p.Vassal != null));
+        /// <summary>這個約現在有沒有效。同盟、主從、一起合縱的，本來就能互相借道。</summary>
+        public bool Bound(string a, string b, Treaty t) => t == Treaty.Pass && Leagued(a, b) || Between(a, b) is Pact p && p.War < 0 && (p.Signed[(int)t] || t == Treaty.Pass && (p.Signed[(int)Treaty.Ally] || p.Vassal != null));
 
-        /// <summary>自己人：同盟、主從。打了就是背約，被別人打了要幫忙。</summary>
-        public bool Kin(string a, string b) => Between(a, b) is Pact p && p.War < 0 && (p.Signed[(int)Treaty.Ally] || p.Vassal != null);
+        /// <summary>自己人：同盟、主從、一起合縱。打了就是背約。</summary>
+        public bool Kin(string a, string b) => Leagued(a, b) || Between(a, b) is Pact p && p.War < 0 && (p.Signed[(int)Treaty.Ally] || p.Vassal != null);
 
         /// <summary>這兩國為什麼不能簽這個約；null 是可以。truce：正在談停戰，談成了就不算在打。</summary>
         public string NoSign(string a, string b, Treaty t, bool truce = false)
@@ -188,6 +190,7 @@ namespace Zhanguo.Core.Campaign
             Pact p = Between(by, on);
             if (p == null || p.War >= 0) yield break;
             bool asked = Calls.Any(c => c.Who == by && c.Foe == on);      // 應盟國之請出兵，和敵人的互市、借道不算毀約
+            if (Leagued(by, on)) yield return ("合縱", 40);
             if (Season < p.TruceUntil) yield return ($"停戰（還有 {p.TruceUntil - Season} 季）", 25);
             for (int t = 0; t < p.Signed.Length; t++) if (p.Signed[t] && !(asked && t != (int)Treaty.Ally)) yield return (Treaties[t], t == (int)Treaty.Ally ? 40 : 10);
             if (p.Vassal != null) yield return (p.Vassal == by ? "稱臣" : "收他們為臣國", 40);
@@ -205,7 +208,10 @@ namespace Zhanguo.Core.Campaign
         {
             Pacts.RemoveAll(p => p.A == realm || p.B == realm);
             Calls.RemoveAll(c => c.Who == realm || c.Foe == realm || c.For == realm);
-            Of(realm).Trust = Fair;
+            Of(realm).Trust = Fair; Of(realm).Away = 0;
+            if (Feared == realm) Feared = null;
+            if (Union?.Target == realm) Disband($"{Lords.Name(realm)}亡了，合縱散了");
+            else if (InUnion(realm)) Depart(realm);
         }
 
         /* ---- 盟國的義務 ---- */
@@ -226,18 +232,21 @@ namespace Zhanguo.Core.Campaign
         }
 
         /// <summary>這件求援還算數：那場仗還在打，約也還在，而且還沒出兵。</summary>
-        private bool Stands(Call c) => AtWar(c.For, c.Foe) && Shields(c.Who, c.For) && !AtWar(c.Who, c.Foe) && !Kin(c.Who, c.Foe) && !(Between(c.Who, c.Foe)?.TruceUntil > Season);
+        private bool Stands(Call c) => AtWar(c.For, c.Foe) && (Shields(c.Who, c.For) || Banded(c)) && !AtWar(c.Who, c.Foe) && !Kin(c.Who, c.Foe) && !(Between(c.Who, c.Foe)?.TruceUntil > Season);
 
         /// <summary>期限過了還沒出兵的，約就沒了。</summary>
         private void Muster()
         {
             foreach (Call c in Calls.ToArray()) if (!Stands(c)) Calls.Remove(c); else if (Season > c.Until) Forsake(c);
+            Rouse();
         }
 
         /// <summary>見死不救：約作廢，信用和交情都掉。</summary>
         private void Forsake(Call c)
         {
             Calls.Remove(c);
+            if (Banded(c)) { Tell($"{Lords.Name(c.Who)}沒有出兵打{Lords.Name(c.Foe)}，不算在合縱裡了"); Walk(c.Who); }
+            if (!Shields(c.Who, c.For)) return;
             Pact p = Tie(c.Who, c.For);
             p.Signed[(int)Treaty.Ally] = false; p.Vassal = null;
             Shame(c.Who, 20); Nudge(c.For, c.Who, -30);

@@ -105,17 +105,21 @@ namespace Zhanguo.Core.Campaign
             if (vows != null && !breach) return $"和{Lords.Name(on)}有約：{vows}";
             if (vows != null) { Shame(by, Stain(by, on)); Nudge(on, by, -40); }
             Nudge(on, by, -20);
+            if (Leagued(by, on)) Depart(by);
             Pact p = Tie(by, on);
             p.War = p.Since = Season + 1; p.TruceUntil = 0; p.Vassal = null;
             Array.Clear(p.Signed, 0, p.Signed.Length);
             Recall(by, on);
             Tell($"{Lords.Name(by)}{(vows == null ? "" : "毀約，")}向{Lords.Name(on)}宣戰");
             if (Calls.RemoveAll(c => c.Who == by && c.Foe == on) == 0) Summon(on, by);      // 應盟國之請出兵的，不再牽連別國
+            Rouse();
             return null;
         }
 
         /// <summary>雙方同意之後停戰。站在對方地界的軍隊有三季可以走回來。</summary>
-        public void Peace(string a, string b)
+        public void Peace(string a, string b) => Peace(a, b, false);
+        /// <summary>hush：一次停好幾場仗，外面另外寫一條消息。</summary>
+        private void Peace(string a, string b, bool hush)
         {
             Pact p = Tie(a, b);
             p.War = -1; p.TruceUntil = Season + Armistice;
@@ -129,8 +133,8 @@ namespace Zhanguo.Core.Campaign
                 foreach (Hero h in held) Free(h);
             }
             Calls.RemoveAll(c => !Stands(c));
-            string giant = a == Player || b == Player ? null : Giant(Huge);
-            Tell($"{Lords.Name(a)}和{Lords.Name(b)}停戰" + (giant == null || giant == a || giant == b ? "" : $"，聯手對付{Lords.Name(giant)}"));
+            string giant = a == Player || b == Player ? null : Feared;
+            if (!hush) Tell($"{Lords.Name(a)}和{Lords.Name(b)}停戰" + (giant == null || giant == a || giant == b ? "" : $"，聯手對付{Lords.Name(giant)}"));
         }
 
         /* ---- 移動 ---- */

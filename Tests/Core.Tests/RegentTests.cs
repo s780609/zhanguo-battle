@@ -156,14 +156,11 @@ namespace Zhanguo.Tests
         [Test]
         public void States_at_war_make_peace_when_a_third_one_has_grown_too_big()
         {
-            World w = Open("yan"); w.Declare("qi", "zhao"); w.EndSeason();
-            Assert.That(Regent.WantsPeace(w, "qi", "zhao") && Regent.WantsPeace(w, "zhao", "qi"), Is.False, "剛開打，勢均力敵");
-            foreach (string n in new[] { "南鄭", "江州", "成都", "義渠" }.Where(n => Atlas.Places.Any(p => p.Name == n && p.Town))) At(w, n).Realm = "qin";
-            foreach (Town t in w.Towns.Where(t => Lords.IsMinor(t.Realm)).Take(8 - w.TownsOf("qin").Count()).ToArray()) t.Realm = "qin";
-            Assert.That(w.TownsOf("qin").Count(), Is.EqualTo(8));
-            Assert.That(Regent.WantsPeace(w, "qi", "zhao") && Regent.WantsPeace(w, "zhao", "qi"), "秦有八城：先放下彼此的仗");
+            World w = LeagueTests.Loom("yan"); w.Feared = null; w.Declare("qi", "zhao"); w.EndSeason();
+            w.Feared = null; Assert.That(Regent.WantsPeace(w, "qi", "zhao") && Regent.WantsPeace(w, "zhao", "qi"), Is.False, "剛開打，勢均力敵");
+            w.Judge(); Assert.That(w.Feared, Is.EqualTo("qin")); Assert.That(Regent.WantsPeace(w, "qi", "zhao") && Regent.WantsPeace(w, "zhao", "qi"), "秦一國獨大：先放下彼此的仗");
             w.Declare("qi", "qin"); w.EndSeason();
-            Assert.That(Regent.WantsPeace(w, "qin", "qi"), Is.False, "坐大的那國自己不會因此求和");
+            Assert.That(Regent.WantsPeace(w, "qin", "qi"), Is.False, "獨大的那國自己不會因此求和");
             Turn(w, "qi");
             Assert.That(w.News.Select(n => n.Text), Does.Contain("齊和趙停戰，聯手對付秦"), "讓玩家看得懂為什麼");
         }

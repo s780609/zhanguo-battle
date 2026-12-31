@@ -25,9 +25,9 @@ namespace Zhanguo.Core.Campaign
             void Line(params object[] a) => s.Append(string.Join(" ", a)).Append('\n');
             void Troops(string kind, List<Troop> list) { foreach (Troop t in list) Line(kind, t.Id, t.Type, t.N); }
             Line(Head + Version);
-            Line("game", w.Season, w.NextId, w.Turn, w.Streak, S(w.Player), B(w.Onward), (int)w.Skill, w.Stage, w.Made, S(w.Son), w.SonAt);
+            Line("game", w.Season, w.NextId, w.Turn, w.Streak, S(w.Player), B(w.Onward), (int)w.Skill, w.Stage, w.Made, S(w.Son), w.SonAt, S(w.Feared));
             Line("luck", w.Luck.State);
-            foreach (Realm r in w.Realms) Line("realm", r.Id, r.Gold, r.Grain, r.Tax, B(r.Minor), B(r.Dead), B(r.Broke), B(r.Hungry), r.Trust);
+            foreach (Realm r in w.Realms) Line("realm", r.Id, r.Gold, r.Grain, r.Tax, B(r.Minor), B(r.Dead), B(r.Broke), B(r.Hungry), r.Trust, r.Away);
             foreach (Hero h in w.Heroes)
                 Line("hero", h.Name, h.Home, S(h.Realm), string.Join(" ", h.Skill), (int)h.Trait, h.Born, h.Merit, h.Level, h.Spare, h.Loyal, h.Due, h.ToHost, h.ToTown, S(h.Holder), h.Since, h.Turned, h.Gift, h.Asked, S(h.Visit), h.From, S(h.Envoy), B(h.Pledge));
             foreach (Town t in w.Towns)
@@ -45,6 +45,7 @@ namespace Zhanguo.Core.Campaign
             }
             foreach (Pact p in w.Pacts) Line("pact", p.A, p.B, p.War, p.TruceUntil, p.Since, p.Mind[0], p.Mind[1], string.Join(" ", p.Signed.Select(B)), p.Made, S(p.Vassal), p.Gifts[0], p.Gifts[1]);
             foreach (Call c in w.Calls) Line("call", c.Who, c.Foe, c.For, c.Until);
+            if (w.Union != null) Line("union", w.Union.Target, w.Union.Since, w.Union.Calm, string.Join(" ", w.Union.Members));
             foreach (Deal d in w.Asks)
             {
                 Line("deal", d.From, d.To);
@@ -90,14 +91,15 @@ namespace Zhanguo.Core.Campaign
                     case "game":
                         w.Season = I(1, 0, 100000); w.NextId = I(2, 1); w.Turn = I(3, 0, Atlas.Start350.Count + 2);      // 各國加叛民；再多一是輪完最後一國、還沒換季
                         w.Streak = I(4, 0); w.Player = f[5] == "-" ? "" : Lord(5); w.Onward = Yes(6); w.Skill = (Skill)I(7, 0, 2); w.Stage = I(8, 0); w.Made = version > 2 ? I(9, 0) : w.Season * 7 + w.NextId % 97;
-                        if (version > 3) { w.Son = Great(10); w.SonAt = I(11, 0, 200000); }
+                        if (version > 3) { w.Son = Great(10); w.SonAt = I(11, 0, 200000); w.Feared = Great(12); }
                         break;
                     case "offer": w.Asks.Add(new Deal { From = Lord(1), To = w.Player, Both = { new Term { Kind = Good.Truce } } }); break;      // 第三階段以前只有提議停戰
+                    case "union": Must(w.Union == null); w.Union = new League { Target = Great(1), Since = I(2, 0, 200000), Calm = I(3, 0, World.Calmed) }; for (int i = 4; i < f.Length; i++) w.Union.Members.Add(Great(i)); break;
                     case "deal": w.Asks.Add(deal = new Deal { From = Lord(1), To = Lord(2) }); Must(f[1] != f[2] && f[2] == w.Player); break;
-                    case "term": (I(1, 0, 2) == 0 ? deal.Both : f[1] == "1" ? deal.Give : deal.Take).Add(new Term { Kind = (Good)I(2, 0, (int)Good.Quit), N = I(3), Who = f[4] == "-" ? null : f[4] }); break;
+                    case "term": (I(1, 0, 2) == 0 ? deal.Both : f[1] == "1" ? deal.Give : deal.Take).Add(new Term { Kind = (Good)I(2, 0, (int)Good.Join), N = I(3), Who = f[4] == "-" ? null : f[4] }); break;
                     case "luck": w.Luck = new Dice(ulong.Parse(f[1], CultureInfo.InvariantCulture)); break;
                     case "realm" when version == 1: w.Realms.Add(new Realm { Id = Lord(1), Gold = I(2, 0, 100000000), Grain = Lords.IsMinor(f[1]) ? 0 : 300, Minor = Yes(3), Dead = Yes(4), Broke = Yes(5) }); break;
-                    case "realm": w.Realms.Add(new Realm { Id = Lord(1), Gold = I(2, 0, 100000000), Grain = I(3, 0, 1000000), Tax = I(4, 0, World.Taxes.Length - 1), Minor = Yes(5), Dead = Yes(6), Broke = Yes(7), Hungry = Yes(8), Trust = version > 3 ? I(9, 0, 100) : World.Fair }); break;
+                    case "realm": w.Realms.Add(new Realm { Id = Lord(1), Gold = I(2, 0, 100000000), Grain = I(3, 0, 1000000), Tax = I(4, 0, World.Taxes.Length - 1), Minor = Yes(5), Dead = Yes(6), Broke = Yes(7), Hungry = Yes(8), Trust = version > 3 ? I(9, 0, 100) : World.Fair, Away = version > 3 ? I(10, 0, 200000) : 0 }); break;
                     case "town" when version == 1:      // 第一階段的存檔：只有三種建設，沒有排隊
                         w.Towns.Add(town = new Town { Place = I(1, w.Towns.Count, w.Towns.Count), Realm = Lord(2), Farm = I(3, 0, 3), Camp = I(4, 0, 3), Wall = I(5, 0, 3), Building = I(6, 0, 3), Due = I(7, 0, 200000), Stores = I(8, 0, 6), Taken = I(9, -99, 200000), Hired = I(10, 0, 4) });
                         town.People = (World.Capital(town) ? 4000 : 1920) + 300 * town.Farm;
@@ -177,6 +179,8 @@ namespace Zhanguo.Core.Campaign
             Must(w.Hosts.All(h => h.Guard <= World.GuardMost(h)));
             foreach (Hero h in w.Heroes) Must(w.Fits(h));
             foreach (Pact p in w.Pacts) Must(w.Fits(p));
+            Must(w.Union == null || w.Union.Target != null && w.Union.Members.All(m => m != null) && w.Fits(w.Union));
+            Must(w.Feared == null || !w.Of(w.Feared).Dead);
             foreach (Call c in w.Calls) Must(c.Who != null && c.Foe != null && c.For != null && c.Who != c.Foe && c.Foe != c.For && c.For != c.Who);
             return w;
         }

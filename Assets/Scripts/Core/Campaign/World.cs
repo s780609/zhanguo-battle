@@ -69,6 +69,8 @@ namespace Zhanguo.Core.Campaign
         public int Tax = 1;
         /// <summary>信用，0 到 100。背約就掉，慢慢才回得來。</summary>
         public int Trust = World.Fair;
+        /// <summary>退出過合縱：到這一季才能再加入。</summary>
+        public int Away;
         /// <summary>Broke：上一季付不出維護費。Hungry：上一季糧吃完了，也買不起。</summary>
         public bool Minor, Dead, Broke, Hungry;
     }
