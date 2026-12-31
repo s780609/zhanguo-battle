@@ -63,34 +63,24 @@ namespace Zhanguo.Game
         {
             string[] args = Environment.GetCommandLineArgs();
             yield return new WaitForSecondsRealtime(3);
-            if (args.Contains("-looks")) { yield return Looks(); Finish(); yield break; }
             if (!args.Contains("-realm")) yield return Battle();
             if (!args.Contains("-battle")) yield return Realm();
             Finish();
         }
 
-        /// <summary>試鏡頭用，發佈前拿掉。</summary>
-        private IEnumerator Looks()
-        {
-            game.GetComponent<UnityEngine.UIElements.UIDocument>().rootVisualElement.style.display = UnityEngine.UIElements.DisplayStyle.None;
-            double at = 0;
-            int n = 0;
-            foreach (double[] v in new[] {
-                new[] { 0, 2.0, -66, 62, .55, 0 }, new[] { 12, -8.0, -36, 14, .35, -.2 }, new[] { 13, -9.0, -42, 26, .5, -.25 }, new[] { 16, -8.0, -34, 40, .75, -.3 },
-                new[] { 18, -22.0, 2, 20, -1.57, 0 }, new[] { 19, -30.0, 0, 13, -1.25, -.15 }, new[] { 20, -34.0, 4, 9, -1.9, -.1 }, new[] { 21, -6.0, -46, 9, 1.1, -.2 },
-                new[] { 22, -4.0, -30, 75, .2, -.35 }, new[] { 24, -7.0, -26, 18, -.5, -.25 }, new[] { 27, 6.0, 8, 22, .3, -.3 }, new[] { 30, 8.0, 14, 34, .15, -.35 }, new[] { 31, 9.0, 34, 22, .12, -.3 }, new[] { 32, 10.0, 38, 13, -.35, -.2 }, new[] { 33, 4.0, -10, 110, .12, -.4 } })
-            {
-                while (at < v[0]) { for (int i = 0; i < 3; i++) { game.W.Step(); at += Pace.Dt; } game.W.Events.Clear(); game.Look(v[1], v[2], v[3], v[4]); game.Rig.Tilt = v[5]; yield return null; }
-                game.Look(v[1], v[2], v[3], v[4]); game.Rig.Tilt = v[5];
-                yield return new WaitForSecondsRealtime(.3f);
-                yield return Shot($"look-{n++}");
-            }
-        }
-
         /// <summary>自由會戰：選單、編制、換地圖、下令、打一小段。</summary>
         private IEnumerator Battle()
         {
+            while (!game.Hud.Unfurled || game.Hud.Dissolving) yield return null;
             yield return Shot("1-menu");
+            game.Hud.ShowStory();
+            yield return new WaitForSecondsRealtime(.6f);      // 舊的收起來、新的攤到一半
+            yield return Shot("17-unroll");
+            while (!game.Hud.Unfurled || game.Hud.Dissolving) yield return null;
+            yield return Shot("18-story");
+            game.Hud.ShowHowTo();
+            yield return new WaitForSecondsRealtime(1);
+            yield return Shot("19-keys");
             if (game.Sounds.Missing.Count > 0) Fail("音效沒有打包進去：" + string.Join("、", game.Sounds.Missing));
             game.Hud.Fresh();
             while (game.Loading || game.Hud.Dissolving) yield return null;

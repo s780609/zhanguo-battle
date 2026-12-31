@@ -45,12 +45,20 @@ internal sealed class Pic
 
     public byte[] Png()
     {
+        var o = new byte[W * H * 4];
+        for (int i = 0; i < o.Length; i++) o[i] = (byte)Math.Max(0, Math.Min(255, v[i] * 255 + .5));
+        return Png(o, W, H);
+    }
+
+    /// <summary>由上到下、每點四個位元組的圖存成 PNG。</summary>
+    public static byte[] Png(byte[] rgba, int W, int H)
+    {
         var raw = new byte[(W * 4 + 1) * H];
         var prior = new byte[W * 4];
         var line = new byte[W * 4];
         for (int y = 0; y < H; y++)
         {
-            for (int i = 0; i < line.Length; i++) line[i] = (byte)Math.Max(0, Math.Min(255, v[y * W * 4 + i] * 255 + .5));
+            Array.Copy(rgba, y * W * 4, line, 0, line.Length);
             int o = y * (W * 4 + 1);
             raw[o] = 2;      // 和上一列相減，壓得比較小
             for (int i = 0; i < line.Length; i++) raw[o + 1 + i] = (byte)(line[i] - prior[i]);

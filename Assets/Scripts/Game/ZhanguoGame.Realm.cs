@@ -144,7 +144,7 @@ namespace Zhanguo.Game
             Veil.Update(dt, entering ? View.Share * .98 + (View.Ready ? .02 : 0) : 1);
             hud.Resize();
             if (Keyboard.current?.f11Key.wasPressedThisFrame == true) FullScreen();
-            Sounds.Update(W, Phase, true, dt);
+            Sounds.Update(W, Phase, true, false, dt);
             if (View.Ready)
             {
                 if (OnMap) Glide(dt);

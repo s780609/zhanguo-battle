@@ -13,6 +13,8 @@ namespace Zhanguo.Game
     {
         private const string WoodText = "樹林走得進去：車騎慢一半、衝鋒打折，步兵稍慢，射進去的箭擋掉四成多。";
 
+        private static readonly Color Vermilion = Kit.Hex(0xa42e1a);
+
         private VisualElement menus, page;
         private string pageTitle;
         private string lastPick;
@@ -82,11 +84,17 @@ namespace Zhanguo.Game
             }
             Switch("音效", () => game.Sounds.On, v => game.Sounds.On = v);
             Switch("音樂", () => game.Sounds.Music, v => game.Sounds.Music = v);
+            NoOrders();
+            return body;
+        }
+
+        /// <summary>開著選單時，戰鬥中的介面都收起來。</summary>
+        private void NoOrders()
+        {
             Show(top, false, .2f);
             Show(hud, false, .2f);
             Visible(info, false);
             Visible(keys, false);
-            return body;
         }
 
         private void Switch(string name, Func<bool> now, Action<bool> set)
@@ -99,26 +107,47 @@ namespace Zhanguo.Game
             Text();
         }
 
-        private void Note(string more = "")
-        {
-            Label n = Para(page, "兩軍人數是縮小後的遊戲設定，不是史料數字。" + more, 13, 0);
-            n.style.marginTop = 10;
-            n.style.opacity = .75f;
-        }
-
+        /// <summary>主選單：一卷竹簡，一支一個選項。背後放魏軍走進馬陵道的短片。</summary>
         public void Menu()
         {
-            game.Load(Army.Maling(), () => game.Look(2, -66, 62, .55));
-            VisualElement b = Page("戰國", null, false, ("大戰略", RealmMenu), ("自由會戰", Fresh), ("馬陵之戰", Story), ("離開遊戲", game.Quit));
-            Rows(b, How);
-            b.style.marginBottom = 6;
-            Note("第 " + Application.version + " 版。音效和音樂改自 0 A.D.（Wildfire Games），授權 CC BY-SA 3.0。");
+            game.Roll();
+            Unfurl("戰國", ("realm", RealmMenu), ("free", Fresh), ("maling", Story), ("motto", null), ("keys", HowTo), ("quit", game.Quit));
         }
 
-        private void Story()
+        private void Story() => Unfurl("馬陵之戰", ("story-1", null), ("story-2", null), ("story-3", null), ("story-4", null), ("ambush", game.Ambush), ("back", Menu));
+
+        /// <summary>操作說明：一塊漆板，和竹簡旁的題板同樣的框。</summary>
+        private void HowTo()
         {
-            Page("馬陵之戰", "公元前 341 年，魏將龐涓率精銳日夜追趕齊軍，黃昏時走進馬陵山道。你指揮孫臏埋伏在兩側的齊軍。等他們走得夠深，再下令放箭。", false, ("開始埋伏", game.Begin), ("返回", Menu));
-            Note();
+            Leave();
+            pageTitle = "操作說明";
+            sheet = Quiet(menus);
+            Fill(sheet);
+            sheet.style.alignItems = Align.Center;
+            sheet.style.justifyContent = Justify.Center;
+            sheet.style.backgroundColor = new Color(0, 0, 0, .34f);
+            page = Quiet(sheet);
+            page.style.backgroundColor = Kit.Hex(0x1c100d, .95f);
+            page.style.width = 620;
+            Border(page, 2, Vermilion);
+            Round(page, 7);
+            Pad(page, 5, 5);
+            VisualElement inner = Quiet(page);
+            Border(inner, 1, Vermilion);
+            Round(inner, 4);
+            Pad(inner, 16, 30);
+            Label h = Text(inner, "操作說明", 32, serif);
+            h.style.color = Gilt;
+            h.style.unityTextAlign = TextAnchor.MiddleCenter;
+            h.style.marginBottom = 8;
+            Rows(inner, How);
+            Button b = Btn(inner, "返回", Menu);
+            b.style.marginTop = 14;
+            b.style.width = 200;
+            b.style.alignSelf = Align.Center;
+            Show(sheet, true, .3f);
+            Show(page, true, .34f, false, 22);
+            NoOrders();
         }
 
         public void Result(string title, string text, List<(string, string)> rows)
