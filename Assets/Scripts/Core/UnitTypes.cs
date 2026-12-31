@@ -66,6 +66,8 @@ namespace Zhanguo.Core
         public const double PinchOne = 10, PinchBoth = 16, PinchGrow = .5, PinchEase = .6;
         /// <summary>被夾住的隊伍，推擠的速度剩幾成。</summary>
         public const double Pinned = .2;
+        /// <summary>避敵：步兵、車騎多近就要躲（隊伍中心的距離），已經被我們的人頂住的敵隊多近才算；一次退多遠；躲騎兵時，多遠以內的友軍可以靠。</summary>
+        public const double ShyFoot = 36, ShyCav = 80, ShyTied = 14, ShyStep = 30, ShyWall = 45;
         /// <summary>部隊長要那附近的贏面有幾倍才主動出手（人數乘上兵種相剋）。落單的敵人放寬成 Lone；敵人被友軍纏住、可以打側背時不受這個限制。</summary>
         public const double Odds = 1.5, Lone = .8;
         /// <summary>武卒離敵隊多近就收弩換戈（隊伍中心的距離）。</summary>
@@ -82,7 +84,7 @@ namespace Zhanguo.Core
         /// <summary>主將的能力圈：幾公尺內的友軍加多少士氣。將軍隊潰逃或全滅時，全軍扣多少，重整回來就恢復。</summary>
         public const double Aura = 45, Inspire = 10, Forsaken = 12;
 
-        /// <summary>步幅：慢步也有兩成多，走路約 .5，全力跑約 1。著色器在 .65 以上改成跑步的姿勢。</summary>
+        /// <summary>步幅：慢步也有兩成多，走路約 .5，全力跑約 1。.65 以上是跑步的姿勢，見 Strides。</summary>
         public static double Gait(double v, double top)
         {
             const double walk = .5, least = .24;
@@ -121,8 +123,11 @@ namespace Zhanguo.Core
             return Math.PI * duty / (half * 1.12);
         }
 
+        /// <summary>步兵跑步每前進一公尺，腳步相位前進多少：一步（左右腳各一次）約 2.4 公尺。腳落在哪裡見 Strides。</summary>
+        public const double RunBeat = 2.6;
+
         /// <summary>每走一公尺，腳步相位前進多少。步子小就踏得密，腳才踩得住地。</summary>
-        public static double Beat(double v, UnitType t) => t.Cav ? Hoofbeat(HorseGait(v)) : v > t.Speed * .68 ? 2.6 : 1.7 / Math.Max(.24, Gait(v, t.Speed));
+        public static double Beat(double v, UnitType t) => t.Cav ? Hoofbeat(HorseGait(v)) : v > t.Speed * .68 ? RunBeat : 1.7 / Math.Max(.24, Gait(v, t.Speed));
     }
 
     /// <summary>

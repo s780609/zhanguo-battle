@@ -139,9 +139,19 @@ namespace Zhanguo.Core
                     if (u.Side != v.Side || u.Goal != null || v.Goal != null || !Solid(u) || !Solid(v)) continue;
                     double a = T - u.Met < 5 ? 0 : 1, b = T - v.Met < 5 ? 0 : 1;      // 剛剛還在打的也不動，免得正面被擠掉
                     if (a + b == 0 || !Overlap(u, Spot(u), v, Spot(v), 0, out double nx, out double nz, out double deep) || deep < .3) continue;
+                    if (a > 0 && Shoved(u, -nx, -nz)) a = 0;      // 背後就是邊界，由另一隊讓
+                    if (b > 0 && Shoved(v, nx, nz)) b = 0;
+                    if (a + b == 0) continue;
                     double k = Math.Min(deep, Pace.Part * Dt) / (a + b);
                     u.X -= nx * k * a; u.Z -= nz * k * a; v.X += nx * k * b; v.Z += nz * k * b;
                 }
+        }
+
+        /// <summary>往這個方向再讓，就到地圖邊上了。</summary>
+        private bool Shoved(Unit u, double dx, double dz)
+        {
+            double was = Sc.Bounds.Outside(u.X, u.Z), next = Sc.Bounds.Outside(u.X + dx, u.Z + dz);
+            return next > -4 && next > was;
         }
 
         /// <summary>正面被頂住的時候，側面和背後還有幾隊敵人在打。</summary>

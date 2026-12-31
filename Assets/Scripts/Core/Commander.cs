@@ -196,6 +196,7 @@ namespace Zhanguo.Core
                 case Role.Shot:
                 case Role.Kite:
                     if (u.Ammo > 0) { Shoot(u, p); return; }
+                    u.Evade = false;      // 箭射完就上去打，不躲了
                     if (p.Role == Role.Shot && since < 60 && u.Busy < 3) return;      // 箭射完先待在後面，晚一點再上去補刀
                     break;
                 case Role.Reserve:

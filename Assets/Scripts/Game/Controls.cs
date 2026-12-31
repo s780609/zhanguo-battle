@@ -150,6 +150,8 @@ namespace Zhanguo.Game
             if (twice) game.Only(game.Mine.Where(v => v.Live && v.Type == u.Type)); else if (add) game.Toggle(u); else game.Only(new[] { u });
         }
 
+        private static readonly Key[] SkillKeys = { Key.F, Key.G, Key.V, Key.B };      // 和 Hud.SkillLetters 同一個順序
+
         /// <summary>點下方的名牌：連點兩下飛過去。</summary>
         public void Card(Unit u, bool add)
         {
@@ -191,6 +193,7 @@ namespace Zhanguo.Game
             if (k.spaceKey.wasPressedThisFrame || k.pKey.wasPressedThisFrame) game.Paused = !game.Paused;
             if (k.hKey.wasPressedThisFrame || k.backspaceKey.wasPressedThisFrame) game.Hold();
             if (k.rKey.wasPressedThisFrame) game.Run();
+            for (int i = 0; i < SkillKeys.Length; i++) if (k[SkillKeys[i]].wasPressedThisFrame) game.UseSkill(i);
             if (k.escapeKey.wasPressedThisFrame) { game.Plan = null; game.Selected.Clear(); }
             int n = -1;
             for (int i = 0; i < 9; i++) if (k[Key.Digit1 + i].wasPressedThisFrame) n = i;
