@@ -191,6 +191,30 @@ namespace Zhanguo.Tests
         }
 
         [Test]
+        public void Leaving_the_field_gets_an_army_half_a_season_away_not_all_the_way_home()
+        {
+            World w = Open(); w.Declare("qin", "wei"); w.EndSeason();
+            Host q = First(w, "qin"), f = First(w, "wei");
+            q.Cell = Cell("洛陽"); f.Cell = World.ZoneOf(q.Cell).First(c => c != q.Cell && !double.IsInfinity(T.Cost(c)));
+            int from = q.Cell;
+            Assert.That(w.Strike(q.Id, f.Id, -1), Is.Null);
+            Clash c = w.Next();
+            Outcome o = Fight(c, false, 1, 1); o.Fled = true;
+            w.Settle(c, o);
+            Assert.That(q.Cell, Is.Not.EqualTo(from));
+            Assert.That(World.Apart(q.Cell, from), Is.LessThanOrEqualTo(Marching.Season / 2 + 1), "收兵只退半季的路，不能拿來當傳送");
+        }
+
+        [Test]
+        public void Storming_walls_is_never_fought_by_hand()
+        {
+            World w = Ring(2, out Host q, out Town y);
+            Assert.That(w.Storm(q.Id), Is.Null);
+            Assert.That(w.Next().ByHand, Is.False, "戰場上還沒有城牆，親自打等於牆不見了");
+            Assert.That(new Clash { Kind = ClashKind.Field }.ByHand, Is.True);
+        }
+
+        [Test]
         public void A_dead_general_is_replaced_by_a_nameless_one()
         {
             World w = Ring(0, out Host q, out _);

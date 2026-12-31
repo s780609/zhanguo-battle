@@ -29,6 +29,8 @@ namespace Zhanguo.Core.Campaign
         /// <summary>城牆讓 Sides[1] 的戰力變成幾倍，不是強攻就是 1。</summary>
         public double Wall = 1;
         public int Cell;
+        /// <summary>能不能親自指揮。戰場上還沒有城牆，強攻只能自動結算，不然牆就白蓋了。</summary>
+        public bool ByHand => Kind != ClashKind.Storm;
         public string Field => FieldAt(Cell);
         public bool Has(string realm) => Sides[0].Realm == realm || Sides[1].Realm == realm;
 

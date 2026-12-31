@@ -30,7 +30,7 @@ namespace Zhanguo.Game
         internal bool OnMap => Phase == Phase.Map && !entering && leave == null;
 
         private Clash clash;
-        private bool entering, lifting, seasonDone;
+        private bool entering, lifting, seasonDone, unsaved;
         private Action leave;
         private float quiet;
 
@@ -58,6 +58,7 @@ namespace Zhanguo.Game
             World w = Saves.Load(name, out string why);
             if (w == null) return why;
             if (w.Player == "") return "這一局沒有玩家";
+            hud.CloseSheet();
             StartEra(w);
             return null;
         }
@@ -68,7 +69,7 @@ namespace Zhanguo.Game
             EnterMap(() =>
             {
                 Era = w;
-                seasonDone = false;
+                seasonDone = w.Turn == 0 && w.Pending.Any(c => c.Kind == ClashKind.Last);      // 剛換季、糧盡決戰還沒打：打完要補換季的消息
                 clash = Asked = null;
                 PickedHost = PickedTown = -1;
                 View.Reset();
@@ -205,10 +206,9 @@ namespace Zhanguo.Game
         {
             seasonDone = false;
             string bad = Saves.Auto(Era);
-            if (bad != null) hud.RealmSay(bad);
             if (Era.Find(PickedHost) == null) PickedHost = -1;
             Sounds.Drums(1);
-            hud.SeasonNews();
+            hud.SeasonNews(bad);
         }
 
         private bool Finished()
@@ -250,8 +250,10 @@ namespace Zhanguo.Game
         internal void FightClash()
         {
             Clash c = Asked;
-            if (c == null || Veil.Busy) return;
-            Saves.Auto(Era);
+            if (c == null || !c.ByHand || Veil.Busy) return;
+            string bad = Saves.Auto(Era);
+            if (bad != null && !unsaved) { unsaved = true; hud.RealmSay(bad + "。再按一次就不存檔，直接開打。"); return; }
+            unsaved = false;
             Scenario sc = c.Open(Era.Player, Era.Skill);
             LeaveMap(() =>
             {
@@ -321,7 +323,7 @@ namespace Zhanguo.Game
             int me = c.Sides[0].Realm == Era.Player ? 0 : 1;
             bool win = o.Won == (me == 0);
             var list = new List<(string, string)>();
-            string words = win ? $"{Lords.Name(c.Sides[1 - me].Realm)}軍敗退。" : o.Fled ? "我軍收兵退走。" : "我軍敗退，殘兵退回最近的城。";
+            string words = win ? $"{Lords.Name(c.Sides[1 - me].Realm)}軍敗退。" : o.Fled ? "我軍收兵退走，退了半季的路。" : "我軍敗退，殘兵退回最近的城。";
             foreach (int s in new[] { me, 1 - me })
             {
                 Side side = c.Sides[s];

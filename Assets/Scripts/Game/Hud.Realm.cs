@@ -453,6 +453,7 @@ namespace Zhanguo.Game
                 Act($"解散{name}", true, () => { sure = -1; game.Did(Era.Dismiss(h.Id, pick.Id)); });
             }
             if (h.Siege >= 0) Act("強攻", true, () => game.Did(Era.Storm(h.Id)));
+            if (h.Troops.Count == 0 && h.General == null) Act("撤掉這支軍隊", true, () => game.Did(Era.Disband(h.Id)));
             if (h.Route.Count > 0) Act("停下", true, () => game.Did(Era.March(h.Id, h.Cell)));
             if (Era.TownAt(h) is Town home)
             {
@@ -606,8 +607,9 @@ namespace Zhanguo.Game
         }
 
         /// <summary>換季的消息：上一季發生了什麼、誰提議停戰。</summary>
-        public void SeasonNews()
+        public void SeasonNews(string bad)
         {
+            if (bad != null) { VisualElement x = Form("自動存檔沒有成功", 460, ("知道了", () => { CloseSheet(); SeasonNews(null); })); Para(x, bad, 16, 0); return; }
             string[] news = Era.News.Where(n => n.Season >= Era.Season - 1).Select(n => n.Text).Reverse().Take(3).ToArray();
             foreach (string id in Era.Offers.ToArray())
             {
@@ -627,11 +629,12 @@ namespace Zhanguo.Game
             Town t = c.Town < 0 ? null : Era.Towns[c.Town];
             string where = t != null ? t.Name : ZhanguoGame.LandName(c.Cell);
             string title = c.Kind == ClashKind.Storm ? me == 0 ? $"強攻{where}" : $"敵軍強攻{where}" : c.Kind == ClashKind.Sally ? $"{where}守軍出城" : c.Kind == ClashKind.Last ? $"{where}糧盡，守軍出城決戰" : me == 0 ? "進攻敵軍" : "敵軍來襲";
-            var buttons = new List<(string, Action)> { ("親自指揮", game.FightClash), ("自動結算", game.RollClash) };
+            var buttons = new List<(string, Action)> { ("自動結算", game.RollClash) };
+            if (c.ByHand) buttons.Insert(0, ("親自指揮", game.FightClash));
             if (me == 1 && c.Kind != ClashKind.Storm) buttons.Add(("撤退", game.LeaveClash));
             VisualElement b = Form(title, 720, buttons.ToArray());
             game.See(c.Cell);
-            Para(b, $"{Tint("戰場")}　{Core.Map.Of(c.Field).Name}，{(t != null ? t.Name + "城外" : where)}{(c.Wall > 1 ? $"。守軍有城牆，自動結算時戰力算 {c.Wall:0.0} 倍；親自指揮在城外野戰，沒有城牆" : "")}", 15, 10);
+            Para(b, $"{Tint("戰場")}　{Core.Map.Of(c.Field).Name}，{(t != null ? t.Name + "城外" : where)}{(c.ByHand ? "" : "。強攻目前只能自動結算")}{(c.Wall > 1 ? $"。守軍有城牆，戰力算 {c.Wall:0.0} 倍" : "")}", 15, 10);
             VisualElement two = Row(b);
             foreach (int s in new[] { me, 1 - me })
             {

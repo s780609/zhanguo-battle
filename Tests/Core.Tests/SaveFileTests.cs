@@ -50,6 +50,21 @@ namespace Zhanguo.Tests
         }
 
         [Test]
+        public void A_march_that_uses_every_point_can_still_be_saved()
+        {
+            // 一季剛好走完七格平地：扣到最後會剩 -1e-14，以前這樣的檔讀不回來
+            Terrain t = Terrain.Shared;
+            int from = Enumerable.Range(0, t.Lands.Length).First(c => c % t.W < t.W - 8 && Enumerable.Range(c, 8).All(k => t.Lands[k] == Land.Plain && !t.Wood[k]));
+            Marching.Advance(t, from, Enumerable.Range(from + 1, 7).ToList(), Marching.Season, _ => Entry.Free, out double left);
+            Assert.That(left, Is.GreaterThanOrEqualTo(0));
+            World w = Open();
+            First(w, "qin").Points = -1.07e-14;
+            World back = SaveFile.Read(SaveFile.Write(w), out string _);
+            Assert.That(back, Is.Not.Null, "已經存壞的檔也要救得回來");
+            Assert.That(First(back, "qin").Points, Is.EqualTo(0));
+        }
+
+        [Test]
         public void Broken_files_are_refused_with_a_reason()
         {
             string good = SaveFile.Write(Busy());

@@ -48,6 +48,17 @@ namespace Zhanguo.Core.Campaign
             return h.Troops.RemoveAll(x => x.Id == troop) > 0 ? null : "沒有這一隊";
         }
 
+        /// <summary>撤掉一支沒有兵的軍隊，把名額還回來。有名字的主將不能撤，他還會再帶兵。</summary>
+        public string Disband(int host)
+        {
+            Host h = Find(host);
+            if (h.Troops.Count > 0) return "先把兵撥給別的軍隊或解散";
+            if (h.General != null) return "主將還在，不能撤";
+            Lift(h);
+            Hosts.Remove(h);
+            return null;
+        }
+
         /// <summary>在城裡新立一軍，帶走已經到了的新兵。</summary>
         public string Raise(int town)
         {
@@ -279,12 +290,20 @@ namespace Zhanguo.Core.Campaign
             if (h.Withdrew) return "這一季已經退過一次";
             List<int> path = Home(h);
             if (path == null) return "沒有退路";
-            int n = Marching.Advance(T, h.Cell, path, Marching.Season / 2, _ => Entry.Free, out double _);
-            if (n == 0) return "沒有退路";
-            Lift(h);
-            h.Cell = path[n - 1]; h.Withdrew = true; h.Points = 0; h.Route.Clear();
+            if (!Back(h, path)) return "沒有退路";
+            h.Withdrew = true;
             Pending.Remove(c);
             return null;
+        }
+
+        /// <summary>沿退路走半季。一格都走不了是 false。</summary>
+        private bool Back(Host h, List<int> path)
+        {
+            int n = Marching.Advance(T, h.Cell, path, Marching.Season / 2, _ => Entry.Free, out double _);
+            if (n == 0) return false;
+            Lift(h);
+            h.Cell = path[n - 1]; h.Points = 0; h.Route.Clear();
+            return true;
         }
 
         /// <summary>退回最近的己方城的路，逃命時不管國界；全被擋住是 null。</summary>
@@ -336,7 +355,11 @@ namespace Zhanguo.Core.Campaign
             string where = Atlas.Places[Math.Max(0, c.Town >= 0 ? c.Town : T.Region[c.Cell])].Name;
             Tell($"{Lords.Name(win.Realm)}在{where}{(c.Town >= 0 ? "" : "附近")}打敗{Lords.Name(lost.Realm)}");
             if (lost.Town >= 0) { if (c.Kind != ClashKind.Sally) Capture(Towns[lost.Town], win.Realm, Find(win.Host)); }
-            else if (Find(lost.Host) is Host beaten) Flee(beaten);
+            else if (Find(lost.Host) is Host beaten)
+            {
+                // 收兵的和開戰前撤退一樣只退半季的路；潰敗的才一路散回城裡
+                if (!o.Fled || !(Home(beaten) is List<int> path) || !Back(beaten, path)) Flee(beaten);
+            }
         }
 
         /// <summary>城換主人。by 是進城的軍隊，沒有就是 null。</summary>

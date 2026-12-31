@@ -88,7 +88,8 @@ namespace Zhanguo.Core.Campaign
                     case "coming": town.Coming.Add(Soldiers()); break;
                     case "host":
                         w.Hosts.Add(host = new Host { Id = I(1, 0), Realm = Lord(2), General = f[3] == "-" ? null : f[3], Cell = Ground(4), Guard = I(5, 0, World.GuardFull), Siege = I(6, -1, 39), Leave = I(7, -1, 200000), Points = double.Parse(f[8], NumberStyles.Float, CultureInfo.InvariantCulture), Withdrew = Yes(9), Aim = I(10, -1, 39), Hold = I(11, 0, 200000) });
-                        Must(host.Points >= 0 && host.Points <= 200);
+                        Must(host.Points > -1e-6 && host.Points <= 200);
+                        host.Points = Math.Max(0, host.Points);
                         break;
                     case "route":
                         for (int i = 1; i < f.Length; i++)

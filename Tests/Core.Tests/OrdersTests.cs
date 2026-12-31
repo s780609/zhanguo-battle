@@ -77,6 +77,10 @@ namespace Zhanguo.Tests
             Assert.That(b.Troops.Single().Id, Is.EqualTo(id));
             Assert.That(w.Dismiss(b.Id, id), Is.Null);
             Assert.That(b.Troops, Is.Empty);
+            Assert.That(w.Disband(a.Id), Is.Not.Null, "還有兵的不能撤");
+            w.Raise(At(w, "咸陽").Place); Host empty = w.Hosts.Last();
+            Assert.That(w.Disband(empty.Id), Is.Null);
+            Assert.That(w.Find(empty.Id), Is.Null, "空的軍隊撤掉，名額還回來");
             b.Cell = Cell("雍");
             Assert.That(w.Shift(a.Id, b.Id, a.Troops[0].Id), Is.Not.Null);
         }

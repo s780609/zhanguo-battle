@@ -43,7 +43,7 @@ namespace Zhanguo.Core.Campaign
                 double step = Step(t, i == 0 ? from : path[i - 1], path[i]);
                 Entry e = rule(path[i]);
                 if (e == Entry.Shut || step > left + 1e-9) return i;
-                left -= step;
+                left = Math.Max(0, left - step);      // 浮點誤差會扣到比零小一點點
                 if (e == Entry.Stop) { left = 0; return i + 1; }
             }
             return path.Count;
