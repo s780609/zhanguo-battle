@@ -174,10 +174,14 @@ namespace Zhanguo.Game
             yield return new WaitForSecondsRealtime(1.5f);
             yield return Shot("13-town");
             game.Did(w.Declare("qin", "wei"));
+            string Others() => string.Join(" ", w.Hosts.Where(h => h.Realm != "qin").Select(h => $"{h.Id}:{h.Cell}"));
+            string stood = Others();
+            int waited = 0;
             clock.Restart();
             game.EndSeason();
-            while (game.Thinking) yield return null;
-            note += $"\n各國行動一季 {clock.Elapsed.TotalSeconds:F1} 秒";
+            for (; game.Thinking; waited++) yield return null;
+            note += $"\n各國行動一季 {clock.Elapsed.TotalSeconds:F1} 秒，{waited} 格";
+            if (Others() == stood) Fail("過了一季，別國的軍隊都沒有動");
             if (w.Season != 1) Fail($"過了一季，季數卻是 {w.Season}");
             game.Hud.CloseSheet();
             // 把魏軍搬到秦軍旁邊，看交戰的表單，再真的打進去
