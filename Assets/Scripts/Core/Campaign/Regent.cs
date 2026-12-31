@@ -47,12 +47,13 @@ namespace Zhanguo.Core.Campaign
         private static double Might(World w, string realm) => w.HostsOf(realm).Sum(h => World.Worth(h.Troops, h.Guard)) + w.Income(realm) * .3;
         private static List<string> Wars(World w, string realm) => w.Realms.Where(x => !x.Dead && x.Id != realm && w.AtWar(realm, x.Id)).Select(x => x.Id).ToList();
 
-        /// <summary>realm 願不願意和 foe 停戰：打不過、打了 12 季沒進展，或同時和太多國打。</summary>
+        /// <summary>realm 願不願意和 foe 停戰：打不過、打了 12 季沒進展、同時和太多國打，或有第三國坐大到八城，得先騰出手來對付它。</summary>
         public static bool WantsPeace(World w, string realm, string foe)
         {
             Pact p = w.Between(realm, foe);
             if (p == null || p.War < 0) return false;
             if (w.Of(realm).Minor || w.Season - p.Since >= 12) return true;
+            if (w.Giant(World.Huge) is string giant && giant != realm && giant != foe) return true;
             double mine = Might(w, realm), theirs = Might(w, foe);
             if (mine < theirs * .55) return true;
             List<string> wars = Wars(w, realm).Where(x => !w.Of(x).Minor).ToList();
@@ -65,6 +66,7 @@ namespace Zhanguo.Core.Campaign
             foreach (string foe in wars) if (WantsPeace(w, r.Id, foe)) w.OfferTruce(r.Id, foe);
             wars = Wars(w, r.Id);
             if (wars.Count == 0 && w.Season >= 2 && w.Luck.Next() < .5) Pounce(w, r.Id);
+            Shed(w, r);
             Spend(w, r, Wars(w, r.Id).Count > 0);
         }
 
@@ -72,35 +74,53 @@ namespace Zhanguo.Core.Campaign
         private static readonly Dictionary<string, double> Bold = new Dictionary<string, double> { ["qin"] = 1.1, ["wei"] = 1.1, ["yan"] = .85, ["han"] = .85 };
         private static double Zeal(string realm) => Bold.TryGetValue(realm, out double z) ? z : 1;
 
-        /// <summary>挑一國宣戰：值錢、近、守得弱，再偏向最強的和正在別處打仗的。</summary>
+        /// <summary>出兵最遠走幾公里（路上的 100 公里約一季）。再遠的，走到時錢也花光了，家裡還沒人守；只有對付坐大的那國才遠征。</summary>
+        private const double Near = 450, Far = 700;
+        /// <summary>城最多的那國到了這麼多城，就優先打它。</summary>
+        private const int Big = 6;
+
+        /// <summary>挑一國宣戰：值錢、近、守得弱，再偏向坐大的和正在別處打仗的。已經有兩個大國在打的就不湊熱鬧，除非它坐大了。</summary>
         private static void Pounce(World w, string me)
         {
             Host best = w.HostsOf(me).OrderByDescending(h => World.Worth(h.Troops, h.Guard)).FirstOrDefault();
             if (best == null || Weary(best) || World.Worth(best.Troops) < 700) return;
             // 別國的邊界走得到，但不能從中間穿過去
-            Dictionary<int, double> reach = Marching.Reach(T, best.Cell, 600, c => w.Passable(me, w.Lord(c)) ? Entry.Free : Entry.Stop);
+            Dictionary<int, double> reach = Marching.Reach(T, best.Cell, Far, c => w.Passable(me, w.Lord(c)) ? Entry.Free : Entry.Stop);
             var edge = new Dictionary<string, (int Cell, double Cost)>();
             foreach (KeyValuePair<int, double> e in reach)
                 if (w.Lord(e.Key) is string lord && lord != me && (!edge.TryGetValue(lord, out var was) || e.Value < was.Cost || e.Value == was.Cost && e.Key < was.Cell)) edge[lord] = (e.Key, e.Value);
-            List<string> ranks = w.Ranking();
-            string pick = null; double high = 6;
+            string giant = w.Giant(Big), pick = null; double high = 6;
             foreach (Town t in w.Towns)
             {
                 if (t.Realm == me || !edge.TryGetValue(t.Realm, out var from) || w.Between(me, t.Realm) is Pact p && w.Season < p.TruceUntil) continue;
                 int at = World.CellOf(t.Place);
                 double away = reach.TryGetValue(at, out double straight) ? straight : from.Cost + World.Apart(from.Cell, at) * 1.4, chance = Odds.Chance(World.SideOf(best), w.SideOf(t));
-                if (chance < .6 || away > 700) continue;
-                bool minor = w.Of(t.Realm).Minor;
+                bool minor = w.Of(t.Realm).Minor, looms = t.Realm == giant;
+                if (chance < .6 || away > (looms ? Far : Near)) continue;
+                List<string> wars = Wars(w, t.Realm);
+                if (!minor && !looms && wars.Count(x => !w.Of(x).Minor) >= 2) continue;
                 double score = (minor ? 120 : w.IncomeOf(t)) * chance / (2 + away / 100) * Zeal(me);
                 if (!minor)
                 {
                     score *= M.Clamp(Might(w, me) / Might(w, t.Realm), .4, 1.6);
-                    if (ranks[0] == t.Realm && w.TownsOf(t.Realm).Count() >= 6) score *= 3;      // 合縱：誰坐大就先打誰
-                    if (Wars(w, t.Realm).Count > 0) score *= 1.3;
+                    if (looms) score *= 3;      // 合縱：誰坐大就先打誰
+                    if (wars.Count > 0) score *= 1.3;
                 }
                 if (score > high) { high = score; pick = t.Realm; }
             }
             if (pick != null) w.Declare(me, pick);
+        }
+
+        /// <summary>收入加存款付不出這一季的維護費：先遣散最不頂用的，總比欠餉讓全軍逃掉一成好。有城被圍時一個都不放，還要靠他們解圍。</summary>
+        private static void Shed(World w, Realm r)
+        {
+            if (w.TownsOf(r.Id).Any(w.Besieged)) return;
+            while (r.Gold + w.Income(r.Id) < w.Upkeep(r.Id))
+            {
+                (Host h, Troop t) = w.HostsOf(r.Id).SelectMany(h => h.Troops.Select(t => (h, t)))
+                    .OrderBy(x => Odds.Might(new Side { Troops = new List<Troop> { x.t } }) / World.KeepOf(x.t)).ThenBy(x => x.t.Id).FirstOrDefault();
+                if (h == null || w.Dismiss(h.Id, t.Id) != null) return;
+            }
         }
 
         private static void Spend(World w, Realm r, bool war)
@@ -188,11 +208,38 @@ namespace Zhanguo.Core.Campaign
             if (rest) return;
             if (Weary(h) || home != null && w.Of(h.Realm).Gold > 100 && Whole(h) < .95) { h.Aim = -1; if (home == null) Retire(w, h); return; }
             if (Invade(w, h, me)) return;
+            bool turned = home == null && h.Aim >= 0;
             h.Aim = -1;
-            Town seat = w.TownsOf(h.Realm).Where(t => !w.Besieged(t)).OrderByDescending(t => t.Camp).ThenByDescending(w.IncomeOf).FirstOrDefault();
-            if (home == null) h.Hold = w.Season + 4;      // 目標沒了才掉頭的，回去也先守幾季
-            if (seat != null && home != seat && (home == null || h.Troops.Count < Army.MaxUnits)) w.March(h.Id, World.CellOf(seat.Place));      // 沒事就回去補兵
+            if (turned) { Retire(w, h); return; }      // 目標沒了才掉頭的，回去也先守幾季
+            Town post = Post(w, h);
+            if (post != null && post != home) w.March(h.Id, World.CellOf(post.Place));
         }
+
+        /// <summary>沒事時該待在哪座城。沒滿編的待在原地招兵；滿了就去守邊：挑離敵國近（沒在打仗就看別的大國）、自己也不用走太遠的城，一座城只要一支軍隊守。</summary>
+        private static Town Post(World w, Host h)
+        {
+            Town Stays(Host o) => o.Troops.Count < Army.MaxUnits ? w.TownAt(o) : null;
+            if (Stays(h) is Town here) return here;
+            List<string> wars = Wars(w, h.Realm);
+            Town[] foes = w.Towns.Where(t => t.Realm != h.Realm && (wars.Count > 0 ? wars.Contains(t.Realm) : !w.Of(t.Realm).Minor)).ToArray();
+            if (foes.Length == 0) return null;
+            Host[] idle = w.HostsOf(h.Realm).Where(o => o == h || o.Aim < 0).OrderBy(o => o.Id).ToArray();
+            var kept = new HashSet<Town>(idle.Where(o => o != h).Select(Stays).Where(t => t != null));
+            foreach (Host o in idle.Where(o => o == h || Stays(o) == null))      // 照編號各認一座，不要搶同一座
+            {
+                Town post = w.TownsOf(h.Realm).Where(t => !w.Besieged(t) && !kept.Contains(t)).OrderBy(t => foes.Min(f => Roads[t.Place].Value[f.Place]) + World.Apart(o.Cell, World.CellOf(t.Place)) * .5).ThenBy(t => t.Place).FirstOrDefault();
+                if (o == h || post == null) return post;
+                kept.Add(post);
+            }
+            return null;
+        }
+
+        /// <summary>每座城到別座城的路程（公里，路上的），不管地界是誰的；太遠的是無限大。用到哪座才算哪座，不要全部擠在同一刻。</summary>
+        private static readonly Lazy<double[]>[] Roads = Atlas.Places.Where(p => p.Town).Select(p => new Lazy<double[]>(() =>
+        {
+            Dictionary<int, double> reach = Marching.Reach(T, World.CellOf(p.Id), 1000, c => Entry.Free);
+            return Atlas.Places.Where(q => q.Town).Select(q => reach.TryGetValue(World.CellOf(q.Id), out double d) ? d : double.PositiveInfinity).ToArray();
+        })).ToArray();
 
         /// <summary>自己的城被圍，或有敵軍逼近：能救就去救，打不過就守在城裡。</summary>
         private static bool Defend(World w, Host h, Side me, Town home)
@@ -218,7 +265,8 @@ namespace Zhanguo.Core.Campaign
         {
             Func<int, Entry> rule = w.RuleFor(h);
             if (!w.Towns.Any(t => w.Hostile(h.Realm, t.Realm))) return false;
-            Dictionary<int, double> reach = Marching.Reach(T, h.Cell, 1500, rule);
+            Dictionary<int, double> reach = Marching.Reach(T, h.Cell, Far * 1.5, rule);      // 已經在路上的，繞點路也走完
+            string giant = w.Giant(Big);
             (int Cell, double Cost) Edge(Town t)
             {
                 (int Cell, double Cost) best = (-1, 1e9);
@@ -235,7 +283,7 @@ namespace Zhanguo.Core.Campaign
                 if (chance < (set ? .5 : .6)) continue;
                 if (Odds.Chance(me, Gang(w, h, World.CellOf(t.Place), 200)) < .5) continue;
                 (int cell, double cost) = Edge(t);
-                if (cell < 0) continue;
+                if (cell < 0 || cost > (t.Realm == giant ? Far : Near) && !set) continue;
                 double score = (w.IncomeOf(t) + 40) * chance / (2 + cost / 100) * (set ? 1.6 : 1);
                 if (score > high) { high = score; pick = t; to = cell; }
             }

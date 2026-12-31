@@ -147,12 +147,22 @@ namespace Zhanguo.Core.Campaign
                 foreach (string type in types) h.Troops.Add(w.Fresh(type));
                 w.Hosts.Add(h);
             }
-            // 魏這時最強，西邊另有一軍守河西
-            var west = new Host { Id = w.NextId++, Realm = "wei", Cell = CellOf(Atlas.Of("安邑").Id) };
-            foreach (string type in new[] { "wuzu", "wuzu", "ji", "ji", "nu", "nu", "dun", "che" }) west.Troops.Add(w.Fresh(type));
-            w.Hosts.Add(west);
+            foreach ((string realm, string town, string types) in Borders)
+            {
+                var h = new Host { Id = w.NextId++, Realm = realm, Cell = CellOf(Atlas.Of(town).Id) };
+                foreach (string type in types.Split(' ')) h.Troops.Add(w.Fresh(type));
+                w.Hosts.Add(h);
+            }
             return w;
         }
+
+        /// <summary>地方散、鄰國多的三國，開局另有一支邊軍：魏的武卒守河西，趙守代郡，楚守陳。人數是讓各國互打幾百局調出來的（tools/campaign 的 play）。</summary>
+        private static readonly (string Realm, string Town, string Types)[] Borders =
+        {
+            ("wei", "安邑", "wuzu wuzu wuzu ji ji nu nu dun che"),
+            ("zhao", "代", "qishe qishe ji ji nu dun"),
+            ("chu", "陳", "xijia ji ji nu nu dun"),
+        };
 
         private Troop Fresh(string type) => new Troop { Id = NextId++, Type = type, N = Army.UnitSize(type) };
 

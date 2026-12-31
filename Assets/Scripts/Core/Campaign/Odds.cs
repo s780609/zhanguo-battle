@@ -6,7 +6,7 @@ namespace Zhanguo.Core.Campaign
 {
     /// <summary>
     /// 自動結算：先算勝率，再擲骰子決定勝負和剩下多少人。
-    /// 數字是讓電腦名將真的對打 2,504 場量出來的（tools/campaign 的 odds）。戰鬥規則改了就要重量。
+    /// 數字是讓電腦名將真的對打 2,504 場量出來的；接戰規則改過以後，又用 2,020 場新的對打驗過還準。戰鬥規則再改就要重量（tools/campaign 的 odds、check）。
     /// </summary>
     public static class Odds
     {

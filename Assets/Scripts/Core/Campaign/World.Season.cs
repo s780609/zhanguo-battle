@@ -121,6 +121,14 @@ namespace Zhanguo.Core.Campaign
 
         /// <summary>照城數和國力排名。</summary>
         public List<string> Ranking() => Realms.Where(r => !r.Dead && !r.Minor).OrderByDescending(r => TownsOf(r.Id).Count()).ThenByDescending(r => Power(r.Id)).Select(r => r.Id).ToList();
+        /// <summary>有一國到了這麼多城，別的國家就會停戰，聯手對付它。</summary>
+        public const int Huge = 8;
+        /// <summary>坐大了的那一國：城最多，比開局時多，而且至少 least 座。還沒有就是 null。</summary>
+        public string Giant(int least)
+        {
+            string top = Ranking().FirstOrDefault();
+            return top != null && TownsOf(top).Count() >= Math.Max(least, Atlas.Start350[top].Length + 1) ? top : null;
+        }
         /// <summary>國力：收入加兵力。</summary>
         public double Power(string realm) => Income(realm) + HostsOf(realm).Sum(h => Worth(h.Troops, h.Guard)) * .5;
     }

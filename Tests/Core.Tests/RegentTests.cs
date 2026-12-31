@@ -83,6 +83,132 @@ namespace Zhanguo.Tests
         }
 
         [Test]
+        public void Nobody_sets_out_for_a_town_years_away()
+        {
+            // 楚離最近的秦城要走將近七季，以前會兩支軍一起去，家裡沒人守
+            World w = Open("yan"); w.Declare("chu", "qin"); w.EndSeason();
+            Turn(w, "chu");
+            Assert.That(First(w, "chu").Cell, Is.EqualTo(Cell("郢")));
+            At(w, "宛").Realm = "qin"; At(w, "宛").Watch.Clear();
+            Turn(w, "chu");
+            Assert.That(First(w, "chu").Cell, Is.Not.EqualTo(Cell("郢")), "三季遠的就會去");
+        }
+
+        [Test]
+        public void Only_a_state_that_has_grown_too_big_is_marched_on_from_afar()
+        {
+            World w = Open("yan"); w.Declare("chu", "qin"); w.EndSeason();
+            foreach (string n in new[] { "靈壽", "濮陽", "曲阜", "義渠" }) At(w, n).Realm = "qin";
+            Turn(w, "chu");
+            Assert.That(First(w, "chu").Cell, Is.Not.EqualTo(Cell("郢")), "秦有八城，全天下最強：楚遠道也要去打");
+        }
+
+        [Test]
+        public void Full_armies_with_nothing_to_do_guard_the_border()
+        {
+            World w = Open("yan");
+            foreach (Realm r in w.Realms) if (r.Id != "chu") w.Pacts.Add(new Pact { A = "chu", B = r.Id, TruceUntil = 99 });
+            Host a = First(w, "chu"), b = new Host { Id = w.NextId++, Realm = "chu", Cell = a.Cell };
+            w.Hosts.RemoveAll(h => h.Realm == "chu" && h != a); w.Hosts.Add(b);
+            foreach (Host h in new[] { a, b }) while (h.Troops.Count < Army.MaxUnits) h.Troops.Add(new Troop { Id = w.NextId++, Type = "ji", N = Army.UnitSize("ji") });
+            for (int i = 0; i < 7; i++) { Turn(w, "chu"); w.EndSeason(); }
+            Assert.That(new[] { w.TownAt(a)?.Name, w.TownAt(b)?.Name }, Is.EqualTo(new[] { "宛", "陳" }), "先去近的邊城，另一支去別座，不要都待在郢");
+            World v = Open("yan");
+            foreach (Realm r in v.Realms) if (r.Id != "wei") v.Pacts.Add(new Pact { A = "wei", B = r.Id, TruceUntil = 99 });
+            foreach (Host h in v.HostsOf("wei")) while (h.Troops.Count < Army.MaxUnits) h.Troops.Add(new Troop { Id = v.NextId++, Type = "ji", N = Army.UnitSize("ji") });
+            for (int i = 0; i < 5; i++) { Turn(v, "wei"); v.EndSeason(); }
+            Assert.That(v.HostsOf("wei").Take(2).Select(h => v.TownAt(h)?.Name), Is.EqualTo(new[] { "大梁", "安邑" }), "守河西的那支不會被調去東邊");
+        }
+
+        [Test]
+        public void States_at_war_make_peace_when_a_third_one_has_grown_too_big()
+        {
+            World w = Open("yan"); w.Declare("qi", "zhao"); w.EndSeason();
+            Assert.That(Regent.WantsPeace(w, "qi", "zhao") && Regent.WantsPeace(w, "zhao", "qi"), Is.False, "剛開打，勢均力敵");
+            foreach (string n in new[] { "南鄭", "江州", "成都", "義渠" }.Where(n => Atlas.Places.Any(p => p.Name == n && p.Town))) At(w, n).Realm = "qin";
+            foreach (Town t in w.Towns.Where(t => Lords.IsMinor(t.Realm)).Take(8 - w.TownsOf("qin").Count()).ToArray()) t.Realm = "qin";
+            Assert.That(w.TownsOf("qin").Count(), Is.EqualTo(8));
+            Assert.That(Regent.WantsPeace(w, "qi", "zhao") && Regent.WantsPeace(w, "zhao", "qi"), "秦有八城：先放下彼此的仗");
+            w.Declare("qi", "qin"); w.EndSeason();
+            Assert.That(Regent.WantsPeace(w, "qin", "qi"), Is.False, "坐大的那國自己不會因此求和");
+            Turn(w, "qi");
+            Assert.That(w.News.Select(n => n.Text), Does.Contain("齊和趙停戰，聯手對付秦"), "讓玩家看得懂為什麼");
+        }
+
+        [Test]
+        public void An_army_on_the_border_fills_up_where_it_stands()
+        {
+            // 以前一沒滿編就掉頭回國都補兵，人一走城就丟了
+            World w = Open("yan");
+            foreach (Realm r in w.Realms) if (r.Id != "zhao") w.Pacts.Add(new Pact { A = "zhao", B = r.Id, TruceUntil = 99 });
+            w.Hosts.RemoveAll(h => h.Realm == "zhao" && h.Cell != Cell("邯鄲"));
+            var north = new Host { Id = w.NextId++, Realm = "zhao", Cell = Cell("代") };
+            foreach (string type in new[] { "ji", "ji", "nu", "nu", "dun" }) north.Troops.Add(new Troop { Id = w.NextId++, Type = type, N = Army.UnitSize(type) });
+            w.Hosts.Add(north); w.Of("zhao").Gold = 2000;
+            for (int i = 0; i < 4; i++) { Turn(w, "zhao"); w.EndSeason(); }
+            Assert.That(w.TownAt(north)?.Name, Is.EqualTo("代"));
+            Assert.That(north.Troops.Count, Is.GreaterThan(5), "就地招兵");
+        }
+
+        [Test]
+        public void A_state_that_cannot_pay_lets_its_weakest_men_go_before_the_whole_army_deserts()
+        {
+            World Poor(int gold)
+            {
+                World w = Open("yan");
+                foreach (string n in new[] { "上庸", "宛", "陳", "下蔡", "長沙" }) At(w, n).Realm = "qin";
+                Host h = First(w, "chu");
+                while (h.Troops.Count < Army.MaxUnits) h.Troops.Add(new Troop { Id = w.NextId++, Type = "dao", N = Army.UnitSize("dao") });
+                w.Of("chu").Gold = gold;
+                Assert.That(w.Upkeep("chu"), Is.GreaterThan(w.Income("chu")));
+                Turn(w, "chu");
+                return w;
+            }
+            World a = Poor(0), b = Poor(3000);
+            Assert.That(a.Upkeep("chu"), Is.LessThanOrEqualTo(a.Income("chu")));
+            Assert.That(First(a, "chu").Troops.Count, Is.InRange(7, 9), "只遣散到付得出來為止");
+            Assert.That(First(b, "chu").Troops.Count, Is.EqualTo(Army.MaxUnits), "還有存款就不急");
+        }
+
+        [Test]
+        public void Nobody_is_let_go_while_a_town_is_under_siege()
+        {
+            // 城被圍著，收入一時掉到付不出來；這時正要靠城外的軍隊去解圍
+            World w = Open("yan"); w.Declare("qin", "chu"); w.EndSeason();
+            foreach (string n in new[] { "上庸", "宛", "陳", "下蔡" }) At(w, n).Realm = "qin";
+            Host q = First(w, "qin"), h = First(w, "chu");
+            w.Hosts.RemoveAll(x => x.Realm == "chu" && x != h);
+            q.Cell = T.Around(Cell("郢")).First(c => T.Lands[c] == Land.Road); q.Siege = Atlas.Of("郢").Id;
+            h.Cell = Cell("長沙"); w.Of("chu").Gold = 0;
+            Assert.That(w.Upkeep("chu"), Is.GreaterThan(w.Income("chu")));
+            int had = h.Troops.Count;
+            Turn(w, "chu");
+            Assert.That(h.Troops.Count, Is.EqualTo(had));
+        }
+
+        [Test]
+        public void At_most_two_great_states_gang_up_on_one_that_is_not_ahead()
+        {
+            int Joins(int towns)
+            {
+                int n = 0;
+                for (int seed = 1; seed <= 12; seed++)
+                {
+                    World w = Open("yan"); w.Season = 4;
+                    foreach (Town t in w.Towns.Where(t => Lords.IsMinor(t.Realm)).Take(towns)) t.Realm = "chu";
+                    foreach (Realm r in w.Realms) if (r.Id != "wei" && r.Id != "chu") w.Pacts.Add(new Pact { A = "wei", B = r.Id, TruceUntil = 99 });      // 魏只剩楚可以打
+                    w.Hosts.RemoveAll(h => h.Realm == "wei" && h.Cell == Cell("安邑"));      // 由大梁那支軍隊去打，西邊那支走不到楚國
+                    w.Declare("qin", "chu"); w.Declare("han", "chu"); w.Luck = new Zhanguo.Core.Campaign.Dice((ulong)seed);
+                    Turn(w, "wei");
+                    if (w.AtWar("wei", "chu")) n++;
+                }
+                return n;
+            }
+            Assert.That(Joins(0), Is.EqualTo(0), "開局六城不算坐大");
+            Assert.That(Joins(4), Is.GreaterThan(0), "坐大的那國，大家一起打");
+        }
+
+        [Test]
         public void The_last_army_does_not_march_off_while_the_enemy_is_at_the_gates()
         {
             World w = Open("yan"); w.Declare("wei", "han"); w.EndSeason();

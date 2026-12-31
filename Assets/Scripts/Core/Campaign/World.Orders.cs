@@ -121,7 +121,8 @@ namespace Zhanguo.Core.Campaign
             Offers.Remove(a == Player ? b : a);
             foreach (Host h in Hosts) if (h.Siege >= 0 && !Hostile(h.Realm, Towns[h.Siege].Realm)) Lift(h);
             foreach (Host h in Hosts) if (h.Realm == a || h.Realm == b) h.Route.Clear();
-            Tell($"{Lords.Name(a)}和{Lords.Name(b)}停戰");
+            string giant = a == Player || b == Player ? null : Giant(Huge);
+            Tell($"{Lords.Name(a)}和{Lords.Name(b)}停戰" + (giant == null || giant == a || giant == b ? "" : $"，聯手對付{Lords.Name(giant)}"));
         }
 
         /// <summary>提議停戰。對方是電腦就當場回答；對方是玩家就等玩家看到再答。</summary>
