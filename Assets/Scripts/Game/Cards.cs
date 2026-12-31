@@ -127,10 +127,11 @@ namespace Zhanguo.Game
             }
             c.Corner = Text(c.Box, "", 12 * k, bold);
             c.Corner.style.position = Position.Absolute;
-            c.Corner.style.right = 13 * k; c.Corner.style.top = 6 * k;
-            c.Corner.style.color = Color.white;
-            c.Corner.style.unityTextOutlineColor = Lacquer;
-            c.Corner.style.unityTextOutlineWidth = .6f;
+            c.Corner.style.right = 5 * k; c.Corner.style.top = 13 * k;
+            c.Corner.style.color = Gilt;
+            c.Corner.style.backgroundColor = Kit.Hex(0x17100e, .86f);
+            Pad(c.Corner, 0, 3 * k);
+            c.Corner.style.unityTextAlign = TextAnchor.MiddleCenter;
             c.Choose(false);
             return c;
         }

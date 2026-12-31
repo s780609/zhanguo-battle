@@ -319,7 +319,11 @@ namespace Zhanguo.Game
                 k.Foot.style.color = Gilt;
                 k.Bars(0, 0);
                 k.Corner.text = have > 0 ? $"×{have}" : "";
-                Enable(k.Box, n < Army.MaxUnits && Army.CostOf(t) <= left);
+                Visible(k.Corner, have > 0);
+                bool can = n < Army.MaxUnits && Army.CostOf(t) <= left;      // 錢不夠或滿了：變暗，但還看得清楚是什麼兵
+                k.Box.SetEnabled(can);
+                k.Box.style.opacity = can ? 1 : .72f;
+                if (!can) k.Foot.style.color = Kit.Hex(0xff9a7a);
                 k.Box.clicked += () => Change(t, 1);
                 k.Box.RegisterCallback<PointerEnterEvent>(_ => { k.Choose(true, false); Tell(t); });
                 k.Box.RegisterCallback<PointerLeaveEvent>(_ => k.Choose(false));
@@ -338,6 +342,7 @@ namespace Zhanguo.Game
                 Card k = MakeCard(own, c.A, type, name, 66);
                 k.Box.style.marginLeft = k.Box.style.marginRight = 2;
                 k.Foot.text = foot;
+                Visible(k.Corner, false);
                 k.Bars(0, 0);
                 return k;
             }

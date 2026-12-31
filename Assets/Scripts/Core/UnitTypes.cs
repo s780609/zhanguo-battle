@@ -70,8 +70,38 @@ namespace Zhanguo.Core
             return k < walk ? Math.Max(least, k) : Math.Min(1.05, walk + (k - walk) / .4 * .5);
         }
 
+        /// <summary>馬的步伐：.35 以下是走步，.55 起是小跑，.95 起是奔跑，中間漸變。照實際的速度換，不管這種馬能跑多快。</summary>
+        public static double HorseGait(double v)
+        {
+            double[] at = { 0, 1.9, 2.4, 4.8, 5.8, 9 }, to = { 0, .35, .55, .65, .95, 1.05 };
+            for (int i = 1; i < at.Length; i++) if (v < at[i]) return to[i - 1] + (to[i] - to[i - 1]) * (v - at[i - 1]) / (at[i] - at[i - 1]);
+            return 1.05;
+        }
+
+        /// <summary>步伐裡小跑和奔跑各佔多少。</summary>
+        public static (double Trot, double Run) Blend(double gait)
+        {
+            double Ease(double a, double b) { double t = Math.Max(0, Math.Min(1, (gait - a) / (b - a))); return t * t * (3 - 2 * t); }
+            return (Ease(.35, .55), Ease(.65, .95));
+        }
+
+        /// <summary>一步裡蹄子著地佔幾分之幾，和著地時前後各掃多遠（模型的公尺）。</summary>
+        public static (double Duty, double Half) Stance(double gait)
+        {
+            (double trot, double run) = Blend(gait);
+            double duty = .62 + (.42 - .62) * trot, half = .33 * (.45 + .55 * Math.Min(1, gait / .35)) + .05 * trot;
+            return (duty + (.23 - duty) * run, half + (.4 - half) * run);
+        }
+
+        /// <summary>馬每走一公尺的相位：著地時蹄子往後掃的速度正好等於前進的速度，才不會在地上滑。1.12 是人馬放大的倍數。</summary>
+        private static double Hoofbeat(double gait)
+        {
+            (double duty, double half) = Stance(gait);
+            return Math.PI * duty / (half * 1.12);
+        }
+
         /// <summary>每走一公尺，腳步相位前進多少。步子小就踏得密，腳才踩得住地。</summary>
-        public static double Beat(double v, UnitType t) => t.Cav ? 1.5 : v > t.Speed * .68 ? 2.6 : 1.7 / Math.Max(.24, Gait(v, t.Speed));
+        public static double Beat(double v, UnitType t) => t.Cav ? Hoofbeat(HorseGait(v)) : v > t.Speed * .68 ? 2.6 : 1.7 / Math.Max(.24, Gait(v, t.Speed));
     }
 
     /// <summary>

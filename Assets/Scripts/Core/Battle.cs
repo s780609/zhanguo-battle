@@ -384,7 +384,7 @@ namespace Zhanguo.Core
                 m.V += (v - m.V) * .2;
                 // 腳步相位：走路步子小、踏得密；倒退時倒著算
                 double ahead = (m.X - m.Px) * M.Cos(m.A) + (m.Z - m.Pz) * M.Sin(m.A);
-                m.Walk += (ahead < 0 ? -v : v) * Dt * Pace.Beat(m.V, m.U.T);
+                m.Walk += (ahead < 0 ? -v : v) * Dt * Pace.Beat(m.V, m.U.T) / (m.Lead && m.U.T.Cav ? 1.12 : 1);      // 主將的馬大一號，步子也大
                 if (v > .1) { double way = M.AngDiff(M.Atan2(m.Z - m.Pz, m.X - m.Px) - m.A); m.Way = Math.Abs(way) > Math.PI / 2 ? way - Math.Sign(way) * Math.PI : way; }
                 if (m.Hp <= 0 || m.Gone) { RemoveMan(m); changed = true; }
             }
