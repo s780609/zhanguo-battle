@@ -10,7 +10,7 @@ namespace Zhanguo.Art
     /// </summary>
     public static class Scenery
     {
-        public const int Pines = 3, Leaves = 3, Rocks = 4, Bushes = 2, Grasses = 2;
+        public const int Pines = 3, Leaves = 3, Rocks = 4, Bushes = 2, Grasses = 2, Crags = 3;
 
         /// <summary>拿來堆三角形的工具。</summary>
         private sealed class Sculpt
@@ -257,7 +257,20 @@ namespace Zhanguo.Art
             return s.M;
         }
 
-        private static void Boulder(Sculpt s, V3 at, V3 size, bool far)
+        /// <summary>山壁上露出來的岩層：幾塊扁石一層一層往上疊、往後退。0 寬、1 高、2 斜。</summary>
+        public static MeshData Crag(int v, bool far = false)
+        {
+            var s = new Sculpt(v + 91);
+            double w = v == 1 ? .75 : 1.1, lean = v == 2 ? .5 : .12;
+            Boulder(s, new V3(0, -.15, 0), new V3(2.7 * w, 1.05, 1.35), far, .55);
+            Boulder(s, new V3(-.35 + lean, .55, -.3), new V3(2.3 * w, v == 1 ? 1.75 : .95, 1.15), far, .55);
+            Boulder(s, new V3(.55 + lean, v == 1 ? 1.5 : 1.05, -.55), new V3(1.65 * w, v == 1 ? 1.3 : .8, .95), far, .55);
+            if (v != 1) Boulder(s, new V3(-2.1 * w, -.2, .35), new V3(.95, .75, .8), far, .7);
+            return s.M;
+        }
+
+        /// <summary>square 越小越方：1 是圓石，.55 是有稜有角的岩塊。</summary>
+        private static void Boulder(Sculpt s, V3 at, V3 size, bool far, double square = 1)
         {
             V3[] g = Fine(Shape.Ico(1).P);
             if (!far) g = Fine(g);
@@ -270,8 +283,10 @@ namespace Zhanguo.Art
             V3 Cut(V3 p)
             {
                 foreach ((V3 n, double d) in cuts) { double k = p.X * n.X + p.Y * n.Y + p.Z * n.Z - d; if (k > 0) p = p - n * k; }
-                return at + new V3(p.X * size.X, Math.Max(-.35, p.Y * size.Y), p.Z * size.Z);
+                if (square < 1) p = new V3(Bulge(p.X), Bulge(p.Y), Bulge(p.Z));
+                return at + new V3(p.X * size.X, Math.Max(-.35 - Math.Max(0, at.Y), p.Y * (p.Y < 0 && at.Y > 0 ? Math.Max(size.Y, at.Y + .8) : size.Y)), p.Z * size.Z);
             }
+            double Bulge(double x) => Math.Sign(x) * Math.Pow(Math.Abs(x), square);
             Rgb stone = new Rgb(0x8b857c) * s.Any(.93, 1.07), moss = new Rgb(0x7f8a5c);
             for (int i = 0; i < g.Length; i += 3)
             {

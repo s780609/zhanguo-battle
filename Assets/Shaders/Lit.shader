@@ -1,4 +1,4 @@
-// 地面、樹石、旗桿。_Up 為 1 時法線一律朝上（草叢用，受光才會和地面一致）。
+// 樹石、旗桿、營寨。_Up 為 1 時法線一律朝上（草叢用，受光才會和地面一致）。
 Shader "Zhanguo/Lit"
 {
     Properties
@@ -48,8 +48,9 @@ Shader "Zhanguo/Lit"
                 o.pos = UnityObjectToClipPos(v.vertex);
                 float3 n = normalize(lerp(UnityObjectToWorldNormal(v.normal), float3(0, 1, 0), _Up));
                 o.color = v.color.rgb;
-                o.ambient = ZgAmbient(n, mul(unity_ObjectToWorld, v.vertex).xyz);
-                o.sun = float4(ZgSunLight(n), ZgFogAt(o.pos));
+                float3 world = mul(unity_ObjectToWorld, v.vertex).xyz;
+                o.ambient = ZgAmbient(n, world);
+                o.sun = float4(ZgSunLight(n) * ZgCloud(world), ZgFogAt(o.pos));
                 TRANSFER_SHADOW(o)
                 return o;
             }

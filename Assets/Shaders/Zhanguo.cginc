@@ -13,6 +13,7 @@ float4 _ZgFogRange;     // x 起點、y 終點
 float4 _ZgFire;         // 火把位置，w 是亮度
 float4 _ZgFireColor;
 float _ZgTime;
+float _ZgRich;          // 1 是高畫質
 
 float3 ZgAmbient(float3 n, float3 world)
 {
@@ -31,6 +32,36 @@ float3 ZgSunLight(float3 n)
 float ZgFogAt(float4 clip)
 {
     return smoothstep(_ZgFogRange.x, _ZgFogRange.y, clip.w);
+}
+
+// 平滑的雜訊，0 到 1
+float ZgHash(float2 p)
+{
+    float3 q = frac(float3(p.xyx) * .1031);
+    q += dot(q, q.yzx + 33.33);
+    return frac((q.x + q.y) * q.z);
+}
+
+float ZgNoise(float2 p)
+{
+    float2 i = floor(p), f = frac(p);
+    f = f * f * (3 - 2 * f);
+    return lerp(lerp(ZgHash(i), ZgHash(i + float2(1, 0)), f.x), lerp(ZgHash(i + float2(0, 1)), ZgHash(i + float2(1, 1)), f.x), f.y);
+}
+
+// 散落的圓點（草叢、石子），每格最多一顆，大小、位置隨機；中心 1、邊緣 0
+float ZgDots(float2 p, float many)
+{
+    float2 i = floor(p), at = .5 + (float2(ZgHash(i + 3.7), ZgHash(i + 19.1)) - .5) * .5;
+    float r = .16 + .3 * ZgHash(i + 41.3), k = ZgHash(i + 71.9);
+    return (1 - smoothstep(r * .35, r, length(p - i - at))) * step(k, many);
+}
+
+// 雲影：一大片一大片慢慢飄過戰場，乘在陽光上。地面、草木、士兵用同一個，影子才對得上
+float ZgCloud(float3 world)
+{
+    float2 p = world.xz * .0125 + float2(-_ZgTime * .018, _ZgTime * .007);
+    return 1 - .36 * smoothstep(.5, .72, ZgNoise(p) * .72 + ZgNoise(p * 2.7 + 5) * .28);
 }
 
 // 風：一陣一陣掃過戰場，still 是頂點顏色的 a，1 不動

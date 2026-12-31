@@ -1,4 +1,4 @@
-// 不受光的東西：天空、遠山、界線、車轍、河面、腳下圓斑與選取圈、箭、火光。差別都在材質參數，見 ProjectSetup.cs。
+// 不受光的東西：天空、遠山、界線、車轍、腳下圓斑與選取圈、箭、火光。差別都在材質參數，見 ProjectSetup.cs。
 Shader "Zhanguo/Plain"
 {
     Properties
@@ -9,7 +9,6 @@ Shader "Zhanguo/Plain"
         _ZWrite ("寫入深度", Float) = 1
         _Offset ("往鏡頭拉近", Float) = 0
         _Fogged ("受霧影響", Float) = 1
-        _Wave ("水面起伏", Float) = 0
         _Alpha ("不透明度", Float) = 1
         _Shape ("0 整片、1 圓或環、2 火光、3 塵土", Float) = 0
     }
@@ -30,7 +29,7 @@ Shader "Zhanguo/Plain"
             #pragma fragment frag
             #include "Zhanguo.cginc"
 
-            float _Fogged, _Wave, _Alpha, _Shape;
+            float _Fogged, _Alpha, _Shape;
 
             struct appdata
             {
@@ -49,8 +48,6 @@ Shader "Zhanguo/Plain"
             v2f vert(appdata v)
             {
                 v2f o;
-                float x = v.vertex.x, z = -v.vertex.z;
-                v.vertex.y += _Wave * (sin(x * .3 + _ZgTime * 1.2) * .05 + sin(z * .7 + x * .11 + _ZgTime * .8) * .04);
                 o.pos = UnityObjectToClipPos(v.vertex);
                 o.color = v.color;
                 o.uv = float4(v.texcoord.xyz, _Fogged * ZgFogAt(o.pos));

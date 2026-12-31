@@ -57,8 +57,9 @@ Shader "Zhanguo/Soldier"
                 o.pos = UnityObjectToClipPos(v.vertex);
                 float3 n = UnityObjectToWorldNormal(v.normal);
                 o.color = v.color.rgb;
-                o.ambient = ZgAmbient(n, mul(unity_ObjectToWorld, v.vertex).xyz);
-                o.sun = float4(ZgSunLight(n), ZgFogAt(o.pos));
+                float3 world = mul(unity_ObjectToWorld, v.vertex).xyz;
+                o.ambient = ZgAmbient(n, world);
+                o.sun = float4(ZgSunLight(n) * ZgCloud(world), ZgFogAt(o.pos));
                 TRANSFER_SHADOW(o)
                 return o;
             }

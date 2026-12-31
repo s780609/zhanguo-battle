@@ -37,7 +37,7 @@ namespace Zhanguo.EditorTools
     {
         private const string ScenePath = "Assets/Scenes/Main.unity", Generated = "Assets/Resources/Generated";
         /// <summary>產生的東西有變就加一，開專案時才會重做，不會留著舊材質。</summary>
-        private const int Edition = 6;
+        private const int Edition = 7;
         private const string Stamp = Generated + "/edition.txt";
         private const string DefaultOutputPath = "build/StandaloneWindows64/ZhanguoBattle.exe";
 
@@ -70,9 +70,8 @@ namespace Zhanguo.EditorTools
             Plain("Line", one, zero, 2001, offset: -3);
             Plain("Bolt", one, zero, 2002, cull: CullMode.Off);
             Plain("Ruts", src, rest, 2900, write: false, offset: -2).SetFloat("_Alpha", .17f);
-            Material water = Plain("Water", src, rest, 2910, write: false);
-            water.SetFloat("_Alpha", .78f);
-            water.SetFloat("_Wave", 1);
+            Material("Ground", "Zhanguo/Ground");
+            Material("Water", "Zhanguo/Water").renderQueue = 2910;
             Plain("Mark", src, rest, 2920, write: false, offset: -3, cull: CullMode.Off).SetFloat("_Shape", 1);
             Plain("Glow", one, one, 3100, write: false, fog: false, cull: CullMode.Off).SetFloat("_Shape", 2);
             Plain("Dust", src, rest, 3000, write: false, cull: CullMode.Off).SetFloat("_Shape", 3);

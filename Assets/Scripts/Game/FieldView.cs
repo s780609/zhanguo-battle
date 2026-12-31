@@ -18,7 +18,7 @@ namespace Zhanguo.Game
 
         private readonly Transform root;
         private readonly Light sun;
-        private readonly Material lit = Kit.Load("Lit"), grass = Kit.Load("Grass"), sky = Kit.Load("Sky"), far = Kit.Load("Far"), floor = Kit.Load("Floor"), line = Kit.Load("Line"), ruts = Kit.Load("Ruts"), water = Kit.Load("Water"), cloth = Kit.Load("Cloth");
+        private readonly Material lit = Kit.Load("Lit"), ground = Kit.Load("Ground"), grass = Kit.Load("Grass"), sky = Kit.Load("Sky"), far = Kit.Load("Far"), floor = Kit.Load("Floor"), line = Kit.Load("Line"), ruts = Kit.Load("Ruts"), water = Kit.Load("Water"), cloth = Kit.Load("Cloth");
         private const float Fine = 95, Blades = 170;      // 樹石多近換成精細的、草多遠就不畫
 
         private sealed class Patch { public Vector2 At; public GameObject Near, Far; public bool Grass, Lush; }
@@ -27,7 +27,7 @@ namespace Zhanguo.Game
         private bool best = true;
         private readonly List<Object> owned = new List<Object>();
         private GameObject field;
-        private Transform dome;
+        private Transform dome, clouds;
         private Vector3 fire;
 
         public FieldView(Transform parent)
@@ -51,10 +51,12 @@ namespace Zhanguo.Game
             field = new GameObject("Field " + map.Id);
             field.transform.SetParent(root, false);
             Transform t = field.transform;
-            Kit.Show(t, "Land", Own(Kit.Still(art.Land)), lit);
+            Kit.Show(t, "Land", Own(Kit.Still(art.Land)), ground);
             Kit.Show(t, "Border", Own(Kit.Still(art.Border)), line);
             Kit.Show(t, "Ruts", Own(Kit.Still(art.Ruts)), ruts);
             Kit.Show(t, "Props", Own(Kit.Still(MeshData.Merge(art.Props))), lit, true);
+            Kit.Show(t, "Landmarks", Own(Kit.Still(art.Marks)), lit, true);
+            clouds = Kit.Show(t, "Clouds", Own(Kit.Still(art.Clouds)), far).transform;
             Kit.Show(t, "Hills", Own(Kit.Still(art.Hills)), far);
             if (art.Water != null) Kit.Show(t, "Water", Own(Kit.Still(art.Water)), water);
             dome = Kit.Show(t, "Sky", Own(Kit.Still(art.Sky)), sky).transform;
@@ -174,16 +176,18 @@ namespace Zhanguo.Game
         /// <summary>火苗的位置。</summary>
         public Vector3 Flame => fire + new Vector3(0, 1.6f, 1);
 
-        /// <summary>高：即時陰影、草全長；低：沒有陰影、草剩四分之一。</summary>
+        /// <summary>高：即時陰影、草全長；低：沒有陰影、草剩四分之一、地面沒有細紋。</summary>
         public void SetQuality(bool high)
         {
             sun.shadows = high ? LightShadows.Soft : LightShadows.None;
             best = high;
+            Shader.SetGlobalFloat("_ZgRich", high ? 1 : 0);
         }
 
         public void Follow(Vector3 eye, float distance)
         {
             if (dome != null) dome.position = eye;
+            if (clouds != null) clouds.rotation = Quaternion.Euler(0, Time.time * .12f, 0);
             QualitySettings.shadowDistance = Mathf.Clamp(distance * 2.2f, 60, 260);      // 只罩住鏡頭附近，拉近時影子才夠細
             foreach (Patch p in patches)
             {
