@@ -79,6 +79,9 @@ namespace Zhanguo.Core
         /// <summary>要打的敵隊前面被自己人佔了，在後面當後備。Stay 是還要維持幾秒，免得一格一格切換。</summary>
         public bool Queued => Stay > 0;
         public double Stay;
+        /// <summary>連續等了幾秒，和等不到位置、先不考慮的那一隊（到 ShutTill 為止）。</summary>
+        internal double Waited, ShutTill;
+        internal Unit Shut;
         /// <summary>正繞去敵隊的哪一側：1 或 -1 是敵隊的右手邊、左手邊，0 沒有在繞。</summary>
         public int Round;
         /// <summary>上一次正面碰到敵人是什麼時候。</summary>
