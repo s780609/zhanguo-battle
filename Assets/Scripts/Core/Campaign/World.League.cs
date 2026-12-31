@@ -114,24 +114,25 @@ namespace Zhanguo.Core.Campaign
         private void Found(string by, List<string> with)
         {
             Union = new League { Target = Feared, Since = Season };
-            Enlist(by);
-            foreach (string r in with) Enlist(r);
-            Mark($"{string.Join("、", Union.Members.Select(Lords.Name))}合縱，聯手對付{Lords.Name(Feared)}");
+            int ended = with.Prepend(by).Sum(r => Enlist(r).Count);
+            Mark($"{string.Join("、", Union.Members.Select(Lords.Name))}合縱，聯手對付{Lords.Name(Feared)}{(ended == 0 ? "" : "，彼此停戰")}");
         }
 
-        /// <summary>加入合縱：和裡面的國家本來在打的仗都停下來。</summary>
-        private void Enlist(string realm)
+        /// <summary>加入合縱：和裡面的國家本來在打的仗都停下來。回傳停了哪幾國的。</summary>
+        private List<string> Enlist(string realm)
         {
-            foreach (string m in Union.Members) if (AtWar(m, realm)) Peace(m, realm, true);
+            List<string> foes = Union.Members.Where(m => AtWar(m, realm)).ToList();
+            foreach (string m in foes) Peace(m, realm, true);
             Union.Members.Add(realm);
+            return foes;
         }
 
         /// <summary>談成了加入合縱：已經有合縱就加進去，還沒有就和對方一起發起。</summary>
         private void JoinWith(string realm, string with)
         {
             if (Union == null) { Found(with, Eager(with).Append(realm).Distinct().ToList()); return; }
-            Enlist(realm);
-            Tell($"{Lords.Name(realm)}加入合縱，對付{Lords.Name(Union.Target)}");
+            List<string> foes = Enlist(realm);
+            Tell($"{Lords.Name(realm)}加入合縱，對付{Lords.Name(Union.Target)}{(foes.Count == 0 ? "" : $"，和{string.Join("、", foes.Select(Lords.Name))}停戰")}");
         }
 
         /// <summary>自己退出合縱：失信，而且八季內不能再加入。</summary>

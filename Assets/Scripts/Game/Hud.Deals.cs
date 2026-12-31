@@ -30,7 +30,10 @@ namespace Zhanguo.Game
                 case Good.Hostage: return $"{t.Who}去當質子，{World.Term} 季後回來";
                 case Good.War: return $"向{Lords.Name(t.Who)}宣戰";
                 case Good.Quit: return "退出合縱" + (by == Me ? "，信用少 15" : "");
-                case Good.Join: return $"加入合縱，對付{Lords.Name(Era.Union?.Target ?? Era.Feared)}" + (Era.Union == null ? "" : $"。已經有{Names(Era.Union.Members)}");
+                case Good.Join:
+                    string giant = Era.Union?.Target ?? Era.Feared;
+                    string[] ends = (Era.Union?.Members ?? Era.Eager(to).Append(to)).Where(m => m != by && Era.AtWar(by, m)).Distinct().ToArray();
+                    return "加入合縱" + (giant == null ? "" : $"，對付{Lords.Name(giant)}") + (Era.Union == null ? "" : $"。已經有{Us(Era.Union.Members)}") + (ends.Length == 0 ? "" : $"。和{Us(ends)}的仗會停下來");
                 default: return $"{World.Treaties[(int)World.TreatyOf(t.Kind)]}。{Meaning(World.TreatyOf(t.Kind), by == Me ? to : by)}";
             }
         }
@@ -51,6 +54,7 @@ namespace Zhanguo.Game
             Group("他們給我們", d.In(Me), other);
             Group("他們要我們", d.Out(Me), Me);
             if (d.Has(Good.Truce)) Para(b, "停戰後，在對方地界的軍隊要在三季內走回來。", 14, 0).style.opacity = .8f;
+            else if (d.Has(Good.Town)) Para(b, $"割讓以後，兩國 {World.Armistice} 季之內互不宣戰。", 14, 0).style.opacity = .8f;
         }
 
         /* ---- 擬一份提議 ---- */
@@ -71,11 +75,11 @@ namespace Zhanguo.Game
         /// <summary>照正在擬的那一份重畫。</summary>
         private void Haggle()
         {
-            string id = draft.To, name = Lords.Name(id), no = Era.Bars(draft);
-            List<(string What, int Points)> mind = no == null ? Regent.Weigh(Era, draft, id) : new List<(string, int)>();
-            int sum = mind.Sum(x => x.Points);
+            string id = draft.To, name = Lords.Name(id);
+            List<(string What, int Points)> mind = Era.Bars(draft) == null ? Regent.Weigh(Era, draft, id) : new List<(string, int)>();
+            (bool yes, string answer, Deal even) = Regent.Reply(Era, draft);
             VisualElement b = Form($"和{name}談判", 1020, ("提出", Offer), ("返回", () => ShowCourts(id)));
-            Enable((Button)sheetBox[sheetBox.childCount - 1][0], MyTurn && no == null && sum >= 0);
+            Enable((Button)sheetBox[sheetBox.childCount - 1][0], MyTurn && yes);
             VisualElement three = Row(b);
             VisualElement Column(string title, float wide)
             {
@@ -101,11 +105,9 @@ namespace Zhanguo.Game
                 Label l = Text(left, $"{what} {(points <= Regent.Never ? Alarm("不可能") : points < 0 ? Alarm(Signed(points)) : Signed(points))}", 15, plain);
                 l.style.marginRight = 20; l.style.marginBottom = 4;
             }
-            bool gift = no == null && draft.Both.Count == 0 && draft.Take.Count == 0 && draft.Give.All(t => t.Kind <= Good.Grain), never = mind.Any(x => x.Points <= Regent.Never);
-            Label say = Para(right, no != null ? Alarm(no) : gift ? "他們會收下" : never ? Alarm("怎麼補都不會答應") : sum < 0 ? $"還差 {Alarm($"{-sum:N0}")} 金" : sum == 0 ? "剛好肯" : $"願意，還多 {sum:N0} 金", 18, 4);
-            say.style.unityTextAlign = TextAnchor.MiddleCenter;
-            if (no == null && !gift && !never) Mini(right, "把金補到剛好", MyTurn && sum != 0, () => { if (Regent.Square(Era, draft) is Deal x) { draft = x; Haggle(); } else RealmSay("我們的金全拿出來也不夠。"); });
-            else if (gift) Para(right, $"只給不要就是送禮。每 20 金讓他們的態度多 1，一季最多多 {World.Warmest}。", 14, 0).style.opacity = .8f;
+            Para(right, yes ? answer : Alarm(answer), 18, 4).style.unityTextAlign = TextAnchor.MiddleCenter;
+            if (yes && draft.Both.Count == 0 && draft.Take.Count == 0 && draft.Give.All(t => t.Kind <= Good.Grain)) Para(right, $"只給不要就是送禮。每 20 金讓他們的態度多 1，一季最多多 {World.Warmest}。", 14, 0).style.opacity = .8f;
+            else if (even != null || yes) Mini(right, "把金補到剛好", MyTurn && even != null, () => { draft = even; Haggle(); });
         }
 
         private void Offer()
@@ -137,6 +139,7 @@ namespace Zhanguo.Game
                 l.style.whiteSpace = WhiteSpace.Normal;
                 l.style.opacity = no == null ? 1 : .6f;
             }
+            if (draft.Has(Good.Town) && !draft.Has(Good.Truce)) Para(c, $"有城換主人，兩國 {World.Armistice} 季之內互不宣戰。", 14, 0);
         }
 
         /// <summary>一方給出去的：金、糧、城、質子、出兵、稱臣、合縱。</summary>

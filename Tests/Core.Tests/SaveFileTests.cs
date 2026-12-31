@@ -136,6 +136,21 @@ namespace Zhanguo.Tests
             string text = SaveFile.Write(w);
             Assert.That(text, Does.StartWith("ZHANGUO 5\n"));
             Assert.That(SaveFile.Write(SaveFile.Read(text, out _)), Is.EqualTo(text));
+            Lawful(w); PlaysOn(w);
+        }
+
+        /// <summary>有變法以前的存檔：七國都補上開局就推行過的法令。</summary>
+        private static void Lawful(World w) => Assert.That(w.Realms.Where(r => !r.Minor && !r.Dead).Select(r => (r.Id, r.Done)), Is.EqualTo(w.Realms.Where(r => !r.Minor && !r.Dead).Select(r => (r.Id, Laws.Start(r.Id)))), "本來就推行過的法令");
+
+        /// <summary>舊存檔讀進來還能接著玩：玩家自己先玩兩年，再全部交給電腦玩十年。</summary>
+        private static void PlaysOn(World w)
+        {
+            for (int until = w.Season + 8; w.Season < until && w.End == Ending.None;)
+            {
+                while (w.Next() is Clash mine) w.Settle(mine, Odds.Roll(mine, w.Luck));      // 玩家的仗也自動結算
+                if (w.PlayerTurn) w.EndTurn();
+                while (Regent.Step(w)) { }
+            }
             w.Player = "";
             for (int until = w.Season + 40; w.Season < until && w.End == Ending.None;) Regent.Step(w);
         }
@@ -156,8 +171,7 @@ namespace Zhanguo.Tests
             Assert.That(w.AgeOf(w.Who("龐涓")), Is.EqualTo(51)); Assert.That(w.Hosts.Select(h => h.Supply), Is.All.EqualTo(100));
             string text = SaveFile.Write(w);
             Assert.That(text, Does.StartWith("ZHANGUO 5\n")); Assert.That(SaveFile.Write(SaveFile.Read(text, out _)), Is.EqualTo(text));
-            w.Player = "";
-            for (int until = w.Season + 40; w.Season < until && w.End == Ending.None;) Regent.Step(w);
+            Lawful(w); PlaysOn(w);
         }
 
         /// <summary>第三階段的規則玩了 39 季存下來的檔：韓國派人來求和，兩支趙軍正在圍城，白圭被韓國關著。</summary>
@@ -175,8 +189,7 @@ namespace Zhanguo.Tests
             Deal offer = w.Asks.Single(); Assert.That((offer.From, offer.To, offer.Both.Single().Kind), Is.EqualTo(("han", "qin", Good.Truce))); Assert.That(w.Bars(offer), Is.Null);
             string text = SaveFile.Write(w);
             Assert.That(text, Does.StartWith("ZHANGUO 5\n")); Assert.That(SaveFile.Write(SaveFile.Read(text, out _)), Is.EqualTo(text));
-            w.Player = "";
-            for (int until = w.Season + 40; w.Season < until && w.End == Ending.None;) Regent.Step(w);
+            Lawful(w); PlaysOn(w);
         }
 
         /// <summary>第四階段的規則玩了 75 季存下來的檔：魏已經亡國，秦燕楚合縱對付齊，韓趙稱臣，兩國的求援還沒答。</summary>
@@ -193,8 +206,7 @@ namespace Zhanguo.Tests
             Hero best = w.HeroesOf("zhao").OrderByDescending(h => h.Merit).First(); Assert.That(best.Merit, Is.GreaterThan(0)); Assert.That((w.Star, w.StarMerit, w.Won, w.Took), Is.EqualTo((best.Name, best.Merit, 0, 0)));
             string text = SaveFile.Write(w);
             Assert.That(text, Does.StartWith("ZHANGUO 5\n")); Assert.That(SaveFile.Write(SaveFile.Read(text, out _)), Is.EqualTo(text));
-            w.Player = "";
-            for (int until = w.Season + 40; w.Season < until && w.End == Ending.None;) Regent.Step(w);
+            PlaysOn(w);
         }
 
         /// <summary>手改出來的：陳沒有資源地卻在蓋、在排，或格子塞了四種。打開那座城的面板會出錯，所以不能讀進來。</summary>

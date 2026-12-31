@@ -152,6 +152,48 @@ namespace Zhanguo.Tests
             w = Afraid("chu"); w.Rally("wei"); Assert.That(w.InUnion("chu"), Is.False); w.Declare("wei", "chu"); ask = World.Invite("wei", "chu"); Assert.That(w.Bars(ask), Is.Null, "加入就停戰"); w.Propose(ask); w.Answer(ask, true); Assert.That((w.InUnion("chu"), w.AtWar("wei", "chu")), Is.EqualTo((true, false)));
         }
 
+        [Test]
+        public void Hating_the_giant_is_reason_enough_to_join_but_nobody_pays_to_get_in()
+        {
+            World w = Afraid(); w.Of("han").Gold = 5000; w.Nudge("han", "qin", -200); Deal ask = World.Invite("wei", "han");
+            Assert.That(Regent.Balance(w, ask, "han"), Is.Zero); Assert.That(Regent.Square(w, ask).Take.Single().Kind, Is.EqualTo(Good.Join)); ask.Take.Add(T(Good.Gold, 50)); Assert.That(w.Propose(ask), Is.Not.Null, "他自己也想加入，但是不會倒貼錢");
+        }
+
+        [Test]
+        public void An_alliance_agreed_together_with_joining_is_signed_even_in_the_middle_of_a_war()
+        {
+            World w = Afraid("chu"); w.Of("chu").Gold = 3000; w.Declare("chu", "wei"); w.EndSeason(); w.Pending.Clear();
+            Deal d = Regent.Square(w, D("chu", "wei", L(T(Good.Ally)), null, L(T(Good.Join)))); Assert.That(d, Is.Not.Null); Assert.That(w.Propose(d), Is.Null);
+            Assert.That((w.AtWar("chu", "wei"), w.Leagued("chu", "wei"), w.Between("chu", "wei").Signed[(int)Treaty.Ally]), Is.EqualTo((false, true, true)), "付了錢的同盟不能悄悄不見");
+        }
+
+        [Test]
+        public void Both_sides_writing_down_the_same_league_do_not_join_it_twice()
+        {
+            // 一起發起，兩邊都寫「加入合縱」：同一國記兩次的合縱，存了檔就讀不回來
+            World w = Afraid("chu"); Deal both = D("chu", "wei", null, L(T(Good.Join)), L(T(Good.Join))); Assert.That(w.Bars(both), Does.Contain("一邊")); Assert.That(w.Seal(both), Is.Not.Null); Assert.That(w.Union, Is.Null);
+            Assert.That(w.Seal(D("chu", "wei", null, L(T(Good.Join)))), Is.Null); Assert.That(w.Union.Members, Is.Unique); Assert.That(SaveFile.Read(SaveFile.Write(w), out _), Is.Not.Null);
+            // 剛要聯手，就不能同時約好去打別人；打獨大的那一國可以
+            w = Afraid("chu"); Assert.That(w.Bars(D("chu", "wei", null, L(T(Good.Join), T(Good.War, 0, "zhao")))), Does.Contain("合縱")); Assert.That(w.Bars(D("chu", "wei", null, L(T(Good.Join), T(Good.War, 0, "qin")))), Is.Null);
+        }
+
+        [Test]
+        public void An_offer_that_no_longer_makes_sense_is_dropped_when_the_season_turns()
+        {
+            World w = Afraid("chu"); Deal ask = World.Invite("wei", "chu"), trade = D("han", "chu", L(T(Good.Trade))); Assert.That(w.Propose(ask), Is.Null); Assert.That(w.Propose(trade), Is.Null); Assert.That(w.Asks.Count, Is.EqualTo(2));
+            foreach (Host h in w.HostsOf("qin")) h.Troops.Clear(); w.EndSeason(); w.Pending.Clear();
+            Assert.That(w.Feared, Is.Null); Assert.That(w.Asks, Is.EqualTo(new[] { trade }), "已經沒有誰獨大，也就不必合縱了；別的提議還在");
+        }
+
+        [Test]
+        public void The_news_say_which_wars_a_league_puts_an_end_to()
+        {
+            World w = Afraid("yan"); w.Of("han").Away = 1; w.Declare("chu", "wei"); w.Declare("han", "wei"); w.EndSeason(); w.Pending.Clear(); foreach (string r in States.Order) if (r != "qin") w.Nudge(r, "qin", -100);
+            w.Of("han").Away = 9; Assert.That(w.Rally("wei"), Is.Null); Assert.That(w.News.Last().Text, Does.Contain("合縱").And.Contain("彼此停戰")); Assert.That(w.AtWar("wei", "han"));
+            w.Of("han").Away = 0; Assert.That(w.Seal(World.Invite("wei", "han")), Is.Null); Assert.That(w.News.Last().Text, Is.EqualTo("韓加入合縱，對付秦，和魏停戰"));
+            w = Afraid("yan"); w.Rally("wei"); Assert.That(w.News.Last().Text, Does.Not.Contain("停戰"));
+        }
+
         /* ---- 連橫 ---- */
 
         [Test]

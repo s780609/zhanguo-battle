@@ -123,7 +123,7 @@ namespace Zhanguo.Game
             bool mine = t.Realm == Me;
             VisualElement body = Head(t.Realm, t.Name, Lords.Name(t.Realm) + (Atlas.Places[t.Place].Kind == PlaceKind.Capital ? "　都城" : ""));
             Explain(Fact(body, "人口", $"{t.People:N0}／{Era.MostPeople(t):N0} 戶"), "人口", null, "每年春天長一次，民心越好長得越快。招兵和補員會用掉人口，農田讓城裡住得下更多人。");
-            if (mine) Explain(Fact(body, "民心", Heart(t)), "民心會走向", () => Lines(Era.Causes(t), null).Append(("合計", $"{Era.Goal(t)}")), "每季慢慢往那個數字走。低於 30 會鬧盜賊；低於 20，又沒有軍隊守著，就會叛變。");
+            if (mine) Explain(Fact(body, "民心", Heart(t)), "民心會走向", () => Lines(Era.Causes(t), null).Append(("合計", $"{Era.Goal(t)}")), $"每季慢慢往那個數字走。{(Era.Of(Me).Has(Laws.Bail) ? "有連坐法，不會鬧盜賊" : $"低於 {World.Unrest} 會鬧盜賊")}；低於 {World.Breaking(Era.Of(Me))}，又沒有軍隊守著，就會叛變。");
             if (mine)
             {
                 VisualElement r = Row(body);
@@ -192,7 +192,7 @@ namespace Zhanguo.Game
                     g.style.flexGrow = 1; g.style.opacity = .8f;
                     (int gold, int seasons) = Era.PriceOf(t, k.Kind);
                     Mini(r, no != null ? "不行" : $"{gold} 金　{seasons} 季", MyTurn && no == null && Affords(t, gold), () => { if (game.Did(Era.Build(t.Place, one.Kind))) { tile = one.Kind; RealmRefresh(); } });
-                    Explain(r, k.Name, null, k.Gives + "。" + (no == null ? "" : Alarm(no + "。")));
+                    Explain(r, k.Name, null, Gives(t, k.Kind) + (no == null ? "" : Alarm(no + "。")));
                 }
             }
         }
@@ -244,7 +244,7 @@ namespace Zhanguo.Game
             Explain(b, $"{NameOf(t, kind)}　{level} 級", null, Gives(t, kind));
         }
 
-        private static string Gives(Town t, int kind) => (kind == World.Site ? Works.Sites[World.SiteOf(t)].Gives : Works.Of(kind).Gives) + "。";
+        private string Gives(Town t, int kind) => (kind == World.Site ? Works.Sites[World.SiteOf(t)].Gives : World.Gives(Era.Of(t.Realm), kind)) + "。";
 
         /// <summary>點到的牌子：做什麼用、再上一級多少錢、取消、拆掉。</summary>
         private void About(VisualElement body, Town t, int kind)
@@ -349,7 +349,8 @@ namespace Zhanguo.Game
             Heading(right, "糧");
             int lack = Era.Lacks(Me);
             Para(right, $"倉裡 {r.Grain:N0}，最多放 {Era.Barn(Me):N0}。軍隊一季吃 {Era.EatOf(Me):N0}。" + (lack > 0 ? Alarm($"到秋收還差 {lack:N0}。") : "夠吃到秋收。"), 15, 4);
-            Para(right, "不夠時自動去買，2 金一糧；買不起，每支軍隊逃掉一成人。放不下的自動賣掉，兩糧換 1 金。", 15, 0);
+            (double buy, double sell) = World.Grains(r);
+            Para(right, $"不夠時自動去買，{buy} 金一糧；買不起，每支軍隊逃掉一成人。放不下的自動賣掉，{(sell < 1 ? "兩糧" : "一糧")}換 1 金。", 15, 0);
         }
 
         internal void ShowTowns()

@@ -29,6 +29,7 @@ namespace Zhanguo.Core.Campaign
             if (Season % 4 == 0) { Wither(); Desert(); Arrive(); Welcome(); }
             foreach (Host h in Hosts.ToArray()) Rest(h);
             Reign();
+            Asks.RemoveAll(d => Bars(d) != null);      // 提了以後情況變了，已經說不通的就不必再問玩家
             if (Season % 4 == 0) Chronicle();
         }
 

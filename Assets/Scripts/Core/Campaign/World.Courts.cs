@@ -24,6 +24,8 @@ namespace Zhanguo.Core.Campaign
         public const int Armistice = 8, Parting = 4;
         /// <summary>稱臣的每季交出城收入的百分之幾。</summary>
         public const int Tithe = 15;
+        /// <summary>盟國、臣國求援卻不出兵，信用少多少。</summary>
+        public const int Failing = 20;
 
         /// <summary>兩國的關係，沒有就建一個。</summary>
         private Pact Tie(string a, string b)
@@ -137,13 +139,14 @@ namespace Zhanguo.Core.Campaign
             return null;
         }
 
-        /// <summary>先打招呼再解除，不算背約，但是四季內不能宣戰。</summary>
+        /// <summary>先打招呼再解除，不算背約，但是四季內不能宣戰。兩國之間有求援的，仗照樣要打，不停戰。</summary>
         public string Revoke(string by, string to, Treaty t)
         {
             Pact p = Between(by, to);
             if (p == null || !p.Signed[(int)t]) return "沒有這個約";
             if (t == Treaty.Ally && Calls.Find(c => c.Who == by && c.For == to) is Call asked) { Forsake(asked); return null; }      // 人家正等著你出兵
-            p.Signed[(int)t] = false; p.TruceUntil = Math.Max(p.TruceUntil, Season + Parting);
+            p.Signed[(int)t] = false;
+            if (!Calls.Any(c => c.Who == by && c.Foe == to || c.Who == to && c.Foe == by)) p.TruceUntil = Math.Max(p.TruceUntil, Season + Parting);
             Nudge(to, by, -10);
             if (t == Treaty.Ally || by == Player || to == Player) Tell($"{Lords.Name(by)}解除了和{Lords.Name(to)}的{Treaties[(int)t]}");
             return null;
@@ -177,14 +180,16 @@ namespace Zhanguo.Core.Campaign
             return null;
         }
 
-        /// <summary>解除主從。宗主放手沒有代價；臣國自己脫離算背約，宗主可以馬上討伐。</summary>
+        /// <summary>解除主從。宗主放手不算背約，四季內不能宣戰，臣國正在挨打時放手就是見死不救；臣國自己脫離算背約，停戰也作廢，宗主可以馬上討伐。</summary>
         public string Unbind(string by, string other)
         {
             Pact p = Between(by, other);
             if (p == null || p.Vassal == null) return "不是宗主和臣國";
             bool leaves = p.Vassal == by;
+            if (!leaves && Calls.Find(c => c.Who == by && c.For == other) is Call asked) { Forsake(asked); return null; }
             p.Vassal = null;
-            if (leaves) { Shame(by, 40); Nudge(other, by, -40); } else Nudge(other, by, 10);
+            if (leaves) { p.TruceUntil = Math.Min(p.TruceUntil, Season); Shame(by, 40); Nudge(other, by, -40); }
+            else { p.TruceUntil = Math.Max(p.TruceUntil, Season + Parting); Nudge(other, by, 10); }
             Tell(leaves ? $"{Lords.Name(by)}不再向{Lords.Name(other)}稱臣" : $"{Lords.Name(by)}不再要{Lords.Name(other)}稱臣");
             return null;
         }
@@ -261,7 +266,7 @@ namespace Zhanguo.Core.Campaign
             if (!Shields(c.Who, c.For)) return;
             Pact p = Tie(c.Who, c.For);
             p.Signed[(int)Treaty.Ally] = false; p.Vassal = null;
-            Shame(c.Who, 20); Nudge(c.For, c.Who, -30);
+            Shame(c.Who, Failing); Nudge(c.For, c.Who, -30);
             Tell($"{Lords.Name(c.Who)}沒有出兵幫{Lords.Name(c.For)}，{Lords.Name(c.For)}和它絕交");
         }
 

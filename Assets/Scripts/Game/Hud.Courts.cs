@@ -33,6 +33,8 @@ namespace Zhanguo.Game
         }
 
         private static string Names(IEnumerable<string> realms) => string.Join("、", realms.Select(Lords.Name));
+        /// <summary>國名，自己寫「我們」。</summary>
+        private string Us(IEnumerable<string> realms) => string.Join("、", realms.Select(o => o == Me ? "我們" : Lords.Name(o)));
 
         private static string Mood(int n) => n <= -30 ? Alarm(Signed(n)) : n >= 30 ? Tint(Signed(n)) : Signed(n);
 
@@ -65,6 +67,7 @@ namespace Zhanguo.Game
         private void Overture(VisualElement row, string id)
         {
             if (!Era.AtWar(Me, id)) Mini(row, "宣戰", MyTurn, () => AskWar(id));
+            else if (!Era.Hostile(Me, id)) Mini(row, "下一季才能談停戰", false, () => { });
             else if (Era.Of(id).Minor) Mini(row, "提議停戰", MyTurn, () => { if (game.Did(Era.OfferTruce(Me, id))) { RealmSay($"{Lords.Name(id)}答應停戰，{World.Armistice} 季之內互不宣戰。"); if (Modal) ShowCourts(id); } });
             else Mini(row, "談停戰", MyTurn, () => ShowDeal(id));
         }
@@ -247,14 +250,18 @@ namespace Zhanguo.Game
             int lines = 0;
             if (p != null && Era.Season < p.TruceUntil) { Bond("停戰", $"還有 {p.TruceUntil - Era.Season} 季，期滿以前宣戰算毀約。"); lines++; }
             if (Era.Leagued(Me, id)) { Bond("合縱", $"聯手對付{Lords.Name(Era.Union.Target)}。"); lines++; }
-            if (p?.Vassal == id) { Twice(Bond("臣國", $"每季向我們交 {Era.Tribute(id)} 金。被攻打時我們要出兵。"), "放手" + id, "放手", "真的放手", () => Order(Era.Unbind(Me, id), $"{name}不用再向我們稱臣。"), Redraw); lines++; }
-            if (p?.Vassal == Me) { Twice(Bond("宗主", $"每季向他們交 {Era.Tribute(Me)} 金。我們被攻打時，他們要出兵。"), "脫離" + id, "脫離", "真的脫離，信用少 40", () => Order(Era.Unbind(Me, id), $"我們不再向{name}稱臣。"), Redraw); lines++; }
+            // 他們正等著我們出兵，這時候解約就是見死不救；要解約的正是該打的那一國，解了也還是可以馬上打
+            bool waiting = Era.Calls.Any(c => c.Who == Me && c.For == id), foe = Era.Calls.Any(c => c.Who == Me && c.Foe == id || c.Who == id && c.Foe == Me);
+            string late = Alarm($"他們正在等我們出兵，現在不管就是見死不救，信用少 {World.Failing}。"), after = foe ? "" : $"{World.Parting} 季內不能向他們宣戰。";
+            if (p?.Vassal == id) { Twice(Bond("臣國", $"每季向我們交 {Era.Tribute(id)} 金。被攻打時我們要出兵。{(waiting ? late : "")}"), "放手" + id, "放手", "真的放手", () => Order(Era.Unbind(Me, id), waiting ? $"我們沒有出兵，{name}不再向我們稱臣。" : $"{name}不用再向我們稱臣。{World.Parting} 季內不能向他們宣戰。"), Redraw); lines++; }
+            if (p?.Vassal == Me) { Twice(Bond("宗主", $"每季向他們交 {Era.Tribute(Me)} 金。我們被攻打時，他們要出兵。自己脫離的話，他們可以馬上來打。"), "脫離" + id, "脫離", "真的脫離，信用少 40", () => Order(Era.Unbind(Me, id), $"我們不再向{name}稱臣。"), Redraw); lines++; }
             foreach (Treaty t in new[] { Treaty.Ally, Treaty.Pass, Treaty.Trade })
             {
                 if (p == null || !p.Signed[(int)t]) continue;
                 Treaty one = t;
                 string what = World.Treaties[(int)t];
-                Twice(Bond(what, t == Treaty.Trade && Era.TradeOf(Me, id) == 0 ? "兩國不再接壤，現在沒有收入。" : Meaning(t, id)), what + id, "解除", "真的解除", () => Order(Era.Revoke(Me, id, one), $"解除了和{name}的{what}。{World.Parting} 季內不能向他們宣戰。"), Redraw);
+                bool fail = waiting && t == Treaty.Ally;
+                Twice(Bond(what, (t == Treaty.Trade && Era.TradeOf(Me, id) == 0 ? "兩國不再接壤，現在沒有收入。" : Meaning(t, id)) + (fail ? late : "")), what + id, "解除", "真的解除", () => Order(Era.Revoke(Me, id, one), fail ? $"我們沒有出兵，{name}和我們絕交。" : $"解除了和{name}的{what}。{after}"), Redraw);
                 lines++;
             }
             if (lines == 0) Para(body, r.Minor ? "沒有往來。小國不簽約，只有打和不打。" : "還沒有約。沒有借道，軍隊不能進對方的地界。", 15, 2);
@@ -267,7 +274,6 @@ namespace Zhanguo.Game
         private void Circle(VisualElement body, string id)
         {
             string[] foes = Era.Realms.Where(o => !o.Dead && Era.AtWar(id, o.Id)).Select(o => o.Id).ToArray(), allies = Era.Great.Where(o => o != id && Era.Between(id, o)?.Signed[(int)Treaty.Ally] == true).ToArray(), below = Era.VassalsOf(id).ToArray();
-            string Us(IEnumerable<string> who) => string.Join("、", who.Select(o => o == Me ? "我們" : Lords.Name(o)));
             if (foes.Length > 0) Fact(body, "交戰", Us(foes));
             if (allies.Length > 0) Fact(body, "盟國", Us(allies));
             if (Era.LordOf(id) is string lord) Fact(body, "宗主", Us(new[] { lord }));
@@ -337,9 +343,11 @@ namespace Zhanguo.Game
             if (vows != null)
             {
                 int trust = Era.Of(Me).Trust, left = trust - Era.Stain(Me, id);
-                Para(b, Alarm($"這是毀約：{vows}。") + (left < trust ? $"信用從 {trust} 掉到 {left}，別國會更不敢和我們簽約。" : "") + $"條約先解除，或等停戰期滿，就不算毀約。", 16, 6);
+                Para(b, Alarm($"這是毀約：{vows}。") + (left < trust ? $"信用從 {trust} 掉到 {left}，別國會更不敢和我們簽約。" : "") + $"先解除條約，等停戰期滿再打（剛解除的也要等 {World.Parting} 季），就不算毀約。", 16, 6);
             }
-            string[] come = Era.Backers(id, Me).ToArray(), join = Era.InUnion(Me) && Era.Union.Target == id ? Era.Union.Members.Where(m => m != Me && !Era.AtWar(m, id)).ToArray() : new string[0], foes = Era.Realms.Where(r => !r.Dead && r.Id != Me && Era.AtWar(Me, r.Id)).Select(r => r.Id).ToArray();
+            string[] ask = Era.Calls.Where(c => c.Who == Me && c.Foe == id).Select(c => c.For).ToArray();
+            if (ask.Length > 0) Para(b, $"這是應{Names(ask)}之請出兵，不會再牽連別國。", 16, 6);
+            string[] come = ask.Length > 0 ? new string[0] : Era.Backers(id, Me).ToArray(), join = Era.InUnion(Me) && Era.Union.Target == id ? Era.Union.Members.Where(m => m != Me && !Era.AtWar(m, id)).ToArray() : new string[0], foes = Era.Realms.Where(r => !r.Dead && r.Id != Me && Era.AtWar(Me, r.Id)).Select(r => r.Id).ToArray();
             if (come.Length > 0) Para(b, Alarm($"{Names(come)}有義務幫{name}，兩季內會來打我們。"), 16, 6);
             if (join.Length > 0) Para(b, $"合縱的{Names(join)}兩季內會跟著出兵。", 16, 6);
             foreach (Hero h in Era.Heroes.Where(h => h.Pledge && h.Realm == Me && h.Holder == id)) Para(b, Alarm($"{h.Name}在那裡當質子，會變成俘虜。"), 16, 6);
@@ -355,7 +363,7 @@ namespace Zhanguo.Game
             Deal d = Era.Asks[0];
             string name = Lords.Name(d.From);
             void Say(bool yes) { string no = Era.Answer(d, yes); CloseSheet(); game.Did(no); AskDeal(new string[0]); }
-            VisualElement b = Form(d.Has(Good.Join) ? $"{name}邀我們合縱" : d.Has(Good.Quit) ? $"{name}要我們退出合縱" : d.Has(Good.Truce) ? $"{name}提議停戰" : d.Has(Good.Ally) ? $"{name}想和我們結盟" : $"{name}的提議", 540, ("答應", () => Say(true)), ("拒絕", () => Say(false)));
+            VisualElement b = Form(d.Take.Any(t => t.Kind == Good.Join) ? $"{name}邀我們合縱" : d.Has(Good.Join) ? $"{name}想加入合縱" : d.Has(Good.Quit) ? $"{name}要我們退出合縱" : d.Has(Good.Truce) ? $"{name}提議停戰" : d.Has(Good.Ally) ? $"{name}想和我們結盟" : $"{name}的提議", 540, ("答應", () => Say(true)), ("拒絕", () => Say(false)));
             foreach (string n in news) Para(b, n, 15, 3);
             if (news.Length > 0) Para(b, "", 6, 0);
             Clauses(b, d);

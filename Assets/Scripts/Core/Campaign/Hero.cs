@@ -27,8 +27,8 @@ namespace Zhanguo.Core.Campaign
         public static double Yields(int rule) => rule / 1000.0;
         public static int Favor(int rule) => rule / 20;
 
-        /// <summary>這項能力有 n 分，做得到什麼。</summary>
-        public static string Gives(int skill, int n)
+        /// <summary>這項能力有 n 分，做得到什麼。by：法令讓郡守的效果變成幾倍（World.Weight）。</summary>
+        public static string Gives(int skill, int n, int by = 1)
         {
             string By(double v, string more, string less) => (v < 0 ? less : more) + " " + Math.Round(Math.Abs(v), 1).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
             switch (skill)
@@ -36,7 +36,7 @@ namespace Zhanguo.Core.Campaign
                 case Lead: return n == Plain ? "帶兵和裨將一樣" : By(Might(n) * 100, "帶兵戰力多", "帶兵戰力少") + "%";
                 case Valor: return $"親衛滿編 {World.GuardMost(n)} 人";
                 case Wit: return n == Plain ? "行軍和裨將一樣" : By(Stride(n), "每季多走", "每季少走") + " 公里，" + By(Saves(n) * 100, "軍糧省", "軍糧多吃") + "%";
-                default: return By(Yields(n) * 100, "守城收入多", "") + $"%，民心多 {Favor(n)}";
+                default: return By(Yields(n) * by * 100, "守城收入多", "") + $"%，民心多 {Favor(n) * by}";
             }
         }
 

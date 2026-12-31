@@ -79,6 +79,7 @@ namespace Zhanguo.Core.Campaign
             if (w.InUnion(r.Id)) return w.Union.Members[0] == r.Id && Beg(w, r, Yearly);
             string with = w.Union?.Members[0] ?? w.Great.FirstOrDefault(x => x != r.Id && x != target);
             if (with == null || w.Luck.Next() >= Talks || w.NoEnlist(r.Id, with) != null || Balance(w, World.Invite(with, r.Id), r.Id) < 0) return false;
+            if (w.InUnion(w.Player) && w.AtWar(r.Id, w.Player)) return false;      // 一加入仗就停了，要玩家自己點頭：先向他談停戰（Sue），談成了再加入
             if (w.Union != null) return w.Seal(World.Invite(with, r.Id)) == null;
             if (w.Rally(r.Id) != null) return Beg(w, r, Yearly);      // 電腦湊不夠國數，加上玩家也許就夠
             Beg(w, r, 1);
