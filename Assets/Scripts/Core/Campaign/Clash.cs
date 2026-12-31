@@ -20,6 +20,8 @@ namespace Zhanguo.Core.Campaign
         public double Worth => World.Worth(Troops, Guard);
         /// <summary>這一隊上得了場的人數。</summary>
         public int Up(Troop t) => t.N == 0 ? 0 : Math.Max(1, (int)(t.N * Fit + 1e-9));
+        /// <summary>實際上場的人數，連親衛。</summary>
+        public int Out => Troops.Sum(Up) + Guard;
     }
 
     /// <summary>

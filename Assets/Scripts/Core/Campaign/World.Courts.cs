@@ -257,9 +257,10 @@ namespace Zhanguo.Core.Campaign
             if (h.Envoy == to) return h.Due >= 0 ? "他已經在路上了" : "他已經在那裡了";
             if (AtWar(h.Realm, to)) return "正在打仗，使者進不去";
             if (Heroes.Any(x => x.Envoy == to && x.Realm == h.Realm)) return $"已經有使者去{Lords.Name(to)}了";
-            if (Sealed(CellOf(h))) return "城被圍著，他出不來";
+            if (Stuck(h)) return "城被圍著，他出不來";
+            int from = CellOf(h);
             Strip(h);
-            Idle(h);
+            Leave(h, from == CellOf(Seat(h.Realm).Place) ? -1 : from);
             h.Envoy = to; h.Due = Season + 1;
             return null;
         }
@@ -270,6 +271,7 @@ namespace Zhanguo.Core.Campaign
             if (h.Realm == "" || h.Holder != null) return "他不在國裡";
             if (at == h.Realm || Of(at).Dead || Of(at).Minor) return "不能送去那裡";
             if (HostOf(h) != null || TownOf(h) != null || h.Due >= 0 || h.Envoy != null) return "他身上有差事";
+            if (Homeward(h)) return "他還沒回到都城";
             return AtWar(h.Realm, at) ? "還在打仗，要先停戰" : null;
         }
 
@@ -289,7 +291,7 @@ namespace Zhanguo.Core.Campaign
         {
             foreach (Hero h in Heroes)
             {
-                if (h.Envoy != null && (h.Realm == by && h.Envoy == on || h.Realm == on && h.Envoy == by)) Idle(h);
+                if (h.Envoy != null && (h.Realm == by && h.Envoy == on || h.Realm == on && h.Envoy == by)) Leave(h, CellOf(h));
                 if (!h.Pledge) continue;
                 if (h.Realm == on && h.Holder == by) Free(h);
                 else if (h.Realm == by && h.Holder == on) { h.Pledge = false; h.Since = Season; }

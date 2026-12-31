@@ -48,7 +48,7 @@ namespace Zhanguo.Core.Campaign
             (r.Gold, r.Grain, r.Broke, r.Hungry) = Reckon(r, null);
             if (!r.Broke && !r.Hungry) return;
             Tell(Lords.Name(r.Id) + (r.Broke ? "付不出維護費，士兵逃亡" : "的糧吃完了，士兵逃亡"));
-            foreach (Host h in HostsOf(r.Id)) Thinned(h);
+            foreach (Host h in HostsOf(r.Id).ToArray()) Thinned(h);
         }
 
         private void Refill(Realm r)

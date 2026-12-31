@@ -50,6 +50,8 @@ namespace Zhanguo.Core.Campaign
         public int Merit, Level, Spare, Loyal = 70;
         /// <summary>正要去上任：哪一季到、去哪支軍隊或哪座城（出使看 Envoy）。沒有就是 -1。</summary>
         public int Due = -1, ToHost = -1, ToTown = -1;
+        /// <summary>這一季才離開哪一格，人還在那裡，下一季才到都城或新的差事。-1 是沒有在路上，或從都城出發。</summary>
+        public int From = -1;
         /// <summary>出使哪一國，沒有就是 null。Due 不是 -1 就是還在路上。</summary>
         public string Envoy;
         /// <summary>被哪一國關著，沒有就是 null；Pledge 是在那裡當質子，不是俘虜。Since：從哪一季起在那裡，或從哪一季起閒著。</summary>
