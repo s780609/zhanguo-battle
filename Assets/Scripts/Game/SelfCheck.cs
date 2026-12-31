@@ -74,23 +74,6 @@ namespace Zhanguo.Game
             IEnumerator Unfurled() { while (!game.Hud.Unfurled || game.Hud.Dissolving) yield return null; }
             yield return Unfurled();
             yield return Shot("1-menu");
-            //試看開始
-            Screen.SetResolution(1024, 576, false);
-            yield return new WaitForSecondsRealtime(1.5f);
-            game.Hud.Next(); game.Hud.Next(); game.Hud.Next();
-            yield return new WaitForSecondsRealtime(.5f);
-            yield return Shot("90-wide");
-            game.Skip(14.05);
-            yield return new WaitForSecondsRealtime(.6f);
-            yield return Shot("91-cut");
-            yield return new WaitForSecondsRealtime(.2f);
-            while (game.Hud.Dissolving) yield return null;
-            game.Skip(18);
-            yield return new WaitForSecondsRealtime(.2f);
-            yield return Shot("92-wide2");
-            Screen.SetResolution(1600, 900, false);
-            yield return new WaitForSecondsRealtime(1.5f);
-            //試看結束
             game.Hud.Press("keys");
             yield return new WaitForSecondsRealtime(1);
             yield return Shot("19-keys");
@@ -258,6 +241,14 @@ namespace Zhanguo.Game
             game.NewEra("qin", Skill.Normal, 7);
             while (!game.OnMap || game.Veil.Busy) yield return null;
             note += $"\n進大地圖 {clock.Elapsed.TotalSeconds:F1} 秒";
+            // 馬上又回主選單：背景要重新載入戰場，不能留著大地圖的天色
+            Core.Battle film = game.W;
+            game.ToMenu();
+            while (game.Phase != Phase.Title || game.Veil.Busy || !game.Hud.Unfurled) yield return null;
+            if (game.W == film || !game.Filming) Fail("從大地圖回主選單，背景沒有重新載入");
+            yield return Shot("27-menu");
+            game.NewEra("qin", Skill.Normal, 7);
+            while (!game.OnMap || game.Veil.Busy) yield return null;
             IEnumerator Settle(double x, double z, double d, double yaw)
             {
                 game.Bird.X = x; game.Bird.Z = z; game.Bird.D = d; game.Bird.Yaw = yaw;

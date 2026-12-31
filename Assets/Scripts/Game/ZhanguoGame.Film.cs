@@ -19,12 +19,6 @@ namespace Zhanguo.Game
             if (!Filming || coming != null) Rewind();
         }
 
-        /// <summary>試看用：短片直接跳到第幾秒。</summary>
-        internal void Skip(double to)
-        {
-            while (Filming && reel < to) { W.Step(); W.Events.Clear(); reel += Pace.Dt; }
-        }
-
         private void Rewind() => Load(Army.Maling(Film.Head), () => { reel = take = 0; Film.Aim(0, 0, Rig); });
 
         /// <summary>馬陵之戰：短片裡那一場已經走到一半，換一場新的才開打。</summary>

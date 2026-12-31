@@ -121,6 +121,7 @@ namespace Zhanguo.Game
                 Phase = Phase.Map;
                 Paused = false;
                 coming = null;
+                reel = -1;      // 主選單的短片到此為止；回去時重新載入，天色和霧才會換回來
                 leave?.Invoke();
                 leave = null;
                 hud.CloseMenus();

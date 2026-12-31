@@ -82,7 +82,7 @@ jobs:
       matrix:
         include:
           - { part: battle, shots: 19 }
-          - { part: realm, shots: 6 }
+          - { part: realm, shots: 7 }
     steps:
       - uses: actions/download-artifact@v8
         with: { name: game, path: game }
