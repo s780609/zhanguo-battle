@@ -485,26 +485,42 @@ namespace Zhanguo.Game
 
         /* ---- 每幀 ---- */
 
-        /// <summary>一條虛線：沿著格子一顆一顆的點。每一季換一次深淺，看得出要走幾季。</summary>
+        /// <summary>一條虛線：沿著格子一顆一顆的點，size 是點的半徑。每一季換一次深淺，看得出要走幾季。</summary>
         public void Trail(Vector2 from, List<int> path, List<int> seasons, Color32 c, float size)
         {
             Vector2 a = from;
-            float left = 2;
+            float left = size;
             for (int i = 0; i < path.Count; i++)
             {
                 (double x, double z) = Ground.Shared.Center(path[i]);
                 var b = new Vector2((float)x, (float)z);
                 float d = (b - a).magnitude;
                 Color32 k = c;
-                if (seasons[i] > 0) k.a = (byte)(c.a * (seasons[i] % 2 == 1 ? .42f : .7f));
-                for (; left < d; left += size * 3.1f) Dot(Vector2.Lerp(a, b, left / d), size, k);
+                if (seasons[i] > 0) k.a = (byte)(c.a * (seasons[i] % 2 == 1 ? .5f : .75f));
+                for (; left < d; left += size * 3.4f)
+                {
+                    Vector2 p = Vector2.Lerp(a, b, left / d);
+                    Dot(p, size * 1.5f, Shade(k));
+                    Dot(p, size, k);
+                }
                 left -= d;
                 a = b;
             }
-            Dot(a, size * 2.2f, c, .55f);
+            Ring(a, size * 2.6f, size, c);
         }
 
-        public void Dot(Vector2 p, float r, Color32 c, float inner = 0)
+        /// <summary>貼著地面的一圈，外半徑 r、寬 wide。</summary>
+        public void Ring(Vector2 p, float r, float wide, Color32 c)
+        {
+            float rim = wide * .45f;
+            Dot(p, r + rim, Shade(c), 1 - (wide + rim * 2) / (r + rim));
+            Dot(p, r, c, 1 - wide / r);
+        }
+
+        /// <summary>點和圈底下墊的深色邊，在麥田、雪地、樹林上才都看得清楚。</summary>
+        private static Color32 Shade(Color32 c) => new Color32(26, 17, 10, (byte)(c.a * .6f));
+
+        private void Dot(Vector2 p, float r, Color32 c, float inner = 0)
         {
             Vector3 at = At(p.x, p.y, .15 + r * .12), dx = At(p.x + r, p.y, .15 + r * .12) - at, dz = At(p.x, p.y + r, .15 + r * .12) - at;
             marks.Add(at, dx, dz, c, inner);

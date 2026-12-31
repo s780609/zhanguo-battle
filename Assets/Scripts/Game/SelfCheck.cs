@@ -304,6 +304,7 @@ namespace Zhanguo.Game
             yield return new WaitForSecondsRealtime(.5f);
             yield return Shot("36-pick");
             if (!game.Did(w.Appoint(fresh, mine.Id, -1)) || mine.Hero != fresh || w.HostOf(lead) != null) Fail("換不了主將");
+            game.Hud.CloseSheet();
             game.Hud.AskEndSeason();
             yield return new WaitForSecondsRealtime(.5f);
             if (!game.Hud.Modal) Fail("商鞅閒著、還有人來求見，結束前卻沒有提醒");
@@ -337,9 +338,23 @@ namespace Zhanguo.Game
             foe.Cell = Core.Campaign.Terrain.Shared.At(645, 785);
             if (w.Line(mine).Cut == null) Fail("魏軍站在糧道上，糧道卻沒有斷");
             game.PickHost(mine.Id);
-            yield return new WaitForSecondsRealtime(2);
+            (double hx, double hz) = Core.Campaign.Terrain.Shared.Center(mine.Cell);
+            for (float t = 0; t < 40 && (game.View.Where(mine.Id).Value - new Vector2((float)hx, (float)hz)).magnitude > 1; t += Time.unscaledDeltaTime) yield return null;
             yield return Settle(660, 775, 270, 0);
             yield return Shot("39-road");
+            // 糧道的點要看得清楚。以前點的大小用公里定，拉遠只剩一兩個像素，畫了等於沒畫
+            int along = 0, seen = 0;
+            foreach (int c in w.Line(mine).Path)
+            {
+                if (!game.OnScreen(game.View.At(c), out Vector2 q)) continue;
+                int x = (int)(q.x * game.Hud.Scale), y = Screen.height - 1 - (int)(q.y * game.Hud.Scale);
+                if (x < Screen.width * .34f || x > Screen.width - 12 || y < 12 || y > Screen.height - 12) continue;      // 左邊是面板
+                along++;
+                bool Red(int k) { Color32 o = shown[(y + k / 19 - 9) * Screen.width + x + k % 19 - 9]; return o.r > 185 && o.r - o.g > 75 && o.r - o.b > 85; }
+                if (Enumerable.Range(0, 19 * 19).Any(Red)) seen++;
+            }
+            note += $"\n糧道在畫面上 {along} 格，看得到紅點的 {seen} 格";
+            if (along < 5 || seen < along * .7f) Fail($"糧道的點看不清楚：畫面上 {along} 格，看得到紅點的只有 {seen} 格");
             game.PickNone();
             // 再把魏軍搬到秦軍旁邊，看交戰的表單，再真的打進去。補給剩 20，有人餓得上不了場
             mine.Supply = 20;
@@ -442,12 +457,15 @@ namespace Zhanguo.Game
         }
 
         /// <summary>存一張截圖，順便看畫面是不是空白的，或有著色器壞掉時的洋紅色。</summary>
+        /// <summary>剛拍的那一張，由下往上一列一列。</summary>
+        private Color32[] shown;
+
         private IEnumerator Shot(string name)
         {
             yield return new WaitForEndOfFrame();
             Texture2D t = ScreenCapture.CaptureScreenshotAsTexture();
             File.WriteAllBytes(Path.Combine(folder, name + ".png"), t.EncodeToPNG());
-            Color32[] px = t.GetPixels32();
+            Color32[] px = shown = t.GetPixels32();
             Destroy(t);
             int colors = px.Select(c => c.r >> 3 << 10 | c.g >> 3 << 5 | c.b >> 3).Distinct().Count(), broken = px.Count(c => c.r > 240 && c.g < 15 && c.b > 240);
             if (colors < (name == "7-switch" ? 20 : 200)) Fail($"{name}：畫面只有 {colors} 種顏色");

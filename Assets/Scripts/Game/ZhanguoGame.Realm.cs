@@ -514,7 +514,7 @@ namespace Zhanguo.Game
             return n == 0 ? "這一季走得到" : $"要走 {n + 1} 季";
         }
 
-        private static readonly Color32 Path1 = new Color32(255, 232, 170, 245), Ours = new Color32(255, 226, 150, 255), Theirs = new Color32(255, 96, 60, 255), Fire = new Color32(255, 80, 40, 235), Grain = new Color32(196, 214, 130, 230);
+        private static readonly Color32 Path1 = new Color32(255, 232, 170, 245), Ours = new Color32(255, 226, 150, 255), Theirs = new Color32(255, 96, 60, 255), Fire = new Color32(255, 80, 40, 245), Grain = new Color32(214, 240, 150, 245);
 
         /// <summary>選到的軍隊的糧道，從軍隊到城；自己的和敵國的都畫，看得出要守哪裡、截哪裡。在城裡、接不上城的是 null。severed：被截斷了。</summary>
         private List<int> haul, haulSeasons;
@@ -522,21 +522,26 @@ namespace Zhanguo.Game
 
         private void Marks()
         {
-            float size = Mathf.Clamp((float)Bird.D / 420, .3f, 2.6f);
+            // 大小照畫面上幾個像素算：用公里定的話，鏡頭一拉遠就細到看不見
+            float dot = (float)(Bird.D * PixelSize);
             Host h = Chosen;
             if (h != null && View.Where(h.Id) is Vector2 p)
             {
-                View.Dot(p, size * 4.2f, h.Realm == Era.Player ? Ours : Theirs, .78f);
-                if (haul != null) View.Trail(p, haul, haulSeasons, severed ? Fire : Grain, size * .5f);
+                View.Ring(p, dot * 15, dot * 3, h.Realm == Era.Player ? Ours : Theirs);
+                if (haul != null)
+                {
+                    (double x, double z) = Grid.Shared.Center(h.Cell);      // 旗子還在走的時候，也從軍隊真正的位置畫起
+                    View.Trail(new Vector2((float)x, (float)z), haul, haulSeasons, severed ? Fire : Grain, dot * 2.4f);
+                }
                 if (h.Realm == Era.Player && !Thinking)
                 {
-                    if (plan != null && plan.Count > 0) View.Trail(p, plan, planSeasons, Path1, size * .95f);
-                    else if (h.Route.Count > 0) View.Trail(p, h.Route, Era.Pace(h, h.Route, _ => Entry.Free), Path1, size * .8f);
+                    if (plan != null && plan.Count > 0) View.Trail(p, plan, planSeasons, Path1, dot * 3.6f);
+                    else if (h.Route.Count > 0) View.Trail(p, h.Route, Era.Pace(h, h.Route, _ => Entry.Free), Path1, dot * 3.2f);
                 }
             }
-            if (ChosenTown != null) { Place t = Atlas.Places[PickedTown]; View.Dot(new Vector2((float)t.X, (float)t.Z), 8.5f, ChosenTown.Realm == Era.Player ? Ours : Theirs, .9f); }
+            if (ChosenTown != null) { Place t = Atlas.Places[PickedTown]; View.Ring(new Vector2((float)t.X, (float)t.Z), 8.5f + dot * 3, dot * 3, ChosenTown.Realm == Era.Player ? Ours : Theirs); }
             foreach (Town t in Era.Towns)      // 被圍的城外面一圈紅
-                if (Era.Besieged(t)) { Place q = Atlas.Places[t.Place]; View.Dot(new Vector2((float)q.X, (float)q.Z), 10.5f + Mathf.Sin(now * 3) * .5f, Fire, .86f); }
+                if (Era.Besieged(t)) { Place q = Atlas.Places[t.Place]; View.Ring(new Vector2((float)q.X, (float)q.Z), 10.5f + dot * 4 + Mathf.Sin(now * 3) * .5f, dot * 3.5f, Fire); }
         }
 
         /* ---- 鍵盤與滑鼠 ---- */

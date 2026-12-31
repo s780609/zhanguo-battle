@@ -76,6 +76,7 @@ namespace Zhanguo.Game
             r.style.backgroundColor = on ? Lacquer2 : Color.clear;
             Border(r, 1, on ? Gilt : Color.clear);
             Pad(r, 1, 6);
+            r.style.unityTextAlign = TextAnchor.MiddleLeft;      // 按鈕裡的字預設置中，對不齊上面的標題
             Text(r, h.Name, 15, bold).style.width = 74;
             foreach (int n in h.Skill)
             {
