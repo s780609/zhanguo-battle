@@ -423,6 +423,66 @@ for _s, _front, _hind in (('L', LEG_A, LEG_B), ('R', LEG_B, LEG_A)):      # A：
     HORSE_PARTS['hind' + _s] = (_hind, _hind + 11, ['h_thigh.' + _s, 'h_gaskin.' + _s], ['h_cannon.' + _s, 'h_pastern.' + _s], 'h_gaskin.' + _s, 'h_cannon.' + _s)
 
 
+def few(q, tol):
+    """折線 q 留哪幾點，才不會離原來的線超過 tol。"""
+    if len(q) < 3:
+        return list(range(len(q)))
+    d = q[-1] - q[0]
+    k = np.clip((q - q[0]) @ d / max(d @ d, 1e-12), 0, 1)
+    off = np.linalg.norm(q - q[0] - k[:, None] * d, axis=1)
+    i = int(off.argmax())
+    return few(q[:i + 1], tol)[:-1] + [i + j for j in few(q[i:], tol)] if off[i] > tol else [0, len(q) - 1]
+
+
+def straps(p, name, tol, lift, near):
+    """挽具的皮帶只有兩到五公分寬，減面後會剩一片片黑色的三角形，壓在布上像破洞。重建成乾淨的帶子：每條只留朝外那面，
+    照彎曲的程度挑幾圈點，抬高 lift，才不會被減過面的馬身和布蓋住；銅扣、銅環換成平的小銅片。near 是 False 就只留身上的寬帶子。
+    只移動原來的頂點，骨頭權重照舊。"""
+    v, label, t, m = p.v.copy(), islands(p.t, len(p.v)), [], []
+    mat = np.zeros(len(v), int)
+    mat[p.t] = p.m[:, None]
+    leather = p.mats.index('h_leather')
+
+    def add(ring, n, k):
+        """一個凸多邊形，轉到朝 n 的那一面。朝下的（肚子底下）看不到，不留。"""
+        a = np.cross(v[ring[1]] - v[ring[0]], v[ring[2]] - v[ring[0]])
+        if n[2] > -.5:
+            ring = ring if a @ n > 0 else ring[::-1]
+            t.extend([ring[0], ring[i], ring[i + 1]] for i in range(1, len(ring) - 1))
+            m.extend([k] * (len(ring) - 2))
+
+    blocks = [np.where(label == k)[0] for k in np.unique(label[p.t])]
+    belts = [i for i in blocks if mat[i[0]] == leather and len(i) != 8 and (near or np.linalg.norm(p.v[i[0]] - p.v[i[3]]) > .03)]      # 八個點的是銅扣中間的皮
+    mid, out = [], []
+    for ids in belts:
+        r = ids.reshape(-1, 4)      # 一圈四個點：0、3 朝外，1、2 貼著馬
+        n = p.v[r[:, 0]] - p.v[r[:, 1]]
+        n /= np.linalg.norm(n, axis=1)[:, None]
+        c = (p.v[r[:, 0]] + p.v[r[:, 3]]) / 2
+        mid.append(c); out.append(n)
+        v[r[:, 0]] += n * lift; v[r[:, 3]] += n * lift
+        ends = {frozenset(e) for f in p.t[np.isin(p.t[:, 0], ids)] for e in zip(f, np.roll(f, 1))}
+        loop = frozenset((r[0, 0], r[-1, 0])) in ends or frozenset((r[0, 0], r[-1, 3])) in ends      # 頭尾接起來的一圈
+        s = few(np.r_[c, c[:1]] if loop else c, tol)
+        for a, b in zip(s, s[1:]):
+            b %= len(r)
+            add([r[a, 0], r[a, 3], r[b, 3], r[b, 0]], (n[a] + n[b]) / 2, leather)
+    mid, out = np.concatenate(mid), np.concatenate(out)
+    for ids in blocks if near else ():
+        if any(ids is b for b in belts):
+            continue
+        c = p.v[ids].mean(0)
+        n = out[np.linalg.norm(mid - c, axis=1).argmin()]      # 壓在哪條皮帶上就跟著它朝外
+        d = p.v[ids] - c
+        flat = d - (d @ n)[:, None] * n
+        x = flat[0] / np.linalg.norm(flat[0])
+        y = np.cross(n, x)
+        ring = list(dict.fromkeys(int((flat @ (x * math.cos(a) + y * math.sin(a))).argmax()) for a in np.arange(6) * math.pi / 3))
+        v[ids[ring]] = c + flat[ring] + n * ((d @ n).max() + lift + .004)
+        add([ids[i] for i in ring], n, mat[ids[0]])
+    return Piece(name, v, np.array(t), np.array(m), p.mats, p.c, p.w)
+
+
 def horse(folder, blend, names, move=None):
     """馬身是一整片蒙皮，照權重切成身體、頸、四條腿的上下段。交界的三角形兩邊都留，轉動時才不會裂開。"""
     bones, got = load(folder, blend, names)
@@ -434,12 +494,15 @@ def horse(folder, blend, names, move=None):
         x = k[0] * .6 + j[0] * .4      # 後腿的飛節在髖的後面，關節取中間，彎起來兩段才接得上
         zones += [(up, a, (x, j[1], j[2], 0)), (low, b, (x, j[1], j[2], j[1] - k[1]))]
     out = []
+    got = [q for p in got for q in ([p] if p.name != 'Harness' else [straps(p, 'HarnessNear', .005, .008, True), straps(p, 'HarnessFar', .012, .014, False)])]
     for p in got:
         share = np.array([sum((p.w[b] for b in z[1] if b in p.w), np.zeros(len(p.v))) for z in zones])
         for i, (part, bs, joint) in enumerate(zones):
             if part in (LEG_A, LEG_B):      # 大腿根和肩膀大半算身體，只有往下的部分會擺
                 top = [p.w.get(b, 0) for b in bs[:1]]
                 share[i] -= .75 * np.asarray(top[0])
+        if p.name in ('HarnessNear', 'HarnessFar'):      # 皮帶只分頸和身體，跟著腿切開會斷成幾截
+            share[1:] = 0
         rest = 1 - share.sum(0)
         if 'Tail' in p.name:      # 尾巴和頸同一個代號，著色器看關節在前還是在後分辨，跑起來會往後飄
             rest, share[0] = np.zeros(len(p.v)), 1
@@ -517,6 +580,18 @@ def chariot(folder):
             elif p.name in SHOULDER:      # 一圈細金邊，減面後會變成翹出去的刺
                 on = np.array(p.mats)[p.m] != 'bz_rim'
                 p.far = p.v, p.t[on], p.m[on], p.c
+            elif p.name == 'Hair':      # 髮髻是五圈細髮，減面後會和頭斷開，浮在半空，換成一個實心殼
+                knot = islands(p.t, len(p.v))[p.t[:, 0]]
+                low = np.full(len(p.v), 9.0)
+                np.minimum.at(low, knot, p.v[p.t][:, :, 2].min(1))
+                knot = low[knot] > p.v[:, 2].max() - .10
+                bun = Piece('Bun', p.v, p.t[knot], p.m[knot], p.mats, p.c, p.w)
+                bun.part, bun.joint = p.part, p.joint
+                (bun.v, bun.t, bun.m, bun.c), bun.whole = hull(bun, 24), True
+                p.t, p.m, p.near, p.more = p.t[~knot], p.m[~knot], 2.4, 4
+                all_.append(bun)
+            elif p.name == 'Torso_Chest':
+                p.near = 2.6
         all_ += got
         crowns.append(crown)
     gap = abs(hitch['L'].x - hitch['R'].x)
@@ -806,7 +881,7 @@ def pheasant(got, source='JijiLanTails'):
         print(name, len(t), flush=True)
 
 
-WHOLE = {'TailNear', 'TailFar', 'Nu_String', 'Nu_Bolt', 'Box_Near', 'Box_Mid', 'Box_Far', 'Wheel_Near', 'Wheel_Far', 'Axle_Low', 'Pole_Low',
+WHOLE = {'TailNear', 'TailFar', 'Nu_String', 'Nu_Bolt', 'Box_Near', 'Box_Mid', 'Box_Far', 'Wheel_Near', 'Wheel_Far', 'Axle_Low', 'Pole_Low', 'HarnessNear', 'HarnessFar',
          'Canopy', 'Canopy_Under', 'Canopy_Rim', 'Canopy_Pole'}      # 已經簡化好的，不再減面
 PAINT = {'chu_cloud': (.200, .018, .013), 'pheasant': (.330, .220, .105), 'pheasant_d': (.060, .036, .022)}      # 顏色直接給定的材質
 CLOUD = (.062, 1.307, .046), (.050, 1.220, .036)      # 渦卷的 |x|、高度、半徑
@@ -815,9 +890,9 @@ CLOUD = (.062, 1.307, .046), (.050, 1.220, .036)      # 渦卷的 |x|、高度�
 
 FOOT = [dict(tris=11000, face=4600, faces=3), dict(tris=3000, face=1300, faces=3), dict(tris=1180, face=70, faces=3)]
 MOUNT = [dict(tris=20000, face=4000, faces=3), dict(tris=5600, face=900, faces=3), dict(tris=2100, face=60, faces=3)]
-CAR = [dict(tris=26900, face=6000, faces=1), dict(tris=9250, face=1200, faces=1), dict(tris=2900, face=180, faces=1)]
-SKIP = [{'TailFar', 'TasselFar', 'Box_Mid', 'Box_Far', 'Wheel_Far'}, {'TailFar', 'TasselNear', 'Box_Near', 'Box_Far', 'Wheel_Far', 'Reins', 'Harness', 'ZhaoTuft', 'JiangJade'},
-        {'TailNear', 'TasselNear', 'Box_Near', 'Box_Mid', 'Wheel_Near', 'Nu_String', 'Nu_Bolt', 'JiangJade', 'JiangCuff', 'JiangBelt', 'WeiqiBelt', 'RuishiBelt', 'RuishiWrap', 'JinnuSash', 'JinnuGuard', 'YanTailTie', 'YanTack', 'YanBelt', 'Stirrup', 'Fur_YanTack', 'Fur_YanBootFur', 'JijiLanFlap_Front', 'JijiLanFlap_Back', 'ZhaoTuft', 'Fingers', 'Thumb', 'Quiver_Strap', 'Sword', 'Reins', 'QinBrow', 'Tack', 'WrapTail', 'Harness'}]
+CAR = [dict(tris=26150, face=6000, faces=1), dict(tris=8950, face=1200, faces=1), dict(tris=2900, face=180, faces=1)]
+SKIP = [{'TailFar', 'TasselFar', 'Box_Mid', 'Box_Far', 'Wheel_Far', 'HarnessFar'}, {'TailFar', 'TasselNear', 'Box_Near', 'Box_Far', 'Wheel_Far', 'Reins', 'HarnessNear', 'ZhaoTuft', 'JiangJade'},
+        {'TailNear', 'TasselNear', 'Box_Near', 'Box_Mid', 'Wheel_Near', 'Nu_String', 'Nu_Bolt', 'JiangJade', 'JiangCuff', 'JiangBelt', 'WeiqiBelt', 'RuishiBelt', 'RuishiWrap', 'JinnuSash', 'JinnuGuard', 'YanTailTie', 'YanTack', 'YanBelt', 'Stirrup', 'Fur_YanTack', 'Fur_YanBootFur', 'JijiLanFlap_Front', 'JijiLanFlap_Back', 'ZhaoTuft', 'Fingers', 'Thumb', 'Quiver_Strap', 'Sword', 'Reins', 'QinBrow', 'Tack', 'WrapTail', 'HarnessNear', 'HarnessFar'}]
 WEIGHT = [
     dict(RuishiHair=1.5, JinnuCap=1.6, YanCap=1.8, JiangCape=1.4, JiangCrest=1.4, Mao_Ying=1.4, Jin_Nu=1.5, Jin_Nu_Back=1.5, JijiLanHair=1.5, JijiLanCrown=1.4, ChuPlume=1.6, ChuAntlers=2, ChuCrest=1.5, Fingers=1.6, Thumb=1.5, Hand=1.2, Helmet=2, ZhaoCap=2, Long_Sword=2, Crossbow=1.5, Crossbow_Back=1.5, Horse=2.2, Tail=.6, Mane=.6, Foot=.7, Harness=1.6),
     dict(RuishiHair=1.6, JinnuCap=1.8, YanCap=2, Fur_YanCap=1.4, JiangCape=1.3, JiangCrest=1.4, Mao_Ying=1.6, Jin_Nu=1.5, Jin_Nu_Back=1.5, JijiLanHair=1.6, ChuPlume=1.4, ChuAntlers=2, Fingers=.35, Thumb=.3, Hand=.5, Helmet=2, Torso_Chest=1.4, ZhaoTorso=1.4, ZhaoCap=2, Long_Sword=1.6, Crossbow=1.5, Crossbow_Back=1.5, Horse=2.6, Tail=.5, Mane=.5, Foot=.5, Wrap=.6, Tack=.5, Hips_Belt=.5, RationBag=.4, Scabbard=.6),
@@ -1051,7 +1126,7 @@ def torso(rest, lod, li, mean, joints):
         a = v[t]
         size = np.linalg.norm(np.cross(a[:, 1] - a[:, 0], a[:, 2] - a[:, 0]), axis=1).sum() / 2
         plate = np.array([x in PLATES for x in p.mats])[m] if li == 0 else np.zeros(len(m), bool)
-        todo.append((p, v, t, m, c, plate, size ** .5 * WEIGHT[li].get(b, 1) * (getattr(p, 'more', 1) if li else 1)))
+        todo.append((p, v, t, m, c, plate, size ** .5 * WEIGHT[li].get(b, 1) * getattr(p, 'more' if li else 'near', 1)))
     fixed = sum(int(x[5].sum()) for x in todo)
     room, w = lod['tris'] - min(fixed, lod['tris'] * .55), sum(x[6] for x in todo)
     squeeze = min(1, lod['tris'] * .55 / max(fixed, 1))
