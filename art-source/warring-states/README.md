@@ -196,18 +196,21 @@
 | `weapons/pi_chang.gltf` | 秦國銳士高辨識度版的長鈹（長柄上裝一把劍身，有銅格，柄上纏繩，全長約 2.4 公尺；3,008 個三角面），座標是 `prop.R` |
 | `weapons/arrow.gltf`、`weapons/bolt.gltf` | 射出去用的箭（全長 0.80 公尺）和弩矢（0.42 公尺）。原點在桿的正中央，檔案的 +Y 是飛行方向（鏃尖在 y = +0.40 / +0.21，尾端在 y = −0.40 / −0.21）；452 / 400 個三角面，兩者共用一張 512 的貼圖 |
 | `wei_wuzu.blend`、`ji_bing.blend` | Blender 5.3 檔，含程序化材質（Cycles）和 UV；八張臉和武器都在裡面，只顯示預設的那張 |
-| `horse.gltf`、`horse.blend` | 戰馬：棗騮馬身、鬃尾、轡頭、鞍墊與挽具；25 根骨頭，動作 `Idle`、`Walk`（32 格循環）、`Gallop`（16 格循環）。`Reins` 是由銜拉到車衡的轡繩，單獨使用時可以關掉 |
+| `horse.gltf`、`horse.blend` | 戰馬：棗騮馬身、鬃尾、轡頭、鞍布與挽具；25 根骨頭，動作 `Idle`、`Walk`（32 格循環）、`Gallop`（16 格循環）。`Reins` 是由銜拉到車衡的轡繩，單獨使用時可以關掉。背上的鞍布是獨立物件 `HarnessPad`（蒙皮，離馬身 1.6–2.2 公分），皮帶和銅飾在 `Harness`；布底下的馬身已經挖掉，所以 `HarnessPad` 要一直放著，關掉會看到洞 |
 | `horse_sdf.py`、`build_horse_organic.py`、`build_horse.py` | 馬身的隱式曲面（照設定圖側面輪廓放樣）→ 取網格存成 `organic/horse.npz` → 骨架、蒙皮、鬃尾、鞍轡、步態、烘貼圖 |
 | `preview_horse.py` | 不經 Blender 直接把馬身算成素色圖，並疊上設定圖輪廓比對 |
-| `horse_armored.gltf`、`horse_armored.blend` | 披甲戰馬：和 `horse.gltf` 同一匹馬身、同一張馬身貼圖，換成面簾、頸甲、當胸、搭後、鞍與鞍韉、肚帶、韁繩、束尾；27 根骨頭（多了 `saddle`、`rein`），動作同 `horse.gltf`。不含鬃毛（被頸甲蓋住） |
+| `horse_armored.gltf`、`horse_armored.blend` | 披甲戰馬：和 `horse.gltf` 同一匹馬身、同一張馬身貼圖，換成面簾、頸甲、當胸、搭後、鞍與鞍韉、肚帶、韁繩、束尾；27 根骨頭（多了 `saddle`、`rein`），動作同 `horse.gltf`。鞍韉的布面是獨立物件 `SaddlePad`（和 `Saddle` 一樣掛在 `saddle` 骨；趙國、燕國戰馬也是），底下的馬身已經挖掉，關掉會看到洞。不含鬃毛（被頸甲蓋住） |
 | `horse_riding.gltf`、`horse_riding.blend` | 趙國戰馬（胡服騎射的坐騎）：同一匹馬身和馬身貼圖，不披甲、留著鬃毛；鞍與鞍韉、肚帶、綴銅泡的攀胸、胸下的帶、頸帶、鞧帶與尻帶、垂飾、韁繩、尾巴偏下處紮三圈。骨頭和動作同披甲戰馬（27 根，含 `saddle`、`rein`） |
 | `horse_yan.gltf`、`horse_yan.blend` | 燕國戰馬（北騎的坐騎）：同一匹馬身，毛色改成深褐、鬃毛不剪（披在頸左側）、額毛加長，所以馬身另烘一張貼圖 `HorseYan`。鞍具是趙國戰馬那一套，鞍橋加高，另加鞍韉四邊的羊毛、鞍兩側的皮障泥、攀胸下的五枚銅鈴、帶上的方銅牌與雲形垂飾（`YanTack`、`YanTailTie`，隨馬身蒙皮），鞍後橫綁的氈卷和兩側的皮鞍囊（`YanPack`，綁在 `body` 骨），以及一對馬鐙（`Stirrup.L/R`）。骨頭 29 根：趙國戰馬的 27 根加 `stirrup.L`、`stirrup.R`（原點在鞍側的掛點）。動作同其他的馬 |
 | `horse_barding.py`、`horse_yan.py` | 三種騎乘馬的鞍具，以及披甲戰馬的馬甲；由 `build_horse.py` 在 `UNIT=armored`、`UNIT=riding`、`UNIT=yan` 時載入（`horse_yan.py` 只在 `UNIT=yan` 時接在後面） |
-| `chariot.gltf`、`chariot.blend`、`build_chariot.py` | 戰車車體：車輿、軸、兩輪、輈與衡軛、轡繩；10 根骨頭，動作 `Rest`、`Roll`（輪子轉一圈，48 格循環，車輿微微顛動） |
+| `chariot.gltf`、`chariot.blend`、`build_chariot.py` | 戰車車體：車輿、軸、兩輪、輈與衡軛、轡繩；10 根骨頭，動作 `Rest`、`Roll`（輪子轉一圈，48 格循環，車輿微微顛動）。車輿 `Box` 有 26,112 面、上千根細條，直接減面會斷成碎線，所以 `.blend` 裡另有兩個同樣大小、掛在同一根骨頭上的替代品（平常隱藏，三個只放一個）：`Box_Near`（2,844 面，藤編的起伏做在實心壁板上）和 `Box_Far`（520 面，實心壁板加每面五根粗橫條） |
 | `che_bing.gltf`（＋`ji_che.bin`）、`che_bing.blend` | 車兵主檔：和戟兵同款的皮甲、皮冑，袍是米色；動作多了 `Drive`（御者執轡）、`Hold_Bow`、`Aim_Bow`。**不含武器、髮髻、箭箙** |
+| `parts/box_near.gltf`、`parts/box_far.gltf` | 上面那兩個車輿替代品的匯出檔，座標是 `body` 骨頭的區域座標 |
+| `parts/crossbow_back.gltf`、`parts/jin_nu_back.gltf` | 斜揹在背後的輕弩、強弩（和手上那把同一份網格、同一張貼圖），座標是 `chest` 骨頭的區域座標 |
+| `parts/scabbard_empty.gltf` | 拔出劍以後的空鞘，鞘口是開的，座標是 `scabbard` 骨頭的區域座標 |
 | `parts/hair_topknot.gltf`、`quiver.gltf`、`quiver_strap.gltf` | 車左弓手用的零件：束髮髮髻（取代皮冑）、背上的箭箙、箭箙背帶 |
 | `nu_bing.gltf`、`gong_bing.gltf`、`chang_ji.gltf`、`dun_bing.gltf`、`qin_ruishi.gltf`、`zhong_qibing.gltf`、`zhao_qishe.gltf`、`qi_jiji.gltf`、`chu_xijia.gltf`、`qi_jiji_lan.gltf`、`han_jinnu.gltf`、`yan_beiqi.gltf`、`zhu_jiang.gltf`、`jiang_qibing.gltf`、`qin_ruishi_hei.gltf` | 灰綠袍系列十五個兵種的主檔（共用 `bu_zu.bin`），各含身體、甲、該兵種的零件和 `Head_A`。**不含武器** |
-| `bu_zu.blend`、`bu_zu_units.json` | 灰綠袍系列的總檔：十五個兵種的全部零件和武器（含箭與弩矢）都在裡面，預設顯示長戟步兵，袍是灰綠的（齊、楚的換色材質 `qi_*`、`chu_*` 也在檔案裡，`UNIT=qi_jiji NOBAKE=1` 或 `UNIT=chu_xijia NOBAKE=1` 重建就會直接套上）；`bu_zu_units.json` 列出每個兵種用哪些物件 |
+| `bu_zu.blend`、`bu_zu_units.json` | 灰綠袍系列的總檔：十五個兵種的全部零件和武器（含箭與弩矢）都在裡面，預設顯示長戟步兵，袍是灰綠的（齊、楚的換色材質 `qi_*`、`chu_*` 也在檔案裡，`UNIT=qi_jiji NOBAKE=1` 或 `UNIT=chu_xijia NOBAKE=1` 重建就會直接套上）；`bu_zu_units.json` 列出每個兵種用哪些物件。弩兵近戰用的 `Crossbow_Back`、`Jin_Nu_Back`、`Scabbard_Empty`、`Sword_Hand` 也在這個檔裡，平常隱藏，不列在清單中 |
 | `assemble_chariot.py`、`assemble_cavalry.py` | 把戰車＋馬＋乘員、騎兵＋披甲戰馬組在一起的示範（也是預覽圖的來源） |
 | `make_lod.py` | 從匯出的 `.gltf` 產生 `lod/` 裡的三級低面數版本 |
 | `pack_shared.py` | 把同系列主檔的 `.bin` 合併成共用的一個（不需要 Blender） |
@@ -358,6 +361,10 @@
 
 **換色版**：齊國技擊、楚國犀甲兵的身體和甲與長戟步兵是同一份網格、同一組 UV，只是材質換掉。齊國換成 `QiBody`、`QiArmor`：底色貼圖另烘一張（絳紅的袍、藍灰的領與下襬、玄色的褲），粗糙度和法線直接用 `BzBody`、`BzArmor` 那兩張。楚國換成 `ChuBody`、`ChuArmor`、`ChuHeavy`、`ChuQin`（黑漆甲片、鎏金包邊、朱紅的袍、玄色的褲，胸背有朱漆雲紋）：漆面比皮甲亮、包邊是金屬，所以底色和粗糙度／金屬兩張都重烘，只有法線沿用。齊國藍袍版換成 `LanBody`、`LanArmor`（靛藍的袍、絳紅的領與下襬、藏青的褲，只重烘底色）；它的右袖和右肩是絳紅的，所以所有兵種的右袖、右肩現在都用獨立的材質 `robe_alt`（其他兵種和 `robe` 同色，看不出差別）。換色用的材質（`qi_*`、`chu_*`、`lan_*`）都標成保留，會存在 `bu_zu.blend` 裡。韓國換成 `HanBody`、`HanArmor`、`HanHeavy`、`HanQin`（藍灰的袍、赭紅的領與下襬、深灰的褲、灰色行縢、褐色皮甲片配深色編繩）；燕國換成 `YanBody`、`YanArmor`（深灰的袍、玄色的褲）；主將、主將騎兵、秦銳士高辨識度版都是黑漆甲配朱繩，冑、披膊、護臂、長靴共用 `JiangHeavy`、`JiangQin`、`JiangCav`，身體和身甲各自一組：`JiangBody`、`JiangArmor`（玄袖、朱襬、織金的緣）、`WeiqiBody`、`WeiqiArmor`（暗紅袖、玄襬、朱緣）、`HeiBody`、`HeiArmor`（全身玄色、黑綁腿）。這些都只重烘底色。為了讓袖和襬能分開換色，甲裙下露出的那一截袍襬現在用獨立的材質 `robe_sk`（其他兵種裡它和 `robe` 同色，貼圖不變）。要再做別國的配色，在 `build_bu_zu.py` 的 `core.PALETTES` 加一組材質對照就好（`kinds=('color', 'orm')` 表示連粗糙度一起重烘）。
 
+**弩兵改用劍**：被近身時把弩揹到背後、拔劍。弩兵關掉 `Crossbow`、`Sword`、`Scabbard`，打開 `Crossbow_Back`（`chest` 骨）、`Scabbard_Empty`（`scabbard` 骨）和 `Sword_Hand`（`prop.R` 骨，就是腰上那把劍；用匯出檔時把 `weapons/sword.gltf` 掛到 `prop.R`）；韓國勁弩把 `Crossbow_Back` 換成 `Jin_Nu_Back`。弩首朝右肩、弩尾朝左胯，讓開右後腰的箭箙；站、走、跑、舉手、蹲、受擊、倒地都量過，不會碰到身體、甲、箭箙和手臂。遊戲轉檔 `tools/models/build_units.py` 會把 `Crossbow`、`Jin_Nu` 的纏繩和弩身分開減面，背上這兩件要一起列進去，不然弩臂會被減光。
+
+![弩兵和勁弩揹弩拔劍](previews/nu_bing_melee.jpg)
+
 **戰車**：`chariot.gltf` 的骨架上有五根用來對位的骨頭。把人物骨架的原點放到 `seat.L`（車左弓手）、`seat.C`（御者）、`seat.R`（車右戟兵）上，把 `horse.gltf` 的原點放到 `hitch.L`、`hitch.R` 上就會對齊：軛剛好架在馬的頸根，轡繩末端剛好在御者 `Drive` 姿勢的兩手。三名乘員都用 `che_bing.gltf`：車右戴冑、掛戟（`Stand_Ready`）；御者戴冑、不拿武器（`Drive`）；車左把 `Helmet` 換成 `parts/hair_topknot.gltf`，加上 `parts/quiver.gltf`、`quiver_strap.gltf`，左手掛弓（`Hold_Bow`）。`wheel.L`、`wheel.R` 繞車軸轉，`body` 可以做顛簸。
 
 **騎兵**：`zhong_qibing.gltf` 的 `Ride`、`Ride_Thrust` 是騎姿，這兩個動作裡骨架原點就是鞍上的坐點。把騎兵骨架掛到 `horse_armored.gltf` 的 `saddle` 骨頭底下（位移和旋轉歸零）就會坐在鞍上並跟著馬身起伏；再把馬的 `rein` 骨頭（韁繩末端，平常搭在鞍前）移到騎兵的 `prop.L`，韁繩就會接到他的左手。右手是矛（`prop.R`）。
@@ -445,6 +452,7 @@
 | `BzJiCross` / `BzJiYue` / `BzJiDuan` / `BzArrow` | 1024 / 1024 / 1024 / 512 | 十字戟；鉞戟；短戟；箭與弩矢 |
 | `BzPole`、`BzShield`、`BzCrossbow` | 2048 / 2048 / 1024 | 長戟、長柄戈、矛、長劍共用一張；大盾；輕弩 |
 | `ChariotBox` / `ChariotRun` | 4096 / 2048 | 車輿；軸、輪、輈、衡軛、轡繩 |
+| `ChariotNear` / `ChariotFar` | 1024 / 512 | 車輿的兩個簡化版 `Box_Near`、`Box_Far` |
 | `Horse` | 4096 | 馬身、鬃、尾（戰馬、披甲戰馬、趙國戰馬共用） |
 | `HorseYan` / `HorseYanTack` | 4096 / 2048 | 燕國戰馬：深色的馬身與長鬃；鞍具、行囊、銅鈴、馬鐙 |
 | `HorseTack` | 2048 | 戰馬的挽具與轡頭 |
@@ -474,10 +482,10 @@
 | 主將 | 348,467 | 53,364 | 17,419 | 7,377 |
 | 主將騎兵 | 235,306 | 47,568 | 15,152 | 5,463 |
 | 秦國銳士（高辨識度版） | 251,833 | 49,492 | 14,610 | 5,636 |
-| 戰馬 | 107,264 | 20,989 | 9,510 | 2,329 |
-| 披甲戰馬 | 181,024 | 57,580 | 15,175 | 4,038 |
-| 趙國戰馬 | 124,244 | 22,858 | 10,392 | 2,317 |
-| 燕國戰馬 | 162,030 | 43,574 | 12,146 | 3,267 |
+| 戰馬 | 104,002 | 20,163 | 9,516 | 2,112 |
+| 披甲戰馬 | 173,693 | 56,333 | 14,884 | 4,127 |
+| 趙國戰馬 | 116,913 | 21,611 | 10,101 | 2,406 |
+| 燕國戰馬 | 154,699 | 42,327 | 11,855 | 3,356 |
 | 戰車 | 35,498 | 10,745 | 7,392 | 4,393 |
 | 臉（每張） | 60,951–155,391 | 10,359–11,894 | 2,741–3,147 | 731–838 |
 
@@ -527,7 +535,9 @@ python build_organic.py head hair arm hand boot bracer foot
 - 燕國北騎和燕國戰馬照設定圖做了馬鐙；戰國時代還沒有馬鐙，介意的話把 `Stirrup.L/R` 關掉。毛皮是一圈實體加短毛束，LOD2 以下只剩那一圈。燕馬的體型和其他的馬相同（設定圖畫的是較矮壯的馬），只改了毛色和鬃。鞍囊和氈卷是硬綁在 `body` 骨上的，馬奔跑時臀部的皮會在它們下面滑動。
 - 主將的披風沒有布料模擬：上半跟軀幹、下半跟 `flap_back`，大動作時會穿過手臂或劍鞘；因為披風會蓋住右後腰，主將沒有帶設定圖上的箭箙和弓。雉尾是硬的，往兩側各伸出約 0.46 公尺，密集隊形不需要就關掉 `JiangTails`。獸首、冑上的翼飾是簡化的造型，近看不如設定圖細。鞘上沒有畫朱紋。
 - 主將騎兵的袖是暗紅的、襬是黑的，和主將相反；兩者的冑和披膊造型相同，只差冑飾。秦國銳士高辨識度版的甲、披膊、甲裙造型和原本的灰綠袍系列相同，辨識度來自全黑的配色、高立領、髮髻、交叉綁腿和長鈹。
-- 戰車的 LOD2、LOD3 每條藤條各自減成幾節的扁條，側板仍是密的，但編織的起伏比原檔平。
+- 戰車的 LOD2、LOD3 每條藤條各自減成幾節的扁條，側板仍是密的，但編織的起伏比原檔平。要更省面數就把 `Box` 換成 `Box_Near` 或 `Box_Far`。
+- 四匹馬的鞍布底下沒有馬身（避免減面後馬身從布下面穿出來），布和馬身在邊緣重疊 4 公分以上。
+- 揹著的弩是硬的，綁在 `chest` 骨上；離背 1–5 公分，照身體最大的動作留的。揮戟 `Strike_Ji` 扭腰太大，會碰到箭箙，弩兵沒有這個動作。
 - 匯出檔用 Khronos 的 glTF Validator 檢查過，沒有錯誤；有兩類警告：沒有附切線（引擎會照法線貼圖自己算）、蒙皮網格不在場景根節點（Blender 匯出器的慣例）。
-- 這個資料夾現在約 643 MB（含 `lod/`）。
+- 這個資料夾現在約 642 MB（含 `lod/`）。
 - 臉部貼圖是正面投影，人像原本的光影也在裡面；側臉靠近耳朵的地方是手繪膚色接上去的，被頰甲遮住。

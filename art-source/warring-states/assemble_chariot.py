@@ -31,7 +31,7 @@ def load(path, action, hide=(), face=None):
     return arm
 
 
-car = load('renders/_full_chariot.glb', 'Rest')
+car = load('renders/_full_chariot.glb', 'Rest', hide=('Box_Near', 'Box_Far'))          # 三個車輿只留近看的 Box
 bpy.context.view_layer.update()
 
 

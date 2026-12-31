@@ -59,7 +59,7 @@ for u in want:
             d = np.percentile([tree.find_nearest(tuple(q))[3] for q in pts[name]], 95)
             top = (HEAD if name.startswith('Head_') else LIMIT)[k]
             if d > top:
-                small = name.startswith(SMALL); bad += not small
+                small = name.startswith(SMALL) and name != 'HarnessPad'; bad += not small
                 print(f"  {'--' if small else '!!'} {u} LOD{k} {name}: 差 {d * 1000:.1f} 公釐 (上限 {top * 1000:.0f}){' 故意拿掉小零件' if small else ''}")
             worst = max(worst, (d, name))
         line.append(f'LOD{k} {worst[0] * 1000:.1f} 公釐 ({worst[1]})')

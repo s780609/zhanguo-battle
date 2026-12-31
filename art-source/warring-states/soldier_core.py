@@ -997,7 +997,8 @@ def build_rig(prefix):
                     for g, w in ws.items():
                         if w > 1e-4:
                             dv[P.gi(g)] = w / tot
-        bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+        if not getattr(P, 'wound', False):         # wound: 建的時候就把每一面的方向排好了 (開口的殼重算會猜錯)
+            bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
         head = BONES[P.bone][0] if P.bone else Vector((0, 0, 0))
         rest = np.array([v.co[:] for v in bm.verts], dtype=np.float32)
         bmesh.ops.translate(bm, verts=bm.verts[:], vec=-head)
@@ -1031,6 +1032,24 @@ def build_rig(prefix):
             ob.parent_bone = P.bone
             ob.matrix_parent_inverse = (b.matrix_local @ T(0, b.length, 0)).inverted()
             ob.location = head
+
+
+def recopy(src, name, bone_name, M):
+    """同一個零件換一種擺法: 複製 src (世界座標套上 M), 改掛到 bone_name。展完 UV 之後才做, 貼圖和原件共用"""
+    o = bpy.data.objects[src]
+    me = o.data.copy()
+    me.name = name
+    head = arm_data.bones[bone_name].head_local
+    me.transform(T(-head) @ M @ T(arm_data.bones[o.parent_bone].head_local))
+    ob = bpy.data.objects.new(name, me)
+    for c in o.users_collection:
+        c.objects.link(ob)
+    b = arm_data.bones[bone_name]
+    ob.parent, ob.parent_type, ob.parent_bone = arm, 'BONE', bone_name
+    ob.matrix_parent_inverse = (b.matrix_local @ T(0, b.length, 0)).inverted()
+    ob.location = head
+    ob['copy_of'] = src
+    return ob
 
 
 # ----------------------------------------------------------------------------
@@ -1603,7 +1622,9 @@ def show_face(tag):
 
 
 def atlas_objects(prefixes):
-    obs = [o for o in bpy.data.objects if o.type == 'MESH' and o.name.split('.')[0].startswith(prefixes)]
+    """名字以 prefixes 其中之一開頭的物件; 寫成 'Box$' 就要整個名字相同 (Box_Far 不算)"""
+    whole, prefixes = {q[:-1] for q in prefixes if q.endswith('$')}, tuple(q for q in prefixes if not q.endswith('$'))
+    obs = [o for o in bpy.data.objects if o.type == 'MESH' and (o.name in whole or o.name.split('.')[0].startswith(prefixes))]
     if 'Quiver' in prefixes and 'Quiver_Strap' not in prefixes:
         obs = [o for o in obs if o.name != 'Quiver_Strap']
     return obs
@@ -1718,7 +1739,7 @@ def _bake_vis(gname, obs):
             o.hide_render = gname.startswith('Head_') and o not in obs or (not gname.startswith('Head_') and o.name != 'Head_A')
         elif o.type == 'MESH':               # 可換零件 (BAKE_ALT) 只在烘自己那組時出現, 免得在別的零件上留下陰影
             base = o.name.split('.')[0]
-            o.hide_render = (base.startswith(BAKE_ALT) and o not in obs) or base.startswith(BAKE_HIDE.get(gname, ('\0',)))
+            o.hide_render = o not in obs and base.startswith(BAKE_ALT + BAKE_HIDE.get(gname, ()))
 
 
 def bake_textures(samples=24):
@@ -1749,6 +1770,7 @@ def bake_textures(samples=24):
             baked[gname] = imgs
             print('cached', gname, flush=True)
             continue
+        obs = [o for o in obs if not o.get('copy_of')]          # 同一個零件換擺法的複製品, UV 和貼圖都用原件的
         _bake_vis(gname, obs)
         mats = {m for o in obs for m in o.data.materials}
         imgs = {}

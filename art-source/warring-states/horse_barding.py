@@ -211,8 +211,18 @@ def in_back(c):
     return Vector((0, c.y, 1.08))
 
 
+def cloth_hem(q, n, o):
+    """貼身的地方直接折進馬身; 兩側懸空垂下的地方往布底下收 3 公分, 由下往上看才有厚度"""
+    g = float(H.horse(*[np.array([c], dtype=np.float32) for c in q])[0])
+    t = sstep(0.018, 0.035, g)
+    return [q + o * 0.0035 - n * 0.0005, q + o * 0.006 - n * 0.004, q + o * (0.006 - 0.036 * t) - n * ((g + 0.008) * (1 - t) + 0.008 * t)]
+
+
+# 鞍韉自成一件 (SaddlePad): 和鞍綁在一起減面時, 額度會被皮鞍和鑲邊搶光, 遠看整塊布都不見
+CLOTH = [[(q, (q - in_back(q)).normalized()) for q in (S_cloth(j / 34, i / 28) for j in range(35))] for i in range(29)]
+P = part('SaddlePad', group='Gear', wfn=horse_w)
+felt(P, CLOTH, cloth_hem)
 P = part('Saddle', group='Gear', wfn=horse_w)
-sheet(P, S_cloth, 60, 28, 'pad', thick=0.004)
 for path in (line(0, 0, 1, 0, 40), line(0, 1, 1, 1, 40), line(0, 0, 0, 1), line(1, 0, 1, 1)):
     edging(P, S_cloth, in_back, path, 0.022, lift=0.003, studs=0)
 
