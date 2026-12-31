@@ -75,7 +75,8 @@ namespace Zhanguo.Core.Campaign
                 switch (f[0])
                 {
                     case "game":
-                        w.Season = I(1, 0, 100000); w.NextId = I(2, 1); w.Turn = I(3, 0, 16); w.Streak = I(4, 0); w.Player = f[5] == "-" ? "" : Lord(5); w.Onward = Yes(6); w.Skill = (Skill)I(7, 0, 2); w.Stage = I(8, 0);
+                        w.Season = I(1, 0, 100000); w.NextId = I(2, 1); w.Turn = I(3, 0, Atlas.Start350.Count + 1);      // 多一是輪完最後一國、還沒換季
+                        w.Streak = I(4, 0); w.Player = f[5] == "-" ? "" : Lord(5); w.Onward = Yes(6); w.Skill = (Skill)I(7, 0, 2); w.Stage = I(8, 0);
                         break;
                     case "offer": w.Offers.Add(Lord(1)); break;
                     case "luck": w.Luck = new Dice(ulong.Parse(f[1], CultureInfo.InvariantCulture)); break;

@@ -50,6 +50,28 @@ namespace Zhanguo.Tests
         }
 
         [Test]
+        public void A_game_can_be_saved_at_any_moment()
+        {
+            // 各國行動到一半也能開選單存檔。輪完最後一國、還沒換季的那一刻，以前存了讀不回來
+            World w = Open(); w.Declare("qin", "wei");
+            for (int season = 0; season < 6; season++)
+            {
+                if (w.Next() is Clash c) w.Settle(c, Odds.Roll(c, w.Luck));
+                Assert.That(w.EndTurn(), Is.Null);
+                for (bool more = true; more;)
+                {
+                    more = Regent.Step(w);
+                    string text = SaveFile.Write(w);
+                    World back = SaveFile.Read(text, out string why);
+                    Assert.That(back, Is.Not.Null, $"第 {w.Season} 季輪到 {w.Turn}：{why}");
+                    Assert.That(SaveFile.Write(back), Is.EqualTo(text));
+                    if (!more && w.Next() is Clash mine) { w.Settle(mine, Odds.Roll(mine, w.Luck)); more = true; }
+                }
+            }
+            Assert.That(w.Season, Is.EqualTo(6));
+        }
+
+        [Test]
         public void A_march_that_uses_every_point_can_still_be_saved()
         {
             // 一季剛好走完七格平地：扣到最後會剩 -1e-14，以前這樣的檔讀不回來
