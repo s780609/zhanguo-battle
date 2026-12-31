@@ -398,7 +398,7 @@ if __name__ == '__main__':
         finish(NAME, ('Ji_Halberd', 'Sword', 'Bow', 'Hair', 'Quiver', 'Quiver_Strap'),
                [('Bow', 'bow', None), ('Hair', 'parts/hair_topknot', None), ('Quiver', 'parts/quiver', None),
                 ('Quiver_Strap', 'parts/quiver_strap', None)],
-               export_heads=False, shade_extra=shade_ji, cached=('Head_A', 'Head_B', 'Head_C', 'Sword', 'Ji'))
+               export_heads=False, shade_extra=shade_ji, cached=(*('Head_' + t for t in FACE_TAGS), 'Sword', 'Ji'))
     else:
         finish(NAME, ('Ji_Halberd', 'Sword'), [('Ji_Halberd', 'ji_halberd', None)], export_heads=False, shade_extra=shade_ji,
-               cached=('Head_A', 'Head_B', 'Head_C', 'Sword'))
+               cached=(*('Head_' + t for t in FACE_TAGS), 'Sword'))

@@ -21,6 +21,44 @@ namespace Zhanguo.Tests
             return w;
         }
 
+        /// <summary>進攻時停下來齊射一輪就衝，不站在原地等第二支箭裝好，讓友軍先單獨接戰。</summary>
+        [Test]
+        public void On_the_attack_they_halt_for_one_volley_only()
+        {
+            Battle w = Set(58, out Unit u, out Unit f);
+            w.OrderAttack(u, f);
+            double halted = 0;
+            int men = u.Men.Count;
+            while (u.Dist(f) > Pace.Drop && w.T < 40)
+            {
+                double x = u.X, z = u.Z;
+                Run(w, Pace.Dt);
+                if (M.Hyp(u.X - x, u.Z - z) < .5 * Pace.Dt) halted += Pace.Dt;
+            }
+            Assert.That(w.Shots, Is.InRange(men * .6, men * 1.15), "一人一箭");
+            Assert.That(halted, Is.LessThan(4), "停下來的秒數");
+        }
+
+        /// <summary>射完馬上往前衝：收起弩就能揮戈，不必等走路時停下來的裝填跑完。</summary>
+        [Test]
+        public void Swapping_to_the_halberd_does_not_wait_for_the_reload()
+        {
+            Battle w = Quiet(3, new System.Collections.Generic.Dictionary<string, int> { ["wuzu"] = 1, ["dao"] = 1 });
+            Unit u = Of(w, "wuzu"), f = Of(w, "ji", 1);
+            Drill.Face(w, u, f, 34);
+            u.Fire = true;
+            Run(w, 1.5);
+            Assert.That(u.Men.Count(m => m.Reload > 0), Is.GreaterThan(u.Men.Count / 3), "先要射過一輪");
+            w.OrderAttack(u, f, true);
+            int fought = 0;
+            Run(w, 14, () =>
+            {
+                foreach (Man m in u.Men)
+                    if (m.Foe != null) { fought++; Assert.That(m.Cd, Is.LessThan(Pace.Swing * 1.7), "碰上敵人了還在等弩裝填"); }
+            });
+            Assert.That(fought, Is.GreaterThan(100));
+        }
+
         [Test]
         public void They_carry_two_bolts_each_and_still_count_as_infantry()
         {
@@ -54,8 +92,8 @@ namespace Zhanguo.Tests
             double stop = 0, z = u.Cz;
             int touch = 0;
             Run(w, 60, () => { if (Math.Abs(u.Cz - z) < .004 && u.Touch == 0) stop += 1 / 30.0; z = u.Cz; touch = Math.Max(touch, u.Touch); });
-            Assert.That(w.Shots, Is.GreaterThan(u.N0));
-            Assert.That(stop, Is.GreaterThan(5));
+            Assert.That(w.Shots, Is.InRange(u.N0 * .6, u.N0 * 1.15), "敵人站著不動也只齊射一輪");
+            Assert.That(stop, Is.InRange(.3, 4));
             Assert.That(touch, Is.GreaterThan(7), "射完要上去打");
         }
 

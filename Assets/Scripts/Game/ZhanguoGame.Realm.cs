@@ -314,6 +314,7 @@ namespace Zhanguo.Game
                 Reached();
             }, Era.Player, Era.Date));
             bool win = o.Won == (c.Sides[0].Realm == Era.Player);
+            Sounds.End(win);
             if (win) Sounds.Horn(2);
             Sounds.Drums(win ? 3 : 1);
         }

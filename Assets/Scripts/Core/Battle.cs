@@ -10,6 +10,9 @@ namespace Zhanguo.Core
         public int Id;
         public double X, Z, H, Px, Pz, Ph, A;      // P 開頭是上一步的位置，畫面在兩步之間內插
         public double Hp, Cd, Swing, Walk, V, Dead;
+        /// <summary>射完要裝填多久，沒有在裝填是 0。Load 是裝好了幾成，1 是可以射。步行的弩手走動時會停下來不裝。</summary>
+        public double Reload;
+        public double Load => Reload > 0 && Cd > 0 ? Math.Max(0, 1 - Cd / Reload) : 1;
         public Man Foe;
         public int Att;
         /// <summary>正舉著弓弩瞄準，和站在第幾排（0 是最前面）。只給畫面用。</summary>
@@ -96,7 +99,8 @@ namespace Zhanguo.Core
     {
         public EventKind Kind;
         public double X, Z, H;
-        public Unit U;
+        /// <summary>U 是出事的那一隊；By 是近戰裡出手的那一隊。</summary>
+        public Unit U, By;
         public Arrow Arrow;
         public bool Order;
     }

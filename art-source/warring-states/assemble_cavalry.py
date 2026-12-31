@@ -14,6 +14,9 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 
 
 def load(path, action, hide=(), face=None):
+    if face == 'auto':                           # 沒指定 FACE 就用該兵種在 faces.json 的第一張
+        import json
+        face = json.load(open(os.path.join(HERE, 'faces.json')))[os.path.basename(path).replace('_full_', '').split('.')[0]][0]
     before = set(bpy.data.objects)
     acts = set(bpy.data.actions)
     bpy.ops.import_scene.gltf(filepath=os.path.join(HERE, path))
@@ -37,19 +40,19 @@ def load(path, action, hide=(), face=None):
 
 if TEAM == 'yan':                                # 燕國北騎 + 燕馬 (有馬鐙: 把 stirrup.L/R 兩根骨頭轉向騎者的腳)
     horse = load('renders/_full_horse_yan.glb', HACT)
-    rider = load('renders/_full_yan_beiqi.glb', RACT, face=os.environ.get('FACE', 'A'))
+    rider = load('renders/_full_yan_beiqi.glb', RACT, face=os.environ.get('FACE', 'auto'))
     REIN_HAND = None if RACT == 'Ride_Aim_Bow' else 'prop.R'
 elif TEAM in ('jiang', 'weiqi'):                 # 主將 / 主將騎兵 + 騎乘戰馬
     horse = load('renders/_full_horse_riding.glb', HACT)
-    rider = load('renders/_full_%s.glb' % ('zhu_jiang' if TEAM == 'jiang' else 'jiang_qibing'), RACT, face=os.environ.get('FACE', 'A'))
+    rider = load('renders/_full_%s.glb' % ('zhu_jiang' if TEAM == 'jiang' else 'jiang_qibing'), RACT, face=os.environ.get('FACE', 'auto'))
     REIN_HAND = 'prop.L'
 elif ZHAO:
     horse = load('renders/_full_horse_riding.glb', HACT)
-    rider = load('renders/_full_zhao_qishe.glb', RACT, face=os.environ.get('FACE', 'A'))
+    rider = load('renders/_full_zhao_qishe.glb', RACT, face=os.environ.get('FACE', 'auto'))
     REIN_HAND = None if RACT == 'Ride_Aim_Bow' else 'prop.R'
 else:
     horse = load('renders/_full_horse_armored.glb', HACT, hide=('Mane',))
-    rider = load('renders/_full_zhong_qibing.glb', RACT, face=os.environ.get('FACE', 'A'))
+    rider = load('renders/_full_zhong_qibing.glb', RACT, face=os.environ.get('FACE', 'auto'))
     REIN_HAND = 'prop.L'
 bpy.context.scene.frame_set(FRAME)
 bpy.context.view_layer.update()

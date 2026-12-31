@@ -35,12 +35,12 @@ namespace Zhanguo.Tests
             }
         }
 
-        /// <summary>近、中兩級各有三張臉，遠的看不清楚，共用一張。身體每張臉都一樣。</summary>
+        /// <summary>三級都有三張臉，同一個人遠近是同一張。身體每張臉都一樣。</summary>
         [Test]
         public void Wuzu_has_three_faces_and_three_levels()
         {
             List<List<MeshData>> lods = ModelFile.Read(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "wuzu.bytes")));
-            Assert.That(lods.Select(l => l.Count), Is.EqualTo(new[] { 3, 3, 1 }));
+            Assert.That(lods.Select(l => l.Count), Is.EqualTo(new[] { 3, 3, 3 }));
             Assert.That(lods[0][0].P.Count / 3, Is.InRange(18000, 26000));
             Assert.That(lods[1][0].P.Count / 3, Is.InRange(3500, 5500));
             Assert.That(lods[2][0].P.Count / 3, Is.InRange(1000, 1700));
@@ -51,7 +51,7 @@ namespace Zhanguo.Tests
                 Assert.That(m.N.All(n => Math.Abs(n.Length - 1) < .05));
                 foreach (int part in new[] { Part.Body, Part.LegL, Part.LegR, Part.ArmThrust, Part.ArmOff, Part.ShinL, Part.ShinR, Part.TassetL, Part.TassetR }) Assert.That(m.Part.Contains(part), $"缺零件 {part}");
             }
-            foreach (List<MeshData> l in lods.Take(2))
+            foreach (List<MeshData> l in lods)
                 Assert.That(l.Select(m => Math.Round(m.P.Sum(p => p.X * p.Y), 6)).Distinct().Count(), Is.EqualTo(3), "三張臉要不一樣");
         }
     }
