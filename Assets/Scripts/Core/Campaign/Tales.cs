@@ -220,8 +220,8 @@ namespace Zhanguo.Core.Campaign
                 Options = new[]
                 {
                     Did("決河", "趙國挖開河堤灌敵，敵軍退走",
-                        new Deed((w, r) => Invaders(w, r).Length > 0 ? "境內的敵軍 −30%，退回自己的城" : null, (w, r) => { foreach (Host h in Invaders(w, r)) { World.Cull(h, 30); h.Hold = w.Season + 4; w.Flee(h, null); } }, (w, r) => Invaders(w, r).Sum(h => World.Worth(h.Troops)) * .5),
-                        Deed.MoodAt(Soaked, -15), Deed.ShareAt(Soaked, -8)),
+                        Deed.MoodAt(Soaked, -15), Deed.ShareAt(Soaked, -8),      // 敵軍退走以後就不知道淹的是哪座城，這兩筆要先做
+                        new Deed((w, r) => Invaders(w, r).Length > 0 ? "境內的敵軍 −30%，退回自己的城" : null, (w, r) => { foreach (Host h in Invaders(w, r)) { World.Cull(h, 30); h.Hold = w.Season + 4; w.Flee(h, null); } }, (w, r) => Invaders(w, r).Sum(h => World.Worth(h.Troops)) * .5)),
                     Or("不能這樣對自己的百姓", "有人勸趙侯挖開河堤灌敵，趙侯不肯", Deed.Mood(5)),
                 },
             },

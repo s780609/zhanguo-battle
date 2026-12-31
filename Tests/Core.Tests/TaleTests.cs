@@ -200,5 +200,99 @@ namespace Zhanguo.Tests
             (say, w) = Do("zhao", Deed.Walls(9), x => { foreach (Town t in x.TownsOf("zhao")) { if (World.Capital(t)) { t.Wall = 2; t.Building = World.Wall; t.Began = 0; t.Due = 3; t.Paid = 100; } else if (t.Name == "代") { x.Declare("yan", "zhao"); First(x, "yan").Siege = t.Place; } else t.Wall = 3; } }); Assert.That(say, Is.Null);
             int men = o.HostsOf("zhao").SelectMany(h => h.Troops).Sum(t => t.N); (say, w) = Do("zhao", Deed.Troops(-10)); Assert.That(say, Is.EqualTo("軍隊 −10%")); Assert.That(w.HostsOf("zhao").SelectMany(h => h.Troops).Sum(t => t.N), Is.InRange(men * .88, men * .92));
         }
+
+        /* ---- 內容 ---- */
+
+        /// <summary>擺出讓這件事發生的局面：走到那一年，人和條件都在。</summary>
+        private static World Stage(Tale t)
+        {
+            World w = Open(t.Realm ?? "wei"); void To(int season) { w.Season = season - 1; w.Pending.Clear(); w.EndSeason(); w.Affair = null; }
+            int at = Enumerable.Range(4, 116).First(s => t.Dated(s)); w.Who("鄒忌").Born = 0;
+            switch (t.Id)
+            {
+                case "merit": w.Who("子發").Merit = 50; break;
+                case "fengze": w.Capture(At(w, "濮陽"), "wei", null); break;
+                case "pact": case "shang": w.Who("商鞅").Born = 0; w.Declare("qin", "wei"); w.Season++; First(w, "wei").Hero = null; Assert.That(w.Appoint(w.Who("公子卬"), First(w, "wei").Id, -1), Is.Null); break;
+                case "plough": w.Who("大戊午").Born = 0; break;
+                case "flood": w.Declare("wei", "zhao"); break;
+                case "refugee": w.Declare("han", "qi"); break;
+                case "breach": w.Who("白圭").Born = 0; break;
+            }
+            if (t.Id == "zhangyi") { To(84); while (w.Season < at) { w.EndSeason(); w.Affair = null; } } else To(at);
+            if (t.Id == "flood") First(w, "wei").Cell = World.CellOf(At(w, "邯鄲").Place) + 2;
+            w.Told.Clear(); w.Of(w.Player).Gold = 5000; w.Of(w.Player).Grain = 600;
+            return w;
+        }
+
+        [TestCaseSource(nameof(Ids))]
+        public void Every_story_can_happen_and_every_choice_can_be_lived_with(string id)
+        {
+            Tale t = Tales.Of(id); World first = Stage(t); string me = first.Player;
+            Assert.That(first.Ripe(t, me), "擺出來的局面要讓它發生"); string story = t.Story(first, me); Assert.That(story.Length, Is.InRange(15, 110), story);
+            for (int i = 0; i < t.Options.Length; i++)
+            {
+                World w = Stage(t); Option o = t.Options[i]; w.Affair = id;
+                Assert.That(w.Bar(o), Is.Null, o.Text); string[] said = o.Deeds.Select(d => d.Say(w, me)).ToArray();
+                if (!(id == "zhangyi" && i == 1)) Assert.That(said, Has.None.Null, $"{o.Text}：有一筆沒有作用，名字寫錯了？");      // 張儀還沒替秦國做事，不用他也沒有影響
+                World twin = SaveFile.Read(SaveFile.Write(w), out _); for (int k = 0; k < said.Length; k++) { Assert.That(o.Deeds[k].Say(twin, me), Is.EqualTo(said[k]), $"{o.Text}：前面幾筆做完，這一筆就和先前寫的不一樣了"); o.Deeds[k].Do(twin, me); }
+                Assert.That(w.Answer(i), Is.Null); if (t.Realm != null) Assert.That(w.Epic.Last().Text, Is.EqualTo(o.News)); else Assert.That(w.News.Last().Text, Is.EqualTo(o.News));
+                string text = SaveFile.Write(w); World back = SaveFile.Read(text, out string why); Assert.That(why, Is.Null, o.Text); Assert.That(SaveFile.Write(back), Is.EqualTo(text));
+                w.Player = ""; for (int until = w.Season + 8; w.Season < until;) Regent.Step(w);
+            }
+        }
+        private static IEnumerable<string> Ids => Tales.All.Select(t => t.Id);
+
+        [Test]
+        public void There_is_always_a_choice_that_costs_nothing()
+        {
+            foreach (Tale t in Tales.All) { World w = Stage(t); w.Of(w.Player).Gold = w.Of(w.Player).Grain = 0; Assert.That(t.Options.Count(o => w.Bar(o) == null), Is.GreaterThan(0), t.Title); Assert.That(Regent.Choose(w, w.Player, t), Is.GreaterThanOrEqualTo(0), t.Title); }
+        }
+
+        [Test]
+        public void Stories_name_their_sources_and_disasters_have_none()
+        {
+            foreach (Tale t in Tales.All)
+            {
+                Assert.That((t.Options.Length, t.Options.Count(o => o.Past)), Is.InRange((2, 0), (3, 1)), t.Title); foreach (Option o in t.Options) { Assert.That(o.Text.Length, Is.InRange(1, 30), o.Text); Assert.That(o.News.Length, Is.InRange(5, 30), o.News); }
+                if (t.Realm == null) { Assert.That((t.Source, t.From, t.Options.Any(o => o.Past)), Is.EqualTo(((string)null, 0, false)), t.Title); continue; }
+                Assert.That(t.Source, Does.Contain("《").And.Contain("》")); Assert.That((t.From >= t.Until, t.From <= 349, t.Until >= 321), Is.EqualTo((true, true, true)), t.Title); Assert.That(States.Order, Does.Contain(t.Realm));
+            }
+            Assert.That(Tales.All.Select(t => t.Id).Distinct().Count(), Is.EqualTo(Tales.All.Length)); Assert.That(Tales.All.SelectMany(t => t.Options).Select(o => o.News).Distinct().Count(), Is.EqualTo(Tales.All.Sum(t => t.Options.Length)), "年表上每一行都不一樣");
+            Assert.That(States.Order.Where(r => Tales.All.Count(t => t.Realm == r) < 2), Is.Empty, "每一國至少兩件");
+        }
+
+        [Test]
+        public void A_story_needs_the_people_it_is_about()
+        {
+            World w = Stage(Tales.Of("pact")); w.Heroes.Remove(w.Who("商鞅")); foreach (Host h in w.Hosts) if (h.General == "商鞅") h.Hero = null; Assert.That(w.Ripe(Tales.Of("pact"), "qin"), Is.False); Assert.That(w.Ripe(Tales.Of("shang"), "qin"), Is.False);
+            w = Stage(Tales.Of("pact")); Hero ang = w.Who("公子卬"); First(w, "wei").Hero = null; ang.Holder = "han"; ang.Since = w.Season; Assert.That(w.Ripe(Tales.Of("pact"), "qin"), Is.False, "已經被別國關著"); w = Stage(Tales.Of("pact")); w.Peace("qin", "wei"); Assert.That(w.Ripe(Tales.Of("pact"), "qin"), Is.False);
+            w = Stage(Tales.Of("zhangyi")); w.Hail("張儀", "chu", 70); Assert.That(w.Ripe(Tales.Of("zhangyi"), "qin"), Is.False, "跟了楚國"); Assert.That(Deed.Come("張儀", 85).Say(w, "qin"), Is.Null);
+            w = Stage(Tales.Of("jade")); w.Hail("張儀", "chu", 65); Assert.That(w.Ripe(Tales.Of("jade"), "chu"), Is.False); w.Season = 88; Assert.That(w.Ripe(Tales.Of("zhangyi"), "qin"), Is.False);
+        }
+
+        [Test]
+        public void The_trap_at_the_treaty_takes_the_general_and_breaks_his_army()
+        {
+            World w = Stage(Tales.Of("pact")); Host h = w.HostOf(w.Who("公子卬")); int men = h.Troops.Sum(t => t.N), mind = w.Regard("wei", "qin"), trust = w.Of("qin").Trust; w.Affair = "pact";
+            Assert.That(Pick("pact", 0).Deeds.Select(d => d.Say(w, "qin")), Is.EqualTo(new[] { "公子卬的軍隊 −40%", "公子卬被俘", "信用 −20", "魏的態度 −20" })); Assert.That(w.Answer(0), Is.Null);
+            Assert.That((w.Who("公子卬").Holder, h.Hero, w.Of("qin").Trust, w.Regard("wei", "qin")), Is.EqualTo(("qin", (Hero)null, trust - 20, mind - 20))); Assert.That(h.Troops.Sum(t => t.N), Is.InRange(men * .58, men * .62));
+        }
+
+        [Test]
+        public void The_flood_drives_out_every_invader_and_hurts_the_town_nearby()
+        {
+            World w = Stage(Tales.Of("flood")); Host h = First(w, "wei"); int men = h.Troops.Sum(t => t.N), mood = At(w, "邯鄲").Mood, people = At(w, "邯鄲").People; h.Siege = At(w, "邯鄲").Place; w.Affair = "flood";
+            Assert.That(w.Matter.Story(w, "zhao"), Does.Contain("魏").And.Contain("邯鄲")); Assert.That(w.Answer(0), Is.Null);
+            Assert.That((w.TownAt(h)?.Realm, h.Siege), Is.EqualTo(("wei", -1)), "解圍，退回自己的城"); Assert.That(h.Troops.Sum(t => t.N), Is.InRange(men * .68, men * .72)); Assert.That((At(w, "邯鄲").Mood, At(w, "邯鄲").People), Is.EqualTo((mood - 15, people - people * 8 / 100)));
+        }
+
+        [Test]
+        public void Disasters_strike_where_they_can()
+        {
+            World w = Stage(Tales.Of("breach")); Assert.That(w.TownOf(w.Who("白圭")).Name, Is.EqualTo("大梁")); string with = Pick("breach", 0).Deeds[0].Say(w, "wei"); Assert.That(w.Release(w.Who("白圭")), Is.Null); string without = Pick("breach", 0).Deeds[0].Say(w, "wei");
+            Assert.That((with, without), Is.EqualTo(($"金 −{-w.Levy("wei", -.2)}", $"金 −{-w.Levy("wei", -.4)}")), "白圭會治水，便宜一半"); Assert.That(w.Ripe(Tales.Of("breach"), "chu"), Is.False, "楚國不靠河水");
+            w = Stage(Tales.Of("locust")); w.Of("wei").Grain = 40; w.Affair = "locust"; Assert.That(Pick("locust", 1).Deeds[0].Say(w, "wei"), Is.EqualTo("糧 −40")); Assert.That(w.Answer(1), Is.Null); Assert.That(w.Of("wei").Grain, Is.Zero, "不夠扣就扣到沒有");
+            w = Stage(Tales.Of("refugee")); Assert.That(w.Matter ?? Tales.Of("refugee"), Is.Not.Null); string story = Tales.Of("refugee").Story(w, "wei"); Assert.That(story, Does.StartWith("韓").Or.StartWith("齊")); w.Peace("han", "qi"); Assert.That(w.Ripe(Tales.Of("refugee"), "wei"), Is.False, "都不打仗，就沒有流民");
+        }
     }
 }
