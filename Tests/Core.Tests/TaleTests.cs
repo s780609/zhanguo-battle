@@ -206,6 +206,7 @@ namespace Zhanguo.Tests
         /// <summary>擺出讓這件事發生的局面：走到那一年，人和條件都在。</summary>
         private static World Stage(Tale t)
         {
+            if (t.Id == "maling" || t.Id == "chase") { World m = MalingTests.Siege(t.Realm); m.Of(m.Player).Gold = 5000; return m; }
             World w = Open(t.Realm ?? "wei"); void To(int season) { w.Season = season - 1; w.Pending.Clear(); w.EndSeason(); w.Affair = null; }
             int at = Enumerable.Range(4, 116).First(s => t.Dated(s)); w.Who("鄒忌").Born = 0;
             switch (t.Id)
@@ -228,14 +229,14 @@ namespace Zhanguo.Tests
         public void Every_story_can_happen_and_every_choice_can_be_lived_with(string id)
         {
             Tale t = Tales.Of(id); World first = Stage(t); string me = first.Player;
-            Assert.That(first.Ripe(t, me), "擺出來的局面要讓它發生"); string story = t.Story(first, me); Assert.That(story.Length, Is.InRange(15, 110), story);
+            Assert.That(first.Ripe(t, me), Is.EqualTo(id != "chase"), "擺出來的局面要讓它發生；減灶要等齊國設了伏才問"); string story = t.Story(first, me); Assert.That(story.Length, Is.InRange(15, 110), story);
             for (int i = 0; i < t.Options.Length; i++)
             {
                 World w = Stage(t); Option o = t.Options[i]; w.Affair = id;
                 Assert.That(w.Bar(o), Is.Null, o.Text); string[] said = o.Deeds.Select(d => d.Say(w, me)).ToArray();
                 if (!(id == "zhangyi" && i == 1)) Assert.That(said, Has.None.Null, $"{o.Text}：有一筆沒有作用，名字寫錯了？");      // 張儀還沒替秦國做事，不用他也沒有影響
                 World twin = SaveFile.Read(SaveFile.Write(w), out _); for (int k = 0; k < said.Length; k++) { Assert.That(o.Deeds[k].Say(twin, me), Is.EqualTo(said[k]), $"{o.Text}：前面幾筆做完，這一筆就和先前寫的不一樣了"); o.Deeds[k].Do(twin, me); }
-                Assert.That(w.Answer(i), Is.Null); if (t.Realm != null) Assert.That(w.Epic.Last().Text, Is.EqualTo(o.News)); else Assert.That(w.News.Last().Text, Is.EqualTo(o.News));
+                Assert.That(w.Answer(i), Is.Null); if (t.Realm != null) Assert.That(w.Epic.Where(e => e.Season == w.Season).Select(e => e.Text), Does.Contain(o.News)); else Assert.That(w.News.Last().Text, Is.EqualTo(o.News));
                 string text = SaveFile.Write(w); World back = SaveFile.Read(text, out string why); Assert.That(why, Is.Null, o.Text); Assert.That(SaveFile.Write(back), Is.EqualTo(text));
                 w.Player = ""; for (int until = w.Season + 8; w.Season < until;) Regent.Step(w);
             }

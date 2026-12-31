@@ -82,8 +82,8 @@ namespace Zhanguo.Core.Campaign
         {
             if (option < 0) return;
             Option o = t.Options[option];
-            foreach (Deed d in o.Deeds) d.Do(this, realm);
             if (t.Realm != null) Mark(o.News); else if (realm == Player) Tell(o.News);
+            foreach (Deed d in o.Deeds) d.Do(this, realm);
         }
 
         /* ---- 結果 ---- */

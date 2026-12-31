@@ -39,6 +39,17 @@ namespace Zhanguo.Core.Campaign
                     Or("養不起閒人", "齊國沒有擴建稷下學宮"),
                 },
             },
+            new Tale
+            {
+                Id = "maling", Title = "減灶誘敵", Realm = "qi", From = 343, Until = 338, Source = "《史記．孫子吳起列傳》",
+                When = (w, r) => w.Maling() != null && (w.Player != "wei" || w.Affair == null),      // 玩家是魏的話要留給他回答「追不追」，那一季不能已經有別的事
+                Story = (w, r) => $"魏國派龐涓攻打{(w.Maling() is Trap t ? Lords.Name(t.Prey) : "別國")}，{(w.Maling() is Trap p ? Lords.Name(p.Prey) : "那一國")}派人來求救。孫臏說：魏軍一向看不起齊軍。我們直奔大梁，龐涓一定回頭來追；再把每天的灶一路減少，讓他以為士兵都逃了，然後在馬陵設伏。",
+                Options = new[]
+                {
+                    Did("直奔大梁，減灶設伏", "齊國出兵救援，直奔大梁", ToWar("wei"), Thanks(25), Trapped(false)),
+                    Or("不去蹚這趟渾水", "有國家向齊國求救，齊國沒有出兵", Thanks(-15)),
+                },
+            },
             /* ---- 楚 ---- */
             new Tale
             {
@@ -111,6 +122,16 @@ namespace Zhanguo.Core.Campaign
                 {
                     Did("穿上王服，在逢澤會合諸侯", "魏王在逢澤會合諸侯，擺出天子的排場", Deed.Gold(.6), Deed.Mood(5), Deed.Mind(-20, "qi", "chu"), Deed.Mind(-8, "han", "zhao", "yan"), Deed.Mind(10, "qin")),
                     Or("秦國是想讓齊、楚來打我們，不上當", "秦國勸魏王稱王，魏王沒有上當", Deed.Mind(8, "qi", "chu")),
+                },
+            },
+            new Tale
+            {
+                Id = "chase", Title = "減灶", Realm = "wei", From = 343, Until = 338, Source = "《史記．孫子吳起列傳》", When = (w, r) => false,      // 只有齊國設了伏才會問
+                Story = (w, r) => "齊軍直奔大梁，龐涓趕回來追。齊軍第一天留下十萬人的灶，第二天剩五萬，第三天剩三萬。龐涓高興地說：我早就知道齊軍膽小，才三天，士兵就逃了一半。不過，替齊軍出主意的是孫臏。",
+                Options = new[]
+                {
+                    Did("丟下步兵，帶輕騎日夜追趕", "龐涓丟下步兵，帶輕騎日夜追趕齊軍", Trapped(true)),
+                    Or("等大軍到齊再走", "龐涓沒有急著追趕齊軍", Homeward(), Deed.Faith("龐涓", -15)),
                 },
             },
             new Tale
@@ -283,6 +304,29 @@ namespace Zhanguo.Core.Campaign
         }
         /// <summary>抓住那一國的這個人。</summary>
         private static Deed Caught(string realm, string who) => new Deed((w, r) => w.Aide(realm, who) == null ? null : $"{who}被俘", (w, r) => w.Seize(w.Aide(realm, who), r, 1), (w, r) => World.Price(w.Aide(realm, who)) * .6);
+        /// <summary>向那一國開戰，已經在打就沒有作用。</summary>
+        private static Deed ToWar(string on) => new Deed((w, r) => w.AtWar(r, on) ? null : $"和{Lords.Name(on)}開戰", (w, r) => w.Declare(r, on), (w, r) => -150 * Math.Min(3, w.Power(on) / Math.Max(1, w.Power(r))));
+        /// <summary>向齊國求救的那一國對我們的態度。</summary>
+        private static Deed Thanks(int n) => new Deed((w, r) => w.Maling() is Trap t ? Deed.Mind(n, t.Prey).Say(w, r) : null, (w, r) => w.Nudge(w.Maling().Prey, r, n), (w, r) => n * 2);
+        /// <summary>馬陵的伏擊。chased 是由魏國那一邊決定要追。</summary>
+        private static Deed Trapped(bool chased) => new Deed(
+            (w, r) => !(w.Maling() is Trap t) ? null
+                : chased ? $"追上的話，{t.Lead}的軍隊 −{World.Missed}%；中了埋伏的話，龐涓戰死，他的軍隊 −{World.Routed}%"
+                : $"{Math.Round(t.Odds * 100)}% 的機會：龐涓戰死，他的軍隊 −{World.Routed}%{(w.Aide("wei", "太子申") == null ? "" : "，太子申被俘")}；失手的話，{t.Lead}的軍隊 −{World.Missed}%",
+            (w, r) => w.Ambush(chased),
+            (w, r) =>
+            {
+                Trap t = w.Maling();
+                double prize = World.Price(t.Bait) + World.Worth(t.Chasers.Troops) * World.Routed / 100 * .8 + (w.Aide("wei", "太子申") is Hero son ? World.Price(son) * .6 : 0), loss = World.Worth(t.Ambushers.Troops) * World.Missed / 100 * .8;
+                return (chased ? -1 : 1) * (t.Odds * prize - (1 - t.Odds) * loss);
+            },
+            (w, r) => { w.Maling(out string why); return why; });
+        /// <summary>龐涓帶兵退回自己的城，正在圍的城就不圍了。</summary>
+        private static Deed Homeward()
+        {
+            Host Led(World w, string r) => w.Aide(r, "龐涓") is Hero h && w.HostOf(h) is Host a && w.TownAt(a) == null ? a : null;
+            return new Deed((w, r) => Led(w, r) is Host a ? a.Siege < 0 ? "龐涓退回自己的城" : $"龐涓撤圍，退回自己的城" : null, (w, r) => w.Flee(Led(w, r), null), (w, r) => Led(w, r).Siege < 0 ? -20 : -80);
+        }
         /// <summary>剛收進來的糧少掉這麼多，不夠扣就扣到沒有。</summary>
         private static Deed Loss(double k) => new Deed((w, r) => $"糧 −{Math.Min(w.Of(r).Grain, w.Harvest(r, k))}", (w, r) => w.Of(r).Grain -= Math.Min(w.Of(r).Grain, w.Harvest(r, k)), (w, r) => Regent.Eats(w, r, -Math.Min(w.Of(r).Grain, w.Harvest(r, k))));
 
