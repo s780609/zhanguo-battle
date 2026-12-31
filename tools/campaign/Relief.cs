@@ -16,8 +16,8 @@ internal sealed class Relief
     public const double Step = 2;
     public readonly int W, H;
     public readonly float[] High;
-    /// <summary>樹林、農田、乾旱、溪流各佔多少，0 到 1。</summary>
-    public readonly float[] Wood, Farm, Dry, Flow;
+    /// <summary>樹林、農田、乾旱、路各佔多少，0 到 1。Flow 是離水多近，只在算的時候用。</summary>
+    public readonly float[] Wood, Farm, Dry, Way, Flow;
 
     private readonly Terrain t = Terrain.Shared;
 
@@ -41,7 +41,7 @@ internal sealed class Relief
     public Relief()
     {
         W = (int)(t.W * Terrain.Cell / Step) + 1; H = (int)(t.H * Terrain.Cell / Step) + 1;
-        High = new float[W * H]; Wood = new float[W * H]; Farm = new float[W * H]; Dry = new float[W * H]; Flow = new float[W * H];
+        High = new float[W * H]; Wood = new float[W * H]; Farm = new float[W * H]; Dry = new float[W * H]; Way = new float[W * H]; Flow = new float[W * H];
         var ridges = Atlas.Ridges.Select(r => (r.Half, Line: r.Line.Select(q => Atlas.Km(q.Lon, q.Lat)).ToArray())).ToArray();
         var hills = Atlas.Hills.Select(h => (At: Atlas.Km(h.Lon, h.Lat), h.R)).ToArray();
         var wets = new List<Wet>();
@@ -73,7 +73,7 @@ internal sealed class Relief
                 high += .9 * Math.Max(0, Fbm(x * .035, z * .035, 5, 37) + .1) * (1 + 1.2 * west);      // 平原上的緩坡
                 high += Math.Min(1, loess) * 1.6 * Ridged(x * .06, z * .06, 4, 23);      // 黃土高原的溝壑
                 // 路壓過的山口：兩山之間的低口
-                double road = 1e9, sx = x + 7 * Noise(x * .035, z * .035, 71) + 3 * Noise(x * .09, z * .09, 72), sz = z + 7 * Noise(x * .035, z * .035, 73) + 3 * Noise(x * .09, z * .09, 74);
+                double road = 1e9, sx = x + 4 * Noise(x * .035, z * .035, 71) + 2 * Noise(x * .09, z * .09, 72), sz = z + 4 * Noise(x * .035, z * .035, 73) + 2 * Noise(x * .09, z * .09, 74);
                 foreach (var r in roads) { double d = Segment(sx, sz, r.A.X, r.A.Z, r.B.X, r.B.Z); if (d < road) road = d; }
                 double gap = Ease(M.Clamp((road - 3) / 15, 0, 1));
                 high = Math.Min(high, 1.3 + west + loess * .8 + .25 * Fbm(x * .05, z * .05, 3, 29) + (high - 1.3) * gap);
@@ -91,6 +91,9 @@ internal sealed class Relief
             {
                 int c = j * W + i;
                 double x = i * Step, z = j * Step, mx = x + 5 * Noise(x * .045, z * .045, 41) + 2 * Noise(x * .13, z * .13, 43), mz = z + 5 * Noise(x * .045, z * .045, 42) + 2 * Noise(x * .13, z * .13, 44);
+                double dry = 0;      // 城的周圍不讓河淹到
+                foreach (Place p in Atlas.Places) if (p.Town) dry = Math.Max(dry, Ease((9 - M.Hyp(x - p.X, z - p.Z)) / 4));
+                float land = High[c];
                 foreach (Wet r in wets)
                 {
                     if (Math.Min(r.X0, r.X1) - 40 > mx || Math.Max(r.X0, r.X1) + 40 < mx || Math.Min(r.Z0, r.Z1) - 40 > mz || Math.Max(r.Z0, r.Z1) + 40 < mz) continue;
@@ -100,6 +103,7 @@ internal sealed class Relief
                     if (cap < High[c]) High[c] = (float)cap;
                     if (d < w * 5) Flow[c] = Math.Max(Flow[c], (float)(1 - d / (w * 5)));
                 }
+                High[c] = (float)M.Mix(High[c], Math.Max(High[c], Math.Min(land, .7)), dry);
             }
         });
         Cover();
@@ -117,11 +121,12 @@ internal sealed class Relief
                 for (int k = 0; k < 6; k++) { double a = k * Math.PI / 3 + Noise(x * .2, z * .2, 50) * 3; int at = t.At(Math.Max(0, x + jag * Math.Cos(a)), Math.Max(0, z + jag * Math.Sin(a))); if (t.Wood[at]) wood += 1 / 6.0; }
                 wood = M.Clamp(wood * 1.5 + .9 * Fbm(x * .09, z * .09, 4, 53) - .35, 0, 1);
                 wood = Math.Max(wood, M.Clamp((Fbm(x * .06, z * .06, 4, 57) - .27) * 2.2, 0, .55));      // 別處零星的小樹叢
-                double road = 1e9, sx = x + 7 * Noise(x * .035, z * .035, 71) + 3 * Noise(x * .09, z * .09, 72), sz = z + 7 * Noise(x * .035, z * .035, 73) + 3 * Noise(x * .09, z * .09, 74);
+                double road = 1e9, sx = x + 4 * Noise(x * .035, z * .035, 71) + 2 * Noise(x * .09, z * .09, 72), sz = z + 4 * Noise(x * .035, z * .035, 73) + 2 * Noise(x * .09, z * .09, 74);
                 foreach (var r in Atlas.Roads) road = Math.Min(road, Segment(sx, sz, Atlas.Places[r.A].X, Atlas.Places[r.A].Z, Atlas.Places[r.B].X, Atlas.Places[r.B].Z));
                 double farm = 0; foreach (Place p in Atlas.Places) if (p.Town) farm = Math.Max(farm, 1 - M.Hyp(x - p.X, z - p.Z) / (p.Kind == PlaceKind.Capital ? 95 : 68));
                 farm = Math.Max(farm, Flow[c] * .5);
                 farm = M.Clamp(farm * 1.5 + 1.1 * Fbm(x * .05, z * .05, 4, 59), 0, 1) * M.Clamp(1 - slope * 2.6, 0, 1) * M.Clamp(1 - (h - 3) / 3, 0, 1);
+                Way[c] = (float)M.Clamp(1 - road / 3.2, 0, 1);
                 if (h < .15 || road < 1.6) wood = 0;
                 Wood[c] = (float)(wood * M.Clamp(2.4 - slope * 1.2, 0, 1) * M.Clamp((17 - h) / 5, 0, 1));
                 Farm[c] = (float)(h < .12 ? 0 : farm * (1 - Wood[c]));
@@ -167,13 +172,13 @@ internal sealed class Relief
         }
     }
 
-    /// <summary>檔案：寬、高（各兩位元組），接著每點高度（ushort，-6 到 44）、樹林、農田、乾旱、水邊各一位元組。</summary>
+    /// <summary>檔案：寬、高（各兩位元組），接著每點高度（ushort，-6 到 44）、樹林、農田、乾旱、路各一位元組。</summary>
     public void Write(string path)
     {
         using var w = new BinaryWriter(File.Create(path));
         w.Write((ushort)W); w.Write((ushort)H);
         foreach (float h in High) w.Write((ushort)Math.Round(M.Clamp((h + 6) / 50, 0, 1) * 65535));
-        foreach (float[] m in new[] { Wood, Farm, Dry, Flow }) foreach (float v in m) w.Write((byte)Math.Round(M.Clamp(v, 0, 1) * 255));
+        foreach (float[] m in new[] { Wood, Farm, Dry, Way }) foreach (float v in m) w.Write((byte)Math.Round(M.Clamp(v, 0, 1) * 255));
     }
 
     /* ---- 數學 ---- */

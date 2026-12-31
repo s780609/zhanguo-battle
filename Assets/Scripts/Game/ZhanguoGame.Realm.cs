@@ -1,0 +1,562 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using Zhanguo.Art;
+using Zhanguo.Core;
+using Zhanguo.Core.Campaign;
+using Grid = Zhanguo.Core.Campaign.Terrain;
+
+namespace Zhanguo.Game
+{
+    /// <summary>大戰略：大地圖上的一局。規則都在 Core 的 World，這裡只管輪到誰、滑鼠點了什麼、進出戰場。</summary>
+    public sealed partial class ZhanguoGame
+    {
+        /// <summary>這一局；沒在玩大戰略是 null。</summary>
+        internal World Era;
+        internal readonly RealmRig Bird = new RealmRig();
+        internal RealmView View;
+        internal SaveSlots Saves;
+        /// <summary>選到的軍隊（編號）和城（Place），沒有是 -1。</summary>
+        internal int PickedHost = -1, PickedTown = -1;
+        /// <summary>等玩家決定怎麼打的仗。</summary>
+        internal Clash Asked { get; private set; }
+        /// <summary>電腦各國正在行動，這時不能下令。</summary>
+        internal bool Thinking { get; private set; }
+        /// <summary>這一場戰鬥是從大地圖打進來的。</summary>
+        internal bool InClash => clash != null;
+        internal bool OnMap => Phase == Phase.Map && !entering && leave == null;
+
+        private Clash clash;
+        private bool entering, lifting, seasonDone;
+        private Action leave;
+        private float quiet;
+
+        private void NeedView()
+        {
+            View ??= new RealmView();
+            Saves ??= new SaveSlots(Path.Combine(Application.persistentDataPath, "saves"));
+        }
+
+        internal SaveSlots.Entry LastSave() { NeedView(); return Saves.Latest(); }
+
+        /* ---- 進出 ---- */
+
+        internal void NewEra(string player, Skill skill, ulong? seed = null)
+        {
+            World w = World.Open(player, seed ?? (ulong)DateTime.UtcNow.Ticks);
+            w.Skill = skill;
+            StartEra(w);
+        }
+
+        /// <summary>讀檔。成功是 null，失敗是原因。</summary>
+        internal string LoadEra(string name)
+        {
+            NeedView();
+            World w = Saves.Load(name, out string why);
+            if (w == null) return why;
+            if (w.Player == "") return "這一局沒有玩家";
+            StartEra(w);
+            return null;
+        }
+
+        private void StartEra(World w)
+        {
+            if (Veil.Busy && !Veil.Lifting) return;
+            EnterMap(() =>
+            {
+                Era = w;
+                seasonDone = false;
+                clash = Asked = null;
+                PickedHost = PickedTown = -1;
+                View.Reset();
+                Thinking = !w.PlayerTurn || w.Pending.Count > 0;      // 存檔可能停在別國的回合，或有一場仗還沒打
+                Place seat = Atlas.Places[(w.TownsOf(w.Player).FirstOrDefault(t => Atlas.Places[t.Place].Kind == PlaceKind.Capital) ?? w.TownsOf(w.Player).First()).Place];
+                Bird.X = seat.X; Bird.Z = seat.Z; Bird.D = 330; Bird.Yaw = 0; Bird.Tilt = 0;
+                PickedHost = w.HostsOf(w.Player).FirstOrDefault()?.Id ?? -1;
+            }, w.Player, w.Date);
+        }
+
+        /// <summary>降下切換畫面，全暗後換到大地圖。then 在全暗時做。</summary>
+        private void EnterMap(Action then, string realm, string text)
+        {
+            if (!Veil.Drop()) return;
+            NeedView();
+            View.Want();
+            entering = true;
+            Controls.Cancel();
+            hud.Drape(text, realm);
+            leave = then;
+        }
+
+        /// <summary>從大地圖離開：降下切換畫面，全暗後做 then。</summary>
+        private void LeaveMap(Action then, string text, params string[] realms)
+        {
+            if (!Veil.Drop()) return;
+            hud.Drape(text, realms);
+            leave = then;
+        }
+
+        internal void ToMenu() => LeaveMap(() => { Era = null; clash = Asked = null; Thinking = false; Phase = Phase.Title; hud.Menu(); lifting = true; }, "戰國");
+
+        private void ShowMap(bool on)
+        {
+            View.Show(on);
+            cam.cullingMask = on ? 1 << RealmView.Layer : ~(1 << RealmView.Layer);
+            cam.farClipPlane = on ? 6000 : 1800;
+            if (!on) cam.nearClipPlane = .3f;
+            if (on) cam.backgroundColor = new Color(.68f, .74f, .8f);
+            hud.RealmOn(on);
+        }
+
+        /// <summary>大地圖的一幀。回傳 false 表示現在是戰場或選單，照原來的做。</summary>
+        private bool RealmTurn(float dt)
+        {
+            if (Phase != Phase.Map && !(entering && Veil.Shut)) return false;
+            if (Phase != Phase.Map)
+            {
+                Phase = Phase.Map;
+                Paused = false;
+                coming = null;
+                leave?.Invoke();
+                leave = null;
+                hud.CloseMenus();
+                ShowMap(true);
+            }
+            else if (leave != null && !entering && Veil.Shut)
+            {
+                Action then = leave;
+                leave = null;
+                ShowMap(false);
+                then();
+                return true;
+            }
+            if (entering && Veil.Shut && leave != null) { leave(); leave = null; }      // 在大地圖上讀別的存檔
+            if (entering)
+            {
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                View.Prepare(() => clock.ElapsedMilliseconds > 40);
+                if (View.Ready && Veil.MayLift) { entering = false; Veil.Lift(); hud.RealmRefresh(); }
+            }
+            Veil.Update(dt, entering ? View.Share * .98 + (View.Ready ? .02 : 0) : 1);
+            hud.Resize();
+            if (Keyboard.current?.f11Key.wasPressedThisFrame == true) FullScreen();
+            Sounds.Update(W, Phase, true, dt);
+            if (View.Ready)
+            {
+                if (OnMap && !hud.Modal) MapKeys(dt);
+                if (OnMap) Think(dt);
+                Vector3 eye = PlaceBird();
+                View.Frame(Era, Bird, eye, dt);
+                Marks();
+                View.Flush();
+                hud.RealmFrame();
+            }
+            hud.Animate(dt);
+            return true;
+        }
+
+        private Vector3 PlaceBird()
+        {
+            Bird.Place(View.Land, out double x, out double y, out double z, out double look);
+            cam.fieldOfView = Screen.width < Screen.height ? 54 : 42;
+            cam.nearClipPlane = (float)Math.Max(1, Bird.D * .03);
+            var eye = new Vector3((float)x, (float)y, -(float)z);
+            cam.transform.position = eye;
+            cam.transform.LookAt(new Vector3((float)Bird.X, (float)look, -(float)Bird.Z));
+            return eye;
+        }
+
+        /* ---- 輪流 ---- */
+
+        /// <summary>輪到電腦時一步一步做，每幀不超過十毫秒；碰到玩家的仗就停下來問。</summary>
+        private void Think(float dt)
+        {
+            if (!Thinking || Asked != null || hud.Modal) return;
+            quiet -= dt;
+            if (quiet > 0) return;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            while (clock.ElapsedMilliseconds < 10)
+            {
+                int turn = Era.Turn;
+                Clash before = Era.Next();
+                string foe = before != null && before.Has(Era.Player) ? before.Sides[before.Sides[0].Realm == Era.Player ? 1 : 0].Realm : null;
+                if (Regent.Step(Era))
+                {
+                    if (foe != null && Era.Next() != before) hud.RealmSay($"{Lords.Name(foe)}軍不敢接戰，先退走了。");
+                    if (Era.Turn == 0 && turn != 0) seasonDone = true;
+                    continue;
+                }
+                Clash c = Era.Next();
+                if (c != null) { Asked = c; hud.AskClash(c); return; }
+                Thinking = false;
+                if (Finished()) return;
+                if (seasonDone) NewSeason();
+                hud.RealmRefresh();
+                return;
+            }
+        }
+
+        private void NewSeason()
+        {
+            seasonDone = false;
+            string bad = Saves.Auto(Era);
+            if (bad != null) hud.RealmSay(bad);
+            if (Era.Find(PickedHost) == null) PickedHost = -1;
+            Sounds.Drums(1);
+            hud.SeasonNews();
+        }
+
+        private bool Finished()
+        {
+            Ending e = Era.End;
+            if (e == Ending.None) return false;
+            hud.RealmEnd(e);
+            return true;
+        }
+
+        /// <summary>稱霸或年限到了之後選擇繼續。</summary>
+        internal void Resume() => Thinking = true;
+
+        /// <summary>命令做完之後叫：有理由就說出來，沒有就更新畫面，有仗就去問。</summary>
+        internal bool Did(string no)
+        {
+            if (no != null) { hud.RealmSay(no); return false; }
+            if (Era.Pending.Count > 0) Thinking = true;
+            hud.RealmRefresh();
+            Reached();
+            return true;
+        }
+
+        internal void EndSeason()
+        {
+            if (!OnMap || Thinking || Asked != null) return;
+            string no = Era.EndTurn();
+            if (no != null) { hud.RealmSay(no); return; }
+            Thinking = true;
+            seasonDone = false;
+            hud.CloseSheet();
+            Reached();
+            hud.RealmRefresh();
+        }
+
+        /* ---- 交戰 ---- */
+
+        /// <summary>親自指揮。先自動存一份，打到一半關掉也能從開戰前接著玩。</summary>
+        internal void FightClash()
+        {
+            Clash c = Asked;
+            if (c == null || Veil.Busy) return;
+            Saves.Auto(Era);
+            Scenario sc = c.Open(Era.Player, Era.Skill);
+            LeaveMap(() =>
+            {
+                clash = c;
+                Asked = null;
+                Load(sc);
+                Starting = true;
+            }, sc.Map.Name, c.Sides[0].Realm == Era.Player ? c.Sides[0].Realm : c.Sides[1].Realm, c.Sides[0].Realm == Era.Player ? c.Sides[1].Realm : c.Sides[0].Realm);
+        }
+
+        internal void RollClash()
+        {
+            Clash c = Asked;
+            Asked = null;
+            Outcome o = Odds.Roll(c, Era.Luck);
+            Report(c, o, out string title, out string text, out List<(string, string)> rows);
+            Era.Settle(c, o);
+            AfterClash();
+            hud.ClashNews(title, text, rows);
+        }
+
+        internal void LeaveClash()
+        {
+            string no = Era.Withdraw(Asked);
+            if (no != null) { hud.RealmSay(no); return; }
+            Asked = null;
+            AfterClash();
+            hud.CloseSheet();
+        }
+
+        private void AfterClash()
+        {
+            Thinking = true;
+            if (Era.Find(PickedHost) == null) PickedHost = -1;
+            Reached();
+            hud.RealmRefresh();
+        }
+
+        internal void RetreatClash()
+        {
+            W.Retreat(0);
+            Paused = false;
+            Tell("鳴金收兵！", 3);
+        }
+
+        /// <summary>戰場打完：結果帶回大地圖，按了按鈕才回去。</summary>
+        private void FinishClash()
+        {
+            Clash c = clash;
+            Outcome o = c.Read(W, Era.Player);
+            Report(c, o, out string title, out string text, out List<(string, string)> rows);
+            Era.Settle(c, o);
+            Thinking = true;
+            hud.ClashResult(title, text, rows, () => EnterMap(() =>
+            {
+                clash = null;
+                if (Era.Find(PickedHost) == null) PickedHost = -1;
+                Reached();
+            }, Era.Player, Era.Date));
+            bool win = o.Won == (c.Sides[0].Realm == Era.Player);
+            if (win) Sounds.Horn(2);
+            Sounds.Drums(win ? 3 : 1);
+        }
+
+        private void Report(Clash c, Outcome o, out string title, out string text, out List<(string, string)> rows)
+        {
+            int me = c.Sides[0].Realm == Era.Player ? 0 : 1;
+            bool win = o.Won == (me == 0);
+            var list = new List<(string, string)>();
+            string words = win ? $"{Lords.Name(c.Sides[1 - me].Realm)}軍敗退。" : o.Fled ? "我軍收兵退走。" : "我軍敗退，殘兵退回最近的城。";
+            foreach (int s in new[] { me, 1 - me })
+            {
+                Side side = c.Sides[s];
+                int had = side.Troops.Sum(t => t.N) + side.Guard, left = o.Left[s].Sum() + o.Guard[s];
+                list.Add(($"{Lords.Name(side.Realm)}軍", $"出戰 {had} 人，剩 {left} 人"));
+                if (!o.LeadAlive[s] && side.General != null) words += $"{Lords.Name(side.Realm)}的主將{side.General}戰死。";
+            }
+            if (win) words += "戰後有部分傷兵歸隊。";
+            title = win ? "得勝" : "敗退"; text = words; rows = list;
+        }
+
+        /* ---- 選取與命令 ---- */
+
+        internal Host Chosen => Era?.Find(PickedHost);
+        internal Town ChosenTown => PickedTown < 0 || Era == null ? null : Era.Towns[PickedTown];
+
+        internal void PickHost(int id) { PickedHost = id; PickedTown = -1; hud.RealmRefresh(); Reached(); }
+        internal void PickTown(int place) { PickedTown = place; PickedHost = -1; hud.RealmRefresh(); Reached(); }
+        internal void PickNone() { PickedHost = PickedTown = -1; hud.RealmRefresh(); Reached(); }
+
+        internal void See(int cell) { (double x, double z) = Grid.Shared.Center(cell); goal = new Vector2((float)x, (float)z); }
+
+        private Vector2? goal;
+
+        /// <summary>重算走得到的範圍。</summary>
+        private void Reached()
+        {
+            plan = null;
+            planCell = -1;
+            Host h = Chosen;
+            if (h == null || h.Realm != Era.Player || Thinking || h.Points <= 0) { View.Range(null); return; }
+            var on = new byte[Grid.Shared.Lands.Length];
+            Func<int, Entry> rule = Era.RuleFor(h);
+            foreach (int c in Era.Reach(h.Id).Keys) on[c] = (byte)(rule(c) == Entry.Stop ? 2 : 1);
+            View.Range(on);
+        }
+
+        /// <summary>介面座標指到的格子，沒指到地面是 -1。</summary>
+        internal int CellUnder(Vector2 p)
+        {
+            Ray r = cam.ScreenPointToRay(new Vector3(p.x * hud.Scale, Screen.height - p.y * hud.Scale, 0));
+            if (!RealmRig.Ground(View.Land, r.origin.x, r.origin.y, -r.origin.z, r.direction.x, r.direction.y, -r.direction.z, out double x, out double z)) return -1;
+            return x < 0 || z < 0 || x >= View.Land.Wide || z >= View.Land.Deep ? -1 : Grid.Shared.At(x, z);
+        }
+
+        internal bool OnScreen(Vector3 w, out Vector2 p)
+        {
+            Vector3 s = cam.WorldToScreenPoint(w);
+            p = new Vector2(s.x / hud.Scale, (Screen.height - s.y) / hud.Scale);
+            return s.z > cam.nearClipPlane;
+        }
+
+        /// <summary>點到哪支軍隊：先看旗面，沒有是 null。</summary>
+        internal Host HostUnder(Vector2 p)
+        {
+            Host best = null;
+            float near = 1e9f;
+            foreach ((int id, Vector3 foot, float high) in View.Banners)
+            {
+                if (!OnScreen(foot, out Vector2 a) || !OnScreen(foot + Vector3.up * high, out Vector2 b)) continue;
+                float tall = Mathf.Max(24, a.y - b.y), wide = Mathf.Max(14, tall * .26f);
+                if (p.y < a.y - tall - 6 || p.y > a.y + 8 || p.x < a.x - wide * .7f || p.x > a.x + wide * 1.6f) continue;
+                float d = Mathf.Abs(p.x - a.x - wide * .4f);
+                if (d < near) { near = d; best = Era.Find(id); }
+            }
+            return best;
+        }
+
+        internal Town TownUnder(Vector2 p)
+        {
+            int at = hud.TownLabelAt(p);
+            if (at >= 0) return Era.Towns[at];
+            int cell = CellUnder(p);
+            if (cell < 0) return null;
+            return Era.Towns.Where(t => World.Apart(World.CellOf(t.Place), cell) <= 10).OrderBy(t => World.Apart(World.CellOf(t.Place), cell)).FirstOrDefault();
+        }
+
+        /// <summary>左鍵。</summary>
+        internal void MapPick(Vector2 p)
+        {
+            Host h = HostUnder(p);
+            if (h != null) { PickHost(h.Id); return; }
+            Town t = TownUnder(p);
+            if (t != null) PickTown(t.Place); else PickNone();
+        }
+
+        /// <summary>右鍵：選到的軍隊過去；點敵軍、敵城就是進攻。</summary>
+        internal void MapOrder(Vector2 p)
+        {
+            if (Thinking || Asked != null) { hud.RealmSay("各國還在行動，等一下。"); return; }
+            Host h = Chosen;
+            if (h == null || h.Realm != Era.Player) { hud.RealmSay("先用左鍵選自己的軍隊，再按右鍵下令。"); return; }
+            Host foe = HostUnder(p);
+            Town t = TownUnder(p);
+            if (foe != null && foe.Realm != Era.Player) Did(Era.Strike(h.Id, foe.Id, -1));
+            else if (t != null && t.Realm != Era.Player) Did(Era.Strike(h.Id, -1, t.Place));
+            else
+            {
+                int cell = foe != null ? foe.Cell : t != null ? World.CellOf(t.Place) : CellUnder(p);
+                if (cell >= 0) Did(Era.March(h.Id, cell));
+            }
+        }
+
+        /// <summary>游標下的地方，用來預覽路線和說明地形。</summary>
+        internal string Hint(Vector2 p)
+        {
+            Host at = HostUnder(p);
+            Town t = at == null ? TownUnder(p) : null;
+            int cell = at != null ? at.Cell : t != null ? World.CellOf(t.Place) : CellUnder(p);
+            if (cell < 0) return null;
+            string land = at != null ? $"{Lords.Name(at.Realm)}　{at.General ?? Clash.Nameless}　{at.Troops.Sum(x => x.N) + at.Guard} 人" : t != null ? $"{t.Name}　{Lords.Name(t.Realm)}" : LandName(cell);
+            Host h = Chosen;
+            if (h == null || h.Realm != Era.Player || Thinking || h.Cell == cell) { plan = null; planCell = -1; return land; }
+            if (cell != planCell)
+            {
+                planCell = cell;
+                Func<int, Entry> rule = Era.RuleFor(h);
+                string lord = at != null ? at.Realm : t?.Realm;
+                int to = cell;
+                bool foe = lord != null && lord != Era.Player;
+                if (foe && Era.Hostile(Era.Player, lord))
+                {
+                    if (World.Close(cell, h.Cell)) to = -1;
+                    else
+                    {
+                        Dictionary<int, double> reach = Marching.Reach(Grid.Shared, h.Cell, 5000, rule);
+                        int[] near = World.ZoneOf(cell).Where(reach.ContainsKey).OrderBy(c => reach[c]).ThenBy(c => c).ToArray();
+                        to = near.Length > 0 ? near[0] : -2;
+                    }
+                }
+                plan = to < 0 || double.IsInfinity(Grid.Shared.Cost(to)) || rule(to) == Entry.Shut ? null : Marching.Path(Grid.Shared, h.Cell, to, rule);
+                planText = to == -1 ? h.Siege >= 0 && t != null && t.Place == h.Siege ? "右鍵強攻" : t != null ? "右鍵圍城" : "右鍵進攻" : foe && !Era.Hostile(Era.Player, lord) ? "還沒開戰" : plan == null ? "過不去" : Split(h, rule);
+            }
+            return land + "\n" + planText;
+        }
+
+        internal static string LandName(int cell)
+        {
+            Grid g = Grid.Shared;
+            Place gate = Atlas.Places.FirstOrDefault(p => !p.Town && World.Apart(g.At(p.X, p.Z), cell) < 15);
+            string land = g.Lands[cell] switch { Land.Hill => "丘陵", Land.Peak => "高山", Land.River => "大河", Land.Sea => "海", Land.Road => "大路", Land.Trail => "山路", Land.Ferry => "渡口", _ => "平地" };
+            return (gate != null ? $"{gate.Name}　" : "") + land + (g.Wood[cell] ? "、樹林" : "");
+        }
+
+        /* ---- 路線 ---- */
+
+        private List<int> plan, planSeasons;
+        private int planCell = -1;
+        private string planText;
+
+        /// <summary>每一步是第幾季走到的，順便回傳要走幾季。</summary>
+        private string Split(Host h, Func<int, Entry> rule)
+        {
+            planSeasons = SplitSeasons(h, plan, rule);
+            int n = planSeasons.Count == 0 ? 0 : planSeasons[planSeasons.Count - 1];
+            return n == 0 ? "這一季走得到" : $"要走 {n + 1} 季";
+        }
+
+        private static List<int> SplitSeasons(Host h, List<int> path, Func<int, Entry> rule)
+        {
+            var o = new List<int>();
+            int at = h.Cell, season = 0;
+            double points = h.Points;
+            var rest = new List<int>(path);
+            while (rest.Count > 0 && season < 99)
+            {
+                int n = Marching.Advance(Grid.Shared, at, rest, points, rule, out double left);
+                for (int i = 0; i < n; i++) o.Add(season);
+                if (n > 0) { at = rest[n - 1]; rest.RemoveRange(0, n); }
+                points = Marching.Season + Math.Min(left, 50);
+                season++;
+            }
+            while (o.Count < path.Count) o.Add(season);
+            return o;
+        }
+
+        private static readonly Color32 Path1 = new Color32(255, 232, 170, 245), Ours = new Color32(255, 226, 150, 255), Theirs = new Color32(255, 96, 60, 255), Fire = new Color32(255, 80, 40, 235);
+
+        private void Marks()
+        {
+            float size = Mathf.Clamp((float)Bird.D / 420, .3f, 2.6f);
+            Host h = Chosen;
+            if (h != null && View.Where(h.Id) is Vector2 p)
+            {
+                View.Dot(p, size * 4.2f, h.Realm == Era.Player ? Ours : Theirs, .78f);
+                if (h.Realm == Era.Player && !Thinking)
+                {
+                    if (plan != null && plan.Count > 0) View.Trail(p, plan, planSeasons, Path1, size * .95f);
+                    else if (h.Route.Count > 0) View.Trail(p, h.Route, SplitSeasons(h, h.Route, _ => Entry.Free), Path1, size * .8f);
+                }
+            }
+            if (ChosenTown != null) { Place t = Atlas.Places[PickedTown]; View.Dot(new Vector2((float)t.X, (float)t.Z), 8.5f, ChosenTown.Realm == Era.Player ? Ours : Theirs, .9f); }
+            foreach (Town t in Era.Towns)      // 被圍的城外面一圈紅
+                if (Era.Besieged(t)) { Place q = Atlas.Places[t.Place]; View.Dot(new Vector2((float)q.X, (float)q.Z), 10.5f + Mathf.Sin(now * 3) * .5f, Fire, .86f); }
+        }
+
+        /* ---- 鍵盤與滑鼠 ---- */
+
+        private void MapKeys(float dt)
+        {
+            if (goal is Vector2 g)
+            {
+                Bird.X = M.Mix(Bird.X, g.x, 1 - Math.Exp(-dt * 6)); Bird.Z = M.Mix(Bird.Z, g.y, 1 - Math.Exp(-dt * 6));
+                if (M.Hyp(Bird.X - g.x, Bird.Z - g.y) < 1) goal = null;
+            }
+            Keyboard k = Keyboard.current;
+            if (k == null) return;
+            int On(params Key[] keys) => keys.Any(q => k[q].isPressed) ? 1 : 0;
+            int mx = On(Key.D, Key.RightArrow) - On(Key.A, Key.LeftArrow), mz = On(Key.S, Key.DownArrow) - On(Key.W, Key.UpArrow), turn = On(Key.Q) - On(Key.E);
+            if (mx != 0 || mz != 0) goal = null;
+            Bird.Walk(mx, mz, dt * (k.shiftKey.isPressed ? 1.7 : .85));
+            Bird.Yaw += turn * dt * 1.2;
+            if (k.escapeKey.wasPressedThisFrame) hud.RealmEscape();
+            if (k.tabKey.wasPressedThisFrame) NextHost();
+            if (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame) hud.AskEndSeason();
+        }
+
+        internal void MapWheel(Vector2 p, float dy)
+        {
+            if (!OnMap || dy == 0) return;
+            goal = null;
+            Ray r = cam.ScreenPointToRay(new Vector3(p.x * hud.Scale, Screen.height - p.y * hud.Scale, 0));
+            bool hit = RealmRig.Ground(View.Land, r.origin.x, r.origin.y, -r.origin.z, r.direction.x, r.direction.y, -r.direction.z, out double x, out double z);
+            Bird.ZoomAt(Mathf.Exp(Mathf.Clamp(dy, -1, 1) * .17f), hit ? x : (double?)null, z);
+        }
+
+        /// <summary>還能動、也沒有在圍城或走路的軍隊。</summary>
+        internal IEnumerable<Host> Idle => Era.HostsOf(Era.Player).Where(h => h.Points >= Marching.Season * .5 && h.Siege < 0 && h.Route.Count == 0);
+
+        /// <summary>跳到下一支還沒動的軍隊。</summary>
+        internal void NextHost()
+        {
+            List<Host> all = (Idle.Any() ? Idle : Era.HostsOf(Era.Player)).OrderBy(h => h.Id).ToList();
+            if (all.Count == 0) return;
+            Host next = all.FirstOrDefault(h => h.Id > PickedHost) ?? all[0];
+            PickHost(next.Id);
+            See(next.Cell);
+        }
+    }
+}

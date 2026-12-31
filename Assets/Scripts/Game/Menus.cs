@@ -109,7 +109,7 @@ namespace Zhanguo.Game
         public void Menu()
         {
             game.Load(Army.Maling(), () => game.Look(2, -66, 62, .55));
-            VisualElement b = Page("戰國", null, false, ("自由會戰", Fresh), ("馬陵之戰", Story), ("離開遊戲", game.Quit));
+            VisualElement b = Page("戰國", null, false, ("大戰略", RealmMenu), ("自由會戰", Fresh), ("馬陵之戰", Story), ("離開遊戲", game.Quit));
             Rows(b, How);
             b.style.marginBottom = 6;
             Note("第 " + Application.version + " 版。音效和音樂改自 0 A.D.（Wildfire Games），授權 CC BY-SA 3.0。");

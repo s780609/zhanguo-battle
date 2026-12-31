@@ -51,6 +51,9 @@ def flag_characters():
     states = re.findall(r'new State \{ Name = "(.)", General = "(.)', core)
     assert len(states) == 7, "讀不到七國的名字和將領"
     need = {c for pair in states for c in pair} | set("龐涓死于此樹之下")
+    # 大地圖：小國的國名、各國主將和裨將的姓
+    world = (ROOT / "Assets/Scripts/Core/Campaign/World.cs").read_text(encoding="utf-8")
+    need |= {m for m in re.findall(r'\["[a-z]+"\] = "(.)', world)} | {"裨"}
     if need - set(glyphs):
         sys.exit(f"Kit.Glyphs 少了：{''.join(sorted(need - set(glyphs)))}")
     return glyphs

@@ -44,6 +44,36 @@ namespace Zhanguo.Tests
             Assert.That(y.Taken, Is.EqualTo(w.Season));
         }
 
+        /// <summary>右鍵點敵人：遠就走過去，走到旁邊的那一季不能打，下一季再點才動手。</summary>
+        [Test]
+        public void Striking_a_far_town_walks_there_first()
+        {
+            World w = Open(); Host q = First(w, "qin"); Town y = At(w, "少梁");
+            Assert.That(w.Strike(q.Id, -1, y.Place), Is.Not.Null, "還沒宣戰");
+            w.Declare("qin", "wei"); w.EndSeason();
+            for (int i = 0; i < 12 && !World.Close(Cell("少梁"), q.Cell); i++) { Assert.That(w.Strike(q.Id, -1, y.Place), Is.Null); Assert.That(q.Siege, Is.EqualTo(-1)); w.EndSeason(); }
+            Assert.That(World.Close(Cell("少梁"), q.Cell), "十二季內走得到");
+            Assert.That(w.Strike(q.Id, -1, y.Place), Is.Null);
+            Assert.That(q.Siege, Is.EqualTo(y.Place));
+            Assert.That(w.Strike(q.Id, -1, y.Place), Is.Null, "已經圍著，再點就是強攻");
+            Assert.That(w.Pending.Single().Kind, Is.EqualTo(ClashKind.Storm));
+        }
+
+        [Test]
+        public void Striking_an_army_attacks_when_close_and_a_garrison_means_its_town()
+        {
+            World w = Open(); w.Declare("qin", "han"); w.EndSeason();
+            Host q = First(w, "qin"), h = First(w, "han");
+            q.Cell = T.Around(Cell("新鄭")).First(c => !double.IsInfinity(T.Cost(c)));
+            Assert.That(w.Strike(q.Id, h.Id, -1), Is.Null);
+            Assert.That(q.Siege, Is.EqualTo(At(w, "新鄭").Place), "敵軍在城裡就是圍城");
+            q.Points = 100;
+            w.March(q.Id, Cell("咸陽"));
+            h.Cell = T.Around(q.Cell).First(c => World.Close(c, q.Cell)); q.Points = 100;
+            Assert.That(w.Strike(q.Id, h.Id, -1), Is.Null);
+            Assert.That(w.Pending.Single().Foe, Is.EqualTo(h.Id));
+        }
+
         [Test]
         public void A_weak_garrison_surrenders()
         {

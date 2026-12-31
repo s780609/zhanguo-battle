@@ -214,6 +214,22 @@ namespace Zhanguo.Core.Campaign
             return null;
         }
 
+        /// <summary>
+        /// 對準一支敵軍（foe）或一座敵城（town），另一個給 -1。打得到就動手：野戰、圍城，已經圍著就是強攻；太遠就先走到旁邊。
+        /// </summary>
+        public string Strike(int host, int foe, int town)
+        {
+            Host h = Find(host), e = foe < 0 ? null : Find(foe);
+            if (e != null && TownAt(e) is Town inside) { e = null; town = inside.Place; }
+            if (!Hostile(h.Realm, e != null ? e.Realm : Towns[town].Realm)) return "還沒開戰";
+            if (e == null && h.Siege == town) return Storm(host);
+            int goal = e != null ? e.Cell : CellOf(town);
+            if (Close(goal, h.Cell) || Stuck(h) != null) return e != null ? Attack(host, foe) : Besiege(host, town);
+            Dictionary<int, double> reach = Marching.Reach(T, h.Cell, 5000, RuleFor(h));
+            int[] near = ZoneOf(goal).Where(reach.ContainsKey).OrderBy(c => reach[c]).ThenBy(c => c).ToArray();
+            return near.Length == 0 ? "過不去：路上隔著沒有開戰的國家或敵軍" : March(host, near[0]);
+        }
+
         /// <summary>解圍。沒有別人在圍，城裡的存糧就補滿。</summary>
         private void Lift(Host h)
         {

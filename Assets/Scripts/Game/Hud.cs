@@ -47,6 +47,7 @@ namespace Zhanguo.Game
             VisualElement field = Add(root, new VisualElement());      // 戰場：收所有沒點到介面的指標
             Fill(field);
             game.Controls.Listen(field);
+            MakeRealm();
             MakeOld();
 
             tagLayer = Quiet(root);
@@ -125,7 +126,7 @@ namespace Zhanguo.Game
             quality = Act("畫質：高", () => game.SetQuality(!game.High));
             screen = Act("全螢幕", game.FullScreen);
             again = Act("重新開始", game.Begin);
-            menu = Act("主選單", Menu);
+            menu = Act("主選單", () => { if (game.InClash) game.RetreatClash(); else Menu(); });
 
             keys = Quiet(root);
             keys.style.position = Position.Absolute;
@@ -351,7 +352,8 @@ namespace Zhanguo.Game
             fast.text = $"{game.Rate} 倍速";
             quality.text = "畫質：" + (game.High ? "高" : "低");
             screen.text = Screen.fullScreen ? "視窗" : "全螢幕";
-            foreach (Button b in new[] { help, quality, screen, again, menu }) Visible(b, game.Paused);
+            foreach (Button b in new[] { help, quality, screen, again, menu }) Visible(b, game.Paused && (b != again || !game.InClash));
+            menu.text = game.InClash ? "撤退" : "主選單";
             if (!game.Paused) Visible(keys, false);
 
             string a = game.Scen.Names[0], z = game.Scen.Names[1];

@@ -1,0 +1,54 @@
+// 大地圖共用的貼圖、光線、霧。位置都用公里，z 向南（Unity 的 z 取負）。
+// 亮度在這裡自己算成線性，最後由 RTone 壓回螢幕，所以不用專案的色彩設定。
+#ifndef REALM_INCLUDED
+#define REALM_INCLUDED
+
+#include "UnityCG.cginc"
+
+sampler2D_float _RHigh;      // 高度
+sampler2D _RCover;           // 樹林、農田、乾旱、路
+sampler2D _RShade;           // 日照、凹處、高低
+sampler2D _RBorder;          // 國色，a 是離國界多近
+sampler2D _RNoise;           // 256 格亂數，靠 mip 變平滑，遠看不會閃
+float4 _RSize;               // 點數（寬、高）、一點幾公里、時間
+float4 _RSun;                // 太陽方向（z 向南）
+float4 _RHaze;               // x 霧多遠
+sampler2D _RReach;           // 選到的軍隊走得到哪裡：r 走得到，g 會被攔下，128 是邊線
+float4 _RTint;               // x 國色多濃、y 要不要畫移動範圍
+
+#define R_SUN float3(3.3, 2.75, 2.05)
+
+float2 RUv(float2 p) { return (p / _RSize.z + .5) / _RSize.xy; }
+float RHigh(float2 p) { return tex2D(_RHigh, RUv(p)).r; }
+float RHash(float2 p) { p = frac(p * float2(.1031, .1030)); p += dot(p, p.yx + 33.33); return frac((p.x + p.y) * p.x); }
+float RN(float2 p) { return tex2D(_RNoise, (p + .5) / 256).r; }
+
+float RFbm(float2 p)
+{
+    float v = 0, a = .5;
+    for (int i = 0; i < 5; i++) { v += a * RN(p); p = float2(1.6 * p.x - 1.2 * p.y, 1.2 * p.x + 1.6 * p.y) + 7.3; a *= .5; }
+    return v;
+}
+
+float3 REye() { return float3(_WorldSpaceCameraPos.x, _WorldSpaceCameraPos.y, -_WorldSpaceCameraPos.z); }
+
+float3 RSky(float3 dir) { return lerp(float3(.50, .60, .70), float3(.92, .76, .55), pow(max(dot(dir, _RSun.xyz), 0), 5)); }
+
+float3 RHaze(float3 c, float3 w)
+{
+    float3 to = w - REye();
+    float d = length(to), f = 1 - exp(-pow(d / _RHaze.x, 1.6));
+    f *= lerp(1, .45, saturate(w.y / 22));
+    float2 size = (_RSize.xy - 1) * _RSize.z, rim = min(w.xz, size - w.xz);      // 地圖的邊隱沒在霧裡
+    f = max(f, (1 - smoothstep(4, 60, min(rim.x, rim.y))) / .93);
+    return lerp(c, RSky(to / d), saturate(f * .93));
+}
+
+float3 RTone(float3 c)
+{
+    c *= .92;
+    c = c * (2.51 * c + .03) / (c * (2.43 * c + .59) + .14);
+    return pow(saturate(c), 1 / 2.2);
+}
+
+#endif

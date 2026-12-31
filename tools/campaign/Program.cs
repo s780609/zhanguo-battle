@@ -25,6 +25,7 @@ internal static class Program
     private static int Main(string[] args)
     {
         if (args.Length > 0 && args[0] == "odds") return Measure(args);
+        if (args.Length > 1 && args[0] == "check") return Check(args[1]);
         if (args.Length > 0 && args[0] == "play") return Play(args);
         if (args.Length > 1 && args[0] == "relief") { var r = new Relief(); r.Write(args[1]); Console.WriteLine($"{r.W} × {r.H}，最高 {r.High.Max():0.0}"); return 0; }
         if (args.Length < 2 || args[0] != "map") { Console.WriteLine("用法：map 輸出.html [城名…]"); return 1; }
@@ -109,6 +110,33 @@ internal static class Program
                 if (++done % 50 == 0) file.Flush();
             }
         });
+        return 0;
+    }
+
+    /// <summary>拿 odds 量出來的檔，比對自動結算的勝率和剩餘兵力。同一組打的場數不多，所以也算出「就算完全準也會有的誤差」。</summary>
+    private static int Check(string path)
+    {
+        var luck = new Random(5);
+        var rows = File.ReadAllLines(path).Select(l => l.Split(',')).GroupBy(f => f[0]).ToArray();
+        double win = 0, noise = 0, left = 0, stay = 0; int n = 0;
+        var bins = new (double P, double Won, int N)[5];
+        foreach (var g in rows)
+        {
+            Clash c = Draw(int.Parse(g.Key));
+            double p = Odds.Chance(c), won = g.Average(f => double.Parse(f[2])), pure = 0;
+            int k = g.Count(), b = Math.Min(4, (int)(p * 5));
+            bins[b] = (bins[b].P + p * k, bins[b].Won + won * k, bins[b].N + k);
+            for (int t = 0; t < 200; t++) pure += Math.Abs(Enumerable.Range(0, k).Count(_ => luck.NextDouble() < p) / (double)k - p);
+            win += Math.Abs(won - p); noise += pure / 200; n++;
+            for (int s = 0; s < 2; s++)
+            {
+                double all = c.Sides[s].Troops.Sum(t => t.N), real = g.Average(f => f[5 + s].Split(' ').Sum(x => double.Parse(x.Split(':')[2]))) / all;
+                double roll = Enumerable.Range(0, 200).Average(i => Odds.Roll(c, new Dice((ulong)(i * 7919 + n))).Left[s].Sum()) / all;
+                left += Math.Abs(real - roll); stay += real - roll;
+            }
+        }
+        Console.WriteLine($"{n} 組：勝率平均差 {win / n:P1}（完全準也會差 {noise / n:P1}），剩餘兵力平均差 {left / n / 2:P1}，偏差 {stay / n / 2:+0.0%;-0.0%}");
+        foreach (var b in bins) if (b.N > 0) Console.WriteLine($"  估 {b.P / b.N:P0}　實際 {b.Won / b.N:P0}　{b.N} 場");
         return 0;
     }
 

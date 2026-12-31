@@ -1,0 +1,205 @@
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using Zhanguo.Core;
+
+namespace Zhanguo.Art
+{
+    /// <summary>
+    /// 大地圖的立體地形，從 realm.bytes 讀（tools/campaign 的 relief 產生）。
+    /// 一單位一公里，x 向東、z 向南；高度刻意拉高約十倍。只跟畫面有關，走不走得過去看 Core 的 Terrain。
+    /// </summary>
+    public sealed class RealmLand
+    {
+        public const double Step = 2;
+        public readonly int W, H;
+        /// <summary>每點的高度，水面是 0。</summary>
+        public readonly float[] High;
+        /// <summary>每點四個位元組：樹林、農田、乾旱、路。</summary>
+        public readonly byte[] Cover;
+        public double Wide => (W - 1) * Step;
+        public double Deep => (H - 1) * Step;
+
+        /// <summary>陽光從哪裡來（x 東、y 上、z 南）。影子先算好放進貼圖，改了要一起變。</summary>
+        public static readonly V3 Sun = new V3(-.62, .52, -.42).Normalized;
+
+        public RealmLand(byte[] file)
+        {
+            W = file[0] | file[1] << 8; H = file[2] | file[3] << 8;
+            int n = W * H;
+            if (file.Length != 4 + n * 6) throw new ArgumentException("大地圖地形檔的長度不對");
+            High = new float[n]; Cover = new byte[n * 4];
+            for (int i = 0; i < n; i++)
+            {
+                High[i] = (file[4 + i * 2] | file[5 + i * 2] << 8) / 65535f * 50 - 6;
+                for (int k = 0; k < 4; k++) Cover[i * 4 + k] = file[4 + n * (2 + k) + i];
+            }
+        }
+
+        private float At(int i, int j) => High[(j < 0 ? 0 : j >= H ? H - 1 : j) * W + (i < 0 ? 0 : i >= W ? W - 1 : i)];
+
+        public double Height(double x, double z)
+        {
+            x = M.Clamp(x / Step, 0, W - 1); z = M.Clamp(z / Step, 0, H - 1);
+            int i = (int)x, j = (int)z;
+            double u = x - i, v = z - j;
+            return (At(i, j) * (1 - u) + At(i + 1, j) * u) * (1 - v) + (At(i, j + 1) * (1 - u) + At(i + 1, j + 1) * u) * v;
+        }
+
+        /// <summary>站在上面的高度：水上是水面。</summary>
+        public double Stand(double x, double z) => Math.Max(0, Height(x, z));
+
+        /// <summary>每點四個位元組：照不照得到太陽、凹處多暗、比四周高還是低、255。</summary>
+        public byte[] Shade()
+        {
+            float[] near = Blur(High, 3), wide = Blur(High, 10);
+            var o = new byte[W * H * 4];
+            double flat = M.Hyp(Sun.X, Sun.Z), dx = Sun.X / flat, dz = Sun.Z / flat, rise = Sun.Y / flat;
+            Parallel.For(0, H, j =>
+            {
+                for (int i = 0; i < W; i++)
+                {
+                    int c = j * W + i;
+                    double lit = 1, y = High[c] + .05;
+                    for (int s = 1; s < 34 && lit > 0; s++)
+                    {
+                        double t = s * .9, high = At((int)Math.Round(i + dx * t), (int)Math.Round(j + dz * t));
+                        lit = Math.Min(lit, 1 + (y + t * Step * rise - high) * 1.1);
+                    }
+                    o[c * 4] = B(lit);
+                    o[c * 4 + 1] = B(M.Clamp(1 - (near[c] - High[c]) * .16 - (wide[c] - High[c]) * .05, .25, 1));
+                    o[c * 4 + 2] = B(.5 + (High[c] - near[c]) * .25);
+                    o[c * 4 + 3] = 255;
+                }
+            });
+            return o;
+        }
+
+        private static byte B(double v) => (byte)(M.Clamp(v, 0, 1) * 255 + .5);
+
+        private float[] Blur(float[] from, int r)
+        {
+            var t = new float[from.Length]; var o = new float[from.Length];
+            int In(int v, int n) => v < 0 ? 0 : v >= n ? n - 1 : v;
+            Parallel.For(0, H, j =>
+            {
+                double s = 0;
+                for (int i = -r; i <= r; i++) s += from[j * W + In(i, W)];
+                for (int i = 0; i < W; i++) { t[j * W + i] = (float)(s / (2 * r + 1)); s += from[j * W + In(i + r + 1, W)] - from[j * W + In(i - r, W)]; }
+            });
+            Parallel.For(0, W, i =>
+            {
+                double s = 0;
+                for (int j = -r; j <= r; j++) s += t[In(j, H) * W + i];
+                for (int j = 0; j < H; j++) { o[j * W + i] = (float)(s / (2 * r + 1)); s += t[In(j + r + 1, H) * W + i] - t[In(j - r, H) * W + i]; }
+            });
+            return o;
+        }
+
+        public struct Tree { public float X, Y, Z, Seed; }
+
+        /// <summary>一塊地上的樹。樹林裡密，別處偶爾一棵；城的周圍留空。</summary>
+        public List<Tree> Trees(double x0, double z0, double size, double gap)
+        {
+            var o = new List<Tree>();
+            var d = new Random(unchecked((int)(x0 * 7919 + z0 * 104729) + 350));
+            for (double z = z0; z < z0 + size && z < Deep; z += gap)
+                for (double x = x0; x < x0 + size && x < Wide; x += gap)
+                {
+                    double px = M.Clamp(x + (d.NextDouble() - .5) * gap * 1.6, 0, Wide), pz = M.Clamp(z + (d.NextDouble() - .5) * gap * 1.6, 0, Deep), roll = d.NextDouble(), seed = d.NextDouble();
+                    int c = (int)Math.Round(pz / Step) * W + (int)Math.Round(px / Step);
+                    double wood = Cover[c * 4] / 255.0;
+                    if ((wood < .3 || roll > wood * 1.2) && !(roll < .004 && High[c] > .4 && High[c] < 8)) continue;
+                    if (Cover[c * 4 + 3] > 150) continue;
+                    o.Add(new Tree { X = (float)px, Y = (float)Height(px, pz) - .06f, Z = (float)pz, Seed = (float)seed });
+                }
+            return o;
+        }
+    }
+
+    /// <summary>
+    /// 國界的貼圖。規則的一格是十公里，直接畫會是鋸齒，所以先把各國的地暈開、再看哪一國最濃，邊界就圓順了。
+    /// </summary>
+    public static class RealmBorder
+    {
+        /// <summary>一格切成幾份。</summary>
+        public const int Fine = 4;
+        private const double Fade = 30;      // 顏色從邊界往裡淡掉的距離（公里）
+
+        /// <summary>owner 是每格歸哪一國的編號，-1 是荒野；color 是各國的顏色。回傳每點 RGBA，A 是離國界多近，0 是荒野。</summary>
+        public static byte[] Paint(int[] owner, int w, int h, int[] color, out int wide, out int high)
+        {
+            int W = wide = w * Fine, H = high = h * Fine, n = color.Length;
+            var who = new sbyte[W * H];
+            Parallel.For(0, H, () => new double[n + 1], (y, _, sum) =>
+            {
+                for (int x = 0; x < W; x++)
+                {
+                    Array.Clear(sum, 0, sum.Length);
+                    double cx = (x + .5) / Fine - .5, cz = (y + .5) / Fine - .5;
+                    int i0 = (int)Math.Round(cx), j0 = (int)Math.Round(cz);
+                    for (int j = j0 - 2; j <= j0 + 2; j++)
+                        for (int i = i0 - 2; i <= i0 + 2; i++)
+                        {
+                            if (i < 0 || j < 0 || i >= w || j >= h) continue;
+                            double d = (i - cx) * (i - cx) + (j - cz) * (j - cz);
+                            sum[owner[j * w + i] + 1] += Math.Exp(-d * .9);
+                        }
+                    int best = 0;
+                    for (int k = 1; k <= n; k++) if (sum[k] > sum[best]) best = k;
+                    who[y * W + x] = (sbyte)(best - 1);
+                }
+                return sum;
+            }, _ => { });
+            // 每點離別國多遠，來回掃兩遍
+            var far = new float[W * H];
+            for (int c = 0; c < far.Length; c++) far[c] = 1e6f;
+            void Look(int c, int x, int y, int dx, int dy, float step)
+            {
+                int a = x + dx, b = y + dy;
+                if (a < 0 || b < 0 || a >= W || b >= H) return;
+                int o = b * W + a;
+                float v = who[o] != who[c] ? step * .5f : far[o] + step;
+                if (v < far[c]) far[c] = v;
+            }
+            for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { int c = y * W + x; Look(c, x, y, -1, 0, 1); Look(c, x, y, 0, -1, 1); Look(c, x, y, -1, -1, 1.414f); Look(c, x, y, 1, -1, 1.414f); }
+            for (int y = H - 1; y >= 0; y--) for (int x = W - 1; x >= 0; x--) { int c = y * W + x; Look(c, x, y, 1, 0, 1); Look(c, x, y, 0, 1, 1); Look(c, x, y, 1, 1, 1.414f); Look(c, x, y, -1, 1, 1.414f); }
+            var o4 = new byte[W * H * 4];
+            for (int c = 0; c < far.Length; c++)
+            {
+                if (who[c] < 0) continue;
+                int col = color[who[c]];
+                o4[c * 4] = (byte)(col >> 16); o4[c * 4 + 1] = (byte)(col >> 8); o4[c * 4 + 2] = (byte)col;
+                o4[c * 4 + 3] = (byte)(1 + 254 * M.Clamp(1 - far[c] * Zhanguo.Core.Campaign.Terrain.Cell / Fine / Fade, 0, 1));
+            }
+            return o4;
+        }
+
+        /// <summary>移動範圍的圖，每點兩個位元組：走得到多少、會被攔下多少，128 是邊線。on 每格 0 走不到、1 走得到、2 走得到但會被攔下。</summary>
+        public static byte[] Reach(byte[] on, int w, int h)
+        {
+            int W = w * Fine;
+            var o = new byte[W * h * Fine * 2];
+            int i0 = w, i1 = -1, j0 = h, j1 = -1;
+            for (int c = 0; c < on.Length; c++) if (on[c] > 0) { i0 = Math.Min(i0, c % w); i1 = Math.Max(i1, c % w); j0 = Math.Min(j0, c / w); j1 = Math.Max(j1, c / w); }
+            for (int y = Math.Max(0, j0 - 2) * Fine; y < Math.Min(h, j1 + 3) * Fine; y++)
+                for (int x = Math.Max(0, i0 - 2) * Fine; x < Math.Min(w, i1 + 3) * Fine; x++)
+                {
+                    double cx = (x + .5) / Fine - .5, cz = (y + .5) / Fine - .5, all = 0, yes = 0, stop = 0;
+                    int a = (int)Math.Round(cx), b = (int)Math.Round(cz);
+                    for (int j = b - 2; j <= b + 2; j++)
+                        for (int i = a - 2; i <= a + 2; i++)
+                        {
+                            double k = Math.Exp(-((i - cx) * (i - cx) + (j - cz) * (j - cz)) * 1.2);
+                            all += k;
+                            if (i < 0 || j < 0 || i >= w || j >= h) continue;
+                            byte v = on[j * w + i];
+                            if (v > 0) yes += k;
+                            if (v == 2) stop += k;
+                        }
+                    o[(y * W + x) * 2] = (byte)(yes / all * 255); o[(y * W + x) * 2 + 1] = (byte)(stop / all * 255);
+                }
+            return o;
+        }
+    }
+}

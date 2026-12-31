@@ -68,6 +68,6 @@ namespace Zhanguo.Game
             mesh.bounds = Everywhere;
         }
 
-        private static readonly Bounds Everywhere = new Bounds(Vector3.zero, Vector3.one * 2000);
+        private static readonly Bounds Everywhere = new Bounds(Vector3.zero, Vector3.one * 8000);
     }
 }

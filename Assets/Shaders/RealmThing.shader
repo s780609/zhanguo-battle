@@ -1,0 +1,65 @@
+// 大地圖上的城、旗和標記：頂點上色，光線和地面一致。_Lift 讓選到的東西亮一點。
+Shader "Zhanguo/RealmThing"
+{
+    Properties
+    {
+        _MainTex ("貼圖", 2D) = "white" {}
+        _Lift ("提亮", Float) = 0
+        _Cull ("剔除", Float) = 2
+    }
+    SubShader
+    {
+        Tags { "RenderType" = "Opaque" "Queue" = "Geometry+10" }
+        Cull [_Cull]
+
+        Pass
+        {
+            CGPROGRAM
+            #pragma target 3.5
+            #pragma vertex vert
+            #pragma fragment frag
+            #include "Realm.cginc"
+
+            sampler2D _MainTex;
+            float _Lift;
+
+            struct appdata
+            {
+                float4 vertex : POSITION;
+                float3 normal : NORMAL;
+                fixed4 color : COLOR;
+                float2 uv : TEXCOORD0;
+            };
+
+            struct v2f
+            {
+                float4 pos : SV_POSITION;
+                float3 w : TEXCOORD0;
+                float3 n : TEXCOORD1;
+                float2 uv : TEXCOORD2;
+                fixed4 color : COLOR;
+            };
+
+            v2f vert(appdata v)
+            {
+                v2f o;
+                o.pos = UnityObjectToClipPos(v.vertex);
+                float3 w = mul(unity_ObjectToWorld, v.vertex).xyz, n = UnityObjectToWorldNormal(v.normal);
+                o.w = float3(w.x, w.y, -w.z);
+                o.n = float3(n.x, n.y, -n.z);
+                o.uv = v.uv;
+                o.color = v.color;
+                return o;
+            }
+
+            fixed4 frag(v2f i, fixed face : VFACE) : SV_Target
+            {
+                float3 n = normalize(i.n) * (face < 0 ? -1 : 1), c = pow(i.color.rgb * tex2D(_MainTex, i.uv).rgb, 2.2);
+                float4 s = tex2D(_RShade, RUv(i.w.xz));
+                float3 light = R_SUN * max(dot(n, _RSun.xyz), 0) * s.r + lerp(float3(.34, .29, .23), float3(.52, .66, .90), n.y * .5 + .5) * .9;
+                return fixed4(RTone(RHaze(c * light * .8 + c * _Lift, i.w)), 1);
+            }
+            ENDCG
+        }
+    }
+}

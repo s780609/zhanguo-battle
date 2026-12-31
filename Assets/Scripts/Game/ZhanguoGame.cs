@@ -8,7 +8,7 @@ using Zhanguo.Core;
 
 namespace Zhanguo.Game
 {
-    internal enum Phase { Title, Play, End }
+    internal enum Phase { Title, Play, End, Map }
 
     /// <summary>自由會戰選了什麼。Army 是我方編制，null 表示用預設編制。</summary>
     [Serializable]
@@ -32,7 +32,7 @@ namespace Zhanguo.Game
     /// 場景裡唯一的物件，其他東西都由它在執行時建立。
     /// 每幀：讀輸入 → 推進模擬 → 更新畫面和介面 → 播放事件的音效。
     /// </summary>
-    public sealed class ZhanguoGame : MonoBehaviour
+    public sealed partial class ZhanguoGame : MonoBehaviour
     {
         private const int Crowd = 2400;
 
@@ -261,6 +261,7 @@ namespace Zhanguo.Game
         private void Finish()
         {
             Phase = Phase.End;
+            if (InClash) { FinishClash(); return; }
             bool win = W.Won == true, f = Scen.Field;
             int lost = W.Kills[1];
             string a = Scen.Names[0], b = Scen.Names[1];
@@ -453,9 +454,11 @@ namespace Zhanguo.Game
         {
             float dt = Mathf.Min(.1f, Time.unscaledDeltaTime);
             now += dt;
+            if (RealmTurn(dt)) return;
             // 每幀撥一點時間準備下一場；畫面慢的電腦一幀本來就長，按比例多撥一些才不會等太久
             float frame = Time.unscaledDeltaTime * 1000;
             if (coming != null) Prepare(Veil.Shut ? Mathf.Clamp(frame * .6f, 12, 80) : Mathf.Clamp(frame * .25f, 4, 40));
+            if (lifting && coming == null && Veil.MayLift) { lifting = false; Veil.Lift(); }
             Veil.Update(dt, coming == null ? 1 : (field.Share + troops.Share) / 2 * .98);
             if (Starting && coming == null && Veil.MayLift) { Fight(); Veil.Lift(); }
             hud.Resize();

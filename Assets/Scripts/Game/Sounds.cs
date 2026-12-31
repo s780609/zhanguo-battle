@@ -179,7 +179,7 @@ namespace Zhanguo.Game
         private void Tune(Battle w, Phase phase, float dt)
         {
             string want = null;
-            if (phase == Phase.Title) { want = "music_menu"; song = null; }
+            if (phase == Phase.Title || phase == Phase.Map) { want = "music_menu"; song = null; }
             else if (phase == Phase.Play && w.Won == null)
             {
                 if (song == null && w.Units.Count(u => u.Busy > 4) > 1) song = random.Next(2) == 0 ? "music_battle1" : "music_battle2";

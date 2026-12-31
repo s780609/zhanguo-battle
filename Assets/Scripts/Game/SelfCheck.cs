@@ -61,6 +61,7 @@ namespace Zhanguo.Game
         {
             yield return new WaitForSecondsRealtime(3);
             yield return Shot("1-menu");
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-realm") >= 0) { yield return Realm(); Finish(); yield break; }      // 只看大地圖，改畫面時用
             if (game.Sounds.Missing.Count > 0) Fail("音效沒有打包進去：" + string.Join("、", game.Sounds.Missing));
             game.Hud.Fresh();
             while (game.Loading || game.Hud.Dissolving) yield return null;
@@ -119,7 +120,79 @@ namespace Zhanguo.Game
             game.Look(wood.X + wood.Rx, wood.Z, 26, .8);
             yield return new WaitForSecondsRealtime(1);
             yield return Shot("5-woods");
+            yield return Realm();
             Finish();
+        }
+
+        /// <summary>大戰略：開新局、看近看遠、招兵、走一步、過一季、打一場、回地圖、存檔讀檔。</summary>
+        private IEnumerator Realm()
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            game.NewEra("qin", Skill.Normal, 7);
+            while (!game.OnMap || game.Veil.Busy) yield return null;
+            note += $"\n進大地圖 {clock.Elapsed.TotalSeconds:F1} 秒";
+            IEnumerator Settle(double x, double z, double d, double yaw)
+            {
+                game.Bird.X = x; game.Bird.Z = z; game.Bird.D = d; game.Bird.Yaw = yaw;
+                yield return new WaitForSecondsRealtime(.5f);
+                for (float t = 0; t < 40 && !game.View.Grown; t += Time.unscaledDeltaTime) yield return null;
+                int from = Time.frameCount;
+                float at = Time.realtimeSinceStartup;
+                yield return new WaitForSecondsRealtime(1.5f);
+                note += $"\n大地圖距離 {d:F0}：每幀 {(Time.realtimeSinceStartup - at) * 1000 / (Time.frameCount - from):F1} ms";
+            }
+            Core.Campaign.World w = game.Era;
+            Core.Campaign.Host mine = w.HostsOf("qin").First();
+            game.PickHost(mine.Id);
+            yield return Settle(game.Bird.X + 60, game.Bird.Z, 330, 0);
+            yield return Shot("10-realm");
+            game.PickNone();
+            yield return Settle(735, 785, 110, .5);
+            yield return Shot("11-pass");
+            yield return Settle(1000, 720, 1300, 0);
+            yield return Shot("12-states");
+            Core.Campaign.Town home = w.TownAt(mine);
+            game.PickTown(home.Place);
+            int gold = w.Of("qin").Gold;
+            if (!game.Did(w.Hire(home.Place, "ji")) || w.Of("qin").Gold >= gold) Fail("招不了兵");
+            yield return Settle(game.Bird.X, game.Bird.Z, 330, 0);
+            game.See(mine.Cell);
+            yield return new WaitForSecondsRealtime(1.5f);
+            yield return Shot("13-town");
+            game.Did(w.Declare("qin", "wei"));
+            clock.Restart();
+            game.EndSeason();
+            while (game.Thinking) yield return null;
+            note += $"\n各國行動一季 {clock.Elapsed.TotalSeconds:F1} 秒";
+            if (w.Season != 1) Fail($"過了一季，季數卻是 {w.Season}");
+            game.Hud.CloseSheet();
+            // 把魏軍搬到秦軍旁邊，看交戰的表單，再真的打進去
+            mine = w.HostsOf("qin").First();
+            Core.Campaign.Host foe = w.HostsOf("wei").First();
+            mine.Cell = Core.Campaign.Terrain.Shared.At(690, 790); mine.Points = 100;
+            foe.Cell = Core.Campaign.World.ZoneOf(mine.Cell).First(c => c != mine.Cell && w.TownAt(foe) == null | c != foe.Cell);
+            w.Pending.Add(new Core.Campaign.Clash { Kind = Core.Campaign.ClashKind.Field, Host = foe.Id, Foe = mine.Id, Cell = mine.Cell });
+            game.Did(null);
+            for (float t = 0; t < 10 && game.Asked == null; t += Time.unscaledDeltaTime) yield return null;
+            if (game.Asked == null) { Fail("交戰沒有跳出來問"); yield break; }
+            yield return new WaitForSecondsRealtime(2);
+            yield return Shot("14-clash");
+            int men = mine.Troops.Sum(t => t.N);
+            game.FightClash();
+            while (game.Phase != Phase.Play || game.Veil.Busy) yield return null;
+            Orders.AllOut(game.W);
+            for (int i = 0; i < 30 * 40 && game.W.Won == null; i++) game.W.Step();
+            if (game.W.Won == null) game.RetreatClash();
+            for (float t = 0; t < 10 && game.Phase != Phase.End; t += Time.unscaledDeltaTime) yield return null;
+            yield return new WaitForSecondsRealtime(1);
+            yield return Shot("15-result");
+            if (w.Find(mine.Id) is Core.Campaign.Host back && back.Troops.Sum(t => t.N) >= men) Fail("打完一場，人數沒有變少");
+            game.Hud.PressBack();
+            while (!game.OnMap || game.Veil.Busy) yield return null;
+            string was = Core.Campaign.SaveFile.Write(w), no = game.Saves.Save("check", w) ?? game.LoadEra("check");
+            if (no != null) Fail("存檔讀檔：" + no);
+            while (!game.OnMap || game.Veil.Busy) yield return null;
+            if (game.Era == w || was != Core.Campaign.SaveFile.Write(game.Era)) Fail("讀回來的存檔和原本不一樣");
         }
 
         /// <summary>換場的那一刻，畫面應該還是舊的那一場（疊著剛拍的照片），不能跳掉，照片也不能上下顛倒。</summary>

@@ -10,7 +10,7 @@ namespace Zhanguo.Game
     internal static class Kit
     {
         /// <summary>旗上和白樹上的字，順序和 glyphs.bytes 相同（tools/build_font.py）。</summary>
-        public const string Glyphs = "秦楚齊燕趙魏韓白項田樂李吳暴龐涓死于此樹之下";
+        public const string Glyphs = "秦楚齊燕趙魏韓白項田樂李吳暴龐涓死于此樹之下商景孔裨周宋衛魯中義越蜀巴";
         public const int GlyphSize = 96;
 
         private static byte[] glyphs;
