@@ -56,6 +56,8 @@ python tools/models/build_arrows.py <烘好的資料夾> Assets/Resources/Art
 毛皮（一千多撮）和纓（幾十根絲）每一根都是獨立的，直接減面會碎掉，`thin` 先抽稀再加粗，遠處換更稀的一份。
 表裡自己有頭飾的（技擊、犀甲、銳士、勁弩、北騎、騎射、主將、親衛），檔案裡的頭頂數是 0，遊戲不再加國別頭飾。將軍隊用哪個檔由 `ModelFile.Dress` 決定。
 
+勁弩（`han_jinnu`）、北騎（`yan_beiqi`，馬是 `horse_yan.blend`）、主將（`zhu_jiang`）、主將騎兵（`jiang_qibing`）和秦銳士（`qin_ruishi_hei`）的原始零件都在 `art-source/warring-states/bu_zu.blend`。
+
 ## 檔名
 
 - 一般士兵先找 `<兵種>-<國>.bytes`，再找 `<兵種>.bytes`。要給某一國專屬的樣子時才需要前者。
