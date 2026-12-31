@@ -122,6 +122,11 @@ namespace Zhanguo.Game
             yield return new WaitForSecondsRealtime(.4f);
             yield return Shot("13-run");
             game.Only(new Unit[0]);
+            // 戰車：從右後方近看最外面的一輛，車輪、藤編的車廂和站人的地方有沒有破洞，要畫出來才看得到
+            Man car = game.Mine.First(u => u.Type == "che").Men.OrderByDescending(m => m.X + m.Z).First();
+            game.Look(car.X, car.Z, 8, .9);
+            yield return new WaitForSecondsRealtime(.4f);
+            yield return Shot("14-chariot");
             Orders.AllOut(game.W);
             yield return new WaitForSecondsRealtime(3);
             yield return Shot("2-battle");
