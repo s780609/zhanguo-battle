@@ -377,9 +377,11 @@ namespace Zhanguo.Game
             return s.z > cam.nearClipPlane;
         }
 
-        /// <summary>點到哪支軍隊：先看旗面，沒有是 null。</summary>
+        /// <summary>點到哪支軍隊：人數或旗面，沒有是 null。</summary>
         internal Host HostUnder(Vector2 p)
         {
+            int label = hud.HostLabelAt(p);
+            if (label >= 0) return Era.Find(label);
             Host best = null;
             float near = 1e9f;
             foreach ((int id, Vector3 foot, Vector3 top) in View.Banners)

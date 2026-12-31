@@ -388,8 +388,10 @@ namespace Zhanguo.Game
             return new Vector2((float)x + (home != null ? 7.5f + i * 6 : i * 6), (float)z + (home != null ? 5 : 0));
         }
 
-        private void Flags(World w, float dt, float scale, Vector3 eye)
+        private void Flags(World w, float dt, float scale, Vector3 ahead)
         {
+            // 每一面都和畫面平行，不各自對著鏡頭，不然兩側的會往外倒。鏡頭是從上往下看的，旗杆要往後仰，不然字會被壓扁
+            float yaw = Mathf.Atan2(ahead.x, ahead.z) * Mathf.Rad2Deg, back = Mathf.Atan2(-ahead.y, new Vector2(ahead.x, ahead.z).magnitude) * Mathf.Rad2Deg * .7f;
             foreach (int id in banners.Keys.Where(k => w.Hosts.All(h => h.Id != k)).ToList()) { UnityEngine.Object.Destroy(banners[id].Root.gameObject); banners.Remove(id); }
             foreach (Host h in w.Hosts)
             {
@@ -416,10 +418,7 @@ namespace Zhanguo.Game
                 }
                 float high = scale * (lead ? 17 : 14);
                 b.At = At(b.Pos.x, b.Pos.y);
-                // 旗面朝著鏡頭。鏡頭是從上往下看的，旗杆要往後仰一些，不然字會被壓扁
-                Vector3 away = b.At - eye;
-                float down = Mathf.Atan2(-away.y, new Vector2(away.x, away.z).magnitude) * Mathf.Rad2Deg;
-                b.Root.SetPositionAndRotation(b.At, Quaternion.Euler(down * .45f, Mathf.Atan2(away.x, away.z) * Mathf.Rad2Deg + Mathf.Sin(Time.unscaledTime * 1.3f + h.Id) * 7, 0));
+                b.Root.SetPositionAndRotation(b.At, Quaternion.Euler(back, yaw + Mathf.Sin(Time.unscaledTime * 1.3f + h.Id) * 7, 0));
                 b.Root.localScale = Vector3.one * (high / Staff);
                 b.Top = b.At + b.Root.up * high;
                 b.Props.SetVector(Air, new Vector4(.62f, (float)((Time.unscaledTimeAsDouble * 3.4 + h.Id * 2.4) % Standard.Round), 0, 0));
@@ -479,7 +478,7 @@ namespace Zhanguo.Game
             Towns(w);
             Borders(w);
             Trees(eye);
-            Flags(w, dt, Mathf.Clamp((float)rig.D / 420, .22f, 2.6f), eye);
+            Flags(w, dt, Mathf.Clamp((float)rig.D / 420, .22f, 2.6f), At((float)rig.X, (float)rig.Z) - eye);
             bool far = rig.D > 620;
             if (far != coarse) { coarse = far; for (int i = 0; i < faces.Count; i++) faces[i].sharedMesh = slabs[i][far ? 1 : 0]; }
             Shader.SetGlobalVector("_RSize", new Vector4(Land.W, Land.H, (float)RealmLand.Step, Time.unscaledTime));

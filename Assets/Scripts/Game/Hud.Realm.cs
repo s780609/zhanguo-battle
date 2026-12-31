@@ -247,9 +247,9 @@ namespace Zhanguo.Game
                 if (!s.On) continue;
                 s.Box.style.translate = new Translate(s.At.x - (float.IsNaN(s.Box.resolvedStyle.width) ? wide : s.Box.resolvedStyle.width) / 2, s.At.y);
             }
-            // 軍旗底下寫人數
+            // 人數寫在軍旗底下，不蓋住旗面。壓到城名或別的人數就挪到它右邊同一排
             var seen = new HashSet<int>();
-            foreach ((int id, Vector3 foot, Vector3 _) in game.View.Banners)
+            foreach ((int id, Vector2 at, bool on) in game.View.Banners.Select(b => { bool ok = game.OnScreen(b.Foot, out Vector2 p); return (b.Host, At: p, On: ok && d < 760 && p.y > 50); }).OrderBy(b => b.At.x))
             {
                 Host h = Era.Find(id);
                 if (h == null) continue;
@@ -263,15 +263,26 @@ namespace Zhanguo.Game
                     Pad(l, 0, 4);
                     Round(l, 3);
                 }
-                bool on = d < 760 && game.OnScreen(foot, out Vector2 at) && at.y > 50;
-                game.OnScreen(foot, out at);
                 Visible(l, on);
                 if (!on) continue;
                 l.text = $"{h.Troops.Sum(t => t.N) + h.Guard}";
                 l.style.color = h.Realm == Me ? Gilt : Era.Hostile(Me, h.Realm) ? Kit.Hex(0xff9a7a) : Pale;
-                l.style.translate = Era.TownAt(h) != null ? new Translate(at.x + 14, at.y - 20) : new Translate(at.x - 12, at.y + 3);      // 在城裡時放旗子旁邊，不蓋住城名
+                var r = new Rect(at.x - 12, at.y + 3, Or(l.resolvedStyle.width, 8 * l.text.Length + 8), Or(l.resolvedStyle.height, 20));
+                for (int i = 0, o; i < 8 && (o = taken.FindIndex(t => t.Overlaps(r))) >= 0; i++) r.position = new Vector2(taken[o].xMax + 3, taken[o].center.y - r.height / 2);
+                taken.Add(r);
+                l.style.translate = new Translate(r.x, r.y);
             }
             foreach (int id in hostSigns.Keys.Where(k => !seen.Contains(k)).ToList()) { hostSigns[id].RemoveFromHierarchy(); hostSigns.Remove(id); }
+        }
+
+        /// <summary>還沒排版過的元件量不到大小，先用估的。</summary>
+        private static float Or(float size, float guess) => size > 1 ? size : guess;
+
+        /// <summary>點到哪支軍隊的人數，沒有是 -1。</summary>
+        public int HostLabelAt(Vector2 p)
+        {
+            foreach (KeyValuePair<int, Label> s in hostSigns) if (s.Value.style.display != DisplayStyle.None && s.Value.worldBound.Contains(p)) return s.Key;
+            return -1;
         }
 
         public int TownLabelAt(Vector2 p)
