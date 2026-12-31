@@ -143,6 +143,20 @@ namespace Zhanguo.Tests
             foreach (List<MeshData> l in Real(file, "qin")) foreach (int p in parts) Assert.That(l[0].Part.Count(q => q == p), Is.GreaterThan(30), $"零件 {p}");
         }
 
+        /// <summary>左前臂和盾一起舉，但倒下時手要留在身上，不能跟著盾飛走，所以前臂的關節是手肘、膝蓋距離記 1。</summary>
+        [TestCase("dun")] [TestCase("xijia")] [TestCase("jiji")]
+        public void The_shield_arm_can_part_from_the_shield(string file)
+        {
+            foreach (List<MeshData> l in Real(file, "chu"))
+            {
+                var shield = Enumerable.Range(0, l[0].P.Count).Where(i => l[0].Part[i] == Part.Shield).ToList();
+                var arm = shield.Where(i => l[0].Joint[i].Knee == 1).ToList();
+                Assert.That(arm.Count, Is.InRange(9, shield.Count - 30));
+                Assert.That(arm.Max(i => l[0].P[i].X), Is.LessThan(.3), "盾面不能算進手臂");
+                Assert.That(l[0].Joint[arm[0]].J.Y, Is.EqualTo(1.1).Within(.1), "關節要在手肘");
+            }
+        }
+
         /// <summary>騎手連頭飾都要和馬分開，倒下時人才摔得下來，不會黏在馬背上。</summary>
         [TestCase("qi")] [TestCase("beidi")] [TestCase("qishe")] [TestCase("lead")] [TestCase("bearerqi")]
         public void The_rider_can_part_from_the_horse(string file)

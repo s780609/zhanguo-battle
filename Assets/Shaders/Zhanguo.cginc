@@ -150,7 +150,7 @@ float3 ZgFallen(float3 p, float4 joint, int P, float4 lie, float seed, float rid
     float4 r = frac(seed * float4(7.13, 13.7, 29.3, 41.9) + float4(.13, .57, .31, .79));
     float2 J = joint.xy, K = joint.xy - float2(0, joint.w);
     float3 n = normalize(lie.xyz);
-    float sink = 0;      // 離身體遠的兵器要落到地上
+    float sink = 0, flat = -1;      // 離身體遠的兵器要落到地上；flat 是整面平放的東西該離地多高
     bool arm = P == 3 || P == 7 || P == 8 || P == 9 || P == 10 || P == 14 || P == 19;
     if (lie.w < 0)
     {
@@ -189,9 +189,17 @@ float3 ZgFallen(float3 p, float4 joint, int P, float4 lie, float seed, float rid
         {
             // 側躺的人，手腳照樣攤在地面上：先把側過去的角度轉回來
             float roll = atan2(-n.z * up, max(.001, n.x * up)), bend = (r.y - .5) * .55 * k;
-            if (arm)
+            if (P == 14 && joint.w > .5)      // 持盾的前臂：盾脫手，手臂留在身上垂下來
+            {
+                p = ZgPitch(p, J, -.8 * k);
+                p = ZgRoll(p, float2(J.y, joint.z), (.1 + r.z * .9) * k);
+                p = ZgRoll(p, float2(1.0, 0), bend);
+                sink = .3;
+            }
+            else if (arm)
             {
                 bool shield = P == 14;
+                if (shield) flat = up > 0 ? p.x - .17 : .38 - p.x;      // 盾不能一點一點往下壓，不然正反兩面會疊在一起
                 float side = shield || joint.z < -.01 ? -1 : 1;
                 if (shield) J = float2(0, 1.35);
                 float2 at = float2(J.x, shield ? -.18 : joint.z);
@@ -213,12 +221,13 @@ float3 ZgFallen(float3 p, float4 joint, int P, float4 lie, float seed, float rid
                 p = ZgPitch(p, J, knee * (P > 16 ? .25 : .55) * k);
                 p = ZgRoll(p, float2(J.y, joint.z), -side * (.04 + .38 * frac(a * 5.3)) * k);
             }
-            p = ZgRoll(p, float2(1.0, 0), bend * (arm ? 1 : smoothstep(.9, 1.35, p.y)));      // 腰往一邊彎
+            if (P != 14 || joint.w < .5) p = ZgRoll(p, float2(1.0, 0), bend * (arm ? 1 : smoothstep(.9, 1.35, p.y)));      // 腰往一邊彎
         }
     }
     float h = dot(n, p) - floorAt;
     h -= sink * max(0, h - .06) * .8 * k;
     h = max(h, .02 + (h - .02) * .05);
+    if (flat > -1) h = flat;
     return lerp(p, p + n * (h + floorAt - dot(n, p)), k);
 }
 

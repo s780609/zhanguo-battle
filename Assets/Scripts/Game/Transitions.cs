@@ -77,7 +77,16 @@ namespace Zhanguo.Game
             Pad(sheet, 16, 16);
             sheet.style.backgroundImage = small ? shadeSmall ??= Fade(.22f, .88f, .4f) : shadeBig ??= Fade(.25f, .82f, .6f);
             page = Quiet(sheet);
-            page.style.width = Length.Percent(100); page.style.maxWidth = 460;
+            page.style.width = Length.Percent(100); page.style.maxWidth = small ? 460 : 492;
+            if (!small)      // 內容長的頁面會頂到畫面上方，那裡的漸層還很淡，字會跟草地混在一起，所以另外墊一塊底
+            {
+                Color back = Lacquer;
+                back.a = .66f;
+                page.style.backgroundColor = back;
+                Round(page, 8);
+                page.style.paddingTop = 8;
+                page.style.paddingLeft = page.style.paddingRight = 16;
+            }
             Show(sheet, true, .3f);
             Show(page, true, .34f, false, 22);
         }

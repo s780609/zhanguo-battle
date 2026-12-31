@@ -4,7 +4,7 @@
 
 ## 更新模型
 
-原始檔在 `s780609/cover-shooter` 的 `art-source/warring-states/`。需要 Python 3.13：`pip install bpy==5.3.1 numpy`。
+原始檔在這個 repo 的 `art-source/warring-states/`（在 `claude/gifted-ramanujan-115eph` 分支，有三百多 MB，沒有併進 main）。需要 Python 3.13：`pip install bpy==5.3.1 numpy`。
 
 ```bash
 for f in bu_zu ji_bing horse horse_armored horse_riding chariot; do python tools/models/bake.py <原始檔資料夾>/$f.blend <烘好的資料夾>/$f.blend; done
@@ -31,7 +31,7 @@ python tools/models/build_units.py <烘好的資料夾> Assets/Resources/Art all
 | `dun` | 盾兵 | 步卒＋披膊、長盾 | 7，盾 14 |
 | `nu` | 弩兵 | 步卒＋髮髻、弩、箭箙 | 9 |
 | `ruishi` | 銳士（秦） | 秦銳士整套，長劍 | 8 |
-| `xijia` | 犀甲（楚） | 步卒＋銳士的甲裙、護臂，加大的盾 | 7，盾 14 |
+| `xijia` | 犀甲（楚） | 楚國犀甲兵整套（`chu_xijia`），鉞戟換成劍和加大的盾；黑漆、鎏金、朱漆是本色不染，衣褲照國家染；自己有鹿角和長羽，不記頭頂 | 7，盾 14 |
 | `jiji` | 技擊（齊） | 步卒＋自製圓盾 | 7，盾 14 |
 | `jinnu` | 勁弩（韓） | 步卒＋冑、披膊，弩放大 1.38 倍 | 9 |
 | `qi` | 騎兵 | 重騎兵＋披甲馬，長戟 | 3 |
@@ -42,7 +42,7 @@ python tools/models/build_units.py <烘好的資料夾> Assets/Resources/Art all
 | `bearerqi` | 騎馬的旗手 | 重騎兵＋披甲馬，右手握旗杆 | 無 |
 | `che` | 戰車 | 車、四匹馬（原作兩匹）、三個人，自製傘蓋 | 3、9，車輪 6 |
 
-短兵、犀甲、技擊、勁弩、北騎、主將原作沒有專屬模型，是用現有零件組的；之後有專屬零件，改 `build_units.py` 的 `make` 就好。
+短兵、技擊、勁弩、北騎、主將原作沒有專屬模型，是用現有零件組的；之後有專屬零件，改 `build_units.py` 的 `make` 就好。
 
 ## 檔名
 
@@ -84,7 +84,7 @@ python tools/models/build_units.py <烘好的資料夾> Assets/Resources/Art all
 | 8 | 雙手持長劍的手臂＋劍 | 橫掃 | 肩 |
 | 9 | 持弩、弓的手臂＋弩、弓 | 平端、後座 | 肩 |
 | 10 | 空著的手臂（或只是提著東西） | 走路反向擺 | 肩 |
-| 14 | 盾（連同持盾的手） | 戒備時舉高 | 0,0,0 |
+| 14 | 盾（連同持盾的手） | 戒備時舉高；倒下時盾平放在地上，手留在身上 | 盾 0,0,0；左前臂是手肘，膝蓋距離記 1 |
 | 13 | 馬頸和馬頭 | 點頭 | 頸根 |
 | 4、5 | 馬的兩組對角大腿 | 交錯擺 | 各腿的髖或肩 |
 | 15、16 | 對應 4、5 的小腿和蹄 | 擺動並彎曲 | 同上，另填膝蓋距離 |
@@ -94,7 +94,7 @@ python tools/models/build_units.py <烘好的資料夾> Assets/Resources/Art all
 | 21、22 | 騎手的左、右大腿 | 同上，摔出去時從跨坐伸直 | 髖 |
 | 23、24 | 騎手的左、右小腿和腳 | 同上 | 膝 |
 
-- 「膝蓋距離」是關節到膝蓋的垂直距離（公尺），只有 11、12、15、16 要填，其他填 0。
+- 「膝蓋距離」是關節到膝蓋的垂直距離（公尺），11、12、15、16 要填；14 的左前臂填 1（和盾區分用）；其他填 0。
 - 「左」是 z 為負的那一邊。
 - 騎馬的人腿不動，用 0；騎馬的步幅由著色器處理。
 - 一整條手臂連武器一起轉，手肘不會彎，所以手和武器要屬於同一個編號。
