@@ -22,9 +22,9 @@ from mathutils.bvhtree import BVHTree
 
 BODY, LEG_L, LEG_R, THRUST, LEG_A, LEG_B, WHEEL, CHOP, SWEEP, SHOOT, OFF, SHIN_L, SHIN_R, NECK, SHIELD, SHIN_A, SHIN_B, TASSET_L, TASSET_R = range(19)
 NONE, CLOTH, DARK, PLATE, TRIM, COAT = range(6)
-DYE = {**dict.fromkeys(['robe', 'robe_col', 'robe_hem', 'lacq_red', 'pad', 'x_cloth'], CLOTH), **dict.fromkeys(['trous', 'khaki', 'lacq_blk', 'x_dark'], DARK),
+DYE = {**dict.fromkeys(['robe', 'robe_col', 'robe_hem', 'robe_alt', 'lan_robe', 'lacq_red', 'pad', 'x_cloth'], CLOTH), **dict.fromkeys(['trous', 'khaki', 'lacq_blk', 'x_dark'], DARK),
        **dict.fromkeys(['lacing', 'helm_d', 'cap', 'cham_l', 'x_plate'] + [a + b for a in ('bz', 'hide', 'hb') for b in '123'], PLATE),
-       **dict.fromkeys(['bz_rim', 'hide_rim', 'hb_rim', 'bz_lace', 'hb_lace', 'headband', 'x_trim'], TRIM), 'skin_horse': COAT}
+       **dict.fromkeys(['bz_rim', 'hide_rim', 'hb_rim', 'bz_lace', 'hb_lace', 'headband', 'lan_red', 'lan_band', 'lan_sash', 'x_trim'], TRIM), 'skin_horse': COAT}
 PLATES = {a + b for a in ('bz', 'hide', 'hb') for b in '123'}
 CORDS = {'bz_lace', 'hb_lace', 'string', 'cord', 'wcord', 'fletch'}
 EYES = {'eye_white', 'iris', 'pupil', 'h_eye'}

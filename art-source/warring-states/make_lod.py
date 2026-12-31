@@ -14,10 +14,10 @@ LODS = {1: dict(ratio=0.17, small=0.012), 2: dict(ratio=0.045, small=0.040), 3: 
 OVERRIDE = {'chariot': {1: dict(ratio=0.30, small=0.010),                                              # 戰車: 車輿的藤條各自減面, 不然整條塌掉
                        2: dict(ratio=0.13, small=0.030, per_island=(('Box',), 0.10, 26)),
                        3: dict(ratio=0.05, small=0.060, imin=10, ofloor=120, per_island=(('Box',), 0.04, 12))}}
-DEFAULT = ['wei_wuzu', 'ji_bing', 'che_bing', 'nu_bing', 'gong_bing', 'chang_ji', 'dun_bing', 'qin_ruishi', 'zhong_qibing', 'zhao_qishe', 'qi_jiji', 'chu_xijia', 'horse', 'horse_armored', 'horse_riding', 'chariot',
+DEFAULT = ['wei_wuzu', 'ji_bing', 'che_bing', 'nu_bing', 'gong_bing', 'chang_ji', 'dun_bing', 'qin_ruishi', 'zhong_qibing', 'zhao_qishe', 'qi_jiji', 'chu_xijia', 'qi_jiji_lan', 'horse', 'horse_armored', 'horse_riding', 'chariot',
            'heads/head_a', 'heads/head_b', 'heads/head_c', 'parts/hair_topknot', 'weapons/shield']
-KEEP_SMALL = ('Head_', 'Hand', 'Fingers', 'Thumb', 'Foot', 'Plume', 'JijiPlume', 'ChuPlume', 'ChuAntlers')     # 眼球、手指等小零件要留著的物件
-KEEP_THIN = ('Head_', 'Hair', 'Mane', 'Tail', 'Plume', 'JijiPlume', 'JijiBow', 'ChuPlume', 'ChuAntlers', 'Pole', 'Axle', 'Wheel', 'Box')                  # 一束束的毛髮不算細繩
+KEEP_SMALL = ('Head_', 'Hand', 'Fingers', 'Thumb', 'Foot', 'Plume', 'JijiPlume', 'JijiLanTails', 'ChuPlume', 'ChuAntlers')     # 眼球、手指等小零件要留著的物件
+KEEP_THIN = ('Head_', 'Hair', 'Mane', 'Tail', 'Plume', 'JijiPlume', 'JijiBow', 'JijiLanTails', 'JijiLanHair', 'ChuPlume', 'ChuAntlers', 'Pole', 'Axle', 'Wheel', 'Box')                  # 一束束的毛髮不算細繩
 
 
 def tris(o):

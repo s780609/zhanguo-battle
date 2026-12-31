@@ -21,7 +21,7 @@ mat('antler', (0.200, 0.140, 0.085), 0.55)        # 鹿角
 mat('chu_feather', (0.340, 0.030, 0.022), 0.80)   # 朱紅的羽
 mat('chu_pole', (0.115, 0.017, 0.014), 0.34)      # 朱漆柄
 mat('chu_tassel', (0.360, 0.030, 0.024), 0.85)    # 紅纓
-CHU_REMAP = {'robe': 'chu_robe', 'robe_col': 'chu_robe', 'robe_hem': 'chu_hem', 'trous': 'chu_trous', 'bz1': 'chu1', 'bz2': 'chu2', 'bz3': 'chu3',
+CHU_REMAP = {'robe': 'chu_robe', 'robe_alt': 'chu_robe', 'robe_col': 'chu_robe', 'robe_hem': 'chu_hem', 'trous': 'chu_trous', 'bz1': 'chu1', 'bz2': 'chu2', 'bz3': 'chu3',
              'bz_rim': 'chu_rim', 'helm_d': 'chu_helm'}
 
 

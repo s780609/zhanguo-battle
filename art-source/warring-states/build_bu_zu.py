@@ -29,6 +29,7 @@ mat('bz_lace', (0.260, 0.028, 0.022), 0.80)      # 編甲的紅繩
 mat('robe', (0.165, 0.180, 0.118), 0.95)         # 灰綠麻袍
 mat('robe_col', (0.165, 0.180, 0.118), 0.95)     # 袍的領 / 下襬的緣: 和袍同色, 分成獨立材質是為了換色版 (齊) 能另外上色
 mat('robe_hem', (0.165, 0.180, 0.118), 0.95)
+mat('robe_alt', (0.165, 0.180, 0.118), 0.95)     # 右袖和右肩: 同色, 獨立材質是為了能做左右異色的袍 (齊國藍袍版)
 mat('trous', (0.078, 0.090, 0.062), 0.94)        # 深灰綠的褲
 mat('wrap', (0.380, 0.325, 0.220), 0.95)         # 行縢 (米色綁腿)
 mat('wcord', (0.250, 0.190, 0.105), 0.90)        # 綁腿上交叉的細繩
@@ -127,6 +128,10 @@ SWORD_LEN = (fk(pose_sword())['hand.R'] @ G_R).z  # 長劍握點到劍尖
 P = part('Torso_Chest', 'chest')
 P.soft = torso_w                    # 身甲依高度在 hips / spine / chest 之間漸變, 彎腰扭腰時不會裂開
 shoulder_cloth(P, 'robe')
+_mi, _ma = P.mi('robe'), P.mi('robe_alt')
+for _f in P.bm.faces:                # 右肩那一塊歸到 robe_alt, 和右袖連成一片
+    if _f.material_index == _mi and _f.calc_center_median().x < -0.095:
+        _f.material_index = _ma
 loft(P, rings_of(TORSO, 4, 6, 0.003), 'lacing', seg=40, n=NT)
 lamellar(P, S_TORSO, 0, 1, 24, 4, 6, 3, axis_z, **LAM)
 loop = [torso_at(k / 72, 1.357, 0.0125) for k in range(72)]
@@ -354,9 +359,9 @@ def build_side(s):
             k = 1 + amp * folds(th, x * 2, 4, 1.3 * s) + 0.018 * sin(x * 70 + 2 * sin(th * 2)) * sstep(0.612, 0.585, x)
             return mx @ Vector((x, r * k * sin(th) * 1.02, AZ - 0.004 - r * k * cos(th)))
         return S
-    sheet(part('UpperArm' + sfx, wfn=aw), S_sleeve(SH - 0.065, EL), 40, 26, 'robe', closed_u=True)
+    sheet(part('UpperArm' + sfx, wfn=aw), S_sleeve(SH - 0.065, EL), 40, 26, 'robe' if s > 0 else 'robe_alt', closed_u=True)
     P = part('Forearm' + sfx, wfn=aw)
-    sheet(P, S_sleeve(EL, 0.612), 40, 12, 'robe', closed_u=True)
+    sheet(P, S_sleeve(EL, 0.612), 40, 12, 'robe' if s > 0 else 'robe_alt', closed_u=True)
 
     def S_awrap(u, v):                                                                           # 束腕: 皮條螺旋纏繞
         th = 2 * pi * u
@@ -667,13 +672,14 @@ ribbon(P, strap, [MSH.to_3x3() @ Vector((0, 0, -1))] * 5, 0.036, 0.004, 'leather
 exec(open(os.path.join(OUT_DIR, 'zhao_parts.py'), encoding='utf-8').read())       # 趙國胡服騎射的零件 (Zhao*)
 exec(open(os.path.join(OUT_DIR, 'qi_parts.py'), encoding='utf-8').read())         # 齊國技擊的零件 (Jiji*, Ji_Cross) 與換色表
 exec(open(os.path.join(OUT_DIR, 'chu_parts.py'), encoding='utf-8').read())        # 楚國犀甲兵的零件 (Chu*, Ji_Yue) 與換色表
+exec(open(os.path.join(OUT_DIR, 'qi_lan_parts.py'), encoding='utf-8').read())     # 齊國技擊藍袍版的零件 (JijiLan*, Ji_Duan) 與換色表
 exec(open(os.path.join(OUT_DIR, 'projectiles.py'), encoding='utf-8').read())      # 獨立的箭與弩矢 (Arrow, Bolt)
 
 # ----------------------------------------------------------------------------
 # 兵種組成
 # ----------------------------------------------------------------------------
 OPTIONAL = ('Hair', 'Helmet', 'Pauldron', 'Quiver', 'Qin', 'Cav', 'Zhao', 'Jiji', 'Chu')
-WEAPONS = ('Long_Ji', 'Ge_Long', 'Long_Sword', 'Spear', 'Crossbow', 'Bow', 'Shield', 'Sword', 'Ji_Cross', 'Ji_Yue', 'Arrow', 'Bolt')
+WEAPONS = ('Long_Ji', 'Ge_Long', 'Long_Sword', 'Spear', 'Crossbow', 'Bow', 'Shield', 'Sword', 'Ji_Cross', 'Ji_Yue', 'Ji_Duan', 'Arrow', 'Bolt')
 PB = (POLE_BUTT, 0.0)                         # 長柄: 握點到鐏的長度 (走跑時鐏不穿地)
 UNITS = {
     'nu_bing': dict(prefix='NuBing', parts=('Hair', 'Quiver'), weapons=('Crossbow',), ready=pose_nu, swing=(18.0, 5.0), drop=(None, 90)),
@@ -687,10 +693,12 @@ UNITS = {
                          weapons=('Spear',), ready=pose_pole, drop=(None, 90), ends=(None, PB)),
     'zhao_qishe': dict(prefix='ZhaoQishe', parts=('Zhao', 'QinBracer', 'CavBoot', 'Quiver'),
                        minus=('Torso', 'Tasset', 'Flap', 'Quiver_Strap', 'Foot', 'Wrap'), weapons=('Bow',), ready=pose_bow, swing=(6.0, 20.0), drop=(0, None)),
-    'qi_jiji': dict(prefix='QiJiji', parts=('Helmet', 'Pauldron', 'Quiver', 'Jiji'), weapons=('Ji_Cross',), ready=pose_pole, palette='qi',
+    'qi_jiji': dict(prefix='QiJiji', parts=('Helmet', 'Pauldron', 'Quiver', 'Jiji'), minus=('JijiLan',), weapons=('Ji_Cross',), ready=pose_pole, palette='qi',
                     drop=(None, 90), ends=(None, PB)),
     'chu_xijia': dict(prefix='ChuXijia', parts=('Helmet', 'Pauldron', 'Qin', 'Chu'), minus=('Tasset', 'Flap', 'QinBrow', 'QinCollar'),
                       weapons=('Ji_Yue',), ready=pose_pole, palette='chu', drop=(None, 90), ends=(None, PB)),
+    'qi_jiji_lan': dict(prefix='QiJijiLan', parts=('Pauldron', 'Quiver', 'QinBracer', 'JijiLan'), minus=('Pauldron.R', 'Tasset', 'Flap'),
+                        weapons=('Ji_Duan',), ready=pose_pole, palette='qilan', drop=(None, 90), ends=(None, PB)),
 }
 
 
@@ -708,7 +716,7 @@ def unit_objects(u, weapons=True):
         if b in WEAPONS:
             if weapons and (b in spec['weapons'] or b == 'Sword'):
                 out.append(o)
-        elif b.startswith(spec.get('minus', ('\0',))):
+        elif o.name.startswith(spec.get('minus', ('\0',))):
             continue
         elif not b.startswith(OPTIONAL) or b.startswith(spec['parts']):
             out.append(o)
@@ -721,7 +729,7 @@ def unit_actions(u):
         bpy.data.actions.remove(a)
     ready = UNITS[u]['ready']()
     common_actions(ready, UNITS[u].get('swing', (20.0, 4.0)), UNITS[u].get('drop', (None, None)), UNITS[u].get('ends', (None, None)))
-    if u in ('chang_ji', 'dun_bing', 'qi_jiji', 'chu_xijia'):
+    if u in ('chang_ji', 'dun_bing', 'qi_jiji', 'chu_xijia', 'qi_jiji_lan'):
         hit, wind = mirror_pose(pose_strike_hit()), mirror_pose(pose_strike_windup())
         if u == 'dun_bing':
             hit, wind = pose_shield(hit), pose_shield(wind)
@@ -771,7 +779,7 @@ def shade_bz():
     shade('helm_d', var=0.32, nscale=30, bump=0.40, bscale=320, rvar=0.18, bevel=0.0015, dirt=0.32, ao=0.7, edge=((0.22, 0.13, 0.08), 0.5))
     shade('belt', var=0.30, nscale=30, bump=0.45, bscale=320, rvar=0.18, bevel=0.0015, dirt=0.30, ao=0.7, edge=((0.40, 0.25, 0.13), 0.5))
     shade('awrap', var=0.30, nscale=30, bump=0.50, bscale=420, rvar=0.16, dirt=0.35, ao=0.7, edge=((0.22, 0.13, 0.07), 0.4))
-    for n in ('robe', 'robe_col', 'robe_hem'):
+    for n in ('robe', 'robe_col', 'robe_hem', 'robe_alt'):
         shade(n, var=0.20, nscale=14, bump=1.1, bscale=1400, rvar=0.03, dirt=0.30, mud=0.80, ao=0.65, weave=260)
     shade('trous', var=0.20, nscale=14, bump=0.9, bscale=1400, rvar=0.03, dirt=0.32, mud=0.60, ao=0.65, weave=330)
     shade('wrap', var=0.16, nscale=25, bump=1.0, bscale=1200, rvar=0.03, dirt=0.25, mud=0.50, ao=0.70, weave=300)
@@ -792,10 +800,11 @@ def shade_bz():
     shade_zhao()
     shade_qi()
     shade_chu()
+    shade_qilan()
 
 
 core.BAKE_ALT = OPTIONAL + WEAPONS
-core.BAKE_HIDE = {'BzQin': ('Tasset', 'Flap'), 'BzCav': ('Foot', 'Wrap'), 'BzZhao': ('Torso', 'Tasset', 'Flap')}
+core.BAKE_HIDE = {'BzQin': ('Tasset', 'Flap'), 'BzCav': ('Foot', 'Wrap'), 'BzZhao': ('Torso', 'Tasset', 'Flap'), 'BzJijiLan': ('Tasset', 'Flap')}
 set_atlas({
     'BzBody': (2048, ('UpperArm', 'Forearm', 'Hand', 'Fingers', 'Thumb', 'Thigh', 'Shin', 'Wrap', 'Foot', 'Hips_Belt')),
     'BzArmor': (4096, ('Torso', 'Tasset', 'Flap')),
@@ -804,11 +813,13 @@ set_atlas({
     'BzQin': (2048, ('Qin',)),
     'BzCav': (2048, ('Cav',)),
     'BzZhao': (4096, ('Zhao',)),
-    'BzJiji': (1024, ('Jiji',)),
+    'BzJiji': (1024, ('JijiPlume', 'JijiPouch', 'JijiBow')),
+    'BzJijiLan': (2048, ('JijiLan',)),
     'BzChu': (2048, ('Chu',)),
     'BzPole': (2048, ('Long_Ji', 'Ge_Long', 'Long_Sword', 'Spear')),
     'BzJiCross': (1024, ('Ji_Cross',)),
     'BzJiYue': (1024, ('Ji_Yue',)),
+    'BzJiDuan': (1024, ('Ji_Duan',)),
     'BzArrow': (512, ('Arrow', 'Bolt')),
     'BzShield': (2048, ('Shield',)),
     'BzCrossbow': (1024, ('Crossbow',)),
@@ -818,6 +829,10 @@ set_atlas({
 core.PALETTES['qi'] = dict(remap=QI_REMAP, atlas={'BzBody': 'QiBody', 'BzArmor': 'QiArmor'})      # 齊: 袍褲換色, 只多兩張底色貼圖
 core.PALETTES['chu'] = dict(remap=CHU_REMAP, kinds=('color', 'orm'),                                # 楚: 黑漆甲、鎏金包邊、朱袍; 漆面較亮, 連粗糙度一起重烘
                             atlas={'BzBody': 'ChuBody', 'BzArmor': 'ChuArmor', 'BzHeavy': 'ChuHeavy', 'BzQin': 'ChuQin'})
+core.PALETTES['qilan'] = dict(remap=QILAN_REMAP, atlas={'BzBody': 'LanBody', 'BzArmor': 'LanArmor'})   # 齊 (藍袍版): 靛藍袍、絳紅右袖與領、藏青褲
+for _pal in core.PALETTES.values():             # 換色用的材質平常沒有物件在用, 標成保留才會存進 .blend
+    for _n in _pal['remap'].values():
+        bpy.data.materials[_n].use_fake_user = True
 
 
 def show_unit(u=SHOW):
@@ -833,7 +848,7 @@ def show_unit(u=SHOW):
 
 if __name__ == '__main__':
     WFILES = [('Long_Ji', 'long_ji', None), ('Ge_Long', 'ge_long', None), ('Long_Sword', 'long_sword', None), ('Spear', 'spear', None), ('Crossbow', 'crossbow_light', None),
-              ('Shield', 'shield', None), ('Ji_Cross', 'ji_cross', None), ('Ji_Yue', 'ji_yue', None)] + PROJ_FILES
+              ('Shield', 'shield', None), ('Ji_Cross', 'ji_cross', None), ('Ji_Yue', 'ji_yue', None), ('Ji_Duan', 'ji_duan', None)] + PROJ_FILES
     finish('bu_zu', WEAPONS, WFILES, export_heads=False, shade_extra=shade_bz, cached=('Head_A', 'Head_B', 'Head_C', 'Sword', 'Bow'),
            main=False, pre_save=show_unit)
     if not os.environ.get('NOBAKE'):

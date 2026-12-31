@@ -10,7 +10,7 @@
 import json, os, hashlib, glob
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-GROUPS = {'bu_zu': ['nu_bing', 'gong_bing', 'chang_ji', 'dun_bing', 'qin_ruishi', 'zhong_qibing', 'zhao_qishe', 'qi_jiji', 'chu_xijia'],
+GROUPS = {'bu_zu': ['nu_bing', 'gong_bing', 'chang_ji', 'dun_bing', 'qin_ruishi', 'zhong_qibing', 'zhao_qishe', 'qi_jiji', 'chu_xijia', 'qi_jiji_lan'],
           'ji_che': ['ji_bing', 'che_bing']}
 
 
