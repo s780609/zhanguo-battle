@@ -271,6 +271,7 @@ namespace Zhanguo.Game
             Outcome o = Odds.Roll(c, Era.Luck);
             Report(c, o, out string title, out string text, out List<(string, string)> rows);
             Era.Settle(c, o);
+            text += Caught(c);
             AfterClash();
             hud.ClashNews(title, text, rows);
         }
@@ -306,6 +307,7 @@ namespace Zhanguo.Game
             Outcome o = c.Read(W, Era.Player);
             Report(c, o, out string title, out string text, out List<(string, string)> rows);
             Era.Settle(c, o);
+            text += Caught(c);
             Thinking = true;
             hud.ClashResult(title, text, rows, () => EnterMap(() =>
             {
@@ -319,6 +321,9 @@ namespace Zhanguo.Game
             Sounds.Drums(win ? 3 : 1);
         }
 
+        /// <summary>這一仗誰被抓了。結算之後才知道。</summary>
+        private string Caught(Clash c) => string.Concat(c.Sides.Select(s => s.Hero).Where(h => h?.Holder != null).Select(h => h.Holder == Era.Player ? $"俘虜了{Lords.Name(h.Realm)}的{h.Name}，去「武將」看怎麼處置。" : $"{h.Name}被{Lords.Name(h.Holder)}俘虜了。"));
+
         private void Report(Clash c, Outcome o, out string title, out string text, out List<(string, string)> rows)
         {
             int me = c.Sides[0].Realm == Era.Player ? 0 : 1;
@@ -330,7 +335,7 @@ namespace Zhanguo.Game
                 Side side = c.Sides[s];
                 int had = side.Troops.Sum(t => t.N) + side.Guard, left = o.Left[s].Sum() + o.Guard[s];
                 list.Add(($"{Lords.Name(side.Realm)}軍", $"出戰 {had} 人，剩 {left} 人"));
-                if (!o.LeadAlive[s] && side.General != null) words += $"{Lords.Name(side.Realm)}的主將{side.General}戰死。";
+                if (!o.LeadAlive[s] && side.General != null) words += $"{Lords.Name(side.Realm)}的{(Era.Find(side.Host)?.Hero == side.Hero ? "主將" : "郡守")}{side.General}戰死。";
             }
             if (win) words += "戰後有部分傷兵歸隊。";
             title = win ? "得勝" : "敗退"; text = words; rows = list;
@@ -354,7 +359,13 @@ namespace Zhanguo.Game
         {
             plan = null;
             planCell = -1;
+            haul = null;
             Host h = Chosen;
+            if (h != null && !Thinking && !Era.Of(h.Realm).Minor && (h.Realm == Era.Player || Era.Hostile(Era.Player, h.Realm)))
+            {
+                (_, List<int> road, Host cut) = Era.Line(h);
+                if (road != null && road.Count > 0) { haul = road; haulSeasons = road.Select(_ => 0).ToList(); severed = cut != null; }
+            }
             if (h == null || h.Realm != Era.Player || Thinking || h.Points <= 0) { View.Range(null); return; }
             var on = new byte[Grid.Shared.Lands.Length];
             Func<int, Entry> rule = Era.RuleFor(h);
@@ -467,7 +478,7 @@ namespace Zhanguo.Game
                     }
                 }
                 plan = to < 0 || double.IsInfinity(Grid.Shared.Cost(to)) || rule(to) == Entry.Shut ? null : Marching.Path(Grid.Shared, h.Cell, to, rule);
-                planText = to == -1 ? h.Siege >= 0 && t != null && t.Place == h.Siege ? "右鍵強攻" : t != null ? "右鍵圍城" : "右鍵進攻" : foe && !Era.Hostile(Era.Player, lord) ? "還沒開戰" : plan == null ? "過不去" : Split(h, rule);
+                planText = to == -1 ? h.Siege >= 0 && t != null && t.Place == h.Siege ? "右鍵強攻" : t != null ? "右鍵圍城" : "右鍵進攻" : foe && !Era.Hostile(Era.Player, lord) ? "還沒開戰" : plan == null ? "過不去" : Split(h, rule) + (Era.Lord(to) == Era.Player || Era.Fed(h, to) ? "" : "，糧送不到那裡");
             }
             return land + "\n" + planText;
         }
@@ -497,30 +508,16 @@ namespace Zhanguo.Game
         /// <summary>每一步是第幾季走到的，順便回傳要走幾季。</summary>
         private string Split(Host h, Func<int, Entry> rule)
         {
-            planSeasons = SplitSeasons(h, plan, rule);
+            planSeasons = Era.Pace(h, plan, rule);
             int n = planSeasons.Count == 0 ? 0 : planSeasons[planSeasons.Count - 1];
             return n == 0 ? "這一季走得到" : $"要走 {n + 1} 季";
         }
 
-        private static List<int> SplitSeasons(Host h, List<int> path, Func<int, Entry> rule)
-        {
-            var o = new List<int>();
-            int at = h.Cell, season = 0;
-            double points = h.Points;
-            var rest = new List<int>(path);
-            while (rest.Count > 0 && season < 99)
-            {
-                int n = Marching.Advance(Grid.Shared, at, rest, points, rule, out double left);
-                for (int i = 0; i < n; i++) o.Add(season);
-                if (n > 0) { at = rest[n - 1]; rest.RemoveRange(0, n); }
-                points = Marching.Season + Math.Min(left, 50);
-                season++;
-            }
-            while (o.Count < path.Count) o.Add(season);
-            return o;
-        }
+        private static readonly Color32 Path1 = new Color32(255, 232, 170, 245), Ours = new Color32(255, 226, 150, 255), Theirs = new Color32(255, 96, 60, 255), Fire = new Color32(255, 80, 40, 235), Grain = new Color32(196, 214, 130, 230);
 
-        private static readonly Color32 Path1 = new Color32(255, 232, 170, 245), Ours = new Color32(255, 226, 150, 255), Theirs = new Color32(255, 96, 60, 255), Fire = new Color32(255, 80, 40, 235);
+        /// <summary>選到的軍隊的糧道，從軍隊到城；自己的和敵國的都畫，看得出要守哪裡、截哪裡。在城裡、接不上城的是 null。severed：被截斷了。</summary>
+        private List<int> haul, haulSeasons;
+        private bool severed;
 
         private void Marks()
         {
@@ -529,10 +526,11 @@ namespace Zhanguo.Game
             if (h != null && View.Where(h.Id) is Vector2 p)
             {
                 View.Dot(p, size * 4.2f, h.Realm == Era.Player ? Ours : Theirs, .78f);
+                if (haul != null) View.Trail(p, haul, haulSeasons, severed ? Fire : Grain, size * .5f);
                 if (h.Realm == Era.Player && !Thinking)
                 {
                     if (plan != null && plan.Count > 0) View.Trail(p, plan, planSeasons, Path1, size * .95f);
-                    else if (h.Route.Count > 0) View.Trail(p, h.Route, SplitSeasons(h, h.Route, _ => Entry.Free), Path1, size * .8f);
+                    else if (h.Route.Count > 0) View.Trail(p, h.Route, Era.Pace(h, h.Route, _ => Entry.Free), Path1, size * .8f);
                 }
             }
             if (ChosenTown != null) { Place t = Atlas.Places[PickedTown]; View.Dot(new Vector2((float)t.X, (float)t.Z), 8.5f, ChosenTown.Realm == Era.Player ? Ours : Theirs, .9f); }
@@ -576,7 +574,7 @@ namespace Zhanguo.Game
         }
 
         /// <summary>還能動、也沒有在圍城或走路的軍隊。</summary>
-        internal IEnumerable<Host> Idle => Era.HostsOf(Era.Player).Where(h => h.Points >= Marching.Season * .5 && h.Siege < 0 && h.Route.Count == 0);
+        internal IEnumerable<Host> Idle => Era.HostsOf(Era.Player).Where(h => h.Points >= Era.StepsOf(h, Era.Season) * .5 && h.Siege < 0 && h.Route.Count == 0);
 
         /// <summary>跳到下一支還沒動的軍隊。</summary>
         internal void NextHost()

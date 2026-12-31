@@ -98,6 +98,7 @@ namespace Zhanguo.Game
                 b.style.minHeight = 36;
                 b.style.marginLeft = 6;
             }
+            Tool("武將", () => ShowHeroes());
             Tool("列國", ShowRealms);
             Tool("大事", ShowNews);
             Tool("操作說明", ShowRealmKeys);
@@ -110,6 +111,7 @@ namespace Zhanguo.Game
             Border(side, 1, Rim);
             Round(side, 6);
             side.style.overflow = Overflow.Hidden;
+            side.style.maxHeight = Length.Percent(90);
 
             endSeason = Btn(realm, "結束這一季", AskEndSeason);
             endSeason.style.position = Position.Absolute;
@@ -195,7 +197,8 @@ namespace Zhanguo.Game
             ("左鍵", "選城或軍隊"), ("右鍵", "選到的軍隊走過去；點敵軍進攻，點敵城圍城，圍住後再點是強攻"), ("金線", "這一季走得到的範圍，偏紅的地方一進去就會被敵人纏住"),
             ("WASD、QE", "移動、旋轉視角，滾輪縮放，中鍵轉動"), ("Tab", "下一支還沒動的軍隊"), ("Enter", "結束這一季"), ("宣戰", "要等下一季才能動手。沒有開戰不能進大國的地界"),
             ("山路與樹林", "走得慢。高山過不去，只能走隘口；大河要從渡口過"), ("圍城", "城裡的糧食吃完，守軍就得出城決戰或開城投降"), ("糧", "每年秋天收一次，軍隊每季都要吃，存不夠就得花錢買"),
-            ("民心", "低於 30 鬧盜賊，低於 20 又沒有軍隊守著就叛變。減稅、官署和駐軍都有用"), ("資源地", "鹽場、鐵山這些在城外，敵軍站在旁邊就停產"), ("稱霸", "佔 16 座城，其中有自己和另外兩國的都城，連續四季"),
+            ("民心", "低於 30 鬧盜賊，低於 20 又沒有軍隊守著就叛變。減稅、官署和駐軍都有用"), ("資源地", "鹽場、鐵山這些在城外，敵軍站在旁邊就停產"), ("武將", "每年春天有人來求見。主將能統會勇，軍隊就更能打；郡守會治理，城就多收錢、民心更高"), ("補給", "離開自己的地界，補給每季會少，冬天更多；見底時士兵會逃亡"), ("糧道", "選軍隊看得到綠色點線。敵軍站到旁邊就斷，貼住牠或趕走牠才會通；敵軍的也能這樣截"),
+            ("稱霸", "佔 16 座城，其中有自己和另外兩國的都城，連續四季"),
         };
 
         /* ---- 每幀 ---- */
@@ -220,6 +223,7 @@ namespace Zhanguo.Game
             sayLeft = text == null ? 0 : 3.5f + text.Length * .06f;
             realmSay.text = text ?? "";
             Visible(realmSay, text != null);
+            realmSay.BringToFront();      // 開著表單時也看得到
         }
 
         /// <summary>城名貼在城下面。擠在一起時都城優先，拉遠時只留都城和自己的城。</summary>
@@ -275,7 +279,7 @@ namespace Zhanguo.Game
                 game.OnScreen(foot, out at);
                 Visible(l, on);
                 if (!on) continue;
-                l.text = $"{h.Troops.Sum(t => t.N) + h.Guard}";
+                l.text = $"{h.Troops.Sum(t => t.N) + h.Guard}{(h.Realm == Me && h.Supply < World.Thin ? Alarm("　缺糧") : "")}";
                 l.style.color = h.Realm == Me ? Gilt : Era.Hostile(Me, h.Realm) ? Kit.Hex(0xff9a7a) : Pale;
                 l.style.translate = Era.TownAt(h) != null ? new Translate(at.x + 14, at.y - 20) : new Translate(at.x - 12, at.y + 3);      // 在城裡時放旗子旁邊，不蓋住城名
             }
@@ -363,7 +367,7 @@ namespace Zhanguo.Game
             Pad(head, 7, 12);
             Text(head, title, 20, serif).style.color = Color.white;
             Text(head, right, 15, bold).style.color = Color.white;
-            VisualElement body = Quiet(side);
+            VisualElement body = Scroller(side, "側" + title);      // 城裡停了好幾支軍隊時會比螢幕長
             Pad(body, 8, 12);
             return body;
         }
@@ -420,13 +424,16 @@ namespace Zhanguo.Game
             bool mine = h.Realm == Me;
             string general = h.General ?? Clash.Nameless;
             VisualElement body = Head(h.Realm, general + (h.General != null && Roster.Fictional(h.General) ? "（虛構）" : ""), $"{Lords.Name(h.Realm)}　{h.Troops.Sum(t => t.N) + h.Guard} 人");
+            Leader(body, "主將", h.Hero, "沒有主將，裨將帶著");
             Fact(body, "位置", (Era.TownAt(h) is Town at ? at.Name + "城裡" : ZhanguoGame.LandName(h.Cell)) + (h.Siege >= 0 ? $"，正在圍{Era.Towns[h.Siege].Name}" : ""));
             if (mine)
             {
-                Fact(body, "行軍", h.Points <= 0 ? "這一季不能再動" : $"還能走 {Math.Round(h.Points)}／{Marching.Season}{(h.Route.Count > 0 ? "，路還沒走完" : "")}");
+                Fact(body, "行軍", h.Points <= 0 ? "這一季不能再動" : $"還能走 {Math.Round(h.Points)}／{Math.Round(Era.StepsOf(h, Era.Season))}{(Era.Season % 4 == World.Winter ? "，冬天走得慢" : "")}{(h.Route.Count > 0 ? "，路還沒走完" : "")}");
+                if (!Era.Of(Me).Minor) Supplies(body, h);
                 Fact(body, "維護", $"每季 {h.Troops.Sum(t => Era.KeepOf(h.Realm, t))} 金，全國的軍隊吃 {Era.EatOf(Me)} 糧");
             }
-            Fact(body, "親衛", $"{h.Guard} 人");
+            else if (Era.Hostile(Me, h.Realm) && !Era.Of(h.Realm).Minor && Era.TownAt(h) == null) Fact(body, "糧道", Road(h).Text);
+            Fact(body, "親衛", $"{h.Guard}／{World.GuardMost(h)} 人");
             VisualElement row = Row(body);
             row.style.flexWrap = Wrap.Wrap;
             row.style.marginTop = 4;
@@ -454,6 +461,8 @@ namespace Zhanguo.Game
                 if (other != null) Act($"{name}撥給{other.General ?? Clash.Nameless}", true, () => { sure = -1; game.Did(Era.Shift(h.Id, other.Id, pick.Id)); });
                 Act($"解散{name}", true, () => { sure = -1; game.Did(Era.Dismiss(h.Id, pick.Id)); });
             }
+            Act(h.Hero == null ? "派主將" : "換主將", true, () => ShowPick(h, null));
+            if (h.Hero != null) Act("看主將", true, () => ShowHeroes(h.General));
             if (h.Siege >= 0) Act("強攻", true, () => game.Did(Era.Storm(h.Id)));
             if (h.Troops.Count == 0 && h.General == null) Act("撤掉這支軍隊", true, () => game.Did(Era.Disband(h.Id)));
             if (h.Route.Count > 0) Act("停下", true, () => game.Did(Era.March(h.Id, h.Cell)));
@@ -619,7 +628,7 @@ namespace Zhanguo.Game
         {
             if (bad != null) { VisualElement x = Form("自動存檔沒有成功", 460, ("知道了", () => { CloseSheet(); SeasonNews(null); })); Para(x, bad, 16, 0); return; }
             // 自己的事先說，其他的最多三條
-            string[] all = Era.News.Where(n => n.Season >= Era.Season - 1).Select(n => n.Text).Reverse().ToArray(), names = Era.TownsOf(Me).Select(t => t.Name).Append(Lords.Name(Me)).ToArray();
+            string[] all = Era.News.Where(n => n.Season >= Era.Season - 1).Select(n => n.Text).Reverse().ToArray(), names = Era.TownsOf(Me).Select(t => t.Name).Concat(Era.HeroesOf(Me).Select(h => h.Name)).Append(Lords.Name(Me)).ToArray();
             string[] news = all.Where(Ours).Take(4).Concat(all.Where(n => !Ours(n)).Take(3)).Take(5).ToArray();
             bool Ours(string n) => n.StartsWith("秋收") || names.Any(n.Contains);
             if (Era.Offers.Count > 0)
@@ -662,6 +671,8 @@ namespace Zhanguo.Game
                 Pad(head, 5, 10);
                 Text(head, $"{Lords.Name(o.Realm)}　{o.General ?? Clash.Nameless}", 17, bold).style.color = Color.white;
                 Text(head, $"{o.Troops.Sum(x => x.N) + o.Guard} 人", 15, bold).style.color = Color.white;
+                Label by = Para(half, Captain(o), 14, 0);
+                by.style.marginTop = 4;
                 VisualElement cardsRow = Row(half);
                 cardsRow.style.flexWrap = Wrap.Wrap;
                 cardsRow.style.marginTop = 4;
@@ -678,6 +689,7 @@ namespace Zhanguo.Game
             Label l = Para(b, $"自動結算的勝算約 {Tint($"{Math.Round(win * 100)}%")}", 18, 0);
             l.style.marginTop = 10;
             l.style.unityTextAlign = TextAnchor.MiddleCenter;
+            if (Sway(c, me) is string sway) Para(b, sway + "。", 14, 0).style.unityTextAlign = TextAnchor.MiddleCenter;
         }
 
         public void ClashNews(string title, string text, List<(string, string)> rows)
