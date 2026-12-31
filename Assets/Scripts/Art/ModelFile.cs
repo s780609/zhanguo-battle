@@ -42,13 +42,17 @@ namespace Zhanguo.Art
                 Rgb[] dye = dyed ? Dyes(state, lead) : null;
                 var tops = new List<(V3 At, bool Helmet)>();
                 for (int n = dyed ? r.ReadInt32() : 0; n > 0; n--) tops.Add((new V3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()), r.ReadSingle() > .5f));
+                (int Part, V3 At, double Knee) wearer = default;      // 頭飾跟著誰：騎兵是騎手，其他是身體
+                foreach (var j in joints.Values) if (j.Part == Part.Rider) wearer = j;
                 var lods = new List<List<MeshData>>();
                 for (int n = r.ReadInt32(); n > 0; n--)
                 {
                     int faces = r.ReadInt32();
                     var body = new MeshData();
                     Append(body, r, joints, unit, dye);
+                    int bare = body.P.Count;
                     foreach ((V3 at, bool helmet) in tops) body.Add(Headgear.Build(state, lead, at, helmet, lods.Count));
+                    if (wearer.Part != 0) for (int i = bare; i < body.P.Count; i++) { body.Part[i] = wearer.Part; body.Joint[i] = (wearer.At, 0); }
                     var level = new List<MeshData>();
                     for (int i = 0; i < faces; i++)
                     {

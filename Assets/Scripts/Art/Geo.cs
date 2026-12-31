@@ -11,6 +11,7 @@ namespace Zhanguo.Art
         public static V3 operator -(V3 a, V3 b) => new V3(a.X - b.X, a.Y - b.Y, a.Z - b.Z);
         public static V3 operator *(V3 a, double k) => new V3(a.X * k, a.Y * k, a.Z * k);
         public double Length => Math.Sqrt(X * X + Y * Y + Z * Z);
+        public static double Dot(V3 a, V3 b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
         public static V3 Cross(V3 a, V3 b) => new V3(a.Y * b.Z - a.Z * b.Y, a.Z * b.X - a.X * b.Z, a.X * b.Y - a.Y * b.X);
         public V3 Normalized { get { double l = Length; return l > 0 ? this * (1 / l) : this; } }
     }

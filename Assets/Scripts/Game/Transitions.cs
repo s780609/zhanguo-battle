@@ -1,0 +1,216 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.UIElements;
+using Zhanguo.Art;
+using Zhanguo.Core;
+
+namespace Zhanguo.Game
+{
+    /// <summary>
+    /// 讓介面切換時不要跳：換頁淡出淡入、換場景時舊畫面慢慢淡掉、開戰有切換畫面。滑鼠游標也在這裡，因為要每幀看它指著什麼。
+    /// </summary>
+    internal sealed partial class Hud
+    {
+        /* ---- 淡入淡出 ---- */
+
+        private sealed class Fading { public VisualElement E; public float Now, Seconds; public bool On, Drop; public float Rise; }
+
+        private readonly List<Fading> fadings = new List<Fading>();
+
+        /// <summary>慢慢出現或消失。drop 是消失以後整個拿掉；rise 是出現時從下面多少像素浮上來。</summary>
+        private void Show(VisualElement e, bool on, float seconds, bool drop = false, float rise = 0)
+        {
+            Fading f = fadings.Find(x => x.E == e);
+            if (f == null)
+            {
+                bool hidden = e.style.display == DisplayStyle.None;
+                if (hidden && !on) return;
+                fadings.Add(f = new Fading { E = e, Now = on ? 0 : 1 });
+            }
+            f.On = on; f.Seconds = seconds; f.Drop = drop; f.Rise = rise;
+            if (on) Visible(e, true);
+            Set(f);
+        }
+
+        private static void Set(Fading f)
+        {
+            float k = Mathf.SmoothStep(0, 1, f.Now);
+            f.E.style.opacity = k;
+            if (f.Rise > 0) f.E.style.translate = new Translate(0, (1 - k) * f.Rise);
+        }
+
+        private void Step(float dt)
+        {
+            for (int i = fadings.Count - 1; i >= 0; i--)
+            {
+                Fading f = fadings[i];
+                f.Now = Mathf.MoveTowards(f.Now, f.On ? 1 : 0, dt / f.Seconds);
+                Set(f);
+                if (f.Now != (f.On ? 1 : 0)) continue;
+                fadings.RemoveAt(i);
+                if (f.On) continue;
+                if (f.Drop) f.E.RemoveFromHierarchy(); else Visible(f.E, false);
+            }
+        }
+
+        /* ---- 換頁 ---- */
+
+        private VisualElement sheet;
+        private Texture2D shadeSmall, shadeBig;
+
+        /// <summary>舊的一頁淡出，新的一頁浮上來。每一頁自己帶著漸層底。</summary>
+        private void Turn(string title, bool small)
+        {
+            if (sheet != null)
+            {
+                sheet.Query<Button>().ForEach(b => b.pickingMode = PickingMode.Ignore);      // 正在消失的按鈕不能再按
+                Show(sheet, false, .18f, true);
+            }
+            Visible(menus, true);
+            pageTitle = title;
+            sheet = Quiet(menus);
+            Fill(sheet);
+            sheet.style.alignItems = Align.Center;
+            sheet.style.justifyContent = Justify.FlexEnd;
+            Pad(sheet, 16, 16);
+            sheet.style.backgroundImage = small ? shadeSmall ??= Fade(.22f, .88f, .4f) : shadeBig ??= Fade(.25f, .82f, .6f);
+            page = Quiet(sheet);
+            page.style.width = Length.Percent(100); page.style.maxWidth = 460;
+            Show(sheet, true, .3f);
+            Show(page, true, .34f, false, 22);
+        }
+
+        /// <summary>開打時在切換畫面後面收掉選單。</summary>
+        private void NoPages()
+        {
+            fadings.RemoveAll(f => f.E == sheet || f.E == page || f.Drop);
+            menus.Clear();
+            sheet = page = null;
+            pageTitle = null;
+            Visible(menus, false);
+        }
+
+        /* ---- 換場景 ---- */
+
+        private Image old;
+        private float oldLeft;
+
+        public bool Dissolving => oldLeft > 0;
+
+        private void MakeOld()
+        {
+            old = Add(root, new Image { pickingMode = PickingMode.Ignore, scaleMode = ScaleMode.StretchToFill });
+            Fill(old);
+            Visible(old, false);
+        }
+
+        /// <summary>把換場前的畫面疊在新的戰場上，慢慢淡掉。</summary>
+        public void Dissolve(Texture picture)
+        {
+            old.image = picture;
+            old.MarkDirtyRepaint();
+            old.style.opacity = 1;
+            Visible(old, true);
+            oldLeft = 1;
+        }
+
+        /* ---- 切換畫面 ---- */
+
+        private VisualElement veil, veilFill, veilArms;
+        private Label veilPlace, veilTip;
+
+        private void MakeVeil()
+        {
+            veil = Add(root, new VisualElement());      // 蓋住所有東西，切換中按什麼都沒有作用
+            Fill(veil);
+            veil.style.backgroundColor = Lacquer;
+            veil.style.alignItems = Align.Center;
+            veil.style.justifyContent = Justify.Center;
+            veilArms = Row(veil);
+            veilArms.style.alignItems = Align.Center;
+            veilPlace = Text(veil, "", 20, bold);
+            veilPlace.style.color = Gilt;
+            veilPlace.style.marginTop = 26;
+            VisualElement line = Quiet(veil);
+            line.style.width = 300; line.style.height = 4;
+            line.style.marginTop = 22;
+            line.style.backgroundColor = Lacquer2;
+            line.style.overflow = Overflow.Hidden;
+            Round(line, 2);
+            veilFill = Quiet(line);
+            veilFill.style.height = 4;
+            veilFill.style.backgroundColor = Cinnabar;
+            veilTip = Text(veil, "", 15, plain);
+            veilTip.style.marginTop = 20;
+            veilTip.style.opacity = .75f;
+            foreach (VisualElement e in new[] { veilArms, veilPlace, line, veilTip }) e.style.visibility = Visibility.Hidden;      // 剛開遊戲時只有底色
+        }
+
+        /// <summary>切換畫面的內容：兩國的國號、地點、一則操作提示。</summary>
+        public void Drape(Scenario sc)
+        {
+            veilArms.Clear();
+            void Arm(int i)
+            {
+                VisualElement b = Quiet(veilArms);
+                b.style.width = b.style.height = 104;
+                b.style.backgroundColor = Kit.Hex(Palette.Of[sc.States[i]].Ui);
+                b.style.alignItems = Align.Center;
+                b.style.justifyContent = Justify.Center;
+                Border(b, 2, Gilt);
+                Round(b, 6);
+                Label l = Text(b, sc.Names[i], 62, serif);
+                l.style.color = Color.white;
+                l.style.unityTextAlign = TextAnchor.MiddleCenter;
+            }
+            Arm(0);
+            Label against = Text(veilArms, "對", 30, serif);
+            against.style.marginLeft = against.style.marginRight = 28;
+            Arm(1);
+            veilPlace.text = sc.Field ? $"{sc.Map.Name}　{sc.Budget:N0} 金" : "馬陵之戰";
+            (string what, string does) = How[UnityEngine.Random.Range(0, How.Length)];
+            veilTip.text = $"{Tint(what)}　{does}";
+            foreach (VisualElement e in veil.Children()) e.style.visibility = Visibility.Visible;
+        }
+
+        /* ---- 每幀 ---- */
+
+        public void Animate(float dt)
+        {
+            Step(dt);
+            if (oldLeft > 0)
+            {
+                oldLeft = Mathf.Max(0, oldLeft - dt / .55f);
+                old.style.opacity = Mathf.SmoothStep(0, 1, oldLeft);
+                if (oldLeft <= 0) Visible(old, false);
+            }
+            Curtain c = game.Veil;
+            Visible(veil, c.Busy);
+            if (c.Busy)
+            {
+                veil.style.opacity = (float)c.Cover;
+                veil.pickingMode = c.Lifting ? PickingMode.Ignore : PickingMode.Position;      // 開始亮起來就可以下令
+                veilFill.style.width = Length.Percent((float)c.Bar * 100);
+            }
+            Cursor();
+        }
+
+        /// <summary>滑鼠指著能點的東西時換成手指，能進攻的敵人換成劍，其他時候是系統的箭頭。</summary>
+        private void Cursor()
+        {
+            Cue want = Cue.Arrow;
+            if (Mouse.current != null && root.panel != null)
+            {
+                Vector2 at = Mouse.current.position.ReadValue();
+                VisualElement e = root.panel.Pick(new Vector2(at.x / Scale, (Screen.height - at.y) / Scale));
+                while (e != null && !(e is Button)) e = e.parent;
+                want = Pointing.Of(e != null && e.enabledInHierarchy, game.Hover?.Side, game.Picked.Count > 0, game.Controls.Dragging);
+            }
+            if (want == cue) return;
+            cue = want;
+            UnityEngine.Cursor.SetCursor(want == Cue.Hand ? hand : want == Cue.Sword ? sword : null, want == Cue.Hand ? new Vector2(11, 1) : new Vector2(2, 2), CursorMode.Auto);
+        }
+    }
+}

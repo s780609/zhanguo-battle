@@ -143,6 +143,18 @@ namespace Zhanguo.Tests
             foreach (List<MeshData> l in Real(file, "qin")) foreach (int p in parts) Assert.That(l[0].Part.Count(q => q == p), Is.GreaterThan(30), $"零件 {p}");
         }
 
+        /// <summary>騎手連頭飾都要和馬分開，倒下時人才摔得下來，不會黏在馬背上。</summary>
+        [TestCase("qi")] [TestCase("beidi")] [TestCase("qishe")] [TestCase("lead")] [TestCase("bearerqi")]
+        public void The_rider_can_part_from_the_horse(string file)
+        {
+            foreach (List<MeshData> l in Real(file, "zhao")) foreach (MeshData m in l)
+            {
+                var horse = Enumerable.Range(0, m.P.Count).Where(i => m.Part[i] == Part.Body).Select(i => m.P[i].Y).ToList();
+                Assert.That(horse.Max(), Is.LessThan(1.6), "馬身上還黏著騎手的東西");
+                foreach (int p in new[] { Part.Rider, Part.ThighL, Part.ThighR, Part.CalfL, Part.CalfR }) Assert.That(m.Part.Count(q => q == p), Is.GreaterThan(8), $"零件 {p}");
+            }
+        }
+
         [TestCaseSource(nameof(Files))]
         public void It_stands_on_the_ground_at_the_right_size(string file)
         {

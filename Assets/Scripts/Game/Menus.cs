@@ -14,18 +14,12 @@ namespace Zhanguo.Game
         private const string WoodText = "樹林走得進去：車騎慢一半、衝鋒打折，步兵稍慢，射進去的箭擋掉四成多。";
 
         private VisualElement menus, page;
+        private string pageTitle;
         private string lastPick;
-        private Button go;      // 這一頁的主要動作
-
         private void MakeMenus()
         {
-            menus = Add(root, new VisualElement());
+            menus = Add(root, new VisualElement());      // 蓋住整個畫面，開著選單時點不到戰場
             Fill(menus);
-            menus.style.alignItems = Align.Center;
-            menus.style.justifyContent = Justify.FlexEnd;
-            Pad(menus, 16, 16);
-            page = Quiet(menus);
-            page.style.width = Length.Percent(100); page.style.maxWidth = 460;
         }
 
         private static readonly (string, string)[] How = { ("左鍵、拖框", "選取部隊，Shift 加選，Ctrl+A 全選"), ("點頭上的旗", "點敵人的旗進攻，點自己的旗選隊"), ("右鍵", "移動或進攻，Shift 排多個目的地"), ("連按兩下右鍵", "用跑的。R 鍵切換走和跑，跑步耗體力"), ("右鍵拖曳", "拉出陣線的寬度和朝向"), ("WASD、QE", "移動、旋轉視角，滾輪縮放，中鍵轉動"), ("1–9", "選隊伍，連按兩下飛過去"), ("空白鍵、H", "暫停，固守"), ("F11", "全螢幕、視窗") };
@@ -68,8 +62,8 @@ namespace Zhanguo.Game
         /// <summary>換一頁：標題、內文，下面一排按鈕，第一個是主要動作。</summary>
         private VisualElement Page(string title, string text, bool small, params (string Text, Action Do)[] buttons)
         {
-            page.Clear();
-            menus.style.backgroundImage = small ? Fade(.22f, .88f, .4f) : Fade(.25f, .82f, .6f);
+            if (page != null && pageTitle == title) page.Clear();      // 同一頁只是改了選項，不用換頁
+            else Turn(title, small);
             float size = small ? 34 : 68;
             Label h = Text(page, title, size, serif);
             h.style.marginBottom = small ? 6 : 10;
@@ -81,7 +75,6 @@ namespace Zhanguo.Game
                 Button b = Btn(page, buttons[i].Text, buttons[i].Do);
                 b.style.marginTop = 8;
                 if (i > 0) continue;
-                go = b;
                 b.style.backgroundColor = Cinnabar;
                 Border(b, 1, Kit.Hex(0xf08a5c));
                 b.style.fontSize = 19;
@@ -89,9 +82,8 @@ namespace Zhanguo.Game
             }
             Switch("音效", () => game.Sounds.On, v => game.Sounds.On = v);
             Switch("音樂", () => game.Sounds.Music, v => game.Sounds.Music = v);
-            Visible(menus, true);
-            Visible(top, false);
-            Visible(hud, false);
+            Show(top, false, .2f);
+            Show(hud, false, .2f);
             Visible(info, false);
             Visible(keys, false);
             return body;
@@ -136,9 +128,6 @@ namespace Zhanguo.Game
             b.style.marginBottom = 6;
         }
 
-        /// <summary>按了開戰，可是戰場還沒準備好。</summary>
-        public void Wait() { go.text = "準備中…"; Enable(go, false); }
-
         /// <summary>照目前的選擇重新排出兩軍。</summary>
         private Dictionary<string, int> Muster2(Action then)
         {
@@ -172,7 +161,7 @@ namespace Zhanguo.Game
         }
 
         /// <summary>重新抽一支敵軍，再進選單。</summary>
-        private void Fresh() { game.Pick.Draw = UnityEngine.Random.Range(1, int.MaxValue); Setup(); }
+        internal void Fresh() { game.Pick.Draw = UnityEngine.Random.Range(1, int.MaxValue); Setup(); }
 
         private static string Listing(string id, Dictionary<string, int> army) => string.Join("、", Army.Roster(id).Where(t => Army.Count(army, t) > 0).Select(t => $"{Units.Types[t].Name} {army[t]}"));
 

@@ -60,6 +60,8 @@ namespace Zhanguo.Game
             field.RegisterCallback<WheelEvent>(e => Wheel(e.localMousePosition, e.delta.y));
         }
 
+        public bool Dragging => g != null && g.Moved;
+
         public Unit UnderMouse() => mouse != null && g == null ? game.UnitAt(mouse.Value) : null;
 
         private bool Down(PointerDownEvent e)

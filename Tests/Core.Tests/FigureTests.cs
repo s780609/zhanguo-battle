@@ -73,6 +73,95 @@ namespace Zhanguo.Tests
             Assert.That(f.Hidden, Is.False, "屍體留在場上");
         }
 
+        /// <summary>同一隊被同一個方向打倒的人。</summary>
+        private static List<Figure> Slain(string type, Map map = null, Action<Man> place = null)
+        {
+            var all = new List<Figure>();
+            foreach (Man m in Field().Men.Where(q => q.U.Type == type && !q.Lead).Take(60))
+            {
+                place?.Invoke(m);
+                m.PushX = -Math.Cos(m.A); m.PushZ = -Math.Sin(m.A);
+                m.Dead = 1;
+                var f = new Figure(m, map);
+                for (int i = 0; i < 60; i++) f.Update(1, .03, i * .03);
+                all.Add(f);
+            }
+            return all;
+        }
+
+        /// <summary>全隊倒成同一個方向、同一個姿勢，看起來像一排被推倒的人偶。</summary>
+        [Test]
+        public void Comrades_fall_every_which_way()
+        {
+            List<Figure> all = Slain("ji");
+            double x = all.Average(f => f.Yx / Math.Sqrt(f.Yx * f.Yx + f.Yz * f.Yz)), z = all.Average(f => f.Yz / Math.Sqrt(f.Yx * f.Yx + f.Yz * f.Yz));
+            Assert.That(Math.Sqrt(x * x + z * z), Is.LessThan(.75), "頭都朝同一邊");
+            Assert.That(all.Count(f => f.Xy > .5), Is.GreaterThan(all.Count / 6), "仰著的");
+            Assert.That(all.Count(f => f.Xy < -.5), Is.GreaterThan(all.Count / 6), "趴著的");
+            Assert.That(all.Count(f => Math.Abs(f.Zy) > .6), Is.GreaterThan(all.Count / 6), "側著的");
+            Assert.That(all.Select(f => f.Limp), Is.All.EqualTo(1), "手腳都鬆開了");
+        }
+
+        [Test]
+        public void Dead_horses_lie_on_their_side()
+        {
+            foreach (Figure f in Slain("qi"))
+            {
+                Assert.That(Math.Abs(f.Zy), Is.GreaterThan(1), "側躺");
+                Assert.That(Math.Abs(f.Xy), Is.LessThan(.2), "馬頭沒有朝天或朝地");
+                Assert.That(Math.Abs(f.Yy), Is.LessThan(.2));
+            }
+        }
+
+        /// <summary>戰車翻倒是著色器分開算車和每一匹馬，整體不轉。</summary>
+        [Test]
+        public void A_wrecked_chariot_is_left_to_the_shader()
+        {
+            foreach (Figure f in Slain("che"))
+            {
+                Assert.That(f.Yy, Is.GreaterThan(1.1));
+                Assert.That(f.Limp, Is.EqualTo(-1));
+            }
+        }
+
+        [Test]
+        public void The_fallen_lie_along_the_slope()
+        {
+            Map map = Map.All["plain"];
+            (double X, double Z) steep = (0, 0);
+            double most = 0;
+            for (double x = -90; x <= 90; x += 3) for (double z = -90; z <= 90; z += 3)
+            {
+                double k = Math.Abs(map.Height(x + 1, z) - map.Height(x - 1, z)) + Math.Abs(map.Height(x, z + 1) - map.Height(x, z - 1));
+                if (k > most) { most = k; steep = (x, z); }
+            }
+            Assert.That(most, Is.GreaterThan(.3), "找得到斜坡");
+            foreach (Figure f in Slain("ji", map, m => { m.X = m.Px = steep.X; m.Z = m.Pz = steep.Z; m.H = m.Ph = map.Height(steep.X, steep.Z); }))
+                foreach (double y in new[] { .1, .9, 1.6 })
+                {
+                    double x = f.Px + f.Yx * y, z = -(f.Pz + f.Yz * y), h = f.Py + f.Yy * y;
+                    Assert.That(h - map.Height(x, z), Is.InRange(.02, .55), $"身長 {y} 的地方離地");
+                }
+        }
+
+        /// <summary>被撞倒的人會爬起來，站好以後和沒倒過一樣。</summary>
+        [Test]
+        public void The_knocked_down_get_up_again()
+        {
+            Man m = Field().Men.First(q => q.U.Type == "ji");
+            var f = new Figure(m);
+            m.PushX = 1; m.Down = 1.5;
+            for (int i = 0; i < 30; i++) f.Update(1, .03, 0);
+            Assert.That(f.Limp, Is.GreaterThan(.9));
+            Assert.That(f.Yy, Is.LessThan(.3));
+            m.Down = 0;
+            for (int i = 0; i < 40; i++) f.Update(1, .03, 0);
+            var fresh = new Figure(m);
+            fresh.Update(1, .03, 0);
+            Assert.That(f.Limp, Is.Zero);
+            Assert.That((f.Xx, f.Xy, f.Xz, f.Yx, f.Yy, f.Yz, f.Zx, f.Zy, f.Zz, f.Py), Is.EqualTo((fresh.Xx, fresh.Xy, fresh.Xz, fresh.Yx, fresh.Yy, fresh.Yz, fresh.Zx, fresh.Zy, fresh.Zz, fresh.Py)));
+        }
+
         /// <summary>_Anim 的移動量：走路小、跑步大，著色器靠它分出兩種步伐。倒退時腳步相位倒著走。</summary>
         [Test]
         public void Walking_and_running_look_different()

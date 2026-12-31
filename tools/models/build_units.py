@@ -21,6 +21,7 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 BODY, LEG_L, LEG_R, THRUST, LEG_A, LEG_B, WHEEL, CHOP, SWEEP, SHOOT, OFF, SHIN_L, SHIN_R, NECK, SHIELD, SHIN_A, SHIN_B, TASSET_L, TASSET_R = range(19)
+RIDER_BODY, THIGH_L, THIGH_R, CALF_L, CALF_R = range(20, 25)      # 騎手和馬分開，倒下時才摔得下來（19 是武卒的弩）
 NONE, CLOTH, DARK, PLATE, TRIM, COAT = range(6)
 DYE = {**dict.fromkeys(['robe', 'lacq_red', 'pad', 'x_cloth'], CLOTH), **dict.fromkeys(['trous', 'khaki', 'lacq_blk', 'x_dark'], DARK),
        **dict.fromkeys(['lacing', 'helm_d', 'cap', 'cham_l', 'x_plate'] + [a + b for a in ('bz', 'hide', 'hb') for b in '123'], PLATE),
@@ -356,7 +357,10 @@ def bigger(p, k):
     p.v = c + (p.v - c) * k
 
 
-def person(folder, blend, names, pose, right=BODY, left=OFF, seated=False, move=None, edit=None, extra=()):
+ON_HORSE = {BODY: RIDER_BODY, LEG_L: THIGH_L, TASSET_L: THIGH_L, SHIN_L: CALF_L, LEG_R: THIGH_R, TASSET_R: THIGH_R, SHIN_R: CALF_R}
+
+
+def person(folder, blend, names, pose, right=BODY, left=OFF, seated=False, move=None, edit=None, extra=(), mounted=False):
     bones, got = load(folder, blend, names)
     if 'ZhaoCap' in names:
         split_cap(got)
@@ -367,7 +371,9 @@ def person(folder, blend, names, pose, right=BODY, left=OFF, seated=False, move=
         got.append(p(bones, got) if callable(p) else p)
     for p in got:
         if p.part == BODY:
-            p.part = human_part(p.name, right, left, seated)
+            p.part = human_part(p.name, right, left, seated and not mounted)
+            if mounted:
+                p.part = ON_HORSE.get(p.part, p.part)
     fk = pose(bones).fk()
     if not seated:      # 長兵的鐏要拄在地上
         for p in got:
@@ -381,7 +387,10 @@ def person(folder, blend, names, pose, right=BODY, left=OFF, seated=False, move=
     mid = tuple((arm['L'][i] + arm['R'][i]) / 2 for i in range(3))
     both = right == left == SHOOT
     joint = {LEG_L: (*hip['L'], 0), TASSET_L: (*hip['L'], 0), SHIN_L: (*hip['L'], hip['L'][1] - knee['L'][1]),
-             LEG_R: (*hip['R'], 0), TASSET_R: (*hip['R'], 0), SHIN_R: (*hip['R'], hip['R'][1] - knee['R'][1]), BODY: (0, 0, 0, 0), SHIELD: (0, 0, 0, 0)}
+             LEG_R: (*hip['R'], 0), TASSET_R: (*hip['R'], 0), SHIN_R: (*hip['R'], hip['R'][1] - knee['R'][1]), BODY: (0, 0, 0, 0), SHIELD: (0, 0, 0, 0),
+             RIDER_BODY: (*((hip['L'][i] + hip['R'][i]) / 2 for i in range(3)), 0), THIGH_L: (*hip['L'], 0), THIGH_R: (*hip['R'], 0), CALF_L: (*knee['L'], 0), CALF_R: (*knee['R'], 0)}
+    if mounted:
+        print('髖', *(np.round(hip[s], 3) for s in 'LR'), '膝', *(np.round(knee[s], 3) for s in 'LR'), '踝', *(np.round(at('foot.' + s), 3) for s in 'LR'), flush=True)
     for p in got:
         p.joint = (*mid, 0) if both and p.part == SHOOT else joint.get(p.part) or (*arm['L' if p.part == left and p.part != right else 'R'], 0)
     lid = next((p for p in got if p.name in ('Helmet', 'Hair')), None)
@@ -487,7 +496,7 @@ def split_cap(got):
 def zhao_rider(folder, pose):
     """趙國騎射：人和馬都是原作專屬的，零件照原作 bu_zu_units.json 的清單。皮帽是自己的，不記頭頂，遊戲就不加頭飾。"""
     beast, bones = horse(folder, 'horse_riding', ['Horse', 'Mane', 'Tail', 'Saddle', 'Tack', 'WrapTail'])
-    man, _, _ = person(folder, 'bu_zu', ZHAO, pose, SHOOT, SHOOT, True, Matrix.Translation(bones['saddle']))
+    man, _, _ = person(folder, 'bu_zu', ZHAO, pose, SHOOT, SHOOT, True, Matrix.Translation(bones['saddle']), mounted=True)
     return beast + man, []
 
 
@@ -496,7 +505,7 @@ def rider(folder, armored, names, pose, right, left, **more):
     beast, bones = horse(folder, 'horse_armored', ['Horse', 'Tail', 'Saddle', 'Tack'] + (['Chamfron', 'Crinet', 'Crupper', 'Peytral', 'WrapTail'] if armored else []))
     if not armored:
         beast += horse(folder, 'horse', ['Mane'])[0]
-    man, crown, _ = person(folder, 'bu_zu', names, pose, right, left, True, Matrix.Translation(bones['saddle']), **more)
+    man, crown, _ = person(folder, 'bu_zu', names, pose, right, left, True, Matrix.Translation(bones['saddle']), mounted=True, **more)
     print('鞍', [round(x, 3) for x in game(bones['saddle'])], flush=True)
     return beast + man, [crown]
 
@@ -783,7 +792,8 @@ def convert(unit, folder, out):
                     body.append(pack(v2, t2, m2, c2, p.mats, mean, p.part, p.joint, joints, smooth=p.name in ('Horse',) and li < 2))
         body = np.concatenate(body)
         body['v']['c'] = np.clip(body['v']['c'] * (1, 1.1, 1.22)[li], 0, 255)      # 遠處只剩幾個像素，亮一點才分得出國家
-        faces = [np.concatenate([face(h, lod['face'] // (len(heads) if unit == 'che' else 1), li, mean, joints) for h in group])
+        neck = next(((p.part, p.joint) for p in rest if p.part == RIDER_BODY), (BODY, (0, 0, 0, 0)))
+        faces = [np.concatenate([face(h, lod['face'] // (len(heads) if unit == 'che' else 1), li, mean, joints, *neck) for h in group])
                  for group in ([heads] if unit == 'che' else [[h] for h in heads[:lod['faces']]])]
         blocks.append((body, faces))
         x = body['v']['x'].reshape(-1, 3) * 1e-4 * UNIT
@@ -797,15 +807,15 @@ def convert(unit, folder, out):
     print(path, len(data), '關節', len(joints), flush=True)
 
 
-def face(h, room, li, mean, joints):
+def face(h, room, li, mean, joints, part, at):
     eye = np.array([x in EYES for x in h.mats])[h.m]
     got = []
     if li < 2 and eye.any():      # 眼睛分開減，不然小小的眼珠會先消失
         v, t, m, c = reduce(h.v, h.t[eye], h.m[eye], h.c, room // 8, .0002)
-        got.append(pack(v, t, m, c, h.mats, mean, BODY, (0, 0, 0, 0), joints, True, True))
+        got.append(pack(v, t, m, c, h.mats, mean, part, at, joints, True, True))
         room -= len(t)
     v, t, m, c = reduce(h.v, h.t[~eye], h.m[~eye], h.c, room, .0002)
-    got.append(pack(v, t, m, c, h.mats, mean, BODY, (0, 0, 0, 0), joints, True, True))
+    got.append(pack(v, t, m, c, h.mats, mean, part, at, joints, True, True))
     return np.concatenate(got)
 
 

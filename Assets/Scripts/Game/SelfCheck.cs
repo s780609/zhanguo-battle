@@ -62,6 +62,10 @@ namespace Zhanguo.Game
             yield return new WaitForSecondsRealtime(3);
             yield return Shot("1-menu");
             if (game.Sounds.Missing.Count > 0) Fail("音效沒有打包進去：" + string.Join("、", game.Sounds.Missing));
+            game.Hud.Fresh();
+            while (game.Loading || game.Hud.Dissolving) yield return null;
+            yield return new WaitForSecondsRealtime(1);
+            yield return Shot("6-setup");
             // 像玩家一樣連換國家和地圖，看主執行緒最久停多久；最後一次還沒準備好就按開戰
             string speed = "";
             foreach ((string a, string b, string map) in new[] { ("wei", "qin", "plain"), ("chu", "qin", "plain"), ("chu", "zhao", "river"), ("wei", "qin", "plain") })
@@ -70,11 +74,18 @@ namespace Zhanguo.Game
                 game.Load(Army.Field(a, b, map, 1500, null));
                 double click = clock.Elapsed.TotalMilliseconds;
                 game.Worst = 0;
+                if (map == "river") yield return Dissolves();
                 if (a != "wei" || speed == "") while (game.Loading) yield return null;
-                else { game.Begin(); while (game.Loading) yield return null; }
+                else
+                {
+                    game.Begin();
+                    while (!game.Veil.Shut) yield return null;
+                    yield return Shot("7-switch");
+                    while (game.Starting) yield return null;
+                }
                 speed += $"\n換成 {a}、{b}、{map}：按下 {click:F1} ms，之後最久一次 {game.Worst:F1} ms，共 {clock.Elapsed.TotalMilliseconds:F0} ms";
             }
-            note = speed;
+            note = speed + dissolve;
             Orders.AllOut(game.W);
             yield return new WaitForSecondsRealtime(3);
             yield return Shot("2-battle");
@@ -95,6 +106,37 @@ namespace Zhanguo.Game
             Finish();
         }
 
+        /// <summary>換場的那一刻，畫面應該還是舊的那一場（疊著剛拍的照片），不能跳掉，照片也不能上下顛倒。</summary>
+        private IEnumerator Dissolves()
+        {
+            Color32[] was = null;
+            var end = new WaitForEndOfFrame();
+            while (!game.Hud.Dissolving)
+            {
+                yield return end;
+                if (!game.Hud.Dissolving) was = Grab();
+                if (!game.Loading && !game.Hud.Dissolving) { Fail("換地圖時沒有淡出舊畫面"); yield break; }
+            }
+            Color32[] now = Grab();      // 這時還在換場的那一幀末尾
+            // 只比上面四成，那裡沒有選單
+            int from = Screen.width * (int)(Screen.height * .6f);
+            double off = 0;
+            for (int i = from; i < was.Length; i += 7) off += Math.Abs(was[i].r - now[i].r) + Math.Abs(was[i].g - now[i].g) + Math.Abs(was[i].b - now[i].b);
+            off /= (was.Length - from) / 7.0 * 3;
+            dissolve = $"\n換場那一刻和前一幀差 {off:F1}（滿分 255）";
+            if (off > 25) Fail($"換場時畫面跳掉了，差 {off:F1}");
+        }
+
+        private string dissolve = "";
+
+        private static Color32[] Grab()
+        {
+            Texture2D t = ScreenCapture.CaptureScreenshotAsTexture();
+            Color32[] px = t.GetPixels32();
+            Destroy(t);
+            return px;
+        }
+
         /// <summary>存一張截圖，順便看畫面是不是空白的，或有著色器壞掉時的洋紅色。</summary>
         private IEnumerator Shot(string name)
         {
@@ -104,7 +146,7 @@ namespace Zhanguo.Game
             Color32[] px = t.GetPixels32();
             Destroy(t);
             int colors = px.Select(c => c.r >> 3 << 10 | c.g >> 3 << 5 | c.b >> 3).Distinct().Count(), broken = px.Count(c => c.r > 240 && c.g < 15 && c.b > 240);
-            if (colors < 200) Fail($"{name}：畫面只有 {colors} 種顏色");
+            if (colors < (name == "7-switch" ? 20 : 200)) Fail($"{name}：畫面只有 {colors} 種顏色");
             if (broken > px.Length / 1000) Fail($"{name}：有 {broken} 個洋紅色像素，著色器沒有編好");
         }
     }

@@ -8,6 +8,7 @@
 - Assets/Resources/Fonts/*.ttf：Noto 字型縮成遊戲用到的字（OFL 授權，見同資料夾的 OFL.txt）
 - Assets/Resources/Art/glyphs.bytes：Kit.Glyphs 每個字一張 96×96 的灰階圖，依序相接
 - Assets/Resources/Art/sword.bytes：指著敵軍時的游標，32×32 RGBA，由下往上
+- Assets/Resources/Art/hand.bytes：指著點得到的東西時的游標，格式相同
 - Assets/Editor/Icon.png：執行檔圖示
 
 只檢查字夠不夠用（CI 會跑這個）：python3 tools/build_text.py --check
@@ -99,6 +100,21 @@ def build():
         d.polygon(p, fill)
         d.line(p + p[:2], "#1b0f0e", int(1.5 * k), "curve")
     (ART / "sword.bytes").write_bytes(big.resize((32, 32), Image.LANCZOS).transpose(Image.FLIP_TOP_BOTTOM).tobytes())
+    # 手指：食指尖在 (11, 2)。先畫大一圈的深色當描邊，再畫手
+    big = Image.new("RGBA", (32 * k, 32 * k))
+    d = ImageDraw.Draw(big)
+    hand = [(9, 2, 13, 20, 2), (13, 10, 17, 20, 2), (17, 11, 21, 20, 2), (21, 13, 25, 22, 2), (9, 15, 25, 26, 3)]
+    thumb = [(9, 21), (4, 14.5), (5.5, 12.5), (8, 13), (11, 17)]
+    for grow, fill in ((1.4, "#1b0f0e"), (0, "#f7ecd6")):
+        for x0, y0, x1, y1, r in hand:
+            d.rounded_rectangle([(v + g) * k for v, g in zip((x0, y0, x1, y1), (-grow, -grow, grow, grow))], (r + grow) * k, fill)
+        p = [(x * k, y * k) for x, y in thumb]
+        d.polygon(p, fill)
+        d.line(p + p[:2], fill, int((1.5 + grow * 2) * k), "curve")
+    for x, y0 in ((13, 12.5), (17, 13), (21, 15)):
+        d.line([(x * k, y0 * k), (x * k, 18 * k)], "#1b0f0e", int(.9 * k))
+    d.rounded_rectangle((9 * k, 25 * k, 25 * k, 30 * k), k, "#c9341d", "#1b0f0e", int(1.2 * k))      # 袖口
+    (ART / "hand.bytes").write_bytes(big.resize((32, 32), Image.LANCZOS).transpose(Image.FLIP_TOP_BOTTOM).tobytes())
     icon = Image.new("RGBA", (256, 256))
     d = ImageDraw.Draw(icon)
     d.rounded_rectangle((6, 6, 249, 249), 34, "#c9341d", "#1b0f0e", 10)

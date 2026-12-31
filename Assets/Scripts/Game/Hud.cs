@@ -24,8 +24,8 @@ namespace Zhanguo.Game
         private readonly Button main, hold, run, pause, fast, help, quality, again, menu, screen;
         private readonly List<Tag> tags = new List<Tag>();
         private readonly List<CardView> cardViews = new List<CardView>();
-        private readonly Texture2D sword;
-        private bool swordShown;
+        private readonly Texture2D sword, hand;
+        private Cue cue;
         private string infoText;
 
         private sealed class Tag { public Unit U; public VisualElement Box, Cloth, Bar; public Label Text; public Rect At; public Vector2 Want; public float Up; public bool On; }
@@ -47,6 +47,7 @@ namespace Zhanguo.Game
             VisualElement field = Add(root, new VisualElement());      // 戰場：收所有沒點到介面的指標
             Fill(field);
             game.Controls.Listen(field);
+            MakeOld();
 
             tagLayer = Quiet(root);
             Fill(tagLayer);
@@ -129,9 +130,16 @@ namespace Zhanguo.Game
             keys.style.left = 12; keys.style.right = 12; keys.style.top = Length.Percent(24);
             keys.style.alignItems = Align.Center;
             MakeMenus();
-            sword = new Texture2D(32, 32, TextureFormat.RGBA32, false);
-            sword.LoadRawTextureData(Resources.Load<TextAsset>("Art/sword").bytes);
-            sword.Apply();
+            MakeVeil();
+            Texture2D Icon(string name)
+            {
+                var t = new Texture2D(32, 32, TextureFormat.RGBA32, false);
+                t.LoadRawTextureData(Resources.Load<TextAsset>("Art/" + name).bytes);
+                t.Apply();
+                return t;
+            }
+            sword = Icon("sword");
+            hand = Icon("hand");
             Resize();
         }
 
@@ -319,9 +327,9 @@ namespace Zhanguo.Game
 
         public void Fight()
         {
-            Visible(menus, false);
-            Visible(top, true);
-            Visible(hud, true);
+            NoPages();
+            Show(top, true, .5f);
+            Show(hud, true, .5f);
             Visible(keys, false);
             Refresh();
         }
@@ -370,7 +378,6 @@ namespace Zhanguo.Game
             Info();
             Rect? r = game.Controls.Box;
             Visible(box, r != null);
-            Cursor();
         }
 
         private string Hint(Battle w)
@@ -425,15 +432,6 @@ namespace Zhanguo.Game
                 Text(cell, rows[i].Item2, 14, plain);
             }
             if (also.Length > 0) { Label m = Text(info, also, 14, plain); Pad(m, 0, 10); m.style.paddingBottom = 6; }
-        }
-
-        /// <summary>選了部隊又指著敵軍，游標變成劍。</summary>
-        private void Cursor()
-        {
-            bool on = game.Hover != null && game.Hover.Side == 1 && game.Selected.Count > 0;
-            if (on == swordShown) return;
-            swordShown = on;
-            UnityEngine.Cursor.SetCursor(on ? sword : null, new Vector2(2, 2), CursorMode.Auto);
         }
 
         /// <summary>每幀：把名牌移到部隊頭上，畫出框選範圍。</summary>
