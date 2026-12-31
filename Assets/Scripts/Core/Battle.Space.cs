@@ -57,6 +57,16 @@ namespace Zhanguo.Core
             }
         }
 
+        /// <summary>在後面等太久就記下這一隊沒有位置，自己作主的隊伍會先看別的對手。一段時間只記一次，免得來回換。</summary>
+        private void Wait(Unit u)
+        {
+            u.Waited = u.Queued ? u.Waited + Dt : 0;
+            if (u.Waited > Pace.Patience && T >= u.ShutTill) { u.Shut = u.Foe; u.ShutTill = T + Pace.Shut; }
+        }
+
+        /// <summary>剛剛才發現那一隊前面被自己人佔滿了。</summary>
+        internal bool Full(Unit u, Unit v) => u.Shut == v && T < u.ShutTill;
+
         /// <summary>
         /// 步兵去打的敵隊已經有自己人頂著正面，側面又空著，就改走側面的集合點（改寫 gx、gz）。
         /// 選了一邊就不換，除非那邊被佔了。兩邊都不空就照原路走，在後面等。
@@ -74,16 +84,38 @@ namespace Zhanguo.Core
             for (int k = 0; k < 2; k++)
             {
                 int hand = k == 0 ? first : -first;
-                double off = (wide + deep + 4) * hand, x = f.Cx - s * off, z = f.Cz + c * off;
-                if (M.Hyp(x - u.X, z - u.Z) > Pace.RoundFar || Sc.Bounds.Outside(x, z) > -4 || !Free(u, f, hand, x, z)) continue;
+                double near = wide + deep + 4, ahead = back + deep + 5, wing = Wing(u, f, hand, side, near, ref ahead), off = wing * hand, x = f.Cx - s * off, z = f.Cz + c * off;
+                if (M.Hyp(x - u.X, z - u.Z) > Pace.RoundFar || Sc.Bounds.Outside(x, z) > -4 || !Free(u, f, hand, f.Cx - s * near * hand, f.Cz + c * near * hand)) continue;
                 u.Round = hand;
                 // 還沒拉到旁邊之前先橫著走，不要斜切過去撞在敵隊的角上
-                double ahead = side * hand < wide + own * .6 ? Math.Min(fwd, back + deep + 5) : 0;
+                if (side * hand >= (wing > near ? wing - 1 : wide + own * .6)) ahead = 0;
                 gx = x + c * ahead; gz = z + s * ahead;
                 return true;
             }
             u.Round = 0;
             return false;
+        }
+
+        /// <summary>
+        /// 繞側面要拉開多寬（傳回值，至少 wing）、橫著走時離敵隊多遠（ahead）。
+        /// 路上有正在打的友軍就從他們背後過、從他們外側進去，不會卡在他們的角上。
+        /// </summary>
+        private double Wing(Unit u, Unit f, int hand, double from, double wing, ref double ahead)
+        {
+            double c = M.Cos(f.A), s = M.Sin(f.A);
+            Orders.Size(u, u.Files, out double own, out double thick);
+            own = M.Hyp(own, thick);      // 轉彎時斜著，角落伸得比較遠
+            foreach (Unit v in Units)
+            {
+                if (v == u || v.Side != u.Side || v.Touch == 0 || !Solid(v)) continue;
+                double dx = v.Cx - f.Cx, dz = v.Cz - f.Cz, fwd = dx * c + dz * s, side = -dx * s + dz * c;
+                Orders.Size(v, v.Files, out double wide, out double deep);
+                double near = side * hand - wide - own, far = side * hand + wide + own + 2;
+                if (fwd < 0 || fwd > 30 || far < from * hand || near > wing) continue;      // 不在路上
+                ahead = Math.Max(ahead, fwd + deep + own + 1.5);
+                wing = Math.Max(wing, far);
+            }
+            return wing;
         }
 
         /// <summary>側面的集合點附近沒有別的敵隊，也沒有自己人先佔了。</summary>

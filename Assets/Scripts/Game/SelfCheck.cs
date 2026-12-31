@@ -93,6 +93,7 @@ namespace Zhanguo.Game
                 speed += $"\n換成 {a}、{b}、{map}：按下 {click:F1} ms，之後最久一次 {game.Worst:F1} ms，共 {clock.Elapsed.TotalMilliseconds:F0} ms";
             }
             note = speed + dissolve;
+            while (game.Veil.Busy) yield return null;      // 等切換畫面完全亮起來，截圖才看得清楚
             // 目的地的框和箭頭
             var some = game.Mine.Where(u => u.General == null).Take(4).ToList();
             game.Only(some);

@@ -57,9 +57,35 @@ namespace Zhanguo.Tests
             Assert.That(Tangled(us), Is.LessThan(.05));
             Assert.That(us[1].Queued, Is.True);
             Assert.That(us[1].Busy, Is.LessThan(4));
+            Run(w, 20);
+            Assert.That(us[1].Tired, Is.LessThan(.1), "站在後面等是在休息，不是在衝刺");
             Orders.Move(w, new List<Unit> { us[0] }, 90, 60, false);
             Run(w, 45);
             Assert.That(us[1].Busy, Is.GreaterThan(5), "補上去打");
+        }
+
+        /// <summary>自己作主的隊伍排在後面打不到時，旁邊有別的敵隊好打就換過去，不要一直乾等。</summary>
+        [Test]
+        public void An_officer_stuck_behind_friends_picks_another_enemy([Values(4, 7, 9)] int seed)
+        {
+            Battle w = Quiet(seed, Many, Many);
+            List<Unit> foes = Foot(w, 1).Take(3).ToList(), us = Foot(w, 0).Take(3).ToList();
+            Clear(w, foes.Concat(us).ToArray());
+            for (int i = 0; i < 3; i++) Put(foes[i], (i - 1) * 16, -6, South);
+            Put(us[0], 0, 5, North); Put(us[1], 0, 26, North); Put(us[2], 16, 5, North);
+            for (int i = 0; i < 3; i++) w.OrderAttack(us[i], foes[i == 2 ? 2 : 1]);
+            us[1].Own = true;
+            w.Appoint(0, new Officers(w, 0));
+            bool other = false;
+            int turns = 0;
+            Unit last = us[1].Foe;
+            Run(w, 45, () =>
+            {
+                other |= us[1].Busy > 3 && us[1].Foe == foes[2];
+                if (us[1].Foe != last) { last = us[1].Foe; turns++; }
+            });
+            Assert.That(other, Is.True, "繞去打右邊那一隊");
+            Assert.That(turns, Is.LessThan(5), "不會一直換來換去");
         }
 
         [Test]

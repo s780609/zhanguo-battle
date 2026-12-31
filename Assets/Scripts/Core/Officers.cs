@@ -63,7 +63,8 @@ namespace Zhanguo.Core
                 {
                     if (v.Side == side || !v.Live || v.Hidden) continue;
                     double s = Score(u, p, v);
-                    if (v == u.Foe) s -= 15;      // 已經選了就別三心二意
+                    if (w.Full(u, v)) s += 30;      // 前面被自己人佔滿了，有別的好打就換
+                    else if (v == u.Foe) s -= 15;      // 已經選了就別三心二意
                     if (s < low) { low = s; best = v; }
                 }
                 if (low >= 1e6) best = null;

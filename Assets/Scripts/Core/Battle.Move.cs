@@ -34,6 +34,7 @@ namespace Zhanguo.Core
         {
             if (u.Rout || foe.Rout) return;
             if (u.Busy > 2 && !Fighting(u, foe)) Leave(u);
+            if (foe != u.Foe) u.Stay = u.Waited = 0;
             u.Goal = null; u.Queue.Clear(); u.Kiting = u.Back = false; u.Foe = foe; u.March = false; u.Run = run;
         }
 
@@ -119,6 +120,7 @@ namespace Zhanguo.Core
             if (u.Burst && (!Rushing(u) || u.Break > 0)) { u.Burst = false; u.Drive = 0; }
             u.Running = false;
             u.Stay = u.Foe == null || u.Touch > 0 ? 0 : u.Stay - Dt;
+            Wait(u);
             if (u.Foe == null) u.Round = 0;
             if (u.Wait > 0) { u.Wait -= Dt; if (busy == 0) return; }
             if (u.March)
@@ -170,8 +172,8 @@ namespace Zhanguo.Core
             bool via = !u.Locked && Map.Detour(u.X, u.Z, gx, gz, out double vx, out double vz) && Set(ref gx, vx) && Set(ref gz, vz);
             double dx = gx - u.X, dz = gz - u.Z, d = M.Hyp(dx, dz), lag = M.Hyp(u.X - u.Cx, u.Z - u.Cz), way = attack && !via && !round ? M.Atan2(gz - u.Cz, gx - u.Cx) : M.Atan2(dz, dx);
             bool ahead = d < .5 || Off(way, u.A) < 1.2, rush = attack && u.Dist(u.Foe) < (t.Cav ? Pace.ChargeCav : Pace.ChargeFoot);
-            u.Running = (u.Run || rush) && !u.Spent && !(u.Touch > 0 && ahead && !was);
-            Tire(u, busy, true);
+            u.Running = (u.Run || rush) && !u.Spent && !u.Queued && !(u.Touch > 0 && ahead && !was);
+            Tire(u, busy, !u.Queued);      // 在後面待命就是站著休息
             if (u.Spent) u.Running = false;
             if (u.Burst)
             {
@@ -204,7 +206,6 @@ namespace Zhanguo.Core
             {
                 dx /= d; dz /= d;
                 if (attack) Yield(u, ref dx, ref dz);
-                if (u.Queued) u.Running = false;
                 u.X += dx * step; u.Z += dz * step;
                 return;
             }

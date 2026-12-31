@@ -59,6 +59,8 @@ namespace Zhanguo.Core
         public const double Alert = 90, NoticeFoot = 55, NoticeCav = 85, LeashFoot = 80, LeashCav = 125, Settle = 8;
         /// <summary>隊和隊之間：停著疊到了每秒讓開幾公尺；側面的集合點多遠以內才繞；框選攻擊時，點到的敵隊最多派幾隊，多遠以內的敵隊可以分給其他人。</summary>
         public const double Part = 1.5, RoundFar = 70, ShareNear = 45;
+        /// <summary>在後面等了 Patience 秒還沒位置，部隊長和敵將就先看別的對手，Shut 秒內不回頭。</summary>
+        public const double Patience = 3, Shut = 20;
         public const int ShareMost = 2;
         /// <summary>夾擊：正面以外還有一隊、兩隊以上在打時，士氣最多再扣多少；每秒加深多少、解圍後每秒恢復多少。</summary>
         public const double PinchOne = 10, PinchBoth = 16, PinchGrow = .5, PinchEase = .6;
@@ -161,7 +163,7 @@ namespace Zhanguo.Core
             ["wuzu"] = new UnitType { Name = "武卒", Arm = Arm.Pole, Hp = 125, Atk = 38, Def = 43, Armor = .38, Dmg = 38, Reach = 2.6, Speed = 3.5, Gap = 1.1, Deep = 1, Body = .45, Block = .4, Steady = .7, Range = 45, Ammo = 2, Bolt = 60 },
             ["ruishi"] = new UnitType { Name = "銳士", Arm = Arm.Blade, Hp = 133, Atk = 47, Def = 36, Armor = .23, Dmg = 42, Reach = 2.1, Speed = 4.2, Gap = 1.1, Deep = 1, Body = .45, Steady = .8 },
             ["xijia"] = new UnitType { Name = "犀甲", Arm = Arm.Blade, Hp = 140, Atk = 35, Def = 47, Armor = .35, Dmg = 34, Reach = 2, Speed = 3.2, Gap = 1.1, Deep = 1, Body = .45, Block = .3 },
-            ["jinnu"] = new UnitType { Name = "勁弩", Arm = Arm.Bow, Hp = 100, Atk = 15, Def = 15, Armor = .18, Dmg = 23, Reach = 1.9, Speed = 3.4, Gap = 1.1, Deep = 1, Body = .45, Range = 86, Ammo = 10, Bolt = 58, Sharp = .85 },
+            ["jinnu"] = new UnitType { Name = "勁弩", Arm = Arm.Bow, Hp = 100, Atk = 15, Def = 15, Armor = .18, Dmg = 23, Reach = 1.9, Speed = 3.4, Gap = 1.1, Deep = 1, Body = .45, Range = 86, Ammo = 13, Bolt = 58, Sharp = .85 },
             ["beidi"] = new UnitType { Name = "北騎", Hp = 200, Atk = 43, Def = 38, Armor = .16, Dmg = 45, Reach = 2.7, Speed = 8.8, Gap = 1.65, Deep = 3.2, Body = .8, Cav = true, Charge = 2.9, Steady = .6 },
             ["qishe"] = new UnitType { Name = "騎射", Hp = 140, Atk = 29, Def = 26, Armor = .06, Dmg = 34, Reach = 2.4, Speed = 9.2, Gap = 1.65, Deep = 3.2, Body = .8, Cav = true, Charge = 2, Range = 48, Ammo = 22, Bolt = 72, Kite = true },
             ["che"] = new UnitType { Name = "戰車", Hp = 640, Atk = 42, Def = 34, Armor = .25, Dmg = 70, Reach = 4.2, Speed = 7.4, Gap = 5.1, Deep = 6.2, Body = 2.4, Cav = true, Charge = 2.4, Sweep = 3, Big = true },
@@ -175,7 +177,7 @@ namespace Zhanguo.Core
         public static readonly Dictionary<string, (int Hire, int Keep)> Cost = new Dictionary<string, (int, int)>
         {
             ["ji"] = (100, 20), ["nu"] = (120, 25), ["qi"] = (160, 50), ["che"] = (250, 70), ["jiji"] = (175, 32), ["wuzu"] = (240, 55), ["dao"] = (100, 20),
-            ["dun"] = (110, 22), ["ruishi"] = (170, 42), ["xijia"] = (205, 44), ["jinnu"] = (175, 40), ["beidi"] = (200, 75), ["qishe"] = (185, 68),
+            ["dun"] = (110, 22), ["ruishi"] = (170, 42), ["xijia"] = (200, 44), ["jinnu"] = (175, 40), ["beidi"] = (205, 75), ["qishe"] = (200, 68),
         };
 
         public static readonly Dictionary<string, string> About = new Dictionary<string, string>
