@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: preview
+  group: preview-${{ github.ref_name }}      # 別的分支也有預覽，不要互相取消
   cancel-in-progress: true
 env:
   VERSION: 0.0.${{ github.run_number }}
