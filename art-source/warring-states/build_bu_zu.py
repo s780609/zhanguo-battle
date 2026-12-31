@@ -679,13 +679,23 @@ exec(open(os.path.join(OUT_DIR, 'han_parts.py'), encoding='utf-8').read())      
 exec(open(os.path.join(OUT_DIR, 'yan_parts.py'), encoding='utf-8').read())        # 燕國北騎的零件 (Yan*) 與換色表
 exec(open(os.path.join(OUT_DIR, 'jiang_parts.py'), encoding='utf-8').read())      # 主將、主將騎兵、秦銳士新版的零件 (Jiang*, Weiqi*, Ruishi*) 與換色表
 exec(open(os.path.join(OUT_DIR, 'projectiles.py'), encoding='utf-8').read())      # 獨立的箭與弩矢 (Arrow, Bolt)
+exec(open(os.path.join(OUT_DIR, 'ruishi_sword.py'), encoding='utf-8').read())     # 秦銳士的雙手長劍與鞘: 形狀和材質
+for _n, (_c, _r, _m) in RS_COLOR.items():
+    mat(_n, _c, _r, _m)
+for _n, _b, _M, _f in (('Ruishi_Sword', 'prop.R', MR, rs_sword), ('Ruishi_Sword_Far', 'prop.R', MR, rs_sword_far),                  # Far: 遊戲 16 公尺外用的簡化版
+                       ('Ruishi_Scabbard', 'scabbard', SWORD_MS, rs_scabbard), ('Ruishi_Scabbard_Far', 'scabbard', SWORD_MS, rs_scabbard_far)):
+    P = part(_n, _b, 'Weapons')
+    _v, _q = rs_join(_f())
+    _v = [P.bm.verts.new(_M @ Vector(q)) for q in _v]
+    for _m, _i in _q:
+        _finish(P, [P.bm.faces.new([_v[k] for k in _i])], _m, False)
 
 # ----------------------------------------------------------------------------
 # 兵種組成
 # ----------------------------------------------------------------------------
 OPTIONAL = ('Hair', 'Helmet', 'Pauldron', 'Quiver', 'Qin', 'Cav', 'Zhao', 'Jiji', 'Chu', 'Jinnu', 'Yan', 'Jiang', 'Weiqi', 'Ruishi')
 WEAPONS = ('Long_Ji', 'Ge_Long', 'Long_Sword', 'Spear', 'Crossbow', 'Bow', 'Shield', 'Sword', 'Ji_Cross', 'Ji_Yue', 'Ji_Duan', 'Jin_Nu', 'Mao_Ying', 'Pi_Chang', 'Arrow', 'Bolt',
-           'Crossbow_Back', 'Jin_Nu_Back', 'Scabbard_Empty', 'Sword_Hand')
+           'Crossbow_Back', 'Jin_Nu_Back', 'Scabbard_Empty', 'Sword_Hand', 'Ruishi_Sword', 'Ruishi_Sword_Far', 'Ruishi_Scabbard', 'Ruishi_Scabbard_Far')
 PB = (POLE_BUTT, 0.0)                         # 長柄: 握點到鐏的長度 (走跑時鐏不穿地)
 UNITS = {
     'nu_bing': dict(prefix='NuBing', parts=('Hair', 'Quiver'), weapons=('Crossbow',), ready=pose_nu, swing=(18.0, 5.0), drop=(None, 90)),
@@ -822,6 +832,7 @@ def shade_bz():
     shade_han()
     shade_yan()
     shade_jiang()
+    rs_shade()
 
 
 core.BAKE_ALT = OPTIONAL + WEAPONS
@@ -846,7 +857,9 @@ set_atlas({
     'BzYan': (2048, ('Yan',)),
     'BzJiang': (4096, ('Jiang',)),
     'BzWeiqi': (1024, ('Weiqi',)),
-    'BzRuishi': (2048, ('Ruishi',)),
+    'BzRuishi': (2048, ('RuishiHair', 'RuishiCollar', 'RuishiBelt', 'RuishiWrap')),
+    'BzRuishiJian': (1024, ('Ruishi_Sword$',)),        # 劍和鞘分開兩張: 放同一張的話, 後烘的會把邊緣塗到先烘的上面。Far 版只給遊戲轉檔用, 不必有貼圖
+    'BzRuishiQiao': (1024, ('Ruishi_Scabbard$',)),
     'BzMaoYing': (1024, ('Mao_Ying',)),
     'BzPiChang': (1024, ('Pi_Chang',)),
     'BzArrow': (512, ('Arrow', 'Bolt')),
@@ -936,10 +949,11 @@ def show_unit(u=SHOW):
 if __name__ == '__main__':
     WFILES = [('Long_Ji', 'long_ji', None), ('Ge_Long', 'ge_long', None), ('Long_Sword', 'long_sword', None), ('Spear', 'spear', None), ('Crossbow', 'crossbow_light', None),
               ('Shield', 'shield', None), ('Ji_Cross', 'ji_cross', None), ('Ji_Yue', 'ji_yue', None), ('Ji_Duan', 'ji_duan', None), ('Jin_Nu', 'jin_nu', None), ('Mao_Ying', 'mao_ying', None), ('Pi_Chang', 'pi_chang', None),
-              ('Crossbow_Back', 'parts/crossbow_back', None), ('Jin_Nu_Back', 'parts/jin_nu_back', None), ('Scabbard_Empty', 'parts/scabbard_empty', None)] + PROJ_FILES
+              ('Crossbow_Back', 'parts/crossbow_back', None), ('Jin_Nu_Back', 'parts/jin_nu_back', None), ('Scabbard_Empty', 'parts/scabbard_empty', None),
+              ('Ruishi_Sword', 'ruishi_sword', None), ('Ruishi_Scabbard', 'parts/ruishi_scabbard', None)] + PROJ_FILES
     finish('bu_zu', WEAPONS, WFILES, export_heads=False, shade_extra=shade_bz, cached=tuple('Head_' + t for t in core.FACE_TAGS) + ('Sword', 'Bow'),
            main=False, pre_save=before_save)
-    if not os.environ.get('NOBAKE'):
+    if not os.environ.get('NOBAKE') and not os.environ.get('WEAPONS_ONLY'):      # WEAPONS_ONLY=1: 只重新匯出武器和單獨的零件, 兵種主檔不動
         for u, spec in UNITS.items():
             unit_actions(u)
             core.arm.name = spec['prefix']

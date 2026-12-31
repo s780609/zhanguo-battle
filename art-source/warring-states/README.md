@@ -152,6 +152,10 @@
 ![秦國銳士高辨識度版](previews/qin_ruishi_hei.jpg)
 ![秦國銳士高辨識度版近照](previews/qin_ruishi_hei_closeup.jpg)
 
+**秦銳士的雙手長劍與鞘**（遊戲裡的銳士用這一組；劍全長 1.24 公尺，各是側面和正面）
+
+![秦銳士的雙手長劍與鞘](previews/ruishi_sword.jpg)
+
 **走、跑、受擊、倒地**（所有人物共用；上排 `Walk`、`Run`、`Hit`、`Death` 第 14 格，下排 `Death` 第 20、26、40 格：跪下、往前趴倒、兵器脫手落地）
 
 ![走跑受擊倒地](previews/actions_move.jpg)
@@ -194,6 +198,7 @@
 | `weapons/jin_nu.gltf` | 韓國勁弩的強弩（輕弩放大 1.28 倍，弩臂加銅飾與纏繩、弩機兩側有銅護片、前端有腳蹬；2,972 個三角面），座標是 `prop.R` |
 | `weapons/mao_ying.gltf` | 主將和主將騎兵的纓矛（金色矛葉、兩道凸箍的骹、骹下一束紅纓，全長約 2.4 公尺；2,036 個三角面），座標是 `prop.R` |
 | `weapons/pi_chang.gltf` | 秦國銳士高辨識度版的長鈹（長柄上裝一把劍身，有銅格，柄上纏繩，全長約 2.4 公尺；3,008 個三角面），座標是 `prop.R` |
+| `weapons/ruishi_sword.gltf` | 遊戲裡秦銳士用的雙手長劍：冷白的刃、中灰的劍面、深色的脊，銅護手寬 14 公分，朱繩和黑革纏的柄；全長 1.24 公尺、198 個三角面。座標是 `prop.R`，握點到劍尖 1.0 公尺 |
 | `weapons/arrow.gltf`、`weapons/bolt.gltf` | 射出去用的箭（全長 0.80 公尺）和弩矢（0.42 公尺）。原點在桿的正中央，檔案的 +Y 是飛行方向（鏃尖在 y = +0.40 / +0.21，尾端在 y = −0.40 / −0.21）；452 / 400 個三角面，兩者共用一張 512 的貼圖 |
 | `wei_wuzu.blend`、`ji_bing.blend` | Blender 5.3 檔，含程序化材質（Cycles）和 UV；八張臉和武器都在裡面，只顯示預設的那張 |
 | `horse.gltf`、`horse.blend` | 戰馬：棗騮馬身、鬃尾、轡頭、鞍布與挽具；25 根骨頭，動作 `Idle`、`Walk`（32 格循環）、`Gallop`（16 格循環）。`Reins` 是由銜拉到車衡的轡繩，單獨使用時可以關掉。背上的鞍布是獨立物件 `HarnessPad`（蒙皮，離馬身 1.6–2.2 公分），皮帶和銅飾在 `Harness`；布底下的馬身已經挖掉，所以 `HarnessPad` 要一直放著，關掉會看到洞 |
@@ -209,14 +214,16 @@
 | `parts/wheel_near.gltf`、`parts/wheel_far.gltf`、`parts/axle_low.gltf`、`parts/pole_low.gltf` | 車輪的替代品 `Wheel_Near.L/.R`（每個 576 面）、`Wheel_Far.L/.R`（320 面），匯出檔是左輪，右輪轉 180 度就是；軸 `Axle_Low`（168 面）；輈和衡軛 `Pole_Low`（256 面） |
 | `parts/crossbow_back.gltf`、`parts/jin_nu_back.gltf` | 斜揹在背後的輕弩、強弩（和手上那把同一份網格、同一張貼圖），座標是 `chest` 骨頭的區域座標 |
 | `parts/scabbard_empty.gltf` | 拔出劍以後的空鞘，鞘口是開的，座標是 `scabbard` 骨頭的區域座標 |
+| `parts/ruishi_scabbard.gltf` | 配上面那把劍的鞘（黑漆、銅鞘口和鞘尾、兩道朱繩；134 個三角面），位置和 `Scabbard` 一樣，鞘口是空的，座標是 `scabbard` 骨頭的區域座標 |
 | `parts/hair_topknot.gltf`、`quiver.gltf`、`quiver_strap.gltf` | 車左弓手用的零件：束髮髮髻（取代皮冑）、背上的箭箙、箭箙背帶 |
 | `nu_bing.gltf`、`gong_bing.gltf`、`chang_ji.gltf`、`dun_bing.gltf`、`qin_ruishi.gltf`、`zhong_qibing.gltf`、`zhao_qishe.gltf`、`qi_jiji.gltf`、`chu_xijia.gltf`、`qi_jiji_lan.gltf`、`han_jinnu.gltf`、`yan_beiqi.gltf`、`zhu_jiang.gltf`、`jiang_qibing.gltf`、`qin_ruishi_hei.gltf` | 灰綠袍系列十五個兵種的主檔（共用 `bu_zu.bin`），各含身體、甲、該兵種的零件和 `Head_A`。**不含武器** |
-| `bu_zu.blend`、`bu_zu_units.json` | 灰綠袍系列的總檔：十五個兵種的全部零件和武器（含箭與弩矢）都在裡面，預設顯示長戟步兵，袍是灰綠的（齊、楚的換色材質 `qi_*`、`chu_*` 也在檔案裡，`UNIT=qi_jiji NOBAKE=1` 或 `UNIT=chu_xijia NOBAKE=1` 重建就會直接套上）；`bu_zu_units.json` 列出每個兵種用哪些物件。弩兵近戰用的 `Crossbow_Back`、`Jin_Nu_Back`、`Scabbard_Empty`、`Sword_Hand` 也在這個檔裡，平常隱藏，不列在清單中 |
+| `bu_zu.blend`、`bu_zu_units.json` | 灰綠袍系列的總檔：十五個兵種的全部零件和武器（含箭與弩矢）都在裡面，預設顯示長戟步兵，袍是灰綠的（齊、楚的換色材質 `qi_*`、`chu_*` 也在檔案裡，`UNIT=qi_jiji NOBAKE=1` 或 `UNIT=chu_xijia NOBAKE=1` 重建就會直接套上）；`bu_zu_units.json` 列出每個兵種用哪些物件。弩兵近戰用的 `Crossbow_Back`、`Jin_Nu_Back`、`Scabbard_Empty`、`Sword_Hand` 也在這個檔裡，平常隱藏，不列在清單中；秦銳士的 `Ruishi_Sword`、`Ruishi_Scabbard` 和給遊戲遠看用的簡化版 `Ruishi_Sword_Far`（46 面）、`Ruishi_Scabbard_Far`（28 面）也是 |
 | `assemble_chariot.py`、`assemble_cavalry.py` | 把戰車＋馬＋乘員、騎兵＋披甲戰馬組在一起的示範（也是預覽圖的來源） |
 | `make_lod.py` | 從匯出的 `.gltf` 產生 `lod/` 裡的三級低面數版本 |
 | `pack_shared.py` | 把同系列主檔的 `.bin` 合併成共用的一個（不需要 Blender） |
 | `soldier_core.py` | 共用核心：骨架、姿勢與動作、幾何工具、甲片、衣領、手、頭、劍、材質、展 UV、烘貼圖、匯出 |
 | `build_wei_wuzu.py`、`build_ji_bing.py`、`build_bu_zu.py` | 各兵種自己的造型，建完後呼叫核心烘貼圖並輸出上面的檔。`build_ji_bing.py` 加 `UNIT=che` 就是車兵；`build_bu_zu.py` 一次建出灰綠袍系列十五個兵種（趙國胡服騎射的零件寫在 `zhao_parts.py`，齊國技擊的在 `qi_parts.py`，楚國犀甲兵的在 `chu_parts.py`，齊國技擊藍袍版的在 `qi_lan_parts.py`，韓國勁弩的在 `han_parts.py`，燕國北騎的在 `yan_parts.py`，主將、主將騎兵、秦銳士高辨識度版的在 `jiang_parts.py`，箭與弩矢在 `projectiles.py`） |
+| `ruishi_sword.py` | 秦銳士的長劍與鞘：每一片直接寫座標的低面數模型，由 `build_bu_zu.py` 載入 |
 | `build_organic.py` | 用隱式曲面雕出八種頭型、手臂、握拳的手、靴、護臂、穿草鞋的腳，並把人像對位成臉部貼圖，存成 `organic/*.npz` 和 `organic/face_*.png` |
 | `face_variants.py` | 八種臉的參數表 `FACES`、臉部貼圖的加工（膚色、皺紋、鬚根、疤）、鬍鬚毛束 |
 | `faces.json` | 每個兵種配哪三張臉，第一張是主檔裡預設的；建模、預覽和 LOD 都讀這個檔 |
@@ -450,6 +457,7 @@
 | `BzJiang` | 4096 | 主將：冑飾與紅纓、雉尾、領巾、披風、獸首、腰帶、玉首玉格、金箍 |
 | `BzWeiqi` / `BzRuishi` | 1024 / 2048 | 主將騎兵的紅纓、腰帶、腰牌；秦銳士新版的髮髻、立領、皮帶、綁腿皮條 |
 | `BzJinNu` / `BzMaoYing` / `BzPiChang` | 1024 / 1024 / 1024 | 強弩；纓矛；長鈹 |
+| `BzRuishiJian` / `BzRuishiQiao` | 1024 / 1024 | 秦銳士的雙手長劍；它的鞘 |
 | `BzJiCross` / `BzJiYue` / `BzJiDuan` / `BzArrow` | 1024 / 1024 / 1024 / 512 | 十字戟；鉞戟；短戟；箭與弩矢 |
 | `BzPole`、`BzShield`、`BzCrossbow` | 2048 / 2048 / 1024 | 長戟、長柄戈、矛、長劍共用一張；大盾；輕弩 |
 | `ChariotBox` / `ChariotRun` | 4096 / 2048 | 車輿；軸、輪、輈、衡軛、轡繩 |
@@ -512,7 +520,7 @@ TEAM=zhao blender -b -P assemble_cavalry.py  # 胡服騎射上馬 -> zhao_team.b
 TEAM=yan blender -b -P assemble_cavalry.py   # 燕國北騎上馬 (含馬鐙對位) -> yan_team.blend (不進版控); TEAM=jiang / TEAM=weiqi 是主將、主將騎兵
 ```
 
-沒有安裝 Blender 時，也可以用 Python 3.13 加 `pip install bpy==5.3.1` 直接跑這支腳本。烘貼圖用 CPU 大約要二十分鐘；環境變數 `BAKE_SPP` 調取樣數（預設 24），`NOBAKE=1` 只產生 `.blend` 不烘也不匯出。烘好的貼圖會存一份在 `tex_cache/`，只改了臉時可以用 `BAKE_ONLY=Head_A,Head_B,…` 只重烘那幾組；戰車只改了低面數替代品時用 `BAKE_ONLY=ChariotNear,ChariotFar`，不到一分鐘。
+沒有安裝 Blender 時，也可以用 Python 3.13 加 `pip install bpy==5.3.1` 直接跑這支腳本。烘貼圖用 CPU 大約要二十分鐘；環境變數 `BAKE_SPP` 調取樣數（預設 24），`NOBAKE=1` 只產生 `.blend` 不烘也不匯出，`WEAPONS_ONLY=1` 只重新匯出 `build_bu_zu.py` 的武器和單獨的零件、兵種主檔不動。烘好的貼圖會存一份在 `tex_cache/`，只改了臉時可以用 `BAKE_ONLY=Head_A,Head_B,…` 只重烘那幾組；戰車只改了低面數替代品時用 `BAKE_ONLY=ChariotNear,ChariotFar`，不到一分鐘。
 
 只有要改臉、手、靴等有機部位的造型時才需要重跑 `build_organic.py`，它另外需要 `scipy` 和 `scikit-image`。八種臉的差異寫在 `face_variants.py` 的 `FACES` 參數表，人像上的特徵點座標寫在 `build_organic.py` 的 `MARKS`；換一張人像或多加一張臉，就是加一組參數和特徵點：
 
