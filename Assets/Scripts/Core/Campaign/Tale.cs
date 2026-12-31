@@ -17,7 +17,11 @@ namespace Zhanguo.Core.Campaign
         public int[] Seasons;
         /// <summary>還要什麼條件，null 是沒有。</summary>
         public Func<World, string, bool> When;
-        /// <summary>經過，二到四句。</summary>
+        /// <summary>條件隨時會消失：一成立就很快發生，不慢慢分散到剩下的年份。</summary>
+        public bool Fleeting;
+        /// <summary>找上門以後，條件沒了也還要回答：缺了什麼，做法自己會說。其他的事條件一沒了就不用答。</summary>
+        internal bool Stays;
+        /// <summary>經過，二到四句。只在條件還在的時候說。</summary>
         public Func<World, string, string> Story;
         public Option[] Options;
 
@@ -72,6 +76,9 @@ namespace Zhanguo.Core.Campaign
         public static Deed Grain(double k) => new Deed(
             (w, r) => $"糧 {Signed(w.Harvest(r, k))}", (w, r) => w.Of(r).Grain += w.Harvest(r, k), (w, r) => Regent.Eats(w, r, w.Harvest(r, k)), (w, r) => w.Of(r).Grain < -w.Harvest(r, k) ? "糧不夠" : null);
 
+        /// <summary>今年的秋收多或少百分之幾。</summary>
+        public static Deed Reap(int percent) => new Deed((w, r) => $"這一季的秋收 {Signed(percent)}%", (w, r) => w.Of(r).Yield += percent, (w, r) => Regent.Reaps(w, r, percent));
+
         /* ---- 城 ---- */
 
         /// <summary>全國每座城的民心。</summary>
@@ -125,13 +132,13 @@ namespace Zhanguo.Core.Campaign
         public static Deed Mind(int n, params string[] realms)
         {
             string[] All(World w, string r) => realms.Where(o => o != r && !w.Of(o).Dead).ToArray();
-            return new Deed((w, r) => All(w, r) is var l && l.Length > 0 ? $"{Names(l)}的態度 {Signed(n)}" : null, (w, r) => { foreach (string o in All(w, r)) w.Nudge(o, r, n); }, (w, r) => All(w, r).Length * n * 2);
+            return new Deed((w, r) => All(w, r) is var l && l.Length > 0 ? $"{Names(l)}的態度 {Signed(n)}" : null, (w, r) => { foreach (string o in All(w, r)) w.Nudge(o, r, n); }, (w, r) => All(w, r).Length * n * 3);
         }
         /// <summary>和這幾國彼此的態度。</summary>
         public static Deed Both(int n, params string[] realms)
         {
             string[] All(World w, string r) => realms.Where(o => o != r && !w.Of(o).Dead).ToArray();
-            return new Deed((w, r) => All(w, r) is var l && l.Length > 0 ? $"和{Names(l)}的交情 {Signed(n)}" : null, (w, r) => { foreach (string o in All(w, r)) { w.Nudge(o, r, n); w.Nudge(r, o, n); } }, (w, r) => All(w, r).Length * n * 3);
+            return new Deed((w, r) => All(w, r) is var l && l.Length > 0 ? $"和{Names(l)}的交情 {Signed(n)}" : null, (w, r) => { foreach (string o in All(w, r)) { w.Nudge(o, r, n); w.Nudge(r, o, n); } }, (w, r) => All(w, r).Length * n * 4);
         }
         /// <summary>別國之間：a 怎麼看 b。</summary>
         internal static Deed Between(string a, string b, int n) => new Deed((w, r) => w.Of(a).Dead || w.Of(b).Dead ? null : $"{Lords.Name(a)}對{Lords.Name(b)}的態度 {Signed(n)}", (w, r) => w.Nudge(a, b, n), (w, r) => -n);

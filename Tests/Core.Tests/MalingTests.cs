@@ -48,6 +48,7 @@ namespace Zhanguo.Tests
             World w = Siege("qi"); Trap t = w.Maling(); t.Sage.Skill[Hero.Wit] = 80; t.Bait.Skill[Hero.Wit] = 58; Assert.That(t.Odds, Is.EqualTo(.72).Within(1e-9));
             t.Sage.Skill[Hero.Wit] = 100; t.Bait.Skill[Hero.Wit] = 40; Assert.That(t.Odds, Is.EqualTo(.9)); t.Sage.Skill[Hero.Wit] = 40; t.Bait.Skill[Hero.Wit] = 90; Assert.That(t.Odds, Is.EqualTo(.3));
             t.Sage.Skill[Hero.Wit] = 80; t.Bait.Skill[Hero.Wit] = 58; Assert.That(Tales.Of("maling").Options[0].Deeds.Select(d => d.Say(w, "qi")), Has.Some.Contains("72%"), "玩家看得到機會");
+            Assert.That(t.Stakes, Does.Contain($"−{World.Routed}%").And.Contain($"−{World.Beaten}%").And.Contain($"田忌的軍隊 −{World.Missed}%"), "親自指揮之前也看得到輸贏的代價");
         }
 
         [Test]

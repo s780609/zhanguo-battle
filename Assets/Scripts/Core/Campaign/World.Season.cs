@@ -13,6 +13,7 @@ namespace Zhanguo.Core.Campaign
         {
             Sieges();
             foreach (Realm r in Realms) if (!r.Dead) Pay(r);
+            if (Season % 4 == Autumn) foreach (Realm r in Realms) r.Yield = 0;
             foreach (Realm r in Realms) if (!r.Dead && !r.Broke && !r.Hungry) Refill(r);
             Provision();
             foreach (Town t in Towns) { Finish(t); Grow(t); Credit(t.Keeper, 5); }
@@ -122,7 +123,8 @@ namespace Zhanguo.Core.Campaign
         {
             if (!PlayerTurn) return "還沒輪到你";
             if (Next() != null) return "還有仗沒打完";
-            if (Affair != null) { Answer(Regent.Choose(this, Player, Matter)); Affair = null; }      // 沒有回答，就由朝臣決定
+            if (Matter is Tale t) Answer(Regent.Choose(this, Player, t));      // 沒有回答，就由朝臣決定
+            Affair = null;
             Continue(Player);
             Asks.Clear();
             Turn = 1; Stage = 0;

@@ -35,13 +35,13 @@ namespace Zhanguo.Core.Campaign
                 Story = (w, r) => "臨淄的稷門外住著許多讀書人，各家的學說都有。有人提議：給他們蓋大宅子，封上大夫，不必管事，只管議論。",
                 Options = new[]
                 {
-                    Did("蓋大宅，養學士", "齊國在稷下蓋大宅，養天下的學士", Deed.Gold(-.6), Deed.Mood(5), Deed.Lure(2)),
+                    Did("蓋大宅，養學士", "齊國在稷下蓋大宅，養天下的學士", Deed.Gold(-.4), Deed.Mood(5), Deed.Lure(2)),
                     Or("養不起閒人", "齊國沒有擴建稷下學宮"),
                 },
             },
             new Tale
             {
-                Id = "maling", Title = "減灶誘敵", Realm = "qi", From = 343, Until = 338, Source = "《史記．孫子吳起列傳》",
+                Id = "maling", Title = "減灶誘敵", Realm = "qi", From = 343, Until = 338, Source = "《史記．孫子吳起列傳》", Fleeting = true, Stays = true,
                 When = (w, r) => w.Maling() != null && (w.Player != "wei" || w.Affair == null),      // 玩家是魏的話要留給他回答「追不追」，那一季不能已經有別的事
                 Story = (w, r) => $"魏國派龐涓攻打{(w.Maling() is Trap t ? Lords.Name(t.Prey) : "別國")}，{(w.Maling() is Trap p ? Lords.Name(p.Prey) : "那一國")}派人來求救。孫臏說：魏軍一向看不起齊軍。我們直奔大梁，龐涓一定回頭來追；再把每天的灶一路減少，讓他以為士兵都逃了，然後在馬陵設伏。",
                 Options = new[]
@@ -63,12 +63,12 @@ namespace Zhanguo.Core.Campaign
             },
             new Tale
             {
-                Id = "merit", Title = "子發辭賞", Realm = "chu", From = 349, Until = 338, Source = "《荀子．彊國》", When = (w, r) => w.Aide(r, "子發")?.Merit >= 40,
+                Id = "merit", Title = "子發辭賞", Realm = "chu", From = 349, Until = 338, Source = "《荀子．彊國》", Fleeting = true, When = (w, r) => w.Aide(r, "子發")?.Merit >= 40,
                 Story = (w, r) => "子發打了勝仗，楚王要賞他。他推辭說：命令一到敵人就退，是君主的威望；大軍一動敵人就退，是將領的威望；拚殺以後敵人才退，是士兵的功勞。我不該拿士兵的功勞領賞。",
                 Options = new[]
                 {
                     Did("成全他，不賞了", "子發把功勞讓給士兵，不肯受賞", Deed.Faith("子發", 10), Deed.Others(-4, "子發")),
-                    Or("有功就要賞，他和手下的人都有份", "楚王重賞子發和他手下的將士", Deed.Gold(-.2), Deed.Others(6)),
+                    Or("有功就要賞，他和手下的人都有份", "楚王重賞子發和他手下的將士", Deed.Gold(-.05), Deed.Others(8)),
                 },
             },
             new Tale
@@ -98,8 +98,8 @@ namespace Zhanguo.Core.Campaign
                 Story = (w, r) => "韓侯喝醉睡著了。替他管帽子的典冠怕他著涼，給他蓋了衣服。韓侯醒來很高興，一問才知道，蓋衣服的不是管衣服的典衣。",
                 Options = new[]
                 {
-                    Did("兩個都罰：典衣失職，典冠越權。人人守本分，國庫少漏一些", "韓侯罰了替他蓋衣服的典冠，說越權比受凍還糟", Deed.Others(-4), Deed.Gold(.3)),
-                    Or("賞典冠：他是好意", "韓侯賞了替他蓋衣服的典冠", Deed.Gold(-.1), Deed.Others(4)),
+                    Did("兩個都罰：典衣失職，典冠越權。人人守本分，國庫少漏一些", "韓侯罰了替他蓋衣服的典冠，說越權比受凍還糟", Deed.Others(-6), Deed.Gold(.05)),
+                    Or("賞典冠：他是好意", "韓侯賞了替他蓋衣服的典冠", Deed.Gold(-.05), Deed.Others(8)),
                 },
             },
             new Tale
@@ -108,7 +108,7 @@ namespace Zhanguo.Core.Campaign
                 Story = (w, r) => "正鬧旱災，韓侯還要蓋一座高大的門。屈宜臼說：君上走不出這座門。不是日子不吉利，是時候不對。百姓正苦，不去救急，反而更擺闊。",
                 Options = new[]
                 {
-                    Did("照蓋", "韓國鬧旱災，韓侯照樣蓋高門", Deed.Gold(-.35), Deed.Mood(-8), Deed.Others(6)),
+                    Did("照蓋", "韓國鬧旱災，韓侯照樣蓋高門", Deed.Gold(-.25), Deed.Mood(-5), Deed.Others(10)),
                     Or("停工，開倉救旱", "韓侯停下高門的工程，開倉救旱", Deed.Grain(-.25), Deed.Mood(10)),
                     Or("停工，但是也拿不出糧來", "韓國鬧旱災，高門停工", Deed.Mood(-5)),
                 },
@@ -120,13 +120,13 @@ namespace Zhanguo.Core.Campaign
                 Story = (w, r) => $"秦國派{(Serve(w, "qin", "商鞅") ? "商鞅" : "人")}來說：大王號令天下，可是跟著來朝見的都是小國。不如先穿上王者的衣服，擺出天子的排場，再去圖謀齊、楚。",
                 Options = new[]
                 {
-                    Did("穿上王服，在逢澤會合諸侯", "魏王在逢澤會合諸侯，擺出天子的排場", Deed.Gold(.6), Deed.Mood(5), Deed.Mind(-20, "qi", "chu"), Deed.Mind(-8, "han", "zhao", "yan"), Deed.Mind(10, "qin")),
+                    Did("穿上王服，在逢澤會合諸侯", "魏王在逢澤會合諸侯，擺出天子的排場", Deed.Gold(.15), Deed.Mood(5), Deed.Mind(-30, "qi", "chu"), Deed.Mind(-10, "han", "zhao", "yan"), Deed.Mind(10, "qin")),
                     Or("秦國是想讓齊、楚來打我們，不上當", "秦國勸魏王稱王，魏王沒有上當", Deed.Mind(8, "qi", "chu")),
                 },
             },
             new Tale
             {
-                Id = "chase", Title = "減灶", Realm = "wei", From = 343, Until = 338, Source = "《史記．孫子吳起列傳》", When = (w, r) => false,      // 只有齊國設了伏才會問
+                Id = "chase", Title = "減灶", Realm = "wei", From = 343, Until = 338, Source = "《史記．孫子吳起列傳》", Stays = true, When = (w, r) => false,      // 只有齊國設了伏才會問
                 Story = (w, r) => "齊軍直奔大梁，龐涓趕回來追。齊軍第一天留下十萬人的灶，第二天剩五萬，第三天剩三萬。龐涓高興地說：我早就知道齊軍膽小，才三天，士兵就逃了一半。不過，替齊軍出主意的是孫臏。",
                 Options = new[]
                 {
@@ -141,7 +141,7 @@ namespace Zhanguo.Core.Campaign
                 Options = new[]
                 {
                     Did("道理是好，做起來不切實際", "孟子來見魏王，魏王覺得他說的不切實際"),
-                    Or("照他說的做：省刑罰，少收稅", "魏王聽了孟子的話，省刑罰，少收稅", Deed.Gold(-.5), Deed.Mood(15)),
+                    Or("照他說的做：省刑罰，少收稅", "魏王聽了孟子的話，省刑罰，少收稅", Deed.Gold(-.25), Deed.Mood(15)),
                 },
             },
             new Tale
@@ -167,7 +167,7 @@ namespace Zhanguo.Core.Campaign
             /* ---- 秦 ---- */
             new Tale
             {
-                Id = "pact", Title = "設盟擒將", Realm = "qin", From = 341, Until = 338, Source = "《史記．商君列傳》", When = (w, r) => Serve(w, r, "商鞅") && Serve(w, "wei", "公子卬") && w.Hostile(r, "wei"),
+                Id = "pact", Title = "設盟擒將", Realm = "qin", From = 341, Until = 338, Source = "《史記．商君列傳》", Fleeting = true, When = (w, r) => Serve(w, r, "商鞅") && Serve(w, "wei", "公子卬") && w.Hostile(r, "wei"),
                 Story = (w, r) => "秦、魏交戰。商鞅寫信給魏國的公子卬：我們從前交情好，如今各為一國的將領，不忍心相攻。不如見面訂盟，喝杯酒，各自收兵。公子卬信了。",
                 Options = new[]
                 {
@@ -181,9 +181,9 @@ namespace Zhanguo.Core.Campaign
                 Story = (w, r) => "秦公過世，太子即位。商鞅變法得罪了許多宗室貴戚，公子虔的人告發他要造反。",
                 Options = new[]
                 {
-                    Did("車裂商鞅，平息眾怒", "秦國車裂商鞅", Deed.Slain("商鞅", "被車裂"), Deed.Natives(12), Deed.Mood(5)),
-                    Or("保住他：新法不能沒有他", "秦國的貴族要殺商鞅，新君保住了他", Deed.Faith("商鞅", 25), Deed.Natives(-20), Deed.Mood(-8)),
-                    Or("放他走，不追究", "商鞅離開秦國", Deed.Gone("商鞅"), Deed.Natives(6)),
+                    Did("車裂商鞅，平息眾怒", "秦國車裂商鞅", Deed.Slain("商鞅", "被車裂"), Deed.Natives(12), Deed.Mood(8)),
+                    Or("保住他：新法不能沒有他", "秦國的貴族要殺商鞅，新君保住了他", Deed.Faith("商鞅", 25), Deed.Natives(-25), Deed.Mood(-10)),
+                    Or("放他走，不追究", "商鞅離開秦國", Deed.Gone("商鞅"), Deed.Natives(6), Deed.Trust(8)),
                 },
             },
             new Tale
@@ -192,7 +192,7 @@ namespace Zhanguo.Core.Campaign
                 Story = (w, r) => "張儀來見秦君。他說：諸侯說要聯合起來對付秦國，心卻不齊。一國一國地去拉攏，合縱就散了。",
                 Options = new[]
                 {
-                    Did("拜他為相", "張儀當了秦國的相", Deed.Gold(-.3), Deed.Come("張儀", 85), Deed.Mind(10, "wei"), Deed.Mind(-5, "qi", "chu")),
+                    Did("拜他為相", "張儀當了秦國的相", Deed.Gold(-.2), Deed.Come("張儀", 85), Deed.Mind(10, "wei"), Deed.Mind(-5, "qi", "chu")),
                     Or("只會說話的人，用不上", "張儀遊說秦國，秦君沒有重用他", Deed.Faith("張儀", -20)),
                 },
             },
@@ -213,19 +213,19 @@ namespace Zhanguo.Core.Campaign
                 Story = (w, r) => "秦國派人來，要把公主嫁給燕國的太子，嫁妝也帶來了。",
                 Options = new[]
                 {
-                    Did("娶", "秦國的公主嫁給燕國的太子", Deed.Both(20, "qin"), Deed.Gold(.3), Deed.Mind(-8, "zhao", "qi")),
-                    Or("回絕", "燕國回絕了秦國的婚事", Deed.Mind(-10, "qin"), Deed.Mind(5, "zhao", "qi")),
+                    Did("娶", "秦國的公主嫁給燕國的太子", Deed.Both(20, "qin"), Deed.Gold(.1), Deed.Mind(-20, "zhao", "qi")),
+                    Or("回絕", "燕國回絕了秦國的婚事", Deed.Mind(-10, "qin"), Deed.Mind(10, "zhao", "qi")),
                 },
             },
             /* ---- 趙 ---- */
             new Tale
             {
                 Id = "plough", Title = "耕事方急", Realm = "zhao", From = 337, Until = 333, Seasons = new[] { 0, 1 }, Source = "《史記．趙世家》", When = (w, r) => Serve(w, r, "大戊午"),
-                Story = (w, r) => "正是農忙的時候，趙侯要出城遊玩。大戊午拉住馬說：現在耕種正急，一天不做，一百天沒飯吃。",
+                Story = (w, r) => "正是農忙的時候，趙侯要去大陵巡遊，順路看看晉陽一帶的百姓。大戊午拉住馬說：現在耕種正急，一天不做，一百天沒飯吃。",
                 Options = new[]
                 {
-                    Did("下車認錯，回宮", "大戊午攔下出遊的趙侯，趙侯下車認錯", Deed.Faith("大戊午", 15), Deed.Grain(.2)),
-                    Or("照樣出遊", "農忙的時候，趙侯不聽大戊午的勸，照樣出遊", Deed.Faith("大戊午", -25), Deed.Mood(-5), Deed.Others(6, "大戊午")),
+                    Did("下車認錯，回宮", "大戊午攔下出遊的趙侯，趙侯下車認錯", Deed.Faith("大戊午", 10)),
+                    Or("照樣出遊", "農忙的時候，趙侯不聽大戊午的勸，照樣出遊", Deed.MoodAt((w, r) => w.Towns[Atlas.Of("晉陽").Id] is Town t && t.Realm == r ? t : null, 30), Deed.Faith("大戊午", -10), Deed.Others(6, "大戊午"), Deed.Grain(-.05)),
                 },
             },
             new Tale
@@ -236,12 +236,12 @@ namespace Zhanguo.Core.Campaign
             },
             new Tale
             {
-                Id = "flood", Title = "決河灌敵", Realm = "zhao", From = 335, Until = 328, Source = "《史記．趙世家》", When = (w, r) => Invaders(w, r).Length > 0,
+                Id = "flood", Title = "決河灌敵", Realm = "zhao", From = 335, Until = 328, Source = "《史記．趙世家》", Fleeting = true, When = (w, r) => Invaders(w, r).Length > 0,
                 Story = (w, r) => $"{string.Join("、", Invaders(w, r).Select(h => Lords.Name(h.Realm)).Distinct())}的軍隊打進來了。有人獻計：挖開河堤，放大水去淹他們。可是{Soaked(w, r).Name}的百姓也會遭殃。",
                 Options = new[]
                 {
                     Did("決河", "趙國挖開河堤灌敵，敵軍退走",
-                        Deed.MoodAt(Soaked, -15), Deed.ShareAt(Soaked, -8),      // 敵軍退走以後就不知道淹的是哪座城，這兩筆要先做
+                        Deed.MoodAt(Soaked, -25), Deed.ShareAt(Soaked, -12),      // 敵軍退走以後就不知道淹的是哪座城，這兩筆要先做
                         new Deed((w, r) => Invaders(w, r).Length > 0 ? "境內的敵軍 −30%，退回自己的城" : null, (w, r) => { foreach (Host h in Invaders(w, r)) { World.Cull(h, 30); h.Hold = w.Season + 4; w.Flee(h, null); } }, (w, r) => Invaders(w, r).Sum(h => World.Worth(h.Troops)) * .5)),
                     Or("不能這樣對自己的百姓", "有人勸趙侯挖開河堤灌敵，趙侯不肯", Deed.Mood(5)),
                 },
@@ -256,7 +256,7 @@ namespace Zhanguo.Core.Campaign
             new Tale
             {
                 Id = "locust", Title = "蝗災", Seasons = new[] { 2 }, Story = (w, r) => "蝗蟲一大片飛過來，天都暗了。再不想辦法，秋收就沒了。",
-                Options = new[] { Or("懸賞捕蝗，抓一斗給一斗的錢", "蝗災，懸賞捕蝗", Deed.Gold(-.25)), Or("放著不管", "蝗災，吃掉了三成的秋收", Loss(.3), Deed.Mood(-5)) },
+                Options = new[] { Or("懸賞捕蝗，抓一斗給一斗的錢", "蝗災，懸賞捕蝗", Deed.Gold(-.25)), Or("放著不管", "蝗災，吃掉了三成的莊稼", Deed.Reap(-30), Deed.Mood(-5)) },
             },
             new Tale
             {
@@ -264,8 +264,8 @@ namespace Zhanguo.Core.Campaign
                 Story = (w, r) => $"大雨連下了十天，河水在{River(w, r).Name}附近決口。" + (Serve(w, r, "白圭") ? "白圭會治水，修堤只要花一半的錢。" : ""),
                 Options = new[]
                 {
-                    Or("徵工修堤", "河水決口，徵工修堤", Deed.Gold((w, r) => Serve(w, r, "白圭") ? -.2 : -.4), Deed.MoodAt(River, 5)),
-                    Or("把水往鄰國那邊放", "河水決口，把水放到鄰國去", Deed.Trust(-5), new Deed((w, r) => Beside(w, r) is string o ? $"{Lords.Name(o)}的態度 −20" : null, (w, r) => w.Nudge(Beside(w, r), r, -20), (w, r) => -40, (w, r) => Beside(w, r) == null ? "旁邊沒有鄰國" : null)),
+                    Or("徵工修堤", "河水決口，徵工修堤", Deed.Gold((w, r) => Serve(w, r, "白圭") ? -.15 : -.3), Deed.MoodAt(River, 5)),
+                    Or("把水往鄰國那邊放", "河水決口，把水放到鄰國去", Deed.Trust(-10), new Deed((w, r) => Beside(w, r) is string o ? $"{Lords.Name(o)}的態度 −30" : null, (w, r) => w.Nudge(Beside(w, r), r, -30), (w, r) => -90, (w, r) => Beside(w, r) == null ? "旁邊沒有鄰國" : null)),
                     Or("等水自己退", "河水決口，淹了田地和房子", Deed.MoodAt(River, -20), Deed.ShareAt(River, -10)),
                 },
             },
@@ -277,7 +277,7 @@ namespace Zhanguo.Core.Campaign
             new Tale
             {
                 Id = "bumper", Title = "豐年", Seasons = new[] { 2 }, Story = (w, r) => "今年風調雨順，穀子堆得滿地，穀價跌了一半。",
-                Options = new[] { Or("官府照平常的價錢買進", "豐年，官府買進穀子", Deed.Gold(-.2), Deed.Grain(.5)), Or("讓百姓自己多留一些", "豐年，百姓家裡有餘糧", Deed.Mood(8), Deed.Folk(2)) },
+                Options = new[] { Or("官府照平常的價錢買進", "豐年，官府買進穀子", Deed.Gold(-.2), Deed.Reap(50)), Or("讓百姓自己多留一些", "豐年，百姓家裡有餘糧", Deed.Mood(5), Deed.Folk(1)) },
             },
             new Tale
             {
@@ -327,8 +327,6 @@ namespace Zhanguo.Core.Campaign
             Host Led(World w, string r) => w.Aide(r, "龐涓") is Hero h && w.HostOf(h) is Host a && w.TownAt(a) == null ? a : null;
             return new Deed((w, r) => Led(w, r) is Host a ? a.Siege < 0 ? "龐涓退回自己的城" : $"龐涓撤圍，退回自己的城" : null, (w, r) => w.Flee(Led(w, r), null), (w, r) => Led(w, r).Siege < 0 ? -20 : -80);
         }
-        /// <summary>剛收進來的糧少掉這麼多，不夠扣就扣到沒有。</summary>
-        private static Deed Loss(double k) => new Deed((w, r) => $"糧 −{Math.Min(w.Of(r).Grain, w.Harvest(r, k))}", (w, r) => w.Of(r).Grain -= Math.Min(w.Of(r).Grain, w.Harvest(r, k)), (w, r) => Regent.Eats(w, r, -Math.Min(w.Of(r).Grain, w.Harvest(r, k))));
 
         /// <summary>打進 realm 地界的敵軍。</summary>
         private static Host[] Invaders(World w, string realm) => w.Hosts.Where(h => w.Hostile(h.Realm, realm) && w.Lord(h.Cell) == realm).ToArray();

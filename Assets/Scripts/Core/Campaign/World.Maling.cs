@@ -16,6 +16,8 @@ namespace Zhanguo.Core.Campaign
         public double Odds => M.Clamp(.5 + (Sage.Skill[Hero.Wit] - Bait.Skill[Hero.Wit]) / 100.0, .3, .9);
         /// <summary>齊國帶兵的人怎麼稱呼。</summary>
         public string Lead => Ambushers.General ?? "齊軍的裨將";
+        /// <summary>親自指揮的話，幾種打完的結果。</summary>
+        public string Stakes => $"打贏而且龐涓戰死：他的軍隊 −{World.Routed}%，和伏擊成功一樣。讓他逃了：−{World.Beaten}%。打輸：{Lead}的軍隊 −{World.Missed}%，主將戰死就真的戰死";
     }
 
     /// <summary>馬陵之戰：減灶誘敵湊不湊得成、打完怎麼樣。可以交給田忌、孫臏，也可以親自打現成的那一關。</summary>

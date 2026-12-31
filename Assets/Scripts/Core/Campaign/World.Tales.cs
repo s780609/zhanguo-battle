@@ -11,10 +11,13 @@ namespace Zhanguo.Core.Campaign
         public const int Lull = 3;
         /// <summary>每季有多少機會抽一種天災人事。抽到的還要合季節和情況，平均下來一季大約一成。</summary>
         private const double Hazard = .3;
+        /// <summary>機會一閃就過的史事，條件成立的時候每季有多少機會發生。</summary>
+        private const double Chance = .5;
 
         /// <summary>等玩家決定的那一件（Tale.Id），沒有是 null。</summary>
         public string Affair;
-        public Tale Matter => Affair == null ? null : Tales.Of(Affair);
+        /// <summary>等玩家決定的那一件。沒有，或局勢變了已經不成立（人走了、敵軍退了、城丟了），是 null。</summary>
+        public Tale Matter => Affair != null && Tales.Of(Affair) is Tale t && (t.Stays || t.When == null || t.When(this, Player)) ? t : null;
         /// <summary>發生過的史事，和是哪一季。</summary>
         public readonly Dictionary<string, int> Told = new Dictionary<string, int>();
         /// <summary>因為史事比名冊早來的人。時候到了不會再來一個。</summary>
@@ -36,12 +39,13 @@ namespace Zhanguo.Core.Campaign
             foreach (Realm r in Realms)
             {
                 if (r.Minor || r.Dead || Season - r.Told < Lull) continue;
-                Tale t = Tales.All.FirstOrDefault(x => x.Realm == r.Id && Ripe(x, r.Id) && Luck.Next() * Slack(x) < 1) ?? Mishap(r.Id);
+                Tale t = Tales.All.FirstOrDefault(x => x.Realm == r.Id && Ripe(x, r.Id) && Luck.Next() < (x.Fleeting ? Chance : 1.0 / Math.Max(1, Slack(x)))) ?? Mishap(r.Id);
                 if (t == null) continue;
                 r.Told = Season;
                 if (t.Realm != null) Told[t.Id] = Season;
                 if (r.Id == Player) Affair = t.Id; else Resolve(t, r.Id, Regent.Choose(this, r.Id, t));
             }
+            Moot();      // 同一季別國的決定，可能讓玩家這一件不成立了
         }
 
         /// <summary>這件事現在說得通。</summary>
@@ -60,6 +64,15 @@ namespace Zhanguo.Core.Campaign
 
         /* ---- 回答 ---- */
 
+        /// <summary>等玩家回答的事已經不成立了：拿掉，回傳它的標題。沒有這種事是 null。</summary>
+        public string Moot()
+        {
+            if (Affair == null || Matter != null) return null;
+            string title = Tales.Of(Affair).Title;
+            Affair = null;
+            return title;
+        }
+
         /// <summary>玩家現在為什麼不能這樣選，null 是可以。</summary>
         public string Bar(Option o) => Bar(o, Player);
         internal string Bar(Option o, string realm) => o.Deeds.Select(d => d.Bar(this, realm)).FirstOrDefault(s => s != null);
@@ -77,10 +90,14 @@ namespace Zhanguo.Core.Campaign
             return null;
         }
 
+        /// <summary>哪一國遇到哪件事、選了第幾個，量平衡的工具在聽。</summary>
+        internal Action<Tale, string, int> Answered { get; set; }
+
         /// <summary>照這個選項做。史書上有的寫進大事年表，天災人事只告訴自己的玩家。</summary>
         private void Resolve(Tale t, string realm, int option)
         {
             if (option < 0) return;
+            Answered?.Invoke(t, realm, option);
             Option o = t.Options[option];
             if (t.Realm != null) Mark(o.News); else if (realm == Player) Tell(o.News);
             foreach (Deed d in o.Deeds) d.Do(this, realm);
