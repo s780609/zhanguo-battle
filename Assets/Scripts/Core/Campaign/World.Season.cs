@@ -6,7 +6,7 @@ namespace Zhanguo.Core.Campaign
 {
     public enum Ending { None, Hegemon, Unified, Fallen, TimeUp }
 
-    /// <summary>一季的結算：圍城減糧 → 收入與維護 → 補員 → 建設與招募完工、春天長人口 → 換季。</summary>
+    /// <summary>一季的結算：圍城減糧 → 收入與維護 → 補員 → 建設與招募完工、春天長人口 → 民心與叛變 → 換季。</summary>
     public sealed partial class World
     {
         public void EndSeason()
@@ -15,6 +15,7 @@ namespace Zhanguo.Core.Campaign
             foreach (Realm r in Realms) if (!r.Dead) Pay(r);
             foreach (Realm r in Realms) if (!r.Dead && !r.Broke && !r.Hungry) Refill(r);
             foreach (Town t in Towns) { Finish(t); Grow(t); }
+            Stir();
             Season++;
             foreach (Host h in Hosts.ToArray()) Rest(h);
             Reign();

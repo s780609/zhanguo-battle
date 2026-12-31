@@ -106,6 +106,9 @@ namespace Zhanguo.Core.Campaign
             ["ba"] = new[] { "江州" },
         };
 
+        /// <summary>每座城開局是哪一國的，用城的 Id 查。</summary>
+        public static readonly string[] Natives = Places.Where(p => p.Town).Select(p => Start350.First(s => s.Value.Contains(p.Name)).Key).ToArray();
+
         /// <summary>
         /// 資源地，一座城最多一處，鍵是城的 Id。鐵和鹽照《漢書．地理志》裡設鐵官、鹽官的縣，木、馬、糧照同一篇講各地物產的話；
         /// 是用漢代的記載推定，不是戰國當時的紀錄。位置是示意，都在城外 32 到 50 公里：近到守得住，又遠到圍城和騷擾分得開。

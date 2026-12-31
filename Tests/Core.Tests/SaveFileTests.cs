@@ -21,7 +21,7 @@ namespace Zhanguo.Tests
             w.Besiege(q.Id, Atlas.Of("宜陽").Id);
             w.March(First(w, "wei").Id, World.CellOf(Atlas.Of("鄴").Id));
             First(w, "chu").General = null;
-            w.Luck.Next();
+            w.Luck.Next(); w.SetTax("qin", 2); w.SetTax("chu", 0); At(w, "陳").Mood = 41; Of(w, "yan").Hungry = true; Of(w, "yan").Grain = 7;
             Assert.That(w.Storm(q.Id), Is.Null);
             return w;
         }
@@ -100,20 +100,27 @@ namespace Zhanguo.Tests
             Assert.That((At(w, "大梁").Farm, At(w, "大梁").Camp, At(w, "安邑").Farm, At(w, "安邑").Wall), Is.EqualTo((2, 2, 2, 3)));
             Town busy = w.Towns.First(t => t.Building != 0);
             Assert.That(busy.Paid, Is.EqualTo(World.CostOf(busy.Building, busy.Level[busy.Building]).Gold));
-            foreach (Town t in w.Towns) Assert.That(w.Filled(t), Is.LessThanOrEqualTo(World.Slots(t)), t.Name);
+            foreach (Town t in w.Towns)
+            {
+                Assert.That(w.Filled(t), Is.LessThanOrEqualTo(World.Slots(t)), t.Name);
+                Assert.That(t.People, Is.InRange(1920, World.MostPeople(t)), t.Name); Assert.That(t.Mood, Is.InRange(35, 60), t.Name + "：一讀進來不能馬上叛變");
+            }
+            Assert.That(w.Realms.Last().Id, Is.EqualTo(Lords.Rebels)); Assert.That(w.Realms.Where(r => !r.Minor).Select(r => (r.Grain, r.Tax)), Is.All.EqualTo((500, 1)));
             string text = SaveFile.Write(w);
             Assert.That(text, Does.StartWith("ZHANGUO 2\n"));
             Assert.That(SaveFile.Write(SaveFile.Read(text, out _)), Is.EqualTo(text));
             w.Player = "";
-            for (int until = w.Season + 8; w.Season < until && w.End == Ending.None;) Regent.Step(w);
+            for (int until = w.Season + 40; w.Season < until && w.End == Ending.None;) Regent.Step(w);
         }
 
         [Test]
         public void Broken_files_are_refused_with_a_reason()
         {
             string good = SaveFile.Write(Busy());
+            string Swap(string from, string to) { string t = System.Text.RegularExpressions.Regex.Replace(good, from, to, System.Text.RegularExpressions.RegexOptions.Multiline); Assert.That(t, Is.Not.EqualTo(good), from); return t; }
             var bad = new List<string> { null, "", "隨便寫的東西", good.Replace("ZHANGUO 2", "ZHANGUO 99"), good.Replace(" ji ", " xx "), good.Replace("realm qin", "realm qqq"), good.Replace("\nluck ", "\nluck x"),
-                good.Replace("\nqueue ", "\nqueue 3 3 3 3 3 "), good.Replace("\nqueue ", "\nqueue 12 "), good.Replace("\nworks 0", "\nworks 4"), good.Replace("\nworks 0", "\nworks") };
+                good.Replace("\nqueue ", "\nqueue 3 3 3 3 3 "), good.Replace("\nqueue ", "\nqueue 12 "), good.Replace("\nworks 0", "\nworks 4"), good.Replace("\nworks 0", "\nworks"),
+                Swap(@"^town 0 qin \d+", "town 0 qin -5"), Swap(@"^(town 0 qin \d+) \d+", "$1 101"), Swap("^realm rebel 0 0 1 1 1", "realm rebel 0 0 1 1 0"), Swap("^realm rebel", "realm qin"), Swap("^(realm qin [0-9]+ [0-9]+) 2", "$1 3") };
             for (int i = 1; i < 20; i++) bad.Add(good.Substring(0, good.Length * i / 20));
             var r = new Random(4);
             foreach (string text in bad)

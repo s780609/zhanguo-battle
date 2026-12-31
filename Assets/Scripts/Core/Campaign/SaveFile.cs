@@ -72,12 +72,12 @@ namespace Zhanguo.Core.Campaign
                 int I(int i, int low = int.MinValue, int high = int.MaxValue) { int v = int.Parse(f[i], CultureInfo.InvariantCulture); Must(v >= low && v <= high); return v; }
                 bool Yes(int i) => I(i, 0, 1) == 1;
                 int Ground(int i) { int c = I(i, 0, map.Lands.Length - 1); Must(!double.IsInfinity(map.Cost(c))); return c; }
-                string Lord(int i) { Must(Atlas.Start350.ContainsKey(f[i])); return f[i]; }
+                string Lord(int i) { Must(Atlas.Start350.ContainsKey(f[i]) || f[i] == Lords.Rebels); return f[i]; }
                 Troop Soldiers() { Must(Units.Cost.ContainsKey(f[2])); return new Troop { Id = I(1, 0), Type = f[2], N = I(3, 0, Army.UnitSize(f[2])) }; }
                 switch (f[0])
                 {
                     case "game":
-                        w.Season = I(1, 0, 100000); w.NextId = I(2, 1); w.Turn = I(3, 0, Atlas.Start350.Count + 1);      // 多一是輪完最後一國、還沒換季
+                        w.Season = I(1, 0, 100000); w.NextId = I(2, 1); w.Turn = I(3, 0, Atlas.Start350.Count + 2);      // 各國加叛民；再多一是輪完最後一國、還沒換季
                         w.Streak = I(4, 0); w.Player = f[5] == "-" ? "" : Lord(5); w.Onward = Yes(6); w.Skill = (Skill)I(7, 0, 2); w.Stage = I(8, 0);
                         break;
                     case "offer": w.Offers.Add(Lord(1)); break;
@@ -122,8 +122,13 @@ namespace Zhanguo.Core.Campaign
                     default: throw new FormatException();
                 }
             }
+            if (version == 1)
+            {
+                w.Realms.Add(new Realm { Id = Lords.Rebels, Minor = true, Dead = true });
+                foreach (Town t in w.Towns) t.Mood = (int)M.Clamp(w.Goal(t), 35, 60);      // 舊檔沒有民心，不要一讀進來就叛變
+            }
             // 每一塊都要在，而且互相對得起來
-            Must(w.Luck != null && w.Realms.Count == Atlas.Start350.Count && w.Realms.Select(r => r.Id).Distinct().Count() == w.Realms.Count && w.Towns.Count == Atlas.Places.Count(p => p.Town));
+            Must(w.Luck != null && w.Realms.Count == Atlas.Start350.Count + 1 && w.Realms.Select(r => r.Id).Distinct().Count() == w.Realms.Count && w.Towns.Count == Atlas.Places.Count(p => p.Town));
             foreach (Town t in w.Towns) foreach (Work k in Works.All) Must(World.Planned(t, k.Kind) <= k.Most);
             foreach (Realm r in w.Realms) Must(r.Dead != w.Towns.Any(t => t.Realm == r.Id) && r.Minor == Lords.IsMinor(r.Id));
             Must(w.Hosts.Select(h => h.Id).Distinct().Count() == w.Hosts.Count && w.Hosts.All(h => h.Troops.Count <= Army.MaxUnits && !w.Of(h.Realm).Dead && (h.Siege < 0 || w.Towns[h.Siege].Realm != h.Realm)));

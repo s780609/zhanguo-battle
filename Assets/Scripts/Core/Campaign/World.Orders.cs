@@ -359,11 +359,10 @@ namespace Zhanguo.Core.Campaign
             Host[] inside = Inside(t).ToArray();
             foreach (Host h in Hosts) if (h.Siege == t.Place) { h.Siege = -1; h.Route.Clear(); }
             if (Between(old, realm) is Pact p) p.Since = Season;
-            t.Realm = realm; t.Taken = Season; t.Building = 0; t.Queue.Clear(); t.Hired = 0; t.Coming.Clear();
             for (int k = 0; k < Kinds; k++) t.Level[k] = Math.Max(0, t.Level[k] - 1);
-            t.Stores = MostStores(t); t.People -= t.People / 10;
-            t.Watch.Clear();
-            for (int k = WatchSize(t); k > 0; k--) { Troop x = Fresh(k % 2 == 0 ? "ji" : "nu"); x.N /= 5; t.Watch.Add(x); }
+            Pass(t, realm);
+            foreach (Troop x in t.Watch) x.N /= 5;
+            t.People -= t.People / 10; t.Mood = Native(t) ? 50 : 30;
             if (by != null) by.Cell = CellOf(t.Place);
             Tell($"{Lords.Name(realm)}攻下{Lords.Name(old)}的{t.Name}");
             if (!TownsOf(old).Any())

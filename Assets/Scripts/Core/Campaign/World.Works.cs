@@ -25,8 +25,18 @@ namespace Zhanguo.Core.Campaign
         public static Yield SiteOf(Town t) => Atlas.Sites.TryGetValue(t.Place, out var s) ? s.Kind : Yield.None;
         /// <summary>這種資源地開發到幾級；不是這一種就是 0。</summary>
         private static int Worked(Town t, Yield kind) => SiteOf(t) == kind ? t.Level[Site] : 0;
+        /// <summary>資源地停產了沒有：城被圍，或有敵軍站在旁邊。</summary>
+        public bool Halted(Town t)
+        {
+            if (Besieged(t)) return true;
+            if (!Atlas.Sites.TryGetValue(t.Place, out var s)) return false;
+            int at = T.At(s.X, s.Z);
+            return Hosts.Any(h => Apart(h.Cell, at) <= Marching.Zone && Hostile(h.Realm, t.Realm) && Close(at, h.Cell));
+        }
+        /// <summary>這種資源地現在算幾級，停產就是 0。</summary>
+        private int Running(Town t, Yield kind) => Worked(t, kind) is int n && n > 0 && !Halted(t) ? n : 0;
         /// <summary>林場讓全國的建設便宜百分之幾。</summary>
-        public int Timber(string realm) => Math.Min(20, 5 * TownsOf(realm).Sum(t => Worked(t, Yield.Wood)));
+        public int Timber(string realm) => Math.Min(20, 5 * TownsOf(realm).Sum(t => Running(t, Yield.Wood)));
 
         /// <summary>圍城撐得住幾季。</summary>
         public int MostStores(Town t) => Food[t.Wall] + t.Level[Granary];

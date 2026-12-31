@@ -27,7 +27,7 @@ namespace Zhanguo.Tests
         public void Every_realm_opens_with_an_army_a_camp_and_a_garrison()
         {
             World w = Open();
-            Assert.That(w.Realms.Count, Is.EqualTo(16));
+            Assert.That(w.Realms.Count(r => !r.Dead), Is.EqualTo(16));
             foreach (string id in States.Order)
             {
                 Town capital = At(w, Atlas.Start350[id][0]);
@@ -39,7 +39,7 @@ namespace Zhanguo.Tests
             Assert.That(At(w, "雍").Watch.Count, Is.EqualTo(2));
             Assert.That(At(w, "睢陽").Watch.Count, Is.EqualTo(4), "小國都城也有四隊守軍");
             Assert.That(At(w, "南鄭").Watch.Count, Is.EqualTo(2));
-            foreach (Realm r in w.Realms.Where(r => r.Minor)) Assert.That(First(w, r.Id).Troops.Sum(t => Army.CostOf(t.Type)), Is.InRange(500, 700), r.Id);
+            foreach (Realm r in w.Realms.Where(r => r.Minor && !r.Dead)) Assert.That(First(w, r.Id).Troops.Sum(t => Army.CostOf(t.Type)), Is.InRange(500, 700), r.Id);
             int[] ids = w.Hosts.SelectMany(h => h.Troops).Concat(w.Towns.SelectMany(t => t.Watch)).Select(t => t.Id).ToArray();
             Assert.That(ids.Distinct().Count(), Is.EqualTo(ids.Length));
         }

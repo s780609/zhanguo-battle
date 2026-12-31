@@ -1,0 +1,98 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Zhanguo.Core.Campaign
+{
+    /// <summary>民心：往目標慢慢走；太低就鬧盜賊，低到底又沒有軍隊看著就叛變。</summary>
+    public sealed partial class World
+    {
+        /// <summary>民心低於這個數就叛變。</summary>
+        public const int Revolt = 10;
+        /// <summary>攻下來的城，要這麼多季才不再記恨。</summary>
+        private const int Grudge = 15;
+
+        /// <summary>開局就是這一國的城。</summary>
+        public static bool Native(Town t) => Atlas.Natives[t.Place] == t.Realm;
+
+        /// <summary>民心會走向多少。</summary>
+        public int Goal(Town t) => (int)M.Clamp(Causes(t).Sum(c => c.Points), 0, 100);
+
+        /// <summary>民心的目標一項一項怎麼來的。</summary>
+        public List<(string Why, int Points)> Causes(Town t)
+        {
+            var list = new List<(string, int)>();
+            void Add(string why, int points) { if (points != 0) list.Add((why, points)); }
+            Realm r = Of(t.Realm);
+            Add("百姓本來的", 60);
+            if (r.Minor) return list;
+            Add("都城", Capital(t) && Native(t) ? 5 : 0);
+            Add(Taxes[r.Tax], r.Tax == 0 ? 12 : r.Tax == 2 ? -18 : 0);
+            Add("官署", 6 * t.Level[Office]);
+            Add("駐軍", Inside(t).Any() ? 10 : 0);
+            int since = Season - t.Taken;
+            if (!Native(t) && since < Grudge)
+            {
+                Add("剛歸附", since * 2 - 30);
+                Add("連年用兵", -10 * TownsOf(t.Realm).Count(o => o != t && !Native(o) && Season - o.Taken < 8));
+            }
+            Add("人口太多", -(int)M.Clamp((t.People / (double)MostPeople(t) - 1) * 100 + .5, 0, 20));
+            Add("被圍", Besieged(t) ? -10 : 0);
+            Add("欠餉", r.Broke ? -10 : 0);
+            Add("缺糧", r.Hungry ? -20 : 0);
+            return list;
+        }
+
+        /// <summary>每季往目標走四分之一，至少 1、最多 6；全部走完再看哪座城叛變。</summary>
+        private void Stir()
+        {
+            int[] goals = Towns.Select(Goal).ToArray();
+            foreach (Town t in Towns)
+            {
+                int d = goals[t.Place] - t.Mood, was = t.Mood;
+                if (d == 0 || Of(t.Realm).Minor) continue;
+                t.Mood += Math.Sign(d) * Math.Max(1, Math.Min(6, Math.Abs(d) / 4));
+                if (t.Realm == Player && was >= Unrest && t.Mood < Unrest) Tell($"{t.Name}鬧盜賊");
+            }
+            foreach (Town t in Towns)
+                if (t.Mood < Revolt && !Of(t.Realm).Minor && !(Capital(t) && Native(t)) && !Besieged(t) && !Inside(t).Any() && TownsOf(t.Realm).Skip(1).Any()) Rise(t);
+        }
+
+        /// <summary>
+        /// 叛變：別國的故土回到原來的主人，那一國亡了就復國；自己的城就變成「叛民」。
+        /// 起事的人有一支小軍隊和滿編的守軍。原主還在的話，要不要為這座城開戰由雙方自己決定。
+        /// </summary>
+        private void Rise(Town t)
+        {
+            string old = t.Realm, to = Native(t) ? Lords.Rebels : Atlas.Natives[t.Place];
+            Realm r = Of(to);
+            bool back = r.Dead;
+            if (back)
+            {
+                r.Dead = r.Broke = r.Hungry = false; r.Gold = 300; r.Grain = r.Minor ? 0 : 300; r.Tax = 1;
+                Pact p = Between(old, to);
+                if (p == null) Pacts.Add(p = new Pact { A = to, B = old });
+                p.War = p.Since = Season + 1;
+            }
+            Pass(t, to);
+            t.Mood = 60;
+            foreach (Troop x in t.Watch) x.N = x.Full;
+            if (HostsOf(to).Count() < MostHosts(to))
+            {
+                var h = new Host { Id = NextId++, Realm = to, Cell = CellOf(t.Place), Guard = GuardLeast };
+                foreach (string type in new[] { "ji", "ji", "nu" }) { h.Troops.Add(Fresh(type)); t.People = Math.Max(Stay, t.People - Army.UnitSize(type)); }
+                Hosts.Add(h);
+            }
+            Tell($"{Lords.Name(old)}的{t.Name}叛變，" + (to == Lords.Rebels ? "百姓自立" : back ? $"{Lords.Name(to)}復國" : $"重新歸{Lords.Name(to)}"));
+        }
+
+        /// <summary>城換主人時一定要做的：停工、新兵散掉、換守軍。</summary>
+        private void Pass(Town t, string realm)
+        {
+            t.Realm = realm; t.Taken = Season; t.Building = 0; t.Queue.Clear(); t.Hired = 0; t.Coming.Clear();
+            t.Stores = MostStores(t);
+            t.Watch.Clear();
+            for (int k = WatchSize(t); k > 0; k--) t.Watch.Add(Fresh(k % 2 == 0 ? "ji" : "nu"));
+        }
+    }
+}

@@ -75,9 +75,11 @@ namespace Zhanguo.Core.Campaign
     /// <summary>各國的名字與開局主將。</summary>
     public static class Lords
     {
+        /// <summary>造反自立的城都算這一國。平時一座城也沒有，算亡國；排在各國的最後。</summary>
+        public const string Rebels = "rebel";
         private static readonly Dictionary<string, string> Minor = new Dictionary<string, string>
         {
-            ["zhou"] = "周", ["song"] = "宋", ["wey"] = "衛", ["lu"] = "魯", ["zhongshan"] = "中山", ["yue"] = "越", ["yiqu"] = "義渠", ["shu"] = "蜀", ["ba"] = "巴",
+            ["zhou"] = "周", ["song"] = "宋", ["wey"] = "衛", ["lu"] = "魯", ["zhongshan"] = "中山", ["yue"] = "越", ["yiqu"] = "義渠", ["shu"] = "蜀", ["ba"] = "巴", [Rebels] = "叛民",
         };
         /// <summary>前 350 年前後的主將。趙、燕查不到這一年的將領，人物是虛構的。</summary>
         public static readonly Dictionary<string, string> Generals = new Dictionary<string, string>
@@ -159,6 +161,7 @@ namespace Zhanguo.Core.Campaign
                 foreach (string type in types) h.Troops.Add(w.Fresh(type));
                 w.Hosts.Add(h);
             }
+            w.Realms.Add(new Realm { Id = Lords.Rebels, Minor = true, Dead = true });
             foreach ((string realm, string town, string types) in Borders)
             {
                 var h = new Host { Id = w.NextId++, Realm = realm, Cell = CellOf(Atlas.Of(town).Id) };

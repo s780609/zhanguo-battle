@@ -60,7 +60,7 @@ namespace Zhanguo.Core.Campaign
                 Add(land * (Rate[r.Tax] - 1), Taxes[r.Tax]);
                 Add(t.Level[Market] * (t.People / 120.0 + (t.Level[Market] > 0 ? Routes(t) * 5 : 0)), "市");
                 Yield site = SiteOf(t);
-                Add(Worked(t, site) * (site == Yield.Salt ? 30 : site == Yield.Iron ? 15 : site == Yield.Horse || site == Yield.Wood ? 10 : 0), site == Yield.None ? null : Works.Sites[site].Name);
+                Add(Running(t, site) * (site == Yield.Salt ? 30 : site == Yield.Iron ? 15 : site == Yield.Horse || site == Yield.Wood ? 10 : 0), site == Yield.None ? null : Works.Sites[site].Name);
                 Add(sum * (t.Mood - 60) / 200, "民心");
             }
             if (Season - t.Taken < 4) Add(-sum / 2, "剛攻下");
@@ -79,7 +79,7 @@ namespace Zhanguo.Core.Campaign
             {
                 if (t.Realm != realm) continue;
                 smith = Math.Max(smith, t.Level[Smith]); stable = Math.Max(stable, t.Level[Stable]);
-                pasture |= Worked(t, Yield.Horse) > 0;
+                pasture = pasture || Running(t, Yield.Horse) > 0;
             }
             return (smith * 5, smith * 5 + (pasture ? stable * 10 : 0));
         }
@@ -107,7 +107,7 @@ namespace Zhanguo.Core.Campaign
         public int CropOf(Town t)
         {
             if (Of(t.Realm).Minor || Besieged(t)) return 0;
-            double grain = t.People / 25.0 * (1 + .25 * t.Farm) + 60 * Worked(t, Yield.Grain);
+            double grain = t.People / 25.0 * (1 + .25 * t.Farm) + 60 * Running(t, Yield.Grain);
             return (int)(grain * (Season - t.Taken < 4 ? .5 : 1) * (Bandits(t) ? .6 : 1) + 1e-9);
         }
         /// <summary>軍隊一季吃多少糧，照現有人數算。</summary>

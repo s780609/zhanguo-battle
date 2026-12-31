@@ -210,6 +210,32 @@ namespace Zhanguo.Tests
         }
 
         [Test]
+        public void Enemies_standing_by_a_site_or_a_siege_stop_it()
+        {
+            World w = Open(); Terrain t = Terrain.Shared;
+            Town y = At(w, "安邑"), d = At(w, "狄道"), g = At(w, "鄴");
+            y.Level[World.Site] = 2; d.Level[World.Site] = 1; g.Level[World.Site] = 1; At(w, "雍").Level[World.Stable] = 1;
+            int Salt() => w.Earn(y).Where(e => e.What == "鹽場").Sum(e => e.Gold);
+            Host q = First(w, "qin"), z = First(w, "zhao");
+            int at = t.At(Atlas.Sites[y.Place].X, Atlas.Sites[y.Place].Z);
+            Assert.That(Salt(), Is.EqualTo(60)); Assert.That(w.Halted(y), Is.False);
+            q.Cell = at;
+            Assert.That(w.Halted(y), Is.False, "沒在打仗，路過不算");
+            w.Declare("qin", "wei"); w.EndSeason();
+            Assert.That(w.Halted(y)); Assert.That(Salt(), Is.Zero);
+            q.Cell = World.ZoneOf(at).OrderByDescending(c => World.Apart(c, at)).First(); Assert.That(w.Halted(y), "旁邊 25 公里都算");
+            q.Cell = World.CellOf(Atlas.Of("咸陽").Id); Assert.That(w.Halted(y), Is.False); Assert.That(Salt(), Is.EqualTo(60));
+            q.Siege = y.Place; Assert.That(w.Halted(y), "城被圍"); q.Siege = -1;
+
+            int crop = w.CropOf(g); q.Cell = t.At(Atlas.Sites[g.Place].X, Atlas.Sites[g.Place].Z);
+            Assert.That(w.CropOf(g), Is.EqualTo(crop - 60));
+            Assert.That(w.HireCost("qin", "qi"), Is.EqualTo(144));
+            w.Declare("zhao", "qin"); w.EndSeason(); z.Cell = t.At(Atlas.Sites[d.Place].X, Atlas.Sites[d.Place].Z);
+            Assert.That(w.HireCost("qin", "qi"), Is.EqualTo(160), "馬場停產，馬廄就沒有用");
+            Assert.That(w.Bars(At(w, "商"), World.Stable), Is.Null, "只是一時停產，還是可以蓋");
+        }
+
+        [Test]
         public void Every_site_lies_in_its_towns_land_a_ride_away_from_the_walls()
         {
             Terrain t = Terrain.Shared;
