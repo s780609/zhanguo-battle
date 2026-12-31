@@ -70,6 +70,8 @@ namespace Zhanguo.Game
             string speed = "";
             foreach ((string a, string b, string map) in new[] { ("wei", "qin", "plain"), ("chu", "qin", "plain"), ("chu", "zhao", "river"), ("wei", "qin", "plain") })
             {
+                // 要比對淡出的那一次，得等上一次先淡完，不然拍不到換場前的畫面；其他幾次照玩家連點的樣子接著換
+                if (map == "river") while (game.Hud.Dissolving) yield return null;
                 var clock = System.Diagnostics.Stopwatch.StartNew();
                 game.Load(Army.Field(a, b, map, 1500, null));
                 double click = clock.Elapsed.TotalMilliseconds;
