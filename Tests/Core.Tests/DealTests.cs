@@ -104,11 +104,11 @@ namespace Zhanguo.Tests
         public void Friendship_opens_doors_but_never_pays_for_itself()
         {
             World w = Open();
-            foreach (int mind in new[] { -100, -50, 0, 50, 100 })
+            foreach (int mind in new[] { -100, -50, 0, 25, 50, 100 })
             {
                 w.Between("wei", "qin")?.Mind.Initialize(); w.Nudge("wei", "qin", -200); w.Nudge("wei", "qin", 100 + mind); Assert.That(w.Regard("wei", "qin"), Is.EqualTo(mind));
                 foreach (Good g in new[] { Good.Trade, Good.Pass, Good.Ally }) Assert.That(Side(w, D("qin", "wei", L(T(g)))), Is.LessThanOrEqualTo(0), $"{g} {mind}：不會倒貼錢");
-                Assert.That(Side(w, D("qin", "wei", L(T(Good.Trade)))) == 0, Is.EqualTo(mind >= -50), "互市很容易談");
+                Assert.That(Side(w, D("qin", "wei", L(T(Good.Trade)))) == 0, Is.EqualTo(mind >= 25), "互市有點交情就談得成");
                 Assert.That(Side(w, D("qin", "wei", L(T(Good.Ally)))) == 0, Is.EqualTo(mind >= 50), "同盟要交情好");
             }
         }

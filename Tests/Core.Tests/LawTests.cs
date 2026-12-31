@@ -79,6 +79,8 @@ namespace Zhanguo.Tests
             Assert.That(Both(Laws.Plough, w => w.PriceOf(At(w, "雍"), World.Farm).Gold), Is.EqualTo((200.0, 150.0))); Assert.That(Both(Laws.Plough, w => w.PriceOf(At(w, "雍"), World.Wall).Gold), Is.EqualTo((150.0, 150.0)));
             double Market(World w) { Town t = At(w, "雍"); int was = w.IncomeOf(t); t.Level[World.Market] = 3; return w.IncomeOf(t) - was; }
             (off, on) = Both(Laws.Plough, Market); Assert.That(on, Is.EqualTo(off * .7).Within(2));
+            int Room(World w, int farm) { Town t = At(w, "雍"); t.Level[World.Farm] = farm; return w.MostPeople(t); }
+            Assert.That(Both(Laws.Plough, w => Room(w, 0)), Is.EqualTo((2400.0, 2400.0))); Assert.That(Both(Laws.Plough, w => Room(w, 2)), Is.EqualTo((3400.0, 3700.0)), "一級農田多住 650 戶，本來是 500");
         }
 
         /* ---- 兵 ---- */
@@ -108,6 +110,7 @@ namespace Zhanguo.Tests
             Assert.That((Trains(With()), Trains(With(Laws.Picked))), Is.EqualTo(("要二級兵營", (string)null)));
             Assert.That(Both(Laws.Picked, w => w.HireCost("qin", "ruishi")), Is.EqualTo((170.0, 127.0))); Assert.That(Both(Laws.Picked, w => w.HireCost("qin", "ji")) is var j && j.On == j.Off);
             double Pay(World w) => w.Upkeep("qin") - w.Salary("qin"); (double off, double on) = Both(Laws.Picked, Pay); Assert.That(on / off, Is.InRange(1.015, 1.07));
+            Assert.That(Both(Laws.Picked, w => w.MostHosts("qin")), Is.EqualTo((3.0, 4.0)), "多帶一支軍隊");
         }
 
         [Test]

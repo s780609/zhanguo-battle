@@ -22,7 +22,7 @@ namespace Zhanguo.Tests
             foreach (Town t in w.Towns)
             {
                 Assert.That(t.People, Is.EqualTo(World.Capital(t) ? 4000 : 1920), t.Name); Assert.That(t.Mood, Is.EqualTo(60));
-                Assert.That(t.People, Is.LessThan(World.MostPeople(t)));
+                Assert.That(t.People, Is.LessThan(w.MostPeople(t)));
             }
         }
 
@@ -137,7 +137,7 @@ namespace Zhanguo.Tests
         {
             World w = Open(); Town y = At(w, "雍"), x = At(w, "咸陽"), s = At(w, "商");
             y.Farm = 2; s.People = 2800;
-            Assert.That((World.MostPeople(y), World.MostPeople(x), World.MostPeople(s)), Is.EqualTo((3400, 5000, 2400)));
+            Assert.That((w.MostPeople(y), w.MostPeople(x), w.MostPeople(s)), Is.EqualTo((3400, 5000, 2400)));
             Assert.That(w.Season % 4, Is.Zero);
             w.EndSeason();
             Assert.That(x.People, Is.EqualTo(4000 + 240)); Assert.That(y.People, Is.EqualTo(1920 + (int)(1920 * .3 * (1 - 1920 / 3400.0))));

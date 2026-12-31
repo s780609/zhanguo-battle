@@ -77,7 +77,7 @@ namespace Zhanguo.Tests
         [Test]
         public void Even_at_war_what_pays_back_fast_is_built_before_more_men()
         {
-            World w = Open("yan"); w.Of("wei").Gold = 320;
+            World w = Bare("yan"); w.Of("wei").Gold = 320;
             w.Declare("wei", "han"); w.EndSeason(); w.Of("wei").Gold = 320;
             Turn(w, "wei");
             Assert.That(Begun(w, "wei"), Is.EqualTo("安邑資源地"));
@@ -172,7 +172,7 @@ namespace Zhanguo.Tests
                 World w = Quiet("qin", gold); w.Season = 1; w.Of("qin").Grain = 0;
                 w.Hosts.Add(new Host { Id = w.NextId++, Realm = "qin", Cell = Cell("雍") });
                 foreach (Host h in w.HostsOf("qin")) Fill(w, h, "ruishi");
-                foreach (Town t in w.TownsOf("qin")) { t.Mood = mood; if (mood < 40) t.People = World.MostPeople(t) * 5 / 4; }
+                foreach (Town t in w.TownsOf("qin")) { t.Mood = mood; if (mood < 40) t.People = w.MostPeople(t) * 5 / 4; }
                 Turn(w, "qin");
                 return w.Of("qin").Tax;
             }

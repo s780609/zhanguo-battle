@@ -119,7 +119,7 @@ namespace Zhanguo.Core.Campaign
         }
 
         /// <summary>沒有軍隊駐守就會一路掉到叛變的城。</summary>
-        private static bool Restless(World w, Town t) => !(World.Native(t) && World.Capital(t)) && w.Causes(t).Where(c => c.Why != "駐軍").Sum(c => c.Points) < World.Revolt;
+        private static bool Restless(World w, Town t) => !(World.Native(t) && World.Capital(t)) && w.Causes(t).Where(c => c.Why != "駐軍").Sum(c => c.Points) < World.Breaking(w.Of(t.Realm));
 
         /// <summary>每座城到別座城的路程（公里，路上的），不管地界是誰的；太遠的是無限大。用到哪座才算哪座，不要全部擠在同一刻。</summary>
         private static readonly Lazy<double[]>[] Roads = Atlas.Places.Where(p => p.Town).Select(p => new Lazy<double[]>(() =>
@@ -168,7 +168,7 @@ namespace Zhanguo.Core.Campaign
             Func<int, Entry> rule = w.RuleFor(h);
             if (!w.Towns.Any(t => w.Hostile(h.Realm, t.Realm))) return false;
             Dictionary<int, double> reach = Marching.Reach(T, h.Cell, Far * 1.5, rule);      // 已經在路上的，繞點路也走完
-            string giant = w.Giant(Big);
+            string giant = Threat(w);
             bool Fed(Town t, int cell)      // 走過去再圍到它斷糧，補給撐不撐得住；一到就打得下來的不用等
             {
                 int wait = Odds.Chance(me, w.SideOf(t), World.Rampart[t.Wall]) >= .85 ? 1 : w.MostStores(t);

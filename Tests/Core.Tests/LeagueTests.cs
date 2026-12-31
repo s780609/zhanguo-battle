@@ -37,6 +37,7 @@ namespace Zhanguo.Tests
         {
             World w = Open(); w.Judge(); Assert.That(w.Feared, Is.Null, "開局沒有誰獨大");
             w = Loom(); Assert.That((w.Feared, w.Lead().Who), Is.EqualTo(("qin", "qin"))); Assert.That(w.Lead().Times, Is.GreaterThan(1.4));
+            Assert.That((w.Regard("wei", "qin"), w.Regard("qin", "wei"), w.Regard("wei", "han")), Is.EqualTo((-20, 0, 0)), "消息一出，大家對他馬上起戒心"); w.Judge(); Assert.That(w.Regard("wei", "qin"), Is.EqualTo(-20), "只有一次");
             Assert.That(w.News.Any(n => n.Text.Contains("秦") && n.Text.Contains("獨大"))); Assert.That(w.Motives("wei", "qin"), Does.Contain(("獨大", -40))); Assert.That(w.Motives("wei", "han").Any(m => m.Why == "獨大"), Is.False);
             // 1.2 倍以上都還算，掉下去才不算；再回到 1.3 倍也不會又算
             int steps = 0; void Cut() { Host h = w.HostsOf("qin").First(x => x.Troops.Count > 0); h.Troops.RemoveAt(h.Troops.Count - 1); }
@@ -64,6 +65,15 @@ namespace Zhanguo.Tests
             // 只剩三個大國時，兩國就能合縱
             w = Afraid(); foreach (string r in new[] { "zhao", "qi", "yan", "chu" }) { foreach (Town t in w.TownsOf(r).ToArray()) t.Realm = "qin"; w.Hosts.RemoveAll(h => h.Realm == r); w.Of(r).Dead = true; }
             Assert.That(w.Rally("wei"), Is.Null); Assert.That(Members(w), Is.EqualTo("han wei"));
+        }
+
+        [Test]
+        public void Members_at_war_with_the_giant_fight_harder()
+        {
+            World w = Afraid(); double Drill(string realm) => w.SideOf(First(w, realm)).Drill;
+            Assert.That(w.Rally("wei"), Is.Null); Assert.That((Drill("wei"), Drill("qin")), Is.EqualTo((0.0, 0.0)), "還沒開戰"); w.Declare("wei", "qin");
+            Assert.That(Drill("wei"), Is.EqualTo(World.Fury).Within(1e-9)); Assert.That(w.SideOf(At(w, "大梁")).Drill, Is.EqualTo(World.Fury).Within(1e-9), "守城也算"); Assert.That((Drill("han"), Drill("qin")), Is.EqualTo((0.0, 0.0)), "還沒跟進的、獨大的那國都沒有");
+            w.Of("wei").Done |= 1 << Laws.Ranks; Assert.That(Drill("wei"), Is.EqualTo(World.Fury + .03).Within(1e-9)); w.Quit("wei"); Assert.That(Drill("wei"), Is.EqualTo(.03).Within(1e-9), "退出就沒有了");
         }
 
         [Test]
@@ -152,7 +162,7 @@ namespace Zhanguo.Tests
             Assert.That(w.Bars(D("qin", "wei", L(T(Good.Truce)))), Does.Contain("合縱"), "和對象停戰就要退出");
             Assert.That(w.Bars(D("qin", "wei", null, null, L(T(Good.Quit)))), Does.Contain("停戰"));
             Deal d = D("qin", "wei", L(T(Good.Truce)), null, L(T(Good.Quit))); Assert.That(w.Bars(d), Is.Null); Assert.That(Regent.Weigh(w, d, "wei").Any(x => x.What == "退出合縱" && x.Points < -400));
-            int need = -Regent.Balance(w, d, "wei"); Assert.That(need, Is.InRange(400, 8000)); d.Give.Add(T(Good.Gold, need - 1)); Assert.That(w.Propose(d), Is.Not.Null); d.Give[0].N = need; Assert.That(w.Propose(d), Is.Null);
+            int need = -Regent.Balance(w, d, "wei"); Assert.That(need, Is.InRange(6400, 14000), "秦有六萬金，光這一點就多要六千"); d.Give.Add(T(Good.Gold, need - 1)); Assert.That(w.Propose(d), Is.Not.Null); d.Give[0].N = need; Assert.That(w.Propose(d), Is.Null);
             Assert.That((w.InUnion("wei"), w.InUnion("han"), w.AtWar("wei", "qin"), w.AtWar("han", "qin"), w.Breaks("qin", "wei")), Is.EqualTo((false, true, false, true, "停戰（還有 8 季）")));
             // 還沒開戰的，退出也一樣停戰八季
             w = Afraid(); w.Rally("wei"); d = D("qin", "zhao", null, L(T(Good.Gold, 100)), L(T(Good.Quit))); Assert.That(w.Seal(d), Is.Null); Assert.That((w.InUnion("zhao"), w.Breaks("zhao", "qin")), Is.EqualTo((false, "停戰（還有 8 季）")));

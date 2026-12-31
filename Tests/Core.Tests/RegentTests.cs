@@ -17,7 +17,7 @@ namespace Zhanguo.Tests
         internal static void Run(World w, int most = 5000) { for (int i = 0; i < most; i++) if (!Regent.Step(w)) return; Assert.Fail("電腦的回合停不下來"); }
 
         /// <summary>只讓一國走一回合。</summary>
-        private static void Turn(World w, string realm)
+        internal static void Turn(World w, string realm)
         {
             w.Turn = w.Realms.FindIndex(r => r.Id == realm) + 1; w.Stage = 0;
             int turn = w.Turn;

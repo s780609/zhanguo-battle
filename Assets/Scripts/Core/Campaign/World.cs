@@ -71,6 +71,8 @@ namespace Zhanguo.Core.Campaign
         public int Trust = World.Fair;
         /// <summary>退出過合縱：到這一季才能再加入。</summary>
         public int Away;
+        /// <summary>電腦打算動手的那一國：先解除了約，等期限過了就打。沒有是 null。</summary>
+        public string Prey;
         /// <summary>推行過的法令，一條一個位元，用 Has 查。Law 是正在推行的（0 是沒有），LawDue 是哪一季生效。</summary>
         public int Done, Law, LawDue;
         public bool Has(int law) => (Done >> law & 1) == 1;
@@ -221,8 +223,8 @@ namespace Zhanguo.Core.Campaign
         public bool Besieged(Town t) => Hosts.Any(h => h.Siege == t.Place);
         /// <summary>這一格歸哪一國，荒野是 null。</summary>
         public string Lord(int cell) => T.Region[cell] < 0 ? null : Towns[T.Region[cell]].Realm;
-        /// <summary>最多幾支軍隊：兩支，過了第一座城每三座多一支。</summary>
-        public int MostHosts(string realm) => 2 + Math.Max(0, TownsOf(realm).Count() - 1) / 3;
+        /// <summary>最多幾支軍隊：兩支，過了第一座城每三座多一支；選練過材官的再多一支。</summary>
+        public int MostHosts(string realm) => 2 + Math.Max(0, TownsOf(realm).Count() - 1) / 3 + (Of(realm).Has(Laws.Picked) ? 1 : 0);
 
         public Pact Between(string a, string b) => Pacts.Find(p => p.A == a && p.B == b || p.A == b && p.B == a);
         public bool AtWar(string a, string b) => Between(a, b)?.War >= 0;

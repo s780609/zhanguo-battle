@@ -134,7 +134,7 @@ namespace Zhanguo.Core.Campaign
             }
             Calls.RemoveAll(c => !Stands(c));
             string giant = a == Player || b == Player ? null : Feared;
-            if (!hush) Tell($"{Lords.Name(a)}和{Lords.Name(b)}停戰" + (giant == null || giant == a || giant == b ? "" : $"，聯手對付{Lords.Name(giant)}"));
+            if (!hush) Tell($"{Lords.Name(a)}和{Lords.Name(b)}停戰" + (giant == null || giant == a || giant == b || Kin(a, giant) || Kin(b, giant) ? "" : $"，聯手對付{Lords.Name(giant)}"));
         }
 
         /* ---- 移動 ---- */
@@ -288,7 +288,7 @@ namespace Zhanguo.Core.Campaign
         }
 
         /// <summary>軍功爵讓一國的兵戰力多幾成。</summary>
-        private double DrillOf(string realm) => Of(realm)?.Has(Laws.Ranks) == true ? .03 : 0;
+        private double DrillOf(string realm) => (Of(realm)?.Has(Laws.Ranks) == true ? .03 : 0) + (InUnion(realm) && AtWar(realm, Union.Target) ? Fury : 0);
         public Side SideOf(Host h) => new Side { Realm = h.Realm, Hero = h.Hero, General = h.General, Host = h.Id, Guard = h.Guard, Fit = FitOf(h), Drill = DrillOf(h.Realm), Troops = h.Troops.ToList() };
 
         /// <summary>城這一方：駐軍在前，守軍在後，最多十隊。駐軍沒有主將就聽郡守的；沒有駐軍，由郡守或裨將帶一小隊親衛。</summary>

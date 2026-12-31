@@ -29,11 +29,12 @@ namespace Zhanguo.Core.Campaign
             int mind = w.Regard(side, other); bool both = w.Common(side, other);
             foreach (Term t in d.Both)
             {
-                if (t.Kind == Good.Trade) Vow("互市", Math.Min(w.Income(side), w.Income(other)) / 20 * 8 + mind * 4 - 40);
+                if (t.Kind == Good.Trade) Vow("互市", Math.Min(w.Income(side), w.Income(other)) / 20 * 2 + mind * 6 - 160);
                 if (t.Kind == Good.Pass) Vow("借道", mind * 5 - 100 + (both ? 100 : 0));
                 if (t.Kind == Good.Ally) Vow("同盟", mind * 8 - 280 + (both ? 150 : 0) + (w.Feared != null && w.Feared != side && w.Feared != other ? 200 : 0) - 80 * Wars(w, other).Count(x => !w.Of(x).Minor));
             }
-            foreach (Term t in d.Out(side)) if (t.Kind == Good.Vassal) { vows++; Add($"向{name}稱臣", Doomed(w, side, other) ? w.Income(side) * 2 : -w.Income(side) * 6 - 600); }
+            foreach (Term t in d.Out(side)) if (t.Kind == Good.Vassal) { vows++; Add($"向{name}稱臣", Doomed(w, side, other) ? 100 : -w.Income(side) * 6 - 600); }
+            if (vows > 0 && me.Prey == other) Add("另有打算", Never);
             if (vows > 0 && w.Of(other).Trust < World.Fair) { int doubt = (w.Of(other).Trust - World.Fair) * 6 * vows; dear += doubt; Add($"{name}的信用不好", doubt); }
             if (dear < 0 && w.EnvoyOf(other, side) is Hero envoy) Add($"{envoy.Name}來說情", Math.Min(-dear, envoy.Skill[Hero.Wit] * 2));
 
@@ -44,7 +45,7 @@ namespace Zhanguo.Core.Campaign
                     case Good.Gold: Add("收到金", t.N); break;
                     case Good.Grain: int fits = Math.Min(t.N, Math.Max(0, w.Barn(side) - me.Grain)); Add("收到糧", fits * .8 + (t.N - fits) * .4); break;      // 裝不下的只能賣掉
                     case Good.Town: Add($"得到{w.Towns[t.N].Name}", Prize(w, w.Towns[t.N], side) * .8); break;
-                    case Good.Vassal: Add($"{name}稱臣", w.Income(other) * World.Tithe / 100 * 10); break;
+                    case Good.Vassal: Add($"{name}稱臣", Lands(w, other, side) * .25); break;      // 貢金，加上旁邊少一個敵人
                     case Good.Hostage: Add("收到質子", 80); break;
                     case Good.War: Add($"{name}幫忙打{Lords.Name(t.Who)}", w.AtWar(side, t.Who) ? Might(w, other) * .3 : 0); break;
                     case Good.Quit: Add($"{name}退出合縱", 200 + Might(w, other) * .3); break;
@@ -57,10 +58,10 @@ namespace Zhanguo.Core.Campaign
             foreach (Term t in d.Out(side))
                 switch (t.Kind)
                 {
-                    case Good.Town: Add($"讓出{w.Towns[t.N].Name}", -Prize(w, w.Towns[t.N], side) * 1.6); break;
+                    case Good.Town: Add($"讓出{w.Towns[t.N].Name}", -Prize(w, w.Towns[t.N], side) * (Doomed(w, side, other) ? .8 : 1.6)); break;
                     case Good.Hostage: Add($"{t.Who}去當質子", -w.Who(t.Who).Skill.Sum()); break;
                     case Good.War: Add($"出兵打{Lords.Name(t.Who)}", Gets(w, side, t.Who) ? Math.Min(0, -Might(w, t.Who) / Math.Max(1, Might(w, side)) * w.Income(side) * 3 - w.Regard(side, t.Who) * 5) : Never); break;
-                    case Good.Quit: Add("退出合縱", -400 - w.Income(side) * 1.5 + mind * 5); break;
+                    case Good.Quit: Add("退出合縱", -400 - w.Income(side) * 1.5 + mind * 5 - w.Of(other).Gold / 10.0); break;      // 對方越有錢，開的價越高
                     case Good.Join:
                         string giant = w.Union?.Target ?? w.Feared;
                         if (giant == null) break;
@@ -79,17 +80,24 @@ namespace Zhanguo.Core.Campaign
             return (t.People / 16.0 * 20 + spent / 2) * (Atlas.Natives[t.Place] == realm ? 1.3 : 1);
         }
 
-        /// <summary>和 foe 停戰對 side 值多少：打不下去的越危險越值錢；還想打的，越有把握越不肯。</summary>
+        /// <summary>
+        /// 和 foe 停戰對 side 值多少。想停的看自己剩下的城：越打不過越危險，快亡國時最值錢；
+        /// 還想打的看對方剩下的城：越有把握越不肯，對方剩得越少，能再拿的也越少。圍著的城另外算。
+        /// </summary>
         private static double Truce(World w, string side, string foe)
         {
             if (w.Of(side).Minor) return 100;
-            double ratio = Front(w, side, foe) / Math.Max(1, Front(w, foe, side)), income = w.Income(side);
-            double Sieges(string of, string by) => w.TownsOf(of).Where(t => w.Hosts.Any(h => h.Siege == t.Place && h.Realm == by)).Sum(t => Prize(w, t, side)) / 2;
-            return WantsPeace(w, side, foe) ? 200 + Math.Max(0, 1 - ratio) * income * 6 + Sieges(side, foe) : -150 - M.Clamp(ratio - .4, 0, 2.5) * income * 3 - Sieges(foe, side);
+            double ratio = Front(w, side, foe) / Math.Max(1, Front(w, foe, side));
+            double Sieges(string of, string by) => w.TownsOf(of).Where(t => w.Hosts.Any(h => h.Siege == t.Place && h.Realm == by)).Sum(t => Prize(w, t, side));
+            if (WantsPeace(w, side, foe)) return 200 + Lands(w, side, side) * (Math.Max(0, 1 - ratio) * .5 + (Doomed(w, side, foe) ? .3 : 0)) + Sieges(side, foe) * .5;
+            return -150 - M.Clamp(ratio - .4, 0, 1.5) * Math.Min(w.Income(side) * 1.3, Lands(w, foe, side) * .12) - Sieges(foe, side) * .3;
         }
 
-        /// <summary>打不過了，稱臣總比亡國好。</summary>
-        private static bool Doomed(World w, string side, string foe) => w.AtWar(side, foe) && WantsPeace(w, side, foe) && Might(w, side) < Might(w, foe) * .35;
+        /// <summary>who 所有的城對 side 值多少。不看現在收得到多少稅：城被圍著，收入是 0。</summary>
+        private static double Lands(World w, string who, string side) => w.TownsOf(who).Sum(t => Prize(w, t, side));
+
+        /// <summary>打不過了，稱臣總比亡國好。只剩兩座城的，不必等到兵也沒了。</summary>
+        private static bool Doomed(World w, string side, string foe) => w.AtWar(side, foe) && WantsPeace(w, side, foe) && Might(w, side) < Might(w, foe) * (w.TownsOf(side).Count() <= 2 ? .65 : .35);
 
         /// <summary>me 的軍隊走不走得到 foe 的城，而且不會太遠。</summary>
         private static bool Gets(World w, string me, string foe)

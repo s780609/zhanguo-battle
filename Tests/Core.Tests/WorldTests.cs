@@ -74,7 +74,7 @@ namespace Zhanguo.Tests
         [Test]
         public void Troops_refill_by_a_fifth_at_home_and_pay_for_it()
         {
-            World w = Open();
+            World w = Bare();
             Host h = First(w, "qin");
             h.Troops = new List<Troop> { new Troop { Id = 9000, Type = "ji", N = 40 } };
             int before = Of(w, "qin").Gold;
@@ -87,7 +87,7 @@ namespace Zhanguo.Tests
         [Test]
         public void Troops_refill_by_a_tenth_on_own_land_and_not_at_all_abroad()
         {
-            World w = Open();
+            World w = Bare();
             Terrain t = Terrain.Shared;
             Host h = First(w, "qin");
             h.Troops = new List<Troop> { new Troop { Id = 9000, Type = "ji", N = 40 } };

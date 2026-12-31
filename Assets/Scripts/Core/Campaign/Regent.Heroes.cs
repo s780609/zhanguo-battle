@@ -32,10 +32,11 @@ namespace Zhanguo.Core.Campaign
         /// <summary>守這座城，一季多收幾金；民心快守不住的城，多一點民心就很值錢。</summary>
         private static double Governs(World w, int[] skill, Trait t, Town town)
         {
-            double income = town.People / 16.0, mood = Hero.Favor(skill[Hero.Rule]) + (t == Trait.Heart ? 8 : 0);
-            int goal = w.Goal(town) - (town.Keeper == null ? 0 : Hero.Favor(town.Keeper.Skill[Hero.Rule]) + (town.Keeper.Trait == Trait.Heart ? 8 : 0));      // 沒有郡守時
-            return income * Hero.Yields(skill[Hero.Rule]) + (t == Trait.Trade ? income * .1 : t == Trait.Till ? town.People / 500.0 : t == Trait.Build ? 3 : 0)
-                + mood * (goal < World.Revolt ? 2 : goal < World.Unrest ? 1 : .15);
+            Realm r = w.Of(town.Realm); int by = World.Weight(r);
+            double income = town.People / 16.0, mood = Hero.Favor(skill[Hero.Rule]) * by + (t == Trait.Heart ? 8 : 0);
+            int goal = w.Goal(town) - (town.Keeper == null ? 0 : Hero.Favor(town.Keeper.Skill[Hero.Rule]) * by + (town.Keeper.Trait == Trait.Heart ? 8 : 0));      // 沒有郡守時
+            return income * (Hero.Yields(skill[Hero.Rule]) * by + (r.Has(Laws.Counties) ? .06 : 0)) + (t == Trait.Trade ? income * .1 : t == Trait.Till ? town.People / 500.0 : t == Trait.Build ? 3 : 0)
+                + mood * (goal < World.Breaking(r) ? 2 : goal < World.Unrest ? 1 : .15);
         }
 
         /* ---- 朝會 ---- */
@@ -68,7 +69,7 @@ namespace Zhanguo.Core.Campaign
             {
                 bool guest = h.Visit == r.Id;
                 if (!guest && (h.Realm != r.Id || h.Holder != null)) continue;
-                double cost = guest ? World.Wage + World.Fee(h) / 30.0 : 0;
+                double cost = guest ? World.WageOf(r) + World.Fee(h) / 30.0 : 0;
                 void Add(int host, int town, bool here, double value) { value = here ? value * 1.25 + 4 : value - cost; if (value > 0) jobs.Add((h, host, town, value)); }
                 foreach (Host a in hosts) Add(a.Id, -1, a.Hero == h || h.ToHost == a.Id, Leads(h.Skill, h.Trait, World.Worth(a.Troops)));
                 foreach (Town t in towns) Add(-1, t.Place, t.Keeper == h || h.ToTown == t.Place, Governs(w, h.Skill, h.Trait, t));

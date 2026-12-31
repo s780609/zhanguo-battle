@@ -18,8 +18,10 @@ namespace Zhanguo.Core.Campaign
 
         public static bool Capital(Town t) => Atlas.Places[t.Place].Kind == PlaceKind.Capital;
         /// <summary>最多住多少戶；PlainPeople 是一塊農田都沒有的時候。</summary>
-        public static int MostPeople(Town t) => PlainPeople(t) + 500 * t.Farm;
+        public int MostPeople(Town t) => PlainPeople(t) + Acres(Of(t.Realm)) * t.Farm;
         public static int PlainPeople(Town t) => Capital(t) ? 5000 : 2400;
+        /// <summary>一級農田多養多少戶。</summary>
+        internal static int Acres(Realm r) => r.Has(Laws.Plough) ? 650 : 500;
         public bool Bandits(Town t) => t.Mood < Unrest && Of(t.Realm) is Realm r && !r.Minor && !r.Has(Laws.Bail);
         /// <summary>攻下來沒多久，賦稅和秋收都只有一半。</summary>
         public bool Raw(Town t) => Season - t.Taken < (Of(t.Realm).Has(Laws.Counties) ? 2 : 4);

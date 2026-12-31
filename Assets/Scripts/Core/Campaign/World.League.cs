@@ -22,6 +22,8 @@ namespace Zhanguo.Core.Campaign
         public const int Vast = 7;
         /// <summary>退出合縱以後幾季不能再加入；對象連續幾季不再獨大，合縱就散。</summary>
         public const int Shut = 8, Calmed = 4;
+        /// <summary>合縱的國家和獨大的那國開戰以後，軍隊戰力多這麼多：同仇敵愾。</summary>
+        public const double Fury = .06;
 
         /// <summary>一國獨大的是誰，沒有是 null。</summary>
         public string Feared;
@@ -59,6 +61,7 @@ namespace Zhanguo.Core.Campaign
             if (Feared == null && rank.Length > 1 && rank[0].Power >= rank[1].Power * Looms && TownsOf(rank[0].Who).Count() >= Vast)
             {
                 Feared = rank[0].Who;
+                foreach (var x in rank.Skip(1)) Nudge(x.Who, Feared, -20);
                 Tell($"{Lords.Name(Feared)}一國獨大，各國都有戒心");
             }
             if (Union == null) return;
