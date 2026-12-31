@@ -105,6 +105,7 @@ namespace Zhanguo.Game
         /// <summary>自動檢查用：主選單的其他兩頁。</summary>
         internal void ShowStory() => Story();
         internal void ShowHowTo() => HowTo();
+        internal void Next() => scroll?.Move(1);
 
         /// <summary>主選單的鍵盤：左右換一支簡，Enter 選，Esc 回上一頁。</summary>
         private void MenuKeys()

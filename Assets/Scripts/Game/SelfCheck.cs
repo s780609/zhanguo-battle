@@ -73,6 +73,16 @@ namespace Zhanguo.Game
         {
             while (!game.Hud.Unfurled || game.Hud.Dissolving) yield return null;
             yield return Shot("1-menu");
+            game.Hud.Next(); game.Hud.Next();
+            yield return new WaitForSecondsRealtime(.6f);
+            yield return Shot("90-hover");
+            foreach (double t in new[] { 6.5, 12, 14.05, 20, 26 })
+            {
+                game.Skip(t);
+                yield return new WaitForSecondsRealtime(.2f);
+                while (game.Hud.Dissolving) yield return null;
+                yield return Shot("9" + (1 + (int)(t / 6)) + "-film" + (int)t);
+            }
             game.Hud.ShowStory();
             yield return new WaitForSecondsRealtime(.6f);      // 舊的收起來、新的攤到一半
             yield return Shot("17-unroll");
