@@ -12,7 +12,7 @@ namespace Zhanguo.Tests
     public class UnitModelTests
     {
         private static readonly string[] AllStates = States.All.Keys.ToArray();
-        private static readonly string[] Files = { "ji", "dao", "dun", "nu", "ruishi", "xijia", "jiji", "jinnu", "qi", "beidi", "qishe", "che", "lead", "guard", "bearer", "bearerqi" };
+        private static readonly string[] Files = { "ji", "dao", "dun", "nu", "ruishi", "xijia", "jiji", "jinnu", "qi", "beidi", "qishe", "che", "lead", "guard", "bearer", "bearerqi", "nublade", "jinnublade" };
 
         private static byte[] OnDisk(string name)
         {
@@ -159,6 +159,18 @@ namespace Zhanguo.Tests
             for (int i = 0; i < 3; i++) foreach (MeshData m in lods[i]) Assert.That(m.P.Count / 3, Is.InRange(400, most[i]), $"第 {i} 級");
         }
 
+        /// <summary>遊戲用「編號 % 臉數」挑臉，所以每一級的臉數要一樣，不然鏡頭拉近時同一個人會換臉。戰車的三個人算一張。</summary>
+        [TestCaseSource(nameof(Files))] [TestCase("wuzu")]
+        public void A_man_keeps_his_face_at_every_distance(string file)
+        {
+            int faces = file == "che" ? 1 : 3;
+            foreach (List<MeshData> l in Real(file, "wei"))
+            {
+                Assert.That(l.Count, Is.EqualTo(faces));
+                Assert.That(l.Select(m => string.Join(" ", m.P.Skip(m.P.Count - 90).Select(p => $"{p.X:F3} {p.Y:F3} {p.Z:F3}"))).Distinct().Count(), Is.EqualTo(faces), "三張臉不能一樣");
+            }
+        }
+
         /// <summary>武器和盾要掛在對的零件上，不然出手時不會動。</summary>
         [TestCase("ji", Part.ArmThrust)] [TestCase("dao", Part.ArmChop)] [TestCase("dun", Part.ArmChop, Part.Shield)] [TestCase("nu", Part.NuStock, Part.NuUpper, Part.NuFore)]
         [TestCase("ruishi", Part.ArmSweep)] [TestCase("xijia", Part.ArmChop, Part.Shield)] [TestCase("jiji", Part.ArmChop, Part.Shield)] [TestCase("jinnu", Part.NuStock, Part.NuUpper, Part.NuFore)]
@@ -239,6 +251,32 @@ namespace Zhanguo.Tests
                 }
                 Assert.That(bad, Is.LessThan(m.P.Count / 3 * .02));
             }
+        }
+
+        /// <summary>弩兵拔劍後換成另一個模型：手上沒有弩，臉還是同一張。</summary>
+        [TestCase("nu")] [TestCase("jinnu")]
+        public void Drawing_the_sword_swaps_the_crossbow_but_not_the_face(string file)
+        {
+            string drawn = ModelFile.Drawn(file);
+            List<List<MeshData>> a = Real(file, "han"), b = Real(drawn, "han");
+            Assert.That(b.Count, Is.EqualTo(a.Count));
+            for (int l = 0; l < a.Count; l++)
+            {
+                Assert.That(b[l].Count, Is.EqualTo(a[l].Count));
+                for (int f = 0; f < a[l].Count; f++)
+                {
+                    Assert.That(b[l][f].Part, Does.Contain(Part.ArmChop));
+                    foreach (int p in new[] { Part.NuStock, Part.NuString, Part.NuBolt, Part.NuUpper, Part.NuFore, Part.ArmShoot }) Assert.That(b[l][f].Part, Does.Not.Contain(p));
+                    int n = a[l][f].P.Count, m = b[l][f].P.Count;
+                    for (int k = 1; k <= 90; k++) Assert.That((b[l][f].P[m - k] - a[l][f].P[n - k]).Length, Is.LessThan(.002));
+                }
+            }
+        }
+
+        [Test]
+        public void Only_the_crossbowmen_have_a_second_model()
+        {
+            foreach (string t in Units.Types.Keys) Assert.That(ModelFile.Drawn(t), Is.EqualTo(t == "nu" || t == "jinnu" ? t + "blade" : null), t);
         }
     }
 }

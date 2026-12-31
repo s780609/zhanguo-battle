@@ -1,0 +1,20 @@
+{
+ "wei_wuzu": ["C", "B", "E"],
+ "ji_bing": ["G", "A", "D"],
+ "che_bing": ["E", "B", "F"],
+ "nu_bing": ["A", "E", "G"],
+ "gong_bing": ["F", "C", "B"],
+ "chang_ji": ["C", "A", "G"],
+ "dun_bing": ["D", "B", "A"],
+ "qin_ruishi": ["C", "E", "A"],
+ "zhong_qibing": ["G", "D", "A"],
+ "zhao_qishe": ["G", "F", "E"],
+ "qi_jiji": ["D", "A", "B"],
+ "chu_xijia": ["C", "E", "D"],
+ "qi_jiji_lan": ["B", "F", "D"],
+ "han_jinnu": ["E", "F", "C"],
+ "yan_beiqi": ["D", "G", "E"],
+ "zhu_jiang": ["H", "B", "E"],
+ "jiang_qibing": ["B", "C", "G"],
+ "qin_ruishi_hei": ["B", "G", "C"]
+}

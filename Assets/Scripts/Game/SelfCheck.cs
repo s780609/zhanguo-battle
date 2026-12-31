@@ -122,6 +122,14 @@ namespace Zhanguo.Game
             }
             for (int i = steps; i < 30 * 45 && game.W.Won == null; i++) game.W.Step();
             if (game.W.Kills.Sum() < 20) Fail($"打了 {game.W.T:F0} 秒只有 {game.W.Kills.Sum()} 人陣亡");
+            // 弩兵被近身就拔劍；這場剛好沒有人被纏住就不拍
+            Man blade = game.W.Men.Where(m => m.Dead <= 0 && m.Down <= 0 && m.Foe != null && ModelFile.Drawn(ModelFile.Dress(m.U)) != null).OrderBy(m => m.Id).FirstOrDefault();
+            if (blade != null)
+            {
+                game.Look(blade.X, blade.Z, 7, Math.PI / 2 - blade.A + 2.2);
+                yield return new WaitForSecondsRealtime(.6f);
+                yield return Shot("11-blade");
+            }
             Unit front = game.Mine.Where(u => u.Live).OrderBy(u => u.Cz).First();
             game.Only(new[] { front, game.Mine.First(u => u.General != null) });      // 選到的旗要放大發亮，能力圈也看得到
             game.Look(front.Cx, front.Cz, 40, .5);

@@ -16,6 +16,18 @@ python tools/models/build_units.py <烘好的資料夾> Assets/Resources/Art all
 
 第一步把底色烘到頂點，原始檔改了才要重跑（約 2 分鐘）。第二步組兵種、擺姿勢、減面、寫檔，可以只指定幾個兵種（每種約 10 秒）。武卒另外用 `tools/wuzu/build_wuzu.py`。
 
+底色裡有環境遮蔽（四公分內有東西就變暗），而原始檔把所有兵種的零件和八顆頭放在同一個位置。所以第一步照 `<原始檔>_units.json`，每個零件只和同一個兵種身上的東西一起烘，頭只算自己；全部疊著烘會互相遮暗，多做一個兵種，舊兵種就跟著變色。
+
+只想換臉時加 `--faces`：讀回現有的檔，身體照抄，一個位元組都不動，只重做臉那幾塊。武卒的臉也是同一套做法。
+
+```bash
+python tools/models/build_units.py --faces <烘好的資料夾> Assets/Resources/Art all
+```
+
+```bash
+python tools/wuzu/build_wuzu.py --faces art-source/warring-states/wei_wuzu.blend Assets/Resources/Art/wuzu.bytes
+```
+
 箭和弩矢是另一支程式，只換格式和減面，不改形狀（`arrow` 給騎射的弓，`bolt` 給弩）：
 
 ```bash
@@ -42,6 +54,7 @@ python tools/models/build_arrows.py <烘好的資料夾> Assets/Resources/Art
 | `xijia` | 犀甲（楚） | 楚國犀甲兵整套（`chu_xijia`），鉞戟換成劍和加大的盾；黑漆、鎏金、朱漆是本色不染，衣褲照國家染；自己有鹿角和長羽，不記頭頂 | 7，盾 14 |
 | `jiji` | 技擊（齊） | 齊國技擊藍袍版整套（`qi_jiji_lan`），短戟換成劍和自製圓盾；袍、褲照國家染，紅袖、紅領、頭帶、小冠、雉尾是本色；不記頭頂。雉尾照原作的段落連成帶子，不用 Decimate | 7，盾 14 |
 | `jinnu` | 勁弩（韓） | 韓國勁弩整套（`han_jinnu`），用原作的強弩；自己有平頂皮弁 | 25–29 |
+| `nublade`、`jinnublade` | 弩兵、勁弩近身拔劍後的樣子 | 和 `nu`、`jinnu` 同一身，弩背在身後（`Crossbow_Back`、`Jin_Nu_Back`）、劍鞘空著（`Scabbard_Empty`）、短劍在右手（`Sword_Hand`）。臉要和拿弩的那個檔一樣 | 7 |
 | `qi` | 騎兵 | 重騎兵＋披甲馬，長戟 | 3 |
 | `beidi` | 北騎（燕） | 燕國北騎整套（`yan_beiqi`），弓換成矛（規則是衝鋒的重騎）；馬是 `horse_yan`，深褐毛色不照國家染，馬鐙轉到腳下 | 3 |
 | `qishe` | 騎射（趙） | 趙國胡服騎射與趙國戰馬整套（`zhao_qishe`、`horse_riding`）；自己戴毛邊皮帽，不記頭頂，遊戲就不加頭飾 | 9 |
@@ -51,12 +64,20 @@ python tools/models/build_arrows.py <烘好的資料夾> Assets/Resources/Art
 | `bearerqi` | 騎馬的旗手 | 重騎兵＋披甲馬，右手握旗杆 | 無 |
 | `che` | 戰車 | 車、四匹馬（原作兩匹）、三個人，自製傘蓋 | 3、9，車輪 6 |
 
+馬背上的布是獨立零件（`HarnessPad`、`SaddlePad`），底下的馬身已經挖空，每一級都要放，漏掉馬背會有洞。車廂近看用 `Box_Near`、中遠用 `Box_Far`，都是簡化好的，不再減面；細藤編的 `Box` 有兩萬多面，減面後會碎，不用。
+
+`nublade`、`jinnublade` 要和 `nu`、`jinnu` 用同一份烘好的檔轉、配同一組臉（`FACES`），不然拔劍的那一刻衣甲會變色、人會換臉。
+
 短兵原作沒有專屬模型，是用現有零件組的；之後有專屬零件，改 `build_units.py` 的 `make` 就好。
 
 毛皮（一千多撮）和纓（幾十根絲）每一根都是獨立的，直接減面會碎掉，`thin` 先抽稀再加粗，遠處換更稀的一份。
 表裡自己有頭飾的（技擊、犀甲、銳士、勁弩、北騎、騎射、主將、親衛），檔案裡的頭頂數是 0，遊戲不再加國別頭飾。將軍隊用哪個檔由 `ModelFile.Dress` 決定。
 
 勁弩（`han_jinnu`）、北騎（`yan_beiqi`，馬是 `horse_yan.blend`）、主將（`zhu_jiang`）、主將騎兵（`jiang_qibing`）和秦銳士（`qin_ruishi_hei`）的原始零件都在 `art-source/warring-states/bu_zu.blend`。
+
+### 每個兵種配哪三張臉
+
+原始檔有八張臉（`Head_A` 到 `Head_H`，樣子見 `art-source/warring-states/README.md`）。`build_units.py` 的 `FACES` 決定每個兵種挑哪三張，第一張排最前面；`H`（長髯）只給主將；武卒的三張寫在 `build_wuzu.py`。鬍鬚的毛束有幾萬面，轉檔時拿掉，只留底下那層。最遠那級是整顆頭先減面，再丟掉被冑蓋住的部分，順序反過來臉會破掉；被頭髮和冑蓋住的頭皮往內收，不然會戳出來。改了 `FACES` 要重跑 `build_units.py --faces`，`Assets/Resources/Art` 裡的 `.bytes` 才會換；換完再重算部隊卡的肖像（見最後一節）。
 
 ## 檔名
 
@@ -79,9 +100,11 @@ python tools/models/build_arrows.py <烘好的資料夾> Assets/Resources/Art
 |---|---|---|---|
 | 0 | 16 公尺內 | 步兵約 15,500；騎兵約 24,000；戰車約 36,500 | 3 張（戰車 1 張） |
 | 1 | 16 到 50 公尺 | 步兵約 4,500；騎兵約 6,800；戰車約 14,000 | 3 張（戰車 1 張） |
-| 2 | 更遠，也是平常的視角 | 步兵約 1,500；騎兵約 2,500；戰車約 6,500 | 1 張 |
+| 2 | 更遠，也是平常的視角 | 步兵約 1,500；騎兵約 2,500；戰車約 6,500 | 3 張（戰車 1 張） |
 
 這些數字還沒在顯示卡上量過。
+
+遊戲用「士兵編號 % 臉數」挑臉，所以每一級的臉數要一樣，不然鏡頭拉近時同一個人會換臉。戰車的三個人算一張。
 
 ## 零件編號
 

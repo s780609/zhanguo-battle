@@ -31,7 +31,7 @@ def load(path, action, hide=(), face=None):
     return arm
 
 
-car = load('renders/_full_chariot.glb', 'Rest')
+car = load('renders/_full_chariot.glb', 'Rest', hide=('Box_Near', 'Box_Far'))          # 三個車輿只留近看的 Box
 bpy.context.view_layer.update()
 
 
@@ -43,9 +43,9 @@ for side in ('L', 'R'):
     h = load('renders/_full_horse.glb', 'Idle', hide=())
     h.location = bone_pos('hitch.' + side)
 CREW = {
-    'L': dict(action='Hold_Bow', face='C', hide=('Helmet', 'Ji_Halberd')),                                  # 車左: 弓手 (束髮, 背箭箙)
-    'C': dict(action='Drive', face='B', hide=('Hair', 'Quiver', 'Quiver_Strap', 'Bow', 'Ji_Halberd')),      # 御者
-    'R': dict(action='Stand_Ready', face='A', hide=('Hair', 'Quiver', 'Quiver_Strap', 'Bow')),              # 車右: 戟兵
+    'L': dict(action='Hold_Bow', face='B', hide=('Helmet', 'Ji_Halberd')),                                  # 車左: 弓手 (束髮, 背箭箙)
+    'C': dict(action='Drive', face='E', hide=('Hair', 'Quiver', 'Quiver_Strap', 'Bow', 'Ji_Halberd')),      # 御者
+    'R': dict(action='Stand_Ready', face='F', hide=('Hair', 'Quiver', 'Quiver_Strap', 'Bow')),              # 車右: 戟兵
 }
 for side, c in CREW.items():
     a = load('renders/_full_che_bing.glb', c['action'], c['hide'], c['face'])

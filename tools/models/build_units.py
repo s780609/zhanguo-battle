@@ -1,6 +1,7 @@
 """第二步：把烘好色的原始模型組成各兵種，減成三級精細度，寫成遊戲的 .bytes。
 
-用法：python build_units.py <bake.py 的輸出資料夾> <輸出資料夾> 兵種...（all 是全部）
+用法：python build_units.py [--faces] <bake.py 的輸出資料夾> <輸出資料夾> 兵種...（all 是全部）
+--faces 只換臉：讀回輸出資料夾裡已經有的 .bytes，身體照抄，一個位元組都不動。
 需要 Python 3.13 和 bpy：pip install bpy==5.3.1 numpy
 
 - 原始模型在這個 repo 的 art-source/warring-states：同一副骨架，身體、甲、武器都是分開的零件。
@@ -26,11 +27,11 @@ RIDER_BODY, THIGH_L, THIGH_R, CALF_L, CALF_R = range(20, 25)      # 騎手和馬
 NONE, CLOTH, DARK, PLATE, TRIM, COAT = range(6)
 DYE = {**dict.fromkeys(['robe', 'robe_col', 'robe_hem', 'robe_alt', 'robe_sk', 'lan_robe', 'han_robe', 'yan_coat', 'jg_red', 'jg_dred', 'lacq_red', 'pad', 'x_cloth'], CLOTH), **dict.fromkeys(['trous', 'khaki', 'lacq_blk', 'han_trous', 'yan_trous', 'jg_black', 'x_dark'], DARK),
        **dict.fromkeys(['lacing', 'helm_d', 'cap', 'cham_l', 'x_plate'] + [a + b for a in ('bz', 'hide', 'hb', 'han') for b in '123'], PLATE),
-       **dict.fromkeys(['bz_rim', 'hide_rim', 'hb_rim', 'bz_lace', 'hb_lace', 'headband', 'lan_red', 'lan_band', 'lan_sash', 'han_trim', 'han_lace', 'jg_trim', 'x_trim'], TRIM), 'skin_horse': COAT}
+       **dict.fromkeys(['bz_rim', 'hide_rim', 'hb_rim', 'bz_lace', 'hb_lace', 'headband', 'han_trim', 'han_lace', 'jg_trim', 'x_trim'], TRIM), 'skin_horse': COAT}
 PLATES = {a + b for a in ('bz', 'hide', 'hb', 'chu', 'han', 'jg') for b in '123'} | {'chu_cloud'}
 CORDS = {'bz_lace', 'hb_lace', 'chu_lace', 'han_lace', 'jg_lace', 'string', 'cord', 'wcord', 'fletch'}
 EYES = {'eye_white', 'iris', 'pupil', 'h_eye'}
-SKIN = {'skin', 'skin_A', 'skin_B', 'skin_C'}
+SKIN = {'skin'} | {'skin_' + t for t in 'ABCDEFGH'}
 
 
 # ---------------------------------------------------------------- 讀原始檔
@@ -270,6 +271,11 @@ YAN = ['YanCap', 'YanFur', 'YanBelt', 'YanSkirt.L', 'YanSkirt.R', 'YanFlap_Front
 JIANG = ['JiangCrest', 'JiangTails', 'JiangScarf', 'JiangCape', 'JiangBeast.L', 'JiangBeast.R', 'JiangBelt', 'JiangJade', 'JiangCuff']
 HEI = ['RuishiHair', 'RuishiCollar', 'RuishiBelt', 'RuishiWrap.L', 'RuishiWrap.R', 'JinnuShoe.L', 'JinnuShoe.R']
 HEADS = ['Head_A', 'Head_B', 'Head_C']
+# 原始檔有八張臉（Head_A 到 Head_H），每個兵種挑三張，不同兵種才不會都長一樣。零件表裡一律寫 HEADS，載入時照這張表換掉。
+# A 年輕鵝蛋臉、B 清瘦八字髭、C 國字臉鬍渣、D 圓臉絡腮鬍、E 花白鬍老兵、F 少年、G 寬顴黑臉細髭、H 長髯（主將）
+FACES = {'ji': 'GAD', 'dao': 'CAG', 'dun': 'DBA', 'xijia': 'CED', 'jiji': 'BFD', 'nu': 'AEG', 'nublade': 'AEG', 'jinnu': 'EFC', 'jinnublade': 'EFC', 'ruishi': 'BGC', 'qi': 'GDA', 'beidi': 'DGE', 'qishe': 'GFE',
+         'lead': 'HBE', 'guard': 'BCG', 'che': 'EBF', 'bearer': 'ACG', 'bearerqi': 'CBD'}
+LOOK = ['ABC']      # 正在轉的兵種用的三張
 BUZU = TRUNK + ARMS + LEGS + HEADS
 ZHAO = ['ZhaoTorso', 'ZhaoCap', 'ZhaoSkirt.L', 'ZhaoSkirt.R', 'ZhaoFlap_Front', 'ZhaoFlap_Back', 'Hips_Belt', 'QinBracer.L', 'QinBracer.R', 'CavBoot.L', 'CavBoot.R',
         'Quiver', 'Scabbard', 'Sword', 'Bow'] + ARMS + LEGS + HEADS
@@ -288,7 +294,7 @@ def human_part(name, right, left, seated):
         if base == 'UpperArm' and side == 'L' and left == SHIELD:
             return BODY      # 盾只會平移，上臂和披膊留在肩上，肩膀才不會冒出一截袖子
         return left if side == 'L' else right
-    if base in ('Long_Sword', 'Long_Ji', 'Ge_Long', 'Spear', 'Ji_Halberd', 'Crossbow', 'Jin_Nu', 'Mao_Ying'):
+    if base in ('Long_Sword', 'Sword_Hand', 'Long_Ji', 'Ge_Long', 'Spear', 'Ji_Halberd', 'Crossbow', 'Jin_Nu', 'Mao_Ying'):
         return right
     if base in ('Shield', 'Bow', 'Round'):
         return left
@@ -358,7 +364,9 @@ ON_HORSE = {BODY: RIDER_BODY, LEG_L: THIGH_L, TASSET_L: THIGH_L, SHIN_L: CALF_L,
 
 
 def person(folder, blend, names, pose, right=BODY, left=OFF, seated=False, move=None, edit=None, extra=(), mounted=False):
-    bones, got = load(folder, blend, names)
+    look = dict(zip(HEADS, ('Head_' + t for t in LOOK[0])))
+    bones, got = load(folder, blend, [look.get(n, n) for n in names])
+    got.sort(key=lambda p: list(look.values()).index(p.name) if p.name in look.values() else -1)      # 臉照表上的順序
     if 'ZhaoCap' in names:
         split_cap(got)
     thin(got)
@@ -449,7 +457,7 @@ def horse(folder, blend, names, move=None):
 
 def chariot(folder):
     all_ = []
-    bones, got = load(folder, 'chariot', ['Axle', 'Box', 'Pole', 'Reins', 'Wheel.L', 'Wheel.R'])
+    bones, got = load(folder, 'chariot', ['Axle', 'Box_Near', 'Box_Far', 'Pole', 'Reins', 'Wheel.L', 'Wheel.R'])
     for p in got:
         p.joint = (0, 0, 0, 0)
         if p.name.startswith('Wheel'):
@@ -479,7 +487,7 @@ def chariot(folder):
         crowns.append(crown)
     gap = abs(hitch['L'].x - hitch['R'].x)
     for x, y in ((hitch['L'].x, hitch['L'].y), (hitch['R'].x, hitch['R'].y), (hitch['L'].x + gap * 1.02, hitch['L'].y + .22), (hitch['R'].x - gap * 1.02, hitch['R'].y + .22)):
-        all_ += horse(folder, 'horse', ['Horse', 'Harness', 'Mane', 'Tail'], Matrix.Translation((x, y, 0)))[0]
+        all_ += horse(folder, 'horse', ['Horse', 'Harness', 'HarnessPad', 'Mane', 'Tail'], Matrix.Translation((x, y, 0)))[0]
     return all_, crowns
 
 
@@ -546,7 +554,7 @@ def stirrups(beast, man, bones):
 
 def yan_rider(folder, pose):
     """燕國北騎：人和馬都是原作專屬的。原作拿弓，遊戲裡是衝鋒的重騎，手上照舊是矛。"""
-    beast, bones = horse(folder, 'horse_yan', ['Horse', 'Mane', 'Tail', 'Saddle', 'Tack', 'WrapTail', 'YanTack', 'YanTailTie', 'YanPack', 'Stirrup.L', 'Stirrup.R'])
+    beast, bones = horse(folder, 'horse_yan', ['Horse', 'Mane', 'Tail', 'Saddle', 'SaddlePad', 'Tack', 'WrapTail', 'YanTack', 'YanTailTie', 'YanPack', 'Stirrup.L', 'Stirrup.R'])
     thin(beast)
     for p in beast:      # 這匹馬是深褐色，不跟著國家的馬色染
         p.mats = ['yan_horse' if m == 'skin_horse' else m for m in p.mats]
@@ -564,19 +572,19 @@ def general_rider(folder, names, pose, remap):
     return got, []
 
 
-HORSE_GEAR = {'Horse', 'Tail', 'Saddle', 'Tack', 'Chamfron', 'Crinet', 'Crupper', 'Peytral', 'WrapTail', 'Mane'}
+HORSE_GEAR = {'Horse', 'Tail', 'Saddle', 'SaddlePad', 'Tack', 'Chamfron', 'Crinet', 'Crupper', 'Peytral', 'WrapTail', 'Mane'}
 
 
 def zhao_rider(folder, pose):
     """趙國騎射：人和馬都是原作專屬的，零件照原作 bu_zu_units.json 的清單。皮帽是自己的，不記頭頂，遊戲就不加頭飾。"""
-    beast, bones = horse(folder, 'horse_riding', ['Horse', 'Mane', 'Tail', 'Saddle', 'Tack', 'WrapTail'])
+    beast, bones = horse(folder, 'horse_riding', ['Horse', 'Mane', 'Tail', 'Saddle', 'SaddlePad', 'Tack', 'WrapTail'])
     man, _, _ = person(folder, 'bu_zu', ZHAO, pose, SHOOT, SHOOT, True, Matrix.Translation(bones['saddle']), mounted=True)
     return beast + man, []
 
 
 def rider(folder, armored, names, pose, right, left, **more):
     """鞍具只有披甲馬的檔案裡有；輕騎拿掉馬甲，鬃毛從另一個檔案借（馬身相同）。"""
-    beast, bones = horse(folder, 'horse_armored', ['Horse', 'Tail', 'Saddle', 'Tack'] + (['Chamfron', 'Crinet', 'Crupper', 'Peytral', 'WrapTail'] if armored else []))
+    beast, bones = horse(folder, 'horse_armored', ['Horse', 'Tail', 'Saddle', 'SaddlePad', 'Tack'] + (['Chamfron', 'Crinet', 'Crupper', 'Peytral', 'WrapTail'] if armored else []))
     if not armored:
         beast += horse(folder, 'horse', ['Mane'])[0]
     man, crown, _ = person(folder, 'bu_zu', names, pose, right, left, True, Matrix.Translation(bones['saddle']), mounted=True, **more)
@@ -627,6 +635,13 @@ def make(unit, folder):
         got, _, _ = person(folder, 'bu_zu', BUZU + SKIRT + SHOULDER + BRACER + ['Wrap.L', 'Wrap.R', 'Quiver_Strap', 'Scabbard', 'Sword', 'Jin_Nu', 'Bolt'] + JINNU, lambda b: aim_nu(stand(b)), SHOOT, SHOOT, extra=[load_nu])
         recolor(got, HAN_COLOR)
         return nu_parts(got), []
+    if unit == 'nublade':      # 近身時換上：弩背到身後、短劍拔出來（弩兵和勁弩都是同一把），劍鞘空著
+        got, c, _ = person(folder, 'bu_zu', foot + ['Hair', 'Scabbard_Empty', 'Quiver', 'Quiver_Strap', 'Crossbow_Back', 'Sword_Hand'], lambda b: hang(blade(stand(b)), 1), CHOP, OFF)
+        return got, [c]
+    if unit == 'jinnublade':
+        got, _, _ = person(folder, 'bu_zu', BUZU + SKIRT + SHOULDER + BRACER + ['Wrap.L', 'Wrap.R', 'Quiver_Strap', 'Scabbard_Empty', 'Jin_Nu_Back', 'Sword_Hand'] + JINNU, lambda b: hang(blade(stand(b)), 1), CHOP, OFF)
+        recolor(got, HAN_COLOR)
+        return got, []
     if unit == 'ruishi':      # 秦國銳士高辨識度版（qin_ruishi_hei），長鈹換成雙手長劍。束髮，不記頭頂
         got, _, _ = person(folder, 'bu_zu', BUZU + SKIRT + SHOULDER + BRACER + ['Wrap.L', 'Wrap.R', 'Scabbard', 'Long_Sword'] + HEI, lambda b: hang(two_edge(stand(b)), 1), SWEEP, OFF, edit={'Long_Sword': lambda p: shorter(p, 1.12)})
         recolor(got, HEI_COLOR)
@@ -757,21 +772,21 @@ def pheasant(got, source='JijiLanTails'):
         print(name, len(t), flush=True)
 
 
-WHOLE = {'TailNear', 'TailFar', 'Nu_String', 'Nu_Bolt'}      # 已經簡化好的，不再減面
+WHOLE = {'TailNear', 'TailFar', 'Nu_String', 'Nu_Bolt', 'Box_Near', 'Box_Far'}      # 已經簡化好的，不再減面
 PAINT = {'chu_cloud': (.200, .018, .013), 'pheasant': (.330, .220, .105), 'pheasant_d': (.060, .036, .022)}      # 顏色直接給定的材質
 CLOUD = (.062, 1.307, .046), (.050, 1.220, .036)      # 渦卷的 |x|、高度、半徑
 
 # ---------------------------------------------------------------- 減面
 
-FOOT = [dict(tris=11000, face=4600, faces=3), dict(tris=3000, face=1300, faces=3), dict(tris=1180, face=70, faces=1)]
-MOUNT = [dict(tris=20000, face=4000, faces=3), dict(tris=5600, face=900, faces=3), dict(tris=2100, face=60, faces=1)]
-CAR = [dict(tris=29000, face=6000, faces=1), dict(tris=10000, face=1200, faces=1), dict(tris=3100, face=180, faces=1)]
-SKIP = [{'TailFar', 'TasselFar'}, {'TailFar', 'TasselNear', 'Reins', 'Harness', 'ZhaoTuft', 'JiangJade'},
-        {'TailNear', 'TasselNear', 'Nu_String', 'Nu_Bolt', 'JiangJade', 'JiangCuff', 'JiangBelt', 'WeiqiBelt', 'RuishiBelt', 'RuishiWrap', 'JinnuSash', 'JinnuGuard', 'YanTailTie', 'YanTack', 'YanBelt', 'Stirrup', 'Fur_YanTack', 'Fur_YanBootFur', 'JijiLanFlap_Front', 'JijiLanFlap_Back', 'ZhaoTuft', 'Fingers', 'Thumb', 'Quiver_Strap', 'Sword', 'Reins', 'QinBrow', 'Tack', 'WrapTail', 'Harness'}]
+FOOT = [dict(tris=11000, face=4600, faces=3), dict(tris=3000, face=1300, faces=3), dict(tris=1180, face=70, faces=3)]
+MOUNT = [dict(tris=20000, face=4000, faces=3), dict(tris=5600, face=900, faces=3), dict(tris=2100, face=60, faces=3)]
+CAR = [dict(tris=29000, face=6000, faces=1), dict(tris=10000, face=1200, faces=1), dict(tris=3000, face=180, faces=1)]
+SKIP = [{'TailFar', 'TasselFar', 'Box_Far'}, {'TailFar', 'TasselNear', 'Box_Near', 'Reins', 'Harness', 'ZhaoTuft', 'JiangJade'},
+        {'TailNear', 'TasselNear', 'Box_Near', 'Nu_String', 'Nu_Bolt', 'JiangJade', 'JiangCuff', 'JiangBelt', 'WeiqiBelt', 'RuishiBelt', 'RuishiWrap', 'JinnuSash', 'JinnuGuard', 'YanTailTie', 'YanTack', 'YanBelt', 'Stirrup', 'Fur_YanTack', 'Fur_YanBootFur', 'JijiLanFlap_Front', 'JijiLanFlap_Back', 'ZhaoTuft', 'Fingers', 'Thumb', 'Quiver_Strap', 'Sword', 'Reins', 'QinBrow', 'Tack', 'WrapTail', 'Harness'}]
 WEIGHT = [
-    dict(RuishiHair=1.5, JinnuCap=1.6, YanCap=1.8, JiangCape=1.4, JiangCrest=1.4, Mao_Ying=1.4, Jin_Nu=1.5, JijiLanHair=1.5, JijiLanCrown=1.4, ChuPlume=1.6, ChuAntlers=2, ChuCrest=1.5, Fingers=1.6, Thumb=1.5, Hand=1.2, Helmet=2, ZhaoCap=2, Long_Sword=2, Crossbow=1.5, Horse=2.2, Tail=.6, Mane=.6, Foot=.7, Harness=1.6),
-    dict(RuishiHair=1.6, JinnuCap=1.8, YanCap=2, Fur_YanCap=1.4, JiangCape=1.3, JiangCrest=1.4, Mao_Ying=1.6, Jin_Nu=1.5, JijiLanHair=1.6, ChuPlume=1.4, ChuAntlers=2, Fingers=.35, Thumb=.3, Hand=.5, Helmet=2, Torso_Chest=1.4, ZhaoTorso=1.4, ZhaoCap=2, Long_Sword=1.6, Crossbow=1.5, Horse=2.6, Tail=.5, Mane=.5, Foot=.5, Wrap=.6, Tack=.5, Hips_Belt=.5, RationBag=.4, Scabbard=.6, Wheel=3.4, Box=1.5),
-    dict(RuishiHair=2, JinnuCap=2.2, YanCap=2.2, Fur_YanCap=2, Fur_YanFur=1.6, JiangCape=1.6, JiangCrest=1.6, Mao_Ying=1.8, Jin_Nu=1.6, JijiLanHair=2, JijiLanSkirt=2.5, ChuPlume=1.6, ChuAntlers=1.6, Helmet=2.4, Hair=1.6, Torso_Chest=2.6, ZhaoTorso=2.6, ZhaoCap=2.2, UpperArm=1.4, Hand=.4, Horse=3.2, Tail=.5, Mane=.5, Foot=.9, Wrap=.6, Hips_Belt=.4, RationBag=.4, Scabbard=.4, Long_Sword=1.6, Box=1.3, Wheel=3),
+    dict(RuishiHair=1.5, JinnuCap=1.6, YanCap=1.8, JiangCape=1.4, JiangCrest=1.4, Mao_Ying=1.4, Jin_Nu=1.5, Jin_Nu_Back=1.5, JijiLanHair=1.5, JijiLanCrown=1.4, ChuPlume=1.6, ChuAntlers=2, ChuCrest=1.5, Fingers=1.6, Thumb=1.5, Hand=1.2, Helmet=2, ZhaoCap=2, Long_Sword=2, Crossbow=1.5, Crossbow_Back=1.5, Horse=2.2, Tail=.6, Mane=.6, Foot=.7, Harness=1.6),
+    dict(RuishiHair=1.6, JinnuCap=1.8, YanCap=2, Fur_YanCap=1.4, JiangCape=1.3, JiangCrest=1.4, Mao_Ying=1.6, Jin_Nu=1.5, Jin_Nu_Back=1.5, JijiLanHair=1.6, ChuPlume=1.4, ChuAntlers=2, Fingers=.35, Thumb=.3, Hand=.5, Helmet=2, Torso_Chest=1.4, ZhaoTorso=1.4, ZhaoCap=2, Long_Sword=1.6, Crossbow=1.5, Crossbow_Back=1.5, Horse=2.6, Tail=.5, Mane=.5, Foot=.5, Wrap=.6, Tack=.5, Hips_Belt=.5, RationBag=.4, Scabbard=.6, Wheel=3.4, Box=1.5),
+    dict(RuishiHair=2, JinnuCap=2.2, YanCap=2.2, Fur_YanCap=2, Fur_YanFur=1.6, JiangCape=1.6, JiangCrest=1.6, Mao_Ying=1.8, Jin_Nu=1.6, Jin_Nu_Back=1.6, JijiLanHair=2, JijiLanSkirt=2.5, ChuPlume=1.6, ChuAntlers=1.6, Helmet=2.4, Hair=1.6, Torso_Chest=2.6, ZhaoTorso=2.6, ZhaoCap=2.2, UpperArm=1.4, Hand=.4, Horse=3.2, Tail=.5, Mane=.5, Foot=.9, Wrap=.6, Hips_Belt=.4, RationBag=.4, Scabbard=.4, Long_Sword=1.6, Box=1.3, Wheel=3),
 ]
 
 
@@ -876,6 +891,20 @@ def srgb(c):
 LUM = np.array((.2126, .7152, .0722))
 
 
+def creased(t, n, weight, count):
+    """平滑法線，但折角超過 90 度的兩面不互相平均。鬍鬚是薄薄一層，正反兩面一平均，法線就反了。"""
+    corner, face = t.ravel(), np.repeat(np.arange(len(t)), 3)
+    order, deg = np.argsort(corner, kind='stable'), np.bincount(corner, minlength=count)
+    start = np.cumsum(deg) - deg
+    out = np.zeros((len(corner), 3))
+    for k in range(int(deg.max())):      # 每個角逐一看同一個頂點上的第 k 個面
+        has = np.where(k < deg[corner])[0]
+        other = face[order[start[corner[has]] + k]]
+        near = (n[face[has]] * n[other]).sum(1) > 0
+        out[has[near]] += weight[other[near]]
+    return (out / np.maximum(np.linalg.norm(out, axis=1), 1e-12)[:, None]).reshape(-1, 3, 3)
+
+
 def pack(v, t, m, c, mats, mean, part, joint, joints, smooth=False, paint=False):
     """寫成檔案裡的三角形。染色的只存深淺（128 是原色），不染的存加亮後的顏色：遊戲沒有反光，照原色會太暗。"""
     if len(t) == 0:
@@ -886,7 +915,9 @@ def pack(v, t, m, c, mats, mean, part, joint, joints, smooth=False, paint=False)
     size = np.linalg.norm(n, axis=1)
     ok = size > 1e-9
     p, n, t, m = p[ok], (n[ok] / size[ok][:, None]), t[ok], m[ok]
-    if smooth:
+    if smooth and paint:
+        nn = creased(t, n, n * size[ok][:, None], len(g))
+    elif smooth:
         vn = np.zeros_like(g)
         for k in range(3):
             np.add.at(vn, t[:, k], n * size[ok][:, None])
@@ -914,10 +945,18 @@ TRI = np.dtype([('j', 'u1'), ('d', 'u1'), ('v', [('x', '<i2', 3), ('n', 'i1', 3)
 
 
 def seen(heads, cover):
-    """臉被冑和衣領蓋住的三角形先丟掉。"""
+    """臉被冑和衣領蓋住的三角形先丟掉。最遠那級減完才丟（見 far_face），所以把還沒丟的樣子和檢查的方法記在 h 上。"""
     trees = [BVHTree.FromPolygons([tuple(x) for x in p.v], [tuple(int(i) for i in x) for x in p.t]) for p in cover]
     dirs = [Vector((x, y, z)).normalized() for x in (-1, 0, 1) for y in (-1, 0, 1) for z in (-1, 0, 1) if x or y or z]
+
+    def clear(p, n):
+        return any(not any(t.ray_cast(p + d * .004, d, .4)[0] for t in trees) for d in dirs if d.dot(n) > .25)
+
     for h in heads:
+        h.whole, h.clear = (h.t, h.m), clear
+        beard = np.array([x.startswith('beard') for x in h.mats])[h.m]
+        shell = h.t[beard], h.m[beard]      # 鬍鬚不剪：封閉的外殼剪出鋸齒邊以後減不了面，臉會多出好幾倍的三角形
+        h.t, h.m = h.t[~beard], h.m[~beard]
         a, b, c = h.v[h.t[:, 0]], h.v[h.t[:, 1]], h.v[h.t[:, 2]]
         n = np.cross(b - a, c - a)
         n /= np.maximum(np.linalg.norm(n, axis=1), 1e-12)[:, None]
@@ -925,12 +964,88 @@ def seen(heads, cover):
         # 六萬個三角形逐一測太慢：先抽樣到兩公分的格子，同一格同一個結果
         key = np.c_[np.round(mid / .006), np.round(n)].astype(int)
         _, first, back = np.unique(key, axis=0, return_index=True, return_inverse=True)
-        ok = np.array([any(not any(t.ray_cast(Vector(mid[i]) + d * .004, d, .4)[0] for t in trees) for d in dirs if d.dot(Vector(n[i])) > .25) for i in first])
-        keep = ok[back.ravel()]
-        h.t, h.m = h.t[keep], h.m[keep]
+        keep = np.array([clear(Vector(mid[i]), Vector(n[i])) for i in first])[back.ravel()]
+        h.t, h.m = np.r_[h.t[keep], shell[0]], np.r_[h.m[keep], shell[1]]
 
 
-def convert(unit, folder, out):
+def published(path):
+    """讀回轉好的檔案：檔頭（到頭頂的位置為止）、關節表、每一級的身體。"""
+    b = open(path, 'rb').read()
+    assert b[:4] == b'WUZ5', path
+    _, n = struct.unpack_from('<fi', b, 4)
+    joints = [struct.unpack_from('<5f', b, 12 + 20 * i) for i in range(n)]
+    at = 12 + 20 * n
+    at += 4 + 16 * struct.unpack_from('<i', b, at)[0]
+    head, (levels,) = b[:at], struct.unpack_from('<i', b, at)
+    at, body = at + 4, []
+    for _ in range(levels):
+        faces, = struct.unpack_from('<i', b, at)
+        at += 4
+        for i in range(1 + faces):
+            n, = struct.unpack_from('<i', b, at)
+            if i == 0:
+                body.append(np.frombuffer(b, TRI, n, at + 4))
+            at += 4 + n * TRI.itemsize
+    assert at == len(b), path
+    return head, joints, body
+
+
+def torso(rest, lod, li, mean, joints):
+    """一級精細度裡臉以外的全部零件。"""
+    todo = []
+    for p in rest:
+        b = base_name(p.name)
+        if b in SKIP[li] or li and b.startswith('Tuft_'):
+            continue
+        t, m = (p.t, p.m) if li else fronts(p)
+        drop = {i for i, x in enumerate(p.mats) if (li and x in PLATES and ('lacing' in p.mats or 'chu_back' in p.mats)) or (x in CORDS and b not in WHOLE and not (li == 0 and x.endswith('_lace')))
+                or (li and b.startswith('Chu') and x in ('chu_rim', 'quill', 'leather_dark')) or (li and b == 'JijiLanCrown' and x != 'lan_black')}      # 冑、領、腰帶上的鎏金細線，遠了看不到又減不下去
+        if li and p.name in ('Crossbow', 'Jin_Nu', 'Crossbow_Back', 'Jin_Nu_Back'):
+            drop |= {i for i, x in enumerate(p.mats) if x == 'leather_dark'}
+        if li and b == 'Pole':      # 轅上的纏皮減面後會變成黑色鋸齒片，浮在馬背的布上
+            drop |= {i for i, x in enumerate(p.mats) if x in ('rein', 'bronze')}
+        keep = ~np.isin(m, list(drop))
+        t, m = t[keep], m[keep]
+        if li and b.startswith(('JijiLanSkirt', 'JijiLanFlap')):      # 薄布有裡外兩層，減到很少面時會互相吃掉，遠的只留朝外那層
+            a = p.v[t]
+            n, at = np.cross(a[:, 1] - a[:, 0], a[:, 2] - a[:, 0]), a.mean(1)
+            front = (n * at)[:, :2].sum(1) > 0      # 這裡還是 Blender 的座標，z 朝上
+            t, m = t[front], m[front]
+        if li and len(t) and b != 'JijiLanCrown':
+            t, m = big_only(p.v, t, m, .05 if li == 1 else .13)
+        if len(t) < 2:
+            continue
+        c = p.c
+        a = p.v[t]
+        size = np.linalg.norm(np.cross(a[:, 1] - a[:, 0], a[:, 2] - a[:, 0]), axis=1).sum() / 2
+        plate = np.array([x in PLATES for x in p.mats])[m] if li == 0 else np.zeros(len(m), bool)
+        todo.append((p, t, m, c, plate, size ** .5 * WEIGHT[li].get(b, 1)))
+    fixed = sum(int(x[4].sum()) for x in todo)
+    room, w = lod['tris'] - min(fixed, lod['tris'] * .55), sum(x[5] for x in todo)
+    squeeze = min(1, lod['tris'] * .55 / max(fixed, 1))
+    body = []
+    for p, t, m, c, plate, k in todo:
+        chunks = [(t[~plate], m[~plate], max(6, int(room * k / w)))]
+        if p.name in ('Crossbow', 'Jin_Nu', 'Crossbow_Back', 'Jin_Nu_Back') and li == 0:      # 弩身上纏的皮繩很碎，一起減面會把弩身的額度吃光。近看才留，遠了不要
+            wrap = np.array([x == 'leather_dark' for x in p.mats])[m]
+            chunks = [(t[~wrap], m[~wrap], 380), (t[wrap], m[wrap], 240)]
+        if plate.any():
+            chunks.append((t[plate], m[plate], max(4, int(plate.sum() * squeeze))))
+        for tt, mm, n in chunks:
+            if len(tt):
+                n = len(tt) if base_name(p.name) in WHOLE else n
+                v2, t2, m2, c2 = reduce(p.v, tt, mm, c, n, .006 if li and p.name.startswith('JijiLanSkirt') else .0004)      # 袍襬不先併點，少於一百面時整片會被吃掉
+                body.append(pack(v2, t2, m2, c2, p.mats, mean, p.part, p.joint, joints, smooth=p.name in ('Horse',) and li < 2))
+    body = np.concatenate(body)
+    body['v']['c'] = np.clip(body['v']['c'] * (1, 1.1, 1.22)[li], 0, 255)      # 遠處只剩幾個像素，亮一點才分得出國家
+    print(f'第 {li} 級的甲片 {fixed} 面', flush=True)
+    return body
+
+
+def convert(unit, folder, out, only_faces=False):
+    LOOK[0] = FACES.get(unit, 'ABC')
+    path = os.path.join(out, unit + '.bytes')
+    head, table, old = published(path) if only_faces else (None, [], None)
     pieces, crowns = make(unit, folder)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     lods = CAR if unit == 'che' else MOUNT if unit in ('qi', 'beidi', 'qishe', 'lead', 'guard', 'bearerqi') else FOOT
@@ -952,81 +1067,74 @@ def convert(unit, folder, out):
     mean = {m: max(a / n, 1e-4) for m, (a, n) in total.items()}
     for m in [m for p in pieces for m in p.mats]:
         mean.setdefault(m, 1)
+    neck = next(((p.part, p.joint) for p in rest if p.part == RIDER_BODY), (BODY, (0, 0, 0, 0)))
     joints, blocks = {}, []
+    if old:
+        joints[(neck[0], *np.round(neck[1], 4))] = next(i for i, j in enumerate(table) if j[0] == neck[0] and np.allclose(j[1:], neck[1], atol=2e-3))      # 臉跟著原檔的脖子
     for li, lod in enumerate(lods):
-        todo = []
-        for p in rest:
-            b = base_name(p.name)
-            if b in SKIP[li] or li and b.startswith('Tuft_'):
-                continue
-            t, m = (p.t, p.m) if li else fronts(p)
-            drop = {i for i, x in enumerate(p.mats) if (li and x in PLATES and ('lacing' in p.mats or 'chu_back' in p.mats)) or (x in CORDS and b not in WHOLE and not (li == 0 and x.endswith('_lace')))
-                    or (li and b.startswith('Chu') and x in ('chu_rim', 'quill', 'leather_dark')) or (li and b == 'JijiLanCrown' and x != 'lan_black')}      # 冑、領、腰帶上的鎏金細線，遠了看不到又減不下去
-            if li and p.name in ('Crossbow', 'Jin_Nu'):
-                drop |= {i for i, x in enumerate(p.mats) if x == 'leather_dark'}
-            keep = ~np.isin(m, list(drop))
-            t, m = t[keep], m[keep]
-            if li and b.startswith(('JijiLanSkirt', 'JijiLanFlap')):      # 薄布有裡外兩層，減到很少面時會互相吃掉，遠的只留朝外那層
-                a = p.v[t]
-                n, at = np.cross(a[:, 1] - a[:, 0], a[:, 2] - a[:, 0]), a.mean(1)
-                front = (n * at)[:, :2].sum(1) > 0      # 這裡還是 Blender 的座標，z 朝上
-                t, m = t[front], m[front]
-            if li and len(t) and b != 'JijiLanCrown':
-                t, m = big_only(p.v, t, m, .05 if li == 1 else .13)
-            if len(t) < 2:
-                continue
-            c = p.c
-            a = p.v[t]
-            size = np.linalg.norm(np.cross(a[:, 1] - a[:, 0], a[:, 2] - a[:, 0]), axis=1).sum() / 2
-            plate = np.array([x in PLATES for x in p.mats])[m] if li == 0 else np.zeros(len(m), bool)
-            todo.append((p, t, m, c, plate, size ** .5 * WEIGHT[li].get(b, 1)))
-        fixed = sum(int(x[4].sum()) for x in todo)
-        room, w = lod['tris'] - min(fixed, lod['tris'] * .55), sum(x[5] for x in todo)
-        squeeze = min(1, lod['tris'] * .55 / max(fixed, 1))
-        body = []
-        for p, t, m, c, plate, k in todo:
-            chunks = [(t[~plate], m[~plate], max(6, int(room * k / w)))]
-            if p.name in ('Crossbow', 'Jin_Nu') and li == 0:      # 弩身上纏的皮繩很碎，一起減面會把弩身的額度吃光。近看才留，遠了不要
-                wrap = np.array([x == 'leather_dark' for x in p.mats])[m]
-                chunks = [(t[~wrap], m[~wrap], 380), (t[wrap], m[wrap], 240)]
-            if plate.any():
-                chunks.append((t[plate], m[plate], max(4, int(plate.sum() * squeeze))))
-            for tt, mm, n in chunks:
-                if len(tt):
-                    n = len(tt) if base_name(p.name) in WHOLE else n
-                    v2, t2, m2, c2 = reduce(p.v, tt, mm, c, n, .006 if li and p.name.startswith('JijiLanSkirt') else .0004)      # 袍襬不先併點，少於一百面時整片會被吃掉
-                    body.append(pack(v2, t2, m2, c2, p.mats, mean, p.part, p.joint, joints, smooth=p.name in ('Horse',) and li < 2))
-        body = np.concatenate(body)
-        body['v']['c'] = np.clip(body['v']['c'] * (1, 1.1, 1.22)[li], 0, 255)      # 遠處只剩幾個像素，亮一點才分得出國家
-        neck = next(((p.part, p.joint) for p in rest if p.part == RIDER_BODY), (BODY, (0, 0, 0, 0)))
+        body = old[li] if old else torso(rest, lod, li, mean, joints)
         faces = [np.concatenate([face(h, lod['face'] // (len(heads) if unit == 'che' else 1), li, mean, joints, *neck) for h in group])
                  for group in ([heads] if unit == 'che' else [[h] for h in heads[:lod['faces']]])]
         blocks.append((body, faces))
         x = body['v']['x'].reshape(-1, 3) * 1e-4 * UNIT
-        print(f"{unit} 第 {li} 級：身體 {len(body)}（甲片 {fixed}），臉 {[len(f) for f in faces]}，範圍 {x.min(0).round(2)} – {x.max(0).round(2)}", flush=True)
-    data = b'WUZ5' + struct.pack('<fi', UNIT, len(joints)) + b''.join(struct.pack('<5f', *j) for j in joints)
-    data += struct.pack('<i', len(crowns)) + b''.join(struct.pack('<4f', *c) for c in crowns) + struct.pack('<i', len(blocks))
+        print(f"{unit} 第 {li} 級：身體 {len(body)}，臉 {[len(f) for f in faces]}，範圍 {x.min(0).round(2)} – {x.max(0).round(2)}", flush=True)
+    if not old:
+        head = b'WUZ5' + struct.pack('<fi', UNIT, len(joints)) + b''.join(struct.pack('<5f', *j) for j in joints)
+        head += struct.pack('<i', len(crowns)) + b''.join(struct.pack('<4f', *c) for c in crowns)
+    assert not old or (len(joints) == 1 and len(old) == len(blocks)), unit
+    data = head + struct.pack('<i', len(blocks))
     for body, faces in blocks:
         data += struct.pack('<ii', len(faces), len(body)) + body.tobytes() + b''.join(struct.pack('<i', len(f)) + f.tobytes() for f in faces)
-    path = os.path.join(out, unit + '.bytes')
     open(path, 'wb').write(data)
-    print(path, len(data), '關節', len(joints), flush=True)
+    print(path, len(data), '關節', len(table or joints), flush=True)
+
+
+def far_face(h, room, mean, joints, part, at):
+    """最遠那級的臉只有幾十面。先剪再減會從鋸齒邊破開、露出裡面的頭髮，所以整顆頭先減，減完才丟掉被蓋住的三角形。"""
+    t, m = h.whole
+    beard = np.array([x.startswith('beard') and not x.endswith('_s') for x in h.mats])[m]
+    got = []
+    for some, n, out in ((np.array([x in SKIN for x in h.mats])[m], room * 2, 0), (beard, room // 3, .008)):      # 鬍鬚往外推一點，減面後才不會陷進臉裡
+        if not some.any():
+            continue
+        v, tt, mm, c = reduce(h.v, t[some], m[some], h.c, n, .0002)
+        a = v[tt]
+        n = np.cross(a[:, 1] - a[:, 0], a[:, 2] - a[:, 0])
+        push = np.zeros_like(v)
+        for k in range(3):
+            np.add.at(push, tt[:, k], n)
+        push /= np.maximum(np.linalg.norm(push, axis=1), 1e-12)[:, None]
+        v = v + push * out
+        if not out:      # 頭髮和冑也減得很粗，蓋不住底下的頭皮，所以蓋住的地方往內收
+            under = np.array([not h.clear(Vector(q), Vector(d)) for q, d in zip(v, push)])
+            v[under] -= push[under] * .012
+        n /= np.maximum(np.linalg.norm(n, axis=1), 1e-12)[:, None]
+        a, mid = v[tt], v[tt].mean(1)
+        keep = np.array([any(h.clear(Vector(q), Vector(n[i])) for q in (mid[i], *(mid[i] * .4 + a[i] * .6))) for i in range(len(tt))])      # 三角形很大，只看中心會誤丟
+        got.append(pack(v, tt[keep], mm[keep], c, h.mats, mean, part, at, joints, True, True))
+    return np.concatenate(got)
 
 
 def face(h, room, li, mean, joints, part, at):
-    eye = np.array([x in EYES for x in h.mats])[h.m]
+    if li == 2:
+        return far_face(h, room, mean, joints, part, at)
+    hair = np.array([x.startswith('beard') and x.endswith('_s') for x in h.mats])[h.m]      # 鬍鬚的毛束有幾萬面，減了會變碎片；只留底下那層
+    h.t, h.m = h.t[~hair], h.m[~hair]
+    eye, beard = (np.array(x)[h.m] for x in ([x in EYES for x in h.mats], [x.startswith('beard') for x in h.mats]))
     got = []
-    if li < 2 and eye.any():      # 眼睛分開減，不然小小的眼珠會先消失
-        v, t, m, c = reduce(h.v, h.t[eye], h.m[eye], h.c, room // 8, .0002)
-        got.append(pack(v, t, m, c, h.mats, mean, part, at, joints, True, True))
-        room -= len(t)
-    v, t, m, c = reduce(h.v, h.t[~eye], h.m[~eye], h.c, room, .0002)
+    for some, share in ((eye, 8), (beard, 8)):      # 眼睛分開減，不然小小的眼珠會先消失；鬍鬚分開減，不然會和皮膚搶三角形
+        if some.any():
+            v, t, m, c = reduce(h.v, h.t[some], h.m[some], h.c, room // share, .0002)
+            got.append(pack(v, t, m, c, h.mats, mean, part, at, joints, True, True))
+    rest = ~eye & ~beard
+    v, t, m, c = reduce(h.v, h.t[rest], h.m[rest], h.c, room - sum(len(g) for g in got), .0002)
     got.append(pack(v, t, m, c, h.mats, mean, part, at, joints, True, True))
     return np.concatenate(got)
 
 
-ALL = ['ji', 'dao', 'dun', 'nu', 'ruishi', 'xijia', 'jiji', 'jinnu', 'qi', 'beidi', 'qishe', 'lead', 'guard', 'che', 'bearer', 'bearerqi']
+ALL = ['ji', 'dao', 'dun', 'nu', 'ruishi', 'xijia', 'jiji', 'jinnu', 'qi', 'beidi', 'qishe', 'lead', 'guard', 'che', 'bearer', 'bearerqi', 'nublade', 'jinnublade']
 if __name__ == '__main__':
-    src, dst, *want = sys.argv[1:]
+    only = '--faces' in sys.argv
+    src, dst, *want = [a for a in sys.argv[1:] if a != '--faces']
     for u in ALL if want == ['all'] else want:
-        convert(u, src, dst)
+        convert(u, src, dst, only)

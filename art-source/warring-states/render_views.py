@@ -21,12 +21,14 @@ else:
     bpy.ops.wm.open_mainfile(filepath=os.path.join(HERE, os.environ.get('BLEND', 'wei_wuzu.blend')))
 scene = bpy.context.scene
 arm = next(o for o in bpy.data.objects if o.type == 'ARMATURE')
+FACES = ['']
 ASIS = bool(os.environ.get('ASIS'))            # ASIS=1: 檔案裡的姿勢和顯示狀態原樣照算 (組合場景用)
 if not ASIS:
     arm.hide_render = True
-    for o in bpy.data.objects:                      # FACE=A/B/C 選一張臉 (預設 A)
-        if o.name.startswith('Head_'):
-            o.hide_render = o.name != 'Head_' + os.environ.get('FACE', 'A')
+    import json
+    _uf = json.load(open(os.path.join(HERE, 'faces.json')))                    # FACE=A..H 選一張臉; 預設是該兵種在 faces.json 的第一張
+    _un = os.path.basename(os.environ.get('GLB', '')).replace('_full_', '').split('.')[0] or os.environ.get('ONLY', ':').split(':')[1] or os.environ.get('BLEND', 'wei_wuzu').split('.')[0]
+    FACES = (os.environ.get('FACE') or _uf.get(_un, 'A')[0]).split(',')            # FACE=G,A,D 一次算好幾張臉, 檔名多一段臉的字母
     if os.environ.get('ONLY'):                      # ONLY=清單.json:兵種 —— 只顯示該兵種的零件 (臉另由 FACE 決定)
         import json
         _f, _u = os.environ['ONLY'].split(':')
@@ -135,7 +137,10 @@ VIEWS = {  # 相機方向 (從主體指向相機)
     'q': (0.55, -1, 0.12), 'qr': (-0.55, -1, 0.12), 'qb': (0.6, 1, 0.15),
 }
 os.makedirs(os.path.join(HERE, 'renders'), exist_ok=True)
-for v in views:
+for fc, v in [(a, b) for a in FACES for b in views]:
+    for o in bpy.data.objects:
+        if fc and o.name.startswith('Head_'):
+            o.hide_render = o.name != 'Head_' + fc
     d = Vector(VIEWS[v]).normalized()
     target = Vector((CX, float(os.environ.get('CY', '0.0')), CZ))
     cam.location = target + d * 14
@@ -145,6 +150,6 @@ for v in views:
     rd = (-d * 0.8 + side * 0.7 + Vector((0, 0, 0.5))).normalized()         # 輪廓光: 後方
     key.rotation_euler = kd.to_track_quat('Z', 'Y').to_euler()
     rim.rotation_euler = rd.to_track_quat('Z', 'Y').to_euler()
-    scene.render.filepath = os.path.join(HERE, 'renders', f'{tag}_{v}.png')
+    scene.render.filepath = os.path.join(HERE, 'renders', '_'.join([tag] + [fc] * (len(FACES) > 1) + [v]) + '.png')
     bpy.ops.render.render(write_still=True)
     print('rendered', scene.render.filepath)
