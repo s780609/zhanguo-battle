@@ -152,6 +152,8 @@ public Clash Attack(int host, int target); public Clash Storm(int host); public 
 
 **Files:** Modify `Army.cs`、`Battle.cs`；Create `Clash.Battle.cs`；Test `ClashBattleTests.cs`。動手前先 `git fetch`，合進最新的 `main`，並告訴戰鬥 session。
 
+戰鬥 session 沒有做這三項，由這裡做。`main` 從 v2.0.22 起多了 `Officers.cs`（玩家沒下令時部隊長自己行動），脫離接戰也變慢（步兵約 9–15 秒、騎兵約 9 秒，見 `Pace.BreakFoot`、`BreakCav`、`BreakMost`）。`Retreat` 之後部隊長不能把隊伍拉回去打，要有測試。
+
 **Interfaces — Produces:** `Squad.Id`、`Unit.Id`、`UnitResult.Id`、`UnitResult.Pinned`（正被近身纏住的人數）；`Army.Deploy(string id, int side, IList<(int Id, string Type, int N)> troops, string general, int guard)`；`Battle.Retreat(int side)`；`Scenario Clash.Open()`、`Outcome Clash.Read(Battle w)`。
 
 - [ ] 測試：原本的 `Deploy` 輸出不變；40 人的戟兵上場就是 40 人；楚在大地圖沒有免費的後戟；結果用 `Id` 對得回原隊伍；`Retreat` 後那一方判負，沒被纏住的全數帶回、被纏住的帶回一半；勝方的歸隊比例照任務 6。
