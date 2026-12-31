@@ -44,7 +44,7 @@ Shader "Zhanguo/RealmTree"
                 float3 right = UNITY_MATRIX_V[0].xyz, up = normalize(lerp(float3(0, 1, 0), UNITY_MATRIX_V[1].xyz, .55));
                 float3 at = v.vertex.xyz + right * v.uv.x * size + up * v.uv.y * size * 1.05;
                 o.flip = float2(frac(seed * 31) < .5 ? 1 : -1, smoothstep(110, 340, far));
-                o.uv = float4((kind + v.uv.x * o.flip + .5) / 4, (1 - v.uv.y) * .5, frac(seed * 3.7), v.uv.y);
+                o.uv = float4((kind + v.uv.x * o.flip.x + .5) / 4, (1 - v.uv.y) * .5, frac(seed * 3.7), v.uv.y);
                 o.w = float3(at.x, at.y, -at.z);
                 o.pos = mul(UNITY_MATRIX_VP, float4(at, 1));
                 return o;
