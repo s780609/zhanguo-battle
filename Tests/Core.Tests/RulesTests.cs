@@ -31,6 +31,19 @@ namespace Zhanguo.Tests
             }
         }
 
+        /// <summary>遊戲本身不給亂數；測試都有給，所以要特別驗一次不給也能打。</summary>
+        [Test]
+        public void Battle_runs_without_a_given_random()
+        {
+            foreach (Scenario sc in new[] { Army.Maling(), Army.Field("wei", "qin", "plain", 1500, null) })
+            {
+                var w = new Battle(sc);
+                Assert.That(w.Men.Select(m => m.Cd).Distinct().Count(), Is.GreaterThan(100), "每個人出手的時機要錯開");
+                for (int i = 0; i < 60; i++) w.Step();
+                Assert.That(w.T, Is.GreaterThan(1.9));
+            }
+        }
+
         /// <summary>戰國步兵近身用劍，環首刀到漢代才普及，所以兵種叫短兵，介面上不能再出現刀。</summary>
         [Test]
         public void No_unit_carries_a_knife_from_the_wrong_century()

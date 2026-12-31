@@ -99,8 +99,8 @@ namespace Zhanguo.Game
             Sounds = new Sounds(gameObject) { On = PlayerPrefs.GetInt("zhanguo.sound", 1) == 1, Music = PlayerPrefs.GetInt("zhanguo.music", 1) == 1 };
             Controls = new Controls(this);
             hud = new Hud(this, gameObject);
+            SelfCheck.StartIfAsked(this);      // 要在主選單之前，開場就出錯才抓得到
             hud.Menu();
-            SelfCheck.StartIfAsked(this);
         }
 
         private void LoadChoice()

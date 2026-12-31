@@ -45,8 +45,12 @@ jobs:
             echo "::error::尚未設定 Secrets：$missing（Settings > Secrets and variables > Actions，和 cover-shooter 用同一組）"
             exit 1
           fi
+      # 刪這些要兩分半鐘，空間不夠放 Unity 映像檔時才做
       - name: Free disk space
-        run: sudo rm -rf /usr/local/lib/android /opt/ghc /usr/share/dotnet
+        run: |
+          free=$(df --output=avail -BG / | tail -1 | tr -dc 0-9)
+          echo "剩 $free GB"
+          [ "$free" -ge 20 ] || sudo rm -rf /usr/local/lib/android /opt/ghc /usr/share/dotnet
       - id: unity
         run: echo "version=$(awk '/^m_EditorVersion:/{print $2}' ProjectSettings/ProjectVersion.txt)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v6
@@ -90,11 +94,11 @@ jobs:
         run: |
           $p = Start-Process game/ZhanguoBattle/ZhanguoBattle.exe -PassThru -ArgumentList '-screen-fullscreen','0','-screen-width','1600','-screen-height','900','-logFile',"$pwd\player.log",'-check',"$pwd\shots"
           $null = $p.Handle      # 先取一次，之後才讀得到 ExitCode
-          $done = $p.WaitForExit(600000)
+          $done = $p.WaitForExit(300000)
           if (-not $done) { $p.Kill() }
           Get-Content player.log -Tail 60
           if (Test-Path shots/result.txt) { Get-Content shots/result.txt }
-          if (-not $done) { throw '十分鐘內沒有跑完' }
+          if (-not $done) { throw '五分鐘內沒有跑完' }
           if ($p.ExitCode -ne 0) { throw "遊戲檢查沒過，結束代碼 $($p.ExitCode)" }
           if ((Get-ChildItem shots/*.png).Count -ne 5) { throw '截圖不齊' }
       - uses: actions/upload-artifact@v7

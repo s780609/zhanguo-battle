@@ -15,6 +15,7 @@ namespace Zhanguo.Game
     {
         private ZhanguoGame game;
         private string folder, problem;
+        private bool broken;
 
         public static void StartIfAsked(ZhanguoGame game)
         {
@@ -33,6 +34,21 @@ namespace Zhanguo.Game
         private void Listen(string text, string stack, LogType type)
         {
             if (type != LogType.Log && type != LogType.Warning) Fail($"{text}\n{stack}");
+            if (type == LogType.Exception) broken = true;
+        }
+
+        /// <summary>程式出錯就馬上結束，不讓打包流程空等到逾時。</summary>
+        private void Update()
+        {
+            if (broken) Finish();
+        }
+
+        private void Finish()
+        {
+            broken = false;
+            StopAllCoroutines();
+            File.WriteAllText(Path.Combine(folder, "result.txt"), problem ?? $"ok，{SystemInfo.graphicsDeviceName}，{SystemInfo.graphicsDeviceType}");
+            Application.Quit(problem == null ? 0 : 1);
         }
 
         private void Fail(string why)
@@ -64,8 +80,7 @@ namespace Zhanguo.Game
             game.Look(wood.X + wood.Rx, wood.Z, 26, .8);
             yield return new WaitForSecondsRealtime(1);
             yield return Shot("5-woods");
-            File.WriteAllText(Path.Combine(folder, "result.txt"), problem ?? $"ok，{SystemInfo.graphicsDeviceName}，{SystemInfo.graphicsDeviceType}");
-            Application.Quit(problem == null ? 0 : 1);
+            Finish();
         }
 
         /// <summary>存一張截圖，順便看畫面是不是空白的，或有著色器壞掉時的洋紅色。</summary>

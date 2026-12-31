@@ -121,7 +121,7 @@ namespace Zhanguo.Core
         /// <summary>random 回傳 0 到 1；測試時給固定序列，結果就能重現。</summary>
         public Battle(Scenario sc, Func<double> random = null)
         {
-            this.random = random ?? new Random().NextDouble;
+            this.random = random ??= new Random().NextDouble;
             Sc = sc; Map = sc.Map; Sprung = sc.Field;
             foreach (ArmyPlan army in sc.Armies)
             {
