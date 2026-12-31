@@ -51,7 +51,7 @@ namespace Zhanguo.Game
 
         private sealed class Slab { public Vector3[] V; public Bounds Box; }
 
-        private Task<(RealmLand Land, byte[] Shade, Slab[] Slabs, byte[] Noise)> work;
+        private Task<(RealmLand Land, byte[] Shade, Slab[] Slabs, byte[] Noise, ushort[] Slopes, byte[] Waves, List<ushort[]> Bumps)> work;
         private readonly List<Mesh[]> slabs = new List<Mesh[]>();
         private readonly List<MeshFilter> faces = new List<MeshFilter>();
         private int step;
@@ -74,7 +74,7 @@ namespace Zhanguo.Game
                 Parallel.For(0, all.Length, k => all[k] = Cut(land, k % nx * QuadsX, k / nx * QuadsZ));
                 var noise = new byte[256 * 256];
                 new System.Random(350).NextBytes(noise);
-                return (land, shade, all, noise);
+                return (land, shade, all, noise, land.Slopes(), RealmNoise.Waves(), RealmNoise.Shrink(RealmNoise.Bumps(), RealmNoise.Size, 2));
             });
         }
 
@@ -120,6 +120,19 @@ namespace Zhanguo.Game
             var got = work.Result;      // 背景出錯會在這裡丟出來
             if (step == 0)
             {
+                const int n = RealmNoise.Size;
+                Texture2D waves = Picture(n, n, TextureFormat.RGBA32, got.Waves, true, 2);
+                var bumps = new Texture2D(n, n, TextureFormat.RG32, true, true) { filterMode = FilterMode.Trilinear, anisoLevel = 2 };
+                for (int l = 0; l < got.Bumps.Count; l++) bumps.SetPixelData(got.Bumps[l], l);
+                bumps.Apply(false);
+                waves.wrapMode = bumps.wrapMode = TextureWrapMode.Repeat;
+                Shader.SetGlobalTexture("_RWave", waves); Shader.SetGlobalTexture("_RBump", bumps);
+                Shader.SetGlobalTexture("_RSlope", Picture(got.Land.W, got.Land.H, TextureFormat.RG32, got.Slopes, false));
+                step = 1;
+                if (late()) return false;
+            }
+            if (step == 1)
+            {
                 Land = got.Land;
                 Texture2D high = Picture(Land.W, Land.H, TextureFormat.RFloat, Land.High, false), shade = Picture(Land.W, Land.H, TextureFormat.RGBA32, got.Shade, true), cover = Picture(Land.W, Land.H, TextureFormat.RGBA32, Land.Cover, true);
                 Texture2D noise = Picture(256, 256, TextureFormat.R8, got.Noise, true);
@@ -139,7 +152,7 @@ namespace Zhanguo.Game
                 var sea = new Mesh { vertices = new[] { new Vector3(-6000, 0, 6000), new Vector3(8000, 0, 6000), new Vector3(8000, 0, -8000), new Vector3(-6000, 0, -8000) }, triangles = new[] { 0, 1, 2, 0, 2, 3 } };
                 Put(root, "Water", sea, water);
                 Places();
-                step = 1;
+                step = 2;
             }
             while (faces.Count < got.Slabs.Length)
             {
@@ -158,9 +171,9 @@ namespace Zhanguo.Game
             return Ready = true;
         }
 
-        private static Texture2D Picture<T>(int w, int h, TextureFormat f, T[] data, bool mips) where T : struct
+        private static Texture2D Picture<T>(int w, int h, TextureFormat f, T[] data, bool mips, int aniso = 4) where T : struct
         {
-            var t = new Texture2D(w, h, f, mips, true) { wrapMode = TextureWrapMode.Clamp, filterMode = mips ? FilterMode.Trilinear : FilterMode.Bilinear, anisoLevel = mips ? 4 : 1 };
+            var t = new Texture2D(w, h, f, mips, true) { wrapMode = TextureWrapMode.Clamp, filterMode = mips ? FilterMode.Trilinear : FilterMode.Bilinear, anisoLevel = mips ? aniso : 1 };
             t.SetPixelData(data, 0);
             t.Apply(mips);
             return t;

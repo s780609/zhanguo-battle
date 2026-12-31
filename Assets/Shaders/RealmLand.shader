@@ -1,4 +1,5 @@
 // 大地圖的地面：草、土、田、樹林、岩壁、雪、沙灘、路和國界。顏色算出來，近看的紋理是空照的明暗（tools/campaign/detail.py）。
+// 整個螢幕都是它，一個像素少查幾次貼圖就差很多：雜訊、起伏、坡向都先算好放在貼圖裡，現在平地查十四次、岩石上十九次。
 Shader "Zhanguo/RealmLand"
 {
     SubShader
@@ -27,18 +28,15 @@ Shader "Zhanguo/RealmLand"
                 return o;
             }
 
-            // 地面的細小起伏。px 是一個像素幾公里，太細的就不算
-            float Bump(float2 p, float rock, float px)
+            // 地面的細小起伏，rock 越高越有稜角
+            float Bump(float2 p, float rock)
             {
-                float v = 0, a = .5, f = .55;
-                for (int i = 0; i < 6; i++)
-                {
-                    float k = saturate(1.6 - px * f * 1.1), n = RN(p * f + i * 13.1);
-                    v += a * k * lerp(n, 1 - abs(n * 2 - 1), rock);
-                    f *= 2.1; a *= .52;
-                }
-                return v;
+                float2 b = tex2D(_RBump, p / 32).rg * 1.03;
+                return lerp(b.x, b.y, rock);
             }
+
+            // 岩壁上照片的明暗，一張蓋 k 公里
+            float Wall(float2 p, float2 dx, float2 dy, float k) { return tex2Dgrad(_RDetail, float2(p.x, -p.y) / k, float2(dx.x, -dx.y) / k, float2(dy.x, -dy.y) / k).g - .5; }
 
             // 一塊一塊大小不一的田
             float3 Fields(float2 p, float2 bend, float px, float dry, float fine)
@@ -66,31 +64,30 @@ Shader "Zhanguo/RealmLand"
                 float2 p = w.xz, uv = RUv(p);
                 float px = distance(w, REye()) * .0011;
                 float4 m = tex2D(_RCover, uv), s = tex2D(_RShade, uv);
-                float2 e = float2(_RSize.z, 0);
-                float3 n = normalize(float3(RHigh(p - e) - RHigh(p + e), 2 * _RSize.z, RHigh(p - e.yx) - RHigh(p + e.yx)));
-                float big = RFbm(p * .012), mid = RFbm(p * .06 + 3), fine = RFbm(p * .45 + 9);
+                float2 lean = RLean(p);
+                float3 n = normalize(float3(lean.x, 2 * _RSize.z, lean.y));
+                // 每種雲紋各轉一個角度查，才看不出是同一張圖
+                float4 vast = RWave(p, .009), some = RWave(float2(p.x * .8 - p.y * .6, p.x * .6 + p.y * .8) + 90, .075), tiny = RWave(float2(p.x * .6 - p.y * .8, p.x * .8 + p.y * .6) + 20, .55);
+                float big = vast.r, mid = some.r, fine = tiny.r;
                 float rock = smoothstep(.10, .30, 1 - n.y + (mid - .5) * .12 + (s.b - .5) * .10 + (w.y - 8) * .006), slope = 1 - n.y;
 
-                float d = max(.12, px * .9), b0 = Bump(p, rock, px), bx = Bump(p + float2(d, 0), rock, px), bz = Bump(p + float2(0, d), rock, px);
+                float d = max(.12, px * .9), b0 = Bump(p, rock), bx = Bump(p + float2(d, 0), rock), bz = Bump(p + float2(0, d), rock);
                 float3 nn = normalize(n + float3(b0 - bx, 0, b0 - bz) * lerp(.4, 2.3, rock) * saturate(.55 / d) * 1.1);
 
-                // 真照片的明暗：兩種大小疊起來才看不出重複，遠了 mip 自己淡成不加不減。岩壁從三個方向貼，陡坡才不會拉長
+                // 真照片的明暗：兩種大小疊起來才看不出重複，遠了 mip 自己淡成不加不減
                 float4 t1 = tex2D(_RDetail, p / 9) - .5, t2 = tex2D(_RDetail, float2(p.x * .8 - p.y * .6, p.x * .6 + p.y * .8) / 31) - .5, photo = 1 + t1 * 1.5 + t2 * 1.5;
-                float3 face = pow(abs(n), 3);
-                face /= face.x + face.y + face.z;
-                float stone = max(.15, 1 + 1.7 * ((tex2D(_RDetail, float2(p.y, -w.y) / 13).g - .5) * face.x + (tex2D(_RDetail, float2(p.x, -w.y) / 13).g - .5) * face.z + t1.a * face.y) + 1.2 * (tex2D(_RDetail, float2(p.x + p.y, -w.y * 1.4) / 41).g - .5));
 
                 float dry = saturate(m.b * 1.15 + (big - .5) * .7);
                 float3 grass = lerp(float3(.080, .112, .030), float3(.225, .185, .090), dry);
                 grass = lerp(grass, grass * float3(1.3, 1.17, .95), smoothstep(.45, .75, mid)) * (.78 + .5 * fine) * lerp(photo.r, photo.a, smoothstep(.02, .12, slope) * .7);
                 float3 soil = lerp(float3(.23, .165, .10), float3(.42, .325, .20), dry) * photo.b;
-                grass = lerp(grass, soil, smoothstep(.55, .72, RFbm(p * .11 + 40) * .75 + fine * .3 + slope * 2) * .5);
-                grass = lerp(grass, float3(.045, .068, .020), smoothstep(.56, .66, RFbm(p * .8 + 70)) * .55 * (1 - dry * .5));
+                grass = lerp(grass, soil, smoothstep(.55, .72, some.g * .75 + fine * .3 + slope * 2) * .5);
+                grass = lerp(grass, float3(.045, .068, .020), smoothstep(.56, .66, tiny.g) * .55 * (1 - dry * .5));
                 grass = lerp(dot(grass, float3(.3, .6, .1)), grass, .84);
                 float3 col = grass;
 
                 float farm = smoothstep(.28, .62, m.g + (fine - .5) * .5) * (1 - rock) * .92;
-                float2 bend = float2(RN(p * .09), RN(p * .09 + 9));      // 查貼圖要放在分支外面
+                float2 bend = (some.ba - .5) * 2 + .5;
                 UNITY_BRANCH
                 if (farm > .01) col = lerp(col, Fields(p, bend, px, dry, fine) * lerp(1, photo.b, .8), farm);
 
@@ -102,21 +99,33 @@ Shader "Zhanguo/RealmLand"
                 col = lerp(col, soil * (.75 + .5 * fine), way * .8 * (1 - rock * .5));
 
                 float near = saturate(1 - px * 2.2);
-                col *= 1 + near * ((RN(p * 3.1) - .5) * .35 + (RN(p * 9) - .5) * .35 + (RN(p * 27) - .5) * .3 * saturate(1 - px * 7));
+                col *= 1 + near * (RWave(p, 5).b - .484) * 1.1;
 
-                float strata = RFbm(float2(w.y * 1.3 + mid * 3, p.x * .05 + p.y * .05));
-                float3 rk = lerp(float3(.115, .100, .082), float3(.25, .215, .17), strata) * (.65 + .7 * b0) * stone;
-                rk = lerp(rk, rk * float3(1.15, .98, .76), dry);
-                float crack = 1 - abs(2 * RN(float2(p.x * .9 + p.y * .4, w.y * .35) * 1.3 + mid * 2) - 1);
-                rk *= .90 + .16 * smoothstep(0, .9, 1 - crack * crack);
-                rk = lerp(rk, grass * .8, smoothstep(.62, .85, n.y + (fine - .5) * .35) * .6);
-                col = lerp(col, rk, rock * (1 - .45 * m.r));
+                // 岩壁從三個方向貼，陡坡才不會拉長。只有岩石上才查，分支裡查貼圖要自己給變化率
+                float stone = 1;
+                float3 wx = ddx(w), wy = ddy(w);
+                UNITY_BRANCH
+                if (rock > .004)
+                {
+                    float3 face = pow(abs(n), 3);
+                    face /= face.x + face.y + face.z;
+                    float side = Wall(w.zy, wx.zy, wy.zy, 13), front = Wall(w.xy, wx.xy, wy.xy, 13), skew = Wall(float2(w.x + w.z, w.y * 1.4), float2(wx.x + wx.z, wx.y * 1.4), float2(wy.x + wy.z, wy.y * 1.4), 41);
+                    stone = max(.15, 1 + 1.7 * (side * face.x + front * face.z + t1.a * face.y) + 1.2 * skew);
+                    float strata = tex2Dgrad(_RWave, float2(w.y * 1.3 + mid * 3, (w.x + w.z) * .05) / 64, float2(wx.y * 1.3, (wx.x + wx.z) * .05) / 64, float2(wy.y * 1.3, (wy.x + wy.z) * .05) / 64).a;
+                    float3 rk = lerp(float3(.115, .100, .082), float3(.25, .215, .17), strata) * (.65 + .7 * b0) * stone;
+                    rk = lerp(rk, rk * float3(1.15, .98, .76), dry);
+                    float2 split = float2(1.17, .455) / 256;      // 裂縫：橫的密、直的疏
+                    float crack = 1 - abs(2 * tex2Dgrad(_RNoise, float2(w.x + w.z * .444, w.y) * split + mid / 128, float2(wx.x + wx.z * .444, wx.y) * split, float2(wy.x + wy.z * .444, wy.y) * split).r - 1);
+                    rk *= .90 + .16 * smoothstep(0, .9, 1 - crack * crack);
+                    rk = lerp(rk, grass * .8, smoothstep(.62, .85, n.y + (fine - .5) * .35) * .6);
+                    col = lerp(col, rk, rock * (1 - .45 * m.r));
+                }
 
                 float snow = smoothstep(23, 30, w.y + (mid - .5) * 9 + (1 - slope * 3) * 2);
                 col = lerp(col, float3(.80, .84, .90) * (.86 + .2 * b0) * lerp(1, stone, .18), snow * (1 - smoothstep(.25, .5, slope)));
                 float shore = smoothstep(.42, .02, w.y + (fine - .5) * .3) * step(-.2, w.y);
                 col = lerp(col, float3(.19, .158, .098) * (.7 + .6 * fine), shore * (1 - farm * .6) * .75);
-                col *= lerp(.74, 1.26, s.b) * (.82 + .34 * smoothstep(.3, .7, RFbm(p * .0065 + 2)));
+                col *= lerp(.74, 1.26, s.b) * (.82 + .34 * smoothstep(.3, .7, vast.g));
 
                 float3 light = R_SUN * max(dot(nn, _RSun.xyz), 0) * lerp(s.r, 1, .04) + lerp(float3(.30, .26, .21), float3(.52, .66, .90), nn.y * .5 + .5) * s.g * .95;
                 col *= light;
