@@ -18,6 +18,7 @@ namespace Zhanguo.Game
             Para(b, r.Law != 0 ? $"正在推行{Tint(Laws.Of(r.Law).Name)}，還要 {r.LawDue - Era.Season} 季。這段時間每座城的民心少 {World.Upheaval}。"
                 : done == Laws.All.Length ? "十二條都推行過了。"
                 : $"一次推行一條，要 {World.Reforming} 季，這段時間每座城的民心少 {World.Upheaval}。推行過 {done} 條，下一條 {Tint($"{cost:N0} 金")}，越多越貴。推行了就不能反悔。", 15, 4);
+            if (Era.Scorned(Me)) Para(b, $"各國把秦當夷狄看，對我們的態度都少 {World.Disdain}。推行滿 {World.Civil} 條，他們就不敢了。", 15, 4);
             VisualElement three = Row(b);
             foreach (IGrouping<string, Law> branch in Laws.All.GroupBy(l => l.Branch))
             {

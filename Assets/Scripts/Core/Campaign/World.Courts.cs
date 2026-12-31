@@ -38,6 +38,10 @@ namespace Zhanguo.Core.Campaign
         /// <summary>a 怎麼看 b，−100 到 100。</summary>
         public int Regard(string a, string b) => Between(a, b) is Pact p ? p.Mind[p.A == a ? 0 : 1] : 0;
 
+        /// <summary>諸侯卑秦：秦推行滿 Civil 條法令以前，各國當它是夷狄，態度少 Disdain。</summary>
+        public const int Civil = 4, Disdain = 15;
+        public bool Scorned(string realm) => realm == "qin" && LawsOf(Of(realm)).Count() < Civil;
+
         /// <summary>遇到大事，a 對 b 的態度當場跳一下。</summary>
         public void Nudge(string a, string b, int by)
         {
@@ -59,6 +63,7 @@ namespace Zhanguo.Core.Campaign
             Add("接壤", Borders(a, b) ? -10 : 0);
             Add("交戰", war ? -40 : 0);
             Add("獨大", b == Feared ? -40 : 0);
+            Add("看不起秦", Scorned(b) ? -Disdain : 0);
             Add("佔著我們的故土", -Math.Min(40, 8 * Towns.Count(t => t.Realm == b && Atlas.Natives[t.Place] == a)));
             if (p != null && !war)
             {

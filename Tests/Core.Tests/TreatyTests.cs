@@ -22,14 +22,14 @@ namespace Zhanguo.Tests
         public void Neighbours_start_out_wary_and_drift_a_little_each_season()
         {
             World w = Open();
-            Assert.That((w.Regard("qin", "wei"), w.Leaning("qin", "wei"), w.Leaning("wei", "qin")), Is.EqualTo((0, -10, -10)));
-            Assert.That(w.Leaning("qin", "yan"), Is.Zero, "沒有路相通的不算接壤");
-            w.EndSeason(); Assert.That((w.Regard("qin", "wei"), w.Regard("wei", "qin"), w.Regard("qin", "yan")), Is.EqualTo((-3, -3, 0)));
-            Peaceful(w, 3); Assert.That(w.Regard("qin", "wei"), Is.EqualTo(-10));
-            w.Nudge("qin", "yan", 500); Assert.That(w.Regard("qin", "yan"), Is.EqualTo(100)); Assert.That(w.Regard("yan", "qin"), Is.Zero, "兩邊各看各的");
-            w.Nudge("qin", "yan", -500); Assert.That(w.Regard("qin", "yan"), Is.EqualTo(-100));
-            w.EndSeason(); Assert.That(w.Regard("qin", "yan"), Is.EqualTo(-97));
-            Assert.That(w.Regard("qin", "song"), Is.Zero, "小國不記恩怨");
+            Assert.That((w.Regard("zhao", "wei"), w.Leaning("zhao", "wei"), w.Leaning("wei", "zhao")), Is.EqualTo((0, -10, -10)));
+            Assert.That(w.Leaning("zhao", "chu"), Is.Zero, "沒有路相通的不算接壤");
+            w.EndSeason(); Assert.That((w.Regard("zhao", "wei"), w.Regard("wei", "zhao"), w.Regard("zhao", "chu")), Is.EqualTo((-3, -3, 0)));
+            Peaceful(w, 3); Assert.That(w.Regard("zhao", "wei"), Is.EqualTo(-10));
+            w.Nudge("zhao", "chu", 500); Assert.That(w.Regard("zhao", "chu"), Is.EqualTo(100)); Assert.That(w.Regard("chu", "zhao"), Is.Zero, "兩邊各看各的");
+            w.Nudge("zhao", "chu", -500); Assert.That(w.Regard("zhao", "chu"), Is.EqualTo(-100));
+            w.EndSeason(); Assert.That(w.Regard("zhao", "chu"), Is.EqualTo(-97));
+            Assert.That(w.Regard("zhao", "song"), Is.Zero, "小國不記恩怨"); Assert.That(w.Regard("zhao", "qin"), Is.EqualTo(-15), "看不起秦");
         }
 
         [Test]
@@ -53,6 +53,15 @@ namespace Zhanguo.Tests
             w.Declare("qin", "song"); w.Declare("wei", "song"); Assert.That(Why(w, "qin", "wei", "共同的敵人"), Is.Zero, "一起打小國不算");
             w.Of("wei").Trust = 40; Assert.That((Why(w, "qin", "wei", "信用"), Why(w, "wei", "qin", "信用")), Is.EqualTo((-15, 0)));
             w.Of("wei").Trust = 100; Assert.That(Why(w, "qin", "wei", "信用"), Is.EqualTo(15));
+        }
+
+        [Test]
+        public void The_lords_look_down_on_Qin_until_it_has_reformed()
+        {
+            World w = Open("yan");
+            Assert.That((Why(w, "wei", "qin", "看不起秦"), Why(w, "qin", "wei", "看不起秦"), Why(w, "wei", "han", "看不起秦")), Is.EqualTo((-15, 0, 0)));
+            for (int i = 1; i <= 4; i++) { Assert.That(w.Scorned("qin"), $"推行過 {i - 1} 條"); w.Of("qin").Done |= 1 << i; }
+            Assert.That(w.Scorned("qin"), Is.False); Assert.That(Why(w, "wei", "qin", "看不起秦"), Is.Zero, "變法有成，諸侯來賀");
         }
 
         [Test]
