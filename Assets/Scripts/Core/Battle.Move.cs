@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Zhanguo.Core
 {
@@ -153,7 +154,7 @@ namespace Zhanguo.Core
             if (attack)
             {
                 gx = u.Foe.Cx; gz = u.Foe.Cz;
-                if (t.Range > 0 && u.Ammo > 0 && u.Dist(u.Foe) < t.Range * (t.SideArm ? .92 : .8) && (!t.SideArm || u.Fire && u.Dist(u.Foe) > Pace.Drop && !u.Run && u.Touch == 0))
+                if (InRange(u))
                 {
                     if (busy < 3) Steer(u, M.Atan2(gz - u.Cz, gx - u.Cx));
                     Center(u, 2.5);
@@ -226,6 +227,13 @@ namespace Zhanguo.Core
             if (az < b.Z0 + 8 || az > b.Z1 - 8) ax += (u.Cx > 0 ? -1 : 1) * 40;
             OrderMove(u, M.Clamp(ax, b.X0 + 8, b.X1 - 8), M.Clamp(az, b.Z0 + 8, b.Z1 - 8), null, 0, false, true);
             u.Kiting = true;
+        }
+
+        /// <summary>奉命進攻的射手走到射程內，停下來射。武卒齊射一輪就收弩往上衝，不站著等第二支箭裝好，剩下的留著守陣地時用。</summary>
+        private static bool InRange(Unit u)
+        {
+            UnitType t = u.T;
+            return t.Range > 0 && u.Ammo > 0 && u.Dist(u.Foe) < t.Range * (t.SideArm ? .92 : .8) && (!t.SideArm || u.Fire && u.Dist(u.Foe) > Pace.Drop && !u.Run && u.Touch == 0 && u.Men.Count(m => m.Load < 1) < u.Men.Count * Pace.Volley);
         }
 
         /* ---- 士兵 ---- */
@@ -302,7 +310,8 @@ namespace Zhanguo.Core
                 Norm(ref ex, ref ez);
             }
             Unit mark = null;
-            if (ranged && u.Fire && (!moving || t.Kite) && u.Break <= 0 && Sprung && u.Wait <= 0 && u.Busy < Math.Max(3, n * .12))
+            bool march = !t.Cav && u.Foe != null && !InRange(u);      // 奉命進攻、還在往前走：步行的弩手走著不射
+            if (ranged && u.Fire && (!moving || t.Kite) && !march && u.Break <= 0 && Sprung && u.Wait <= 0 && u.Busy < Math.Max(3, n * .12))
             {
                 // 被近身纏住（一成多的人在肉搏）就放不了箭
                 if (u.Foe != null && u.Dist(u.Foe) < t.Range) mark = u.Foe;
@@ -319,8 +328,10 @@ namespace Zhanguo.Core
             for (int i = 0; i < n; i++)
             {
                 Man m = u.Men[i];
-                m.Aim = mark != null; m.Row = i / u.Files;
-                m.Cd -= Dt; m.Swing = Math.Max(0, m.Swing - Dt * 3);
+                bool still = t.Cav || m.V < Pace.Still, plant = mark != null && !t.Cav;      // 步行的弩手要站定才能瞄準、上弦、放箭
+                m.Aim = mark != null && still; m.Row = i / u.Files;
+                if (still || m.Reload <= 0 || m.Foe != null) m.Cd -= Dt;
+                m.Swing = Math.Max(0, m.Swing - Dt * 3);
                 m.Flinch = Math.Max(0, m.Flinch - Dt * 3); m.Guard = Math.Max(0, m.Guard - Dt * 2.2);
                 if (m.Down > 0)
                 {
@@ -352,10 +363,11 @@ namespace Zhanguo.Core
                     }
                 }
                 SlotPos(i, n, u.X, u.Z, u.A, u.Files, t, out double tx, out double tz);
+                if (m.Foe != null && t.SideArm && m.Reload > 0) { m.Reload = 0; m.Cd = Math.Min(m.Cd, Pace.Swing * (m.Id * 37 % 100 / 100.0)); }      // 武卒收弩換戈，不必等弩裝好
                 double? look = null;
                 double sp = pace;
                 bool firm = u.Touch > 0 && !moving && !wrap;      // 在陣線裡：站穩了打
-                if (!firm) m.Set = false;
+                if (!firm && !plant) m.Set = false;
                 if (m.Foe != null)
                 {
                     double dx = m.Foe.X - m.X, dz = m.Foe.Z - m.Z, dd = M.Hyp(dx, dz), leash = wrap ? Pace.Wrap : t.Cav ? 4 : idle ? 2.5 : Pace.Step;
@@ -375,7 +387,7 @@ namespace Zhanguo.Core
                     }
                     sp = t.Speed * (t.Cav ? Pace.Run : .62);
                 }
-                else if (mark != null && m.Cd <= 0) Shoot(m, mark);
+                else if (mark != null && m.Cd <= 0 && still) { Shoot(m, mark); if (plant) continue; }
                 if (!u.March)
                 {
                     // 站位落在石頭裡就站到石頭邊，靠到就好，不跟旁邊的人搶位子；石頭擋在前面就繞
@@ -383,11 +395,12 @@ namespace Zhanguo.Core
                     else Map.Around(m.X, m.Z, ref tx, ref tz, t.Body);
                 }
                 double off = M.Hyp(tx - m.X, tz - m.Z);
-                if (firm)
+                if (firm || plant)
                 {
                     // 每個人的耐性不同，才不會整排同時踏步
                     double loose = (t.Cav ? Pace.LooseCav : Pace.Loose) * (t.Big ? 1.5 : 1) * (.7 + m.Id * 37 % 100 / 100.0 * .6);
-                    if (m.Set && off > loose) m.Set = false; else if (!m.Set && off < .2) m.Set = true;
+                    if (!firm) loose *= Pace.LooseShot;      // 射擊時差不多到位就站定，不然一直小步對齊，永遠裝不好箭
+                    if (m.Set && off > loose) m.Set = false; else if (!m.Set && off < (firm ? .2 : Pace.Plant)) m.Set = true;
                 }
                 double d = m.Set ? 0 : MoveMan(m, tx, tz, sp, facing || u.Touch > 0 && !t.Cav && !moving, firm);
                 if (moving && !facing) look = null;      // 走開的時候看路，不回頭

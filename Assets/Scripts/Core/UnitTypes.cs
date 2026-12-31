@@ -24,7 +24,7 @@ namespace Zhanguo.Core
         public bool Fickle;
         public double Range, Bolt, Sharp = 1;
         public int Ammo;
-        /// <summary>弩只是副武器（武卒）：接戰前射一兩輪，近身就換長兵，其他規則都當步兵算。</summary>
+        /// <summary>弩只是副武器（武卒）：進攻前先射一輪，近身就換長兵，其他規則都當步兵算。</summary>
         public bool SideArm => Range > 0 && Arm == Arm.Pole;
         /// <summary>靠弓弩打仗的隊伍。</summary>
         public bool Archer => Range > 0 && !SideArm;
@@ -61,6 +61,12 @@ namespace Zhanguo.Core
         public const double Odds = 1.5, Lone = .8;
         /// <summary>武卒離敵隊多近就收弩換戈（隊伍中心的距離）。</summary>
         public const double Drop = 22;
+        /// <summary>武卒進攻時，有幾成的人射過這一輪就往前衝。</summary>
+        public const double Volley = .8;
+        /// <summary>步行的弩手走得比這慢（每秒公尺）才算站定，站定了才能上弦和放箭。</summary>
+        public const double Still = .45;
+        /// <summary>射擊時離站位這麼近就站定；站定之後，站位挪開到平常的幾倍遠才放下弩去補。</summary>
+        public const double Plant = .9, LooseShot = 1.7;
         // 士氣 = 100 − 折損比例 × Loss − min(壓力, Cap)，低於 RoutAt 並撐不過 RoutHold 秒就潰逃。
         // 壓力最大時約折損六成才會潰；完全沒壓力要折損九成。主將還在的將軍隊，折損與壓力都只算 Guard 成。
         public const double Loss = 95, Cap = 28, RoutAt = 14, RoutHold = 5, Waver = 42, RallyDist = 30, RallyWait = 7, Guard = .6;
@@ -156,8 +162,8 @@ namespace Zhanguo.Core
         /// <summary>招募價與每回合維護。</summary>
         public static readonly Dictionary<string, (int Hire, int Keep)> Cost = new Dictionary<string, (int, int)>
         {
-            ["ji"] = (100, 20), ["nu"] = (120, 25), ["qi"] = (160, 50), ["che"] = (250, 70), ["jiji"] = (175, 32), ["wuzu"] = (300, 55), ["dao"] = (100, 20),
-            ["dun"] = (110, 22), ["ruishi"] = (170, 42), ["xijia"] = (205, 44), ["jinnu"] = (175, 40), ["beidi"] = (200, 75), ["qishe"] = (170, 68),
+            ["ji"] = (100, 20), ["nu"] = (120, 25), ["qi"] = (160, 50), ["che"] = (250, 70), ["jiji"] = (175, 32), ["wuzu"] = (240, 55), ["dao"] = (100, 20),
+            ["dun"] = (110, 22), ["ruishi"] = (170, 42), ["xijia"] = (205, 44), ["jinnu"] = (175, 40), ["beidi"] = (200, 75), ["qishe"] = (185, 68),
         };
 
         public static readonly Dictionary<string, string> About = new Dictionary<string, string>
@@ -167,7 +173,7 @@ namespace Zhanguo.Core
             ["dun"] = "大盾擋箭，頂得住正面，殺傷低。怕騎兵。",
             ["nu"] = "遠程主力，近戰很弱。被近身纏住就放不了箭，怕騎兵。",
             ["jiji"] = "持劍，攻擊犀利，剋槍矛步兵；落下風容易潰散。",
-            ["wuzu"] = "重甲執戈，正面擋得住箭，不易潰散，剋騎兵。接戰前先放一兩輪弩，每人兩支箭；跑步進攻就直接衝上去。",
+            ["wuzu"] = "重甲執戈，正面擋得住箭，不易潰散，剋騎兵。進攻時先停下來齊射一輪弩再衝；守著不動可以射兩輪。跑步進攻就直接衝上去。",
             ["ruishi"] = "輕甲長劍，剋槍矛步兵，斬首累積軍功。",
             ["xijia"] = "甲堅盾厚持劍，適合頂正面。",
             ["jinnu"] = "射程最遠，怕近身、怕騎兵。",

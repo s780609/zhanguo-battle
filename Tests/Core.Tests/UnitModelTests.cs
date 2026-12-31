@@ -172,13 +172,29 @@ namespace Zhanguo.Tests
         }
 
         /// <summary>武器和盾要掛在對的零件上，不然出手時不會動。</summary>
-        [TestCase("ji", Part.ArmThrust)] [TestCase("dao", Part.ArmChop)] [TestCase("dun", Part.ArmChop, Part.Shield)] [TestCase("nu", Part.ArmShoot)]
-        [TestCase("ruishi", Part.ArmSweep)] [TestCase("xijia", Part.ArmChop, Part.Shield)] [TestCase("jiji", Part.ArmChop, Part.Shield)] [TestCase("jinnu", Part.ArmShoot)]
+        [TestCase("ji", Part.ArmThrust)] [TestCase("dao", Part.ArmChop)] [TestCase("dun", Part.ArmChop, Part.Shield)] [TestCase("nu", Part.NuStock, Part.NuUpper, Part.NuFore)]
+        [TestCase("ruishi", Part.ArmSweep)] [TestCase("xijia", Part.ArmChop, Part.Shield)] [TestCase("jiji", Part.ArmChop, Part.Shield)] [TestCase("jinnu", Part.NuStock, Part.NuUpper, Part.NuFore)]
         [TestCase("qi", Part.ArmThrust, Part.LegA, Part.LegB, Part.ShinA, Part.ShinB, Part.Neck)] [TestCase("beidi", Part.ArmThrust, Part.LegA, Part.Neck)]
         [TestCase("qishe", Part.ArmShoot, Part.LegB, Part.Neck)] [TestCase("lead", Part.ArmThrust, Part.LegA, Part.Neck)] [TestCase("guard", Part.ArmThrust, Part.LegA, Part.Neck)] [TestCase("che", Part.ArmThrust, Part.ArmShoot, Part.Wheel, Part.LegA, Part.LegB, Part.Neck)]
         public void The_moving_parts_are_there(string file, params int[] parts)
         {
             foreach (List<MeshData> l in Real(file, "qin")) foreach (int p in parts) Assert.That(l[0].Part.Count(q => q == p), Is.GreaterThan(30), $"零件 {p}");
+        }
+
+        /// <summary>弩兵近看要有弦和弩矢；檔案裡是裝好箭的樣子：弦的中間拉在後面，箭躺在弩身上。</summary>
+        [TestCase("nu")] [TestCase("jinnu")]
+        public void A_crossbow_has_its_string_and_bolt(string file)
+        {
+            foreach (List<MeshData> l in Real(file, "han").Take(2))
+            {
+                List<V3> Of(int part) => Enumerable.Range(0, l[0].P.Count).Where(i => l[0].Part[i] == part).Select(i => l[0].P[i]).ToList();
+                List<V3> line = Of(Part.NuString), bolt = Of(Part.NuBolt), stock = Of(Part.NuStock);
+                Assert.That(line.Count, Is.GreaterThan(30)); Assert.That(bolt.Count, Is.GreaterThan(30));
+                Assert.That(line.Max(p => p.X) - line.Min(p => p.X), Is.EqualTo(.2).Within(.02), "弦要拉開");
+                Assert.That(bolt.Min(p => p.X), Is.EqualTo(line.Min(p => p.X)).Within(.02), "箭尾頂著弦");
+                Assert.That(bolt.Max(p => p.X), Is.LessThan(stock.Max(p => p.X)));
+                Assert.That(l[0].Joint.Where((j, i) => l[0].Part[i] >= Part.NuStock).All(j => Math.Abs(j.J.Z) < .001 && Math.Abs(j.J.Y - 1.395) < .01), "平常和手臂一起繞著兩肩中間動");
+            }
         }
 
         /// <summary>左前臂和盾一起舉，但倒下時手要留在身上，不能跟著盾飛走，所以前臂的關節是手肘、膝蓋距離記 1。</summary>

@@ -279,17 +279,159 @@ float3 ZgHorse(float3 p, float4 joint, bool shin, bool pair, float t, float mv, 
     return shin ? p : lerp(body, p, skin);
 }
 
-// joint：關節位置和膝蓋距離。anim：x 步伐相位、y 移動量（負的是騎馬，戰車再減 2）、z 出手（1 到 0）、w 戒備。lie.w 是 0 時 lie.x 是腿往哪邊邁，0 是正前方（戰車是輪子滾了多少）；不是 0 就是倒地的人，見 ZgFallen，這時 anim.z 是亂數。part 見 Soldiers.cs
+// ---- 弩兵裝填。整套動作由 u（0 剛射完，1 裝好）決定：放低弩、腳踩弩弓、兩手把弦拉上弩機、提到腰間、從箭箙抽箭放上、舉起瞄準 ----
+#define ZG_LATCHED .36
+#define ZG_NUT float3(big > .5 ? .567 : .473, 1.35, .112)      // 弩機在端平時的位置；勁弩（big）比較長
+
+// a 轉到 b 的方向（都是單位長），v 跟著轉
+float3 ZgSwing(float3 v, float3 a, float3 b)
+{
+    float3 c = cross(a, b), d = cross(c, v);
+    return v + d + cross(c, d) / max(.05, 1 + dot(a, b));
+}
+
+// x 弩立在地上、y 弩在腰間（其餘是端平）、z 彎腰、w 弦拉開多少
+float4 ZgLoading(float u)
+{
+    float b = smoothstep(.38, .5, u), pull = smoothstep(.23, ZG_LATCHED, u);
+    return float4(smoothstep(.04, .15, u) * (1 - b), b * (1 - smoothstep(.76, .89, u)), smoothstep(.05, .18, u) * (1 - smoothstep(.36, .5, u)) * (1 - .3 * pull), pull);
+}
+
+// 上身從腰彎下去，像脊椎一節一節彎；人往下蹲、屁股往後坐
+float3 ZgStoop(float3 p, float bend)
+{
+    const float a = .88, b = 1.12;
+    float s = clamp(p.y - a, 0, b - a), k = max(1.2 * bend / (b - a), .001), f = k * s, c = cos(f), n = sin(f);
+    p.xy = float2(0, a) + float2(1 - c, n) / k + (p.y - a - s) * float2(n, c) + p.x * float2(c, -n);
+    return p + float3(-.14, -.22, 0) * bend;
+}
+
+// 弩身：轉多少（ang）、弩機在哪裡（at）
+void ZgStock(float4 L, float rise, float kick, float nose, float big, float deep, out float ang, out float3 at)
+{
+    float3 nut = ZG_NUT;
+    float up = rise + kick * .16;
+    float3 hold = ZgPitch(nut, float2(0, 1.395), up) + float3(-kick * .1, .03, 0);
+    float low = lerp(-.75, -1.4, step(.9, deep));
+    float2 rel = ZgPitch(float3(nose - nut.x, -.02, 0), float2(0, 0), low).xy;
+    float3 ground = float3(.34 - rel.x, .03 - rel.y, .02), waist = float3(.34, 1.08, .1);
+    if (deep < .9) ground = float3(.3, .98, .13);      // 武卒不踩弩，頂在腰前拉
+    ang = up * (1 - L.x - L.y) + low * L.x - .22 * L.y;
+    at = hold * (1 - L.x - L.y) + ground * L.x + waist * L.y;
+}
+
+float3 ZgOn(float3 p, float3 nut, float ang, float3 at) { return ZgPitch(p - nut, float2(0, 0), ang) + at; }
+
+// 右手（握弩的）和左手現在要到哪裡
+float3 ZgGrasp(float u, float4 L, bool right, float3 nut, float ang, float3 at)
+{
+    float3 cord = nut + float3(.2 * (1 - L.w), -.012, right ? .07 : -.07);
+    if (!right) return ZgOn(lerp(float3(.49, 1.314, .119), cord, smoothstep(.1, .21, u) * (1 - smoothstep(.37, .46, u))), nut, ang, at);
+    float quiver = smoothstep(.39, .51, u) * (1 - smoothstep(.56, .67, u)), lay = smoothstep(.56, .67, u) * (1 - smoothstep(.71, .8, u));
+    float3 grip = ZgOn(lerp(float3(.337, 1.31, .119), cord, smoothstep(.1, .21, u) * (1 - smoothstep(.36, .44, u))), nut, ang, at);
+    float3 box = ZgStoop(float3(-.15, 1.25, .27), L.z), on = ZgOn(nut + float3(.02, .03, .01), nut, ang, at);
+    float3 to = grip * (1 - quiver - lay) + box * quiver + on * lay;
+    to.z += .16 * (1 - abs(2 * quiver - 1)) * step(.001, quiver);      // 繞過身體外側
+    return to;
+}
+
+// 手臂：肩膀跟著身體，手到指定的地方，手肘反算
+float3 ZgArm(float3 p, bool right, bool fore, float u, float4 L, float bend, float3 to)
+{
+    float3 S = float3(0, 1.395, right ? .185 : -.185), E = right ? float3(.13, 1.142, .278) : float3(.215, 1.234, -.053), W = right ? float3(.34, 1.236, .157) : float3(.424, 1.268, .099);
+    float3 G = right ? float3(.337, 1.31, .119) : float3(.49, 1.314, .119), d1 = normalize(E - S), d2 = normalize(W - E), s = ZgStoop(S, bend), now = d2, e = E;
+    float3 pole = normalize(lerp(right ? float3(-.33, -.79, .54) : float3(-.13, -.95, -.2), float3(-.35, -.3, right ? 1 : -1), min(1, L.x + L.y)));
+    if (right) pole = normalize(pole + float3(-1.6, .1, -.2) * smoothstep(.4, .52, u) * (1 - smoothstep(.56, .67, u)));      // 往後抽箭：手肘朝後
+    for (int i = 0; i < 3; i++)      // 手掌跟著前臂轉，多算幾次才對得準
+    {
+        float3 d = to - ZgSwing(G - W, d2, now) - s;
+        float l = clamp(length(d), .08, .557), a = (.0224 + l * l) / (2 * l);
+        d = normalize(d);
+        e = s + d * a + normalize(pole - d * dot(pole, d)) * sqrt(max(0, .09 - a * a));
+        now = normalize(s + d * l - e);
+    }
+    float3 U = s + ZgSwing(p - S, d1, normalize(e - s)), F = e + ZgSwing(p - E, d2, now);
+    if (fore) return lerp(F, U, .5 * (1 - smoothstep(-.15, .2, dot(p - E, d2) / .26)));      // 手肘、肩膀的皮由兩段平分，才不會裂開
+    float t = dot(p - S, d1) / .3;
+    return lerp(ZgStoop(p, bend), lerp(U, F, .5 * smoothstep(.75, 1.15, t)), smoothstep(-.15, .3, t));
+}
+
+// 蹲下時的腿：胯跟著身體，腳踩在 foot，膝蓋反算。part 0 大腿、1 小腿、2 腿裙
+float3 ZgSquat(float3 p, float z, int part, float bend, float2 foot, float side)
+{
+    float2 hip = float2(-.14 * bend, .895 - .22 * bend), d;
+    d = float2(foot.x - hip.x, hip.y - foot.y);
+    float l = min(length(d), .8049), up = atan2(d.x, d.y) + acos(clamp((.1739 + l * l - .1505) / (.834 * l), -1, 1));
+    float2 knee = hip + float2(sin(up), -cos(up)) * .417;
+    float low = atan2(foot.x - knee.x, knee.y - foot.y);
+    if (part == 1)
+    {
+        p = ZgPitch(p, float2(0, .09), -low * (1 - smoothstep(.08, .18, p.y)));      // 腳掌保持平的
+        p = ZgPitch(p, float2(0, .478), low - up);
+    }
+    if (part == 0) p = ZgPitch(p, float2(0, .478), (low - up) * .6 * (1 - smoothstep(.46, .6, p.y)));      // 褲口跟著膝蓋彎
+    p = ZgPitch(p, float2(0, .895), part == 2 ? up * .75 : up);
+    p.xy += hip - float2(0, .895);
+    p.z += side * (1 - smoothstep(.1, .8, p.y));
+    return p;
+}
+
+// 裝填中的樣子。Q 是零件編號（25 以上是弩兵專用的），p 是模型原本的位置（端平、裝好箭）
+float3 ZgReload(float3 p, float4 joint, int Q, float u, float deep, float rise, float kick)
+{
+    float4 L = ZgLoading(u);
+    float bend = L.z * deep, nose = Q >= 25 ? abs(joint.w) : .954, big = step(1.03, nose), ang;
+    float3 nut = ZG_NUT, at;
+    if (Q == 19 || Q == 10) nut = float3(.47, 1.36, .25);
+    ZgStock(L, rise, kick, nose, big, deep, ang, at);
+    if (Q == 25 || Q == 26) return ZgOn(p, nut, ang, at);
+    if (Q == 27)
+    {
+        float3 tail = nut + float3(0, .012, 0), hand = ZgGrasp(u, L, true, nut, ang, at);
+        float in_ = smoothstep(.62, .68, u);
+        return ZgPitch(p - tail, float2(0, 0), lerp(-1.9, ang, smoothstep(.56, .66, u))) + lerp(hand, ZgOn(tail, nut, ang, at), in_);
+    }
+    if (Q >= 28) return ZgArm(p, joint.w > 0, Q == 29, u, L, bend, ZgGrasp(u, L, joint.w > 0, nut, ang, at));
+    if (Q == 19) return ZgOn(ZgPitch(p, float2(.02, .76), .3) + float3(.42, .6, -.16), nut, ang, at + float3(0, 0, .13));
+    float3 shoulder = float3(0, 1.395, 0), moved = ZgStoop(shoulder, bend) - shoulder;
+    if (Q == 10)      // 武卒的右手：拉弦、往背後抽箭、放上
+    {
+        float back = smoothstep(.4, .52, u) * (1 - smoothstep(.56, .68, u));
+        return ZgPitch(p, joint.xy, lerp((1.35 + rise) * (1 - L.x - L.y) + (1.0 - .35 * L.w) * L.x + 1.05 * L.y, -.5, back)) + moved;
+    }
+    if (Q == 3) return p + float3(moved.x, 0, 0);
+    if (Q == 1 || Q == 2 || Q == 11 || Q == 12 || Q == 17 || Q == 18)
+    {
+        bool right = Q == 2 || Q == 12 || Q == 18;
+        float on = smoothstep(.07, .16, u) * (1 - smoothstep(.4, .51, u)) * step(.9, deep);
+        float2 foot = right ? float2(.27 * on, .09 + .05 * on + .24 * on * (1 - on)) : float2(-.04 * bend, .09);
+        return ZgSquat(p, joint.z, Q > 16 ? 2 : Q > 10 ? 1 : 0, bend, foot, right ? -.08 * on : 0);
+    }
+    if (Q == 0)
+    {
+        float3 q = ZgStoop(p, bend);
+        float down = 1 - smoothstep(.7, .9, p.y);
+        q.x += bend * down * (p.x > 0 ? .22 : .06) * smoothstep(.9, .5, p.y);      // 前襬被膝蓋頂開
+        return q;
+    }
+    return p;
+}
+
+// joint：關節位置和膝蓋距離。anim：x 步伐相位、y 移動量（負的是騎馬，戰車再減 2）、z 出手（1 到 0）、w 戒備。lie.w 是 0 時 lie.x 是腿往哪邊邁，0 是正前方（戰車是輪子滾了多少），lie.y 是弩裝填到幾成，lie.z 是裝填時彎腰多深，0 是不用弩的人；不是 0 就是倒地的人，見 ZgFallen，這時 anim.z 是亂數。part 見 Soldiers.cs
 float3 ZgAnimate(float3 p, float4 joint, float part, float4 anim, float4 lie)
 {
-    float seed = anim.z, way = lie.x;
-    if (lie.w != 0) { anim.z = 0; way = 0; }
+    float seed = anim.z, way = lie.x, load = lie.y, deep = lie.z;
+    if (lie.w != 0) { anim.z = 0; way = deep = load = 0; }
     p.z = -p.z;      // Unity 的 z 和模型相反，算完再轉回去
     float ph = anim.x, car = step(anim.y, -1.5), mv = abs(anim.y) - 2 * car, rider = step(anim.y, -.0001), gd = saturate(anim.w), gu = saturate(anim.w - 1), aim = saturate(-anim.w), rise = saturate(-anim.w - 1) * .42, t = 1 - anim.z, hit = step(.001, anim.z);
     float wind = hit * ZgBump(0, .2, .26, .46, t), strike = hit * ZgBump(.26, .46, .62, 1, t);      // 蓄力，然後出手
     float sw = sin(ph) * mv * .75, kn = cos(ph) * mv * 1.5, br = sin(_ZgTime * 1.7 + ph * 2.3) * (1 - min(1, mv * 4));
     float2 J = joint.xy, K = joint.xy - float2(0, joint.w);
-    int P = (int)(part + .5);
+    int P = (int)(part + .5), Q = P;
+    float reload = aim * (1 - rider) * step(.001, deep);
+    if (P >= 25) P = 9;      // 弩兵的手和弩，不裝填時一起動
+    if (Q == 26) p.x += .2 * (1 - smoothstep(.23, ZG_LATCHED, load)) * saturate(1 - abs(p.z - .112) / .1);      // 弦放開了
+    float3 whole = p;
     bool leg = P == 1 || P == 2 || P == 11 || P == 12 || P == 17 || P == 18;
     // 馬：這匹走到一步的幾分之幾（拉車的四匹各差一點）、身體起伏
     bool hoof = P == 4 || P == 5 || P == 15 || P == 16, pair = P == 4 || P == 15;
@@ -333,6 +475,8 @@ float3 ZgAnimate(float3 p, float4 joint, float part, float4 anim, float4 lie)
     else if (hoof) p = ZgHorse(p, joint, P > 5, pair, step_, mv, tip, bob * (car > .5 ? .35 : 1));
     else if (P == 6) p = ZgPitch(p, J, -way);                               // 車輪
     if (leg) p = ZgYaw(p, float2(J.x, joint.z), -way);
+    if (reload > 0) p = lerp(p, ZgReload(whole, joint, Q, load, deep, rise, hit * aim * ZgBump(0, .08, .15, .6, t)), reload);
+    if (Q == 27 && load < .54) p = joint.xyz;      // 箭射出去了，還沒拿新的
     if (rider > .5 && car < .5 && (P == 3 || P == 7 || P == 9 || P == 10 || P == 20))      // 騎手：奔馳時上身前傾，馬前後搖，人用腰吸收掉大半
         p = ZgPitch(p, float2(.032, 1.5), -(.2 * g.y + tip * .7) * (P == 20 ? smoothstep(1.45, 1.68, p.y) : 1));
     if (rider > .5) { if (!hoof && P != 6) { p = ZgPitch(p, float2(0, 1.1), tip); p.y += car > .5 ? ZgBob(t0, mv, g) * .35 : bob; } }      // 奔馳時前後起伏
