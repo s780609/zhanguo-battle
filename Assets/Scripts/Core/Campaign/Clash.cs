@@ -10,10 +10,16 @@ namespace Zhanguo.Core.Campaign
     public sealed class Side
     {
         public string Realm, General;
+        /// <summary>帶兵的人，null 是裨將。</summary>
+        public Hero Hero;
         /// <summary>Host 是帶兵的軍隊，Town 是出兵的城，沒有是 -1。</summary>
         public int Host = -1, Town = -1, Guard;
+        /// <summary>有多少人上得了場：補給不夠時有人餓得打不動。</summary>
+        public double Fit = 1;
         public List<Troop> Troops = new List<Troop>();
         public double Worth => World.Worth(Troops, Guard);
+        /// <summary>這一隊上得了場的人數。</summary>
+        public int Up(Troop t) => t.N == 0 ? 0 : Math.Max(1, (int)(t.N * Fit + 1e-9));
     }
 
     /// <summary>

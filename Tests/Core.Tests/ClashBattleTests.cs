@@ -58,7 +58,7 @@ namespace Zhanguo.Tests
             Assert.That(o.Won);
             Assert.That(o.Left[0][0], Is.EqualTo(Army.UnitSize(type) - 10));
             Assert.That(o.Left[1], Is.EqualTo(c.Sides[1].Troops.Select(t => t.N)));
-            Assert.That(o.Guard, Is.EqualTo(new[] { 32, 32 })); Assert.That(o.LeadAlive, Is.All.True);
+            Assert.That(o.Guard, Is.EqualTo(c.Sides.Select(s => s.Guard))); Assert.That(o.LeadAlive, Is.All.True);
         }
 
         [Test]

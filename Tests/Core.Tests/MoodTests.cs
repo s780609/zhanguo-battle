@@ -11,6 +11,7 @@ namespace Zhanguo.Tests
     /// <summary>民心：怎麼來的、怎麼變，低到底就叛變；亡了的國會復國。</summary>
     public class MoodTests
     {
+        private static World Open(string player = "qin") => Bare(player);
         private static int Points(World w, Town t, string why) => w.Causes(t).Where(c => c.Why == why).Sum(c => c.Points);
         private static int Goal(World w, string town) => w.Goal(At(w, town));
 

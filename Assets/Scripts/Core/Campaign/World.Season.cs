@@ -18,6 +18,7 @@ namespace Zhanguo.Core.Campaign
             Stir();
             Season++;
             Arrive();
+            Report();
             foreach (Host h in Hosts.ToArray()) Rest(h);
             Reign();
         }
@@ -52,7 +53,7 @@ namespace Zhanguo.Core.Campaign
                 double part = home != null ? Besieged(home) ? 0 : .2 : Lord(h.Cell) == r.Id && h.Siege < 0 ? .1 : 0;
                 if (part == 0) continue;
                 Town land = Towns[T.Region[h.Cell]];      // 補的人從這座城徵
-                h.Guard = Math.Min(GuardFull, h.Guard + (int)Math.Ceiling(GuardFull * part));      // 親衛不用錢
+                h.Guard = Math.Min(GuardMost(h), h.Guard + (int)Math.Ceiling(GuardFull * part));      // 親衛不用錢
                 foreach (Troop t in h.Troops)
                 {
                     int add = Math.Min(Math.Min(t.Full - t.N, (int)Math.Ceiling(t.Full * part)), land.People - Stay), price = (int)Math.Ceiling(HireCost(r.Id, t.Type) * add / (double)t.Full);
@@ -76,12 +77,12 @@ namespace Zhanguo.Core.Campaign
         /// <summary>新的一季：體力補滿，路上剩的零頭留著；站在別國地界太久的送回去。</summary>
         private void Rest(Host h)
         {
-            h.Points = Marching.Season + (h.Route.Count > 0 ? Math.Min(h.Points, 50) : 0);
+            h.Points = StepsOf(h, Season) + (h.Route.Count > 0 ? Math.Min(h.Points, 50) : 0);
             h.Withdrew = false;
             string lord = Lord(h.Cell);
             if (Passable(h.Realm, lord) || AtWar(h.Realm, lord)) { h.Leave = -1; return; }
             if (h.Leave < 0) h.Leave = Season + 2;
-            else if (Season > h.Leave) { h.Leave = -1; Flee(h); h.Points = Marching.Season; }
+            else if (Season > h.Leave) { h.Leave = -1; Flee(h); h.Points = StepsOf(h, Season); }
         }
 
         /* ---- 輪流 ---- */

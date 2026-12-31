@@ -171,6 +171,7 @@ namespace Zhanguo.Core.Campaign
                 w.Hosts.Add(h);
             }
             w.Enroll();
+            foreach (Host h in w.Hosts) h.Points = w.StepsOf(h, 0);
             return w;
         }
 

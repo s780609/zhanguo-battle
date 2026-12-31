@@ -30,6 +30,8 @@ namespace Zhanguo.Core.Campaign
             Add(Taxes[r.Tax], r.Tax == 0 ? 12 : r.Tax == 2 ? -24 : 0);
             Add("官署", 6 * t.Level[Office]);
             Add("駐軍", Inside(t).Any() ? 10 : 0);
+            Add("郡守", (t.Keeper?.Skill[Hero.Rule] ?? 0) / 10);
+            Add("得民", t.Keeper?.Trait == Trait.Heart ? 8 : 0);
             int since = Season - t.Taken;
             if (!Native(t) && since < Grudge)
             {

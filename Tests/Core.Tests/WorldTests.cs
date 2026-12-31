@@ -9,6 +9,15 @@ namespace Zhanguo.Tests
     public class WorldTests
     {
         internal static World Open(string player = "qin") => World.Open(player, 7);
+        /// <summary>沒有武將的開局：收入、民心、建設的測試只看那些規則本身。</summary>
+        internal static World Bare(string player = "qin")
+        {
+            World w = Open(player);
+            foreach (Host h in w.Hosts) { h.Hero = null; h.Points = Marching.Season; }
+            foreach (Town t in w.Towns) t.Keeper = null;
+            w.Heroes.Clear();
+            return w;
+        }
         internal static Town At(World w, string name) => w.Towns[Atlas.Of(name).Id];
         internal static Host First(World w, string realm) => w.Hosts.First(h => h.Realm == realm);
         internal static Realm Of(World w, string realm) => w.Realms.First(r => r.Id == realm);

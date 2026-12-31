@@ -11,6 +11,7 @@ namespace Zhanguo.Tests
     /// <summary>人口、稅、市、冶鐵坊、貪耗：錢是怎麼來的。</summary>
     public class PeopleTests
     {
+        private static World Open(string player = "qin") => Bare(player);
         private static int Total(World w, Town t) => w.Earn(t).Sum(e => e.Gold);
 
         [Test]

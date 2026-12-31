@@ -56,12 +56,11 @@ namespace Zhanguo.Core.Campaign
             return null;
         }
 
-        /// <summary>撤掉一支沒有兵的軍隊，把名額還回來。有名字的主將不能撤，他還會再帶兵。</summary>
+        /// <summary>撤掉一支沒有兵的軍隊，把名額還回來。主將回去待命。</summary>
         public string Disband(int host)
         {
             Host h = Find(host);
             if (h.Troops.Count > 0) return "先把兵撥給別的軍隊或解散";
-            if (h.Hero != null) return "主將還在，不能撤";
             Drop(h);
             return null;
         }
@@ -263,16 +262,17 @@ namespace Zhanguo.Core.Campaign
             return null;
         }
 
-        public static Side SideOf(Host h) => new Side { Realm = h.Realm, General = h.General, Host = h.Id, Guard = h.Guard, Troops = h.Troops.ToList() };
+        public static Side SideOf(Host h) => new Side { Realm = h.Realm, Hero = h.Hero, General = h.General, Host = h.Id, Guard = h.Guard, Fit = FitOf(h), Troops = h.Troops.ToList() };
 
-        /// <summary>城這一方：駐軍在前，守軍在後，最多十隊。沒有駐軍時由裨將帶一小隊親衛。</summary>
+        /// <summary>城這一方：駐軍在前，守軍在後，最多十隊。駐軍沒有主將就聽郡守的；沒有駐軍，由郡守或裨將帶一小隊親衛。</summary>
         public Side SideOf(Town t)
         {
             Host[] inside = Inside(t).OrderByDescending(h => h.Hero != null).ThenByDescending(h => h.Guard).ToArray();
             Host lead = inside.FirstOrDefault();
+            Hero by = lead?.Hero ?? t.Keeper;
             return new Side
             {
-                Realm = t.Realm, Town = t.Place, Host = lead?.Id ?? -1, General = lead?.General, Guard = lead?.Guard ?? GuardLeast,
+                Realm = t.Realm, Town = t.Place, Host = lead?.Id ?? -1, Hero = by, General = by?.Name, Guard = lead?.Guard ?? GuardLeast + GuardMost(by?.Skill[Hero.Valor] ?? Hero.Plain) - GuardFull,
                 Troops = inside.SelectMany(h => h.Troops).Concat(t.Watch.Where(x => x.N > 0)).Take(Army.MaxUnits).ToList(),
             };
         }
@@ -332,15 +332,26 @@ namespace Zhanguo.Core.Campaign
             {
                 Side side = c.Sides[s];
                 bool won = s == 0 == o.Won;
-                double back = won ? .3 : o.Fled ? 0 : .1;
-                for (int i = 0; i < side.Troops.Count; i++) side.Troops[i].N = o.Left[s][i] + (int)Math.Floor((side.Troops[i].N - o.Left[s][i]) * back + 1e-9);
+                bool care = side.Hero?.Trait == Trait.Care;
+                double back = won ? care ? .5 : .3 : o.Fled ? 0 : care ? .25 : .1;
+                for (int i = 0; i < side.Troops.Count; i++)
+                {
+                    Troop t = side.Troops[i];
+                    int up = side.Up(t), left = o.Left[s][i];
+                    t.N = left + (int)Math.Floor((up - left) * back + 1e-9) + t.N - up;      // 沒上場的人還在
+                }
+                if (!o.LeadAlive[s] && side.Hero != null)
+                {
+                    Tell($"{Lords.Name(side.Realm)}的{(side.Hero == Find(side.Host)?.Hero ? "主將" : "郡守")}{side.General}戰死");
+                    Bury(side.Hero);
+                }
                 foreach (Host h in Hosts.Where(h => h.Id == side.Host || side.Town >= 0 && h.Realm == side.Realm && h.Cell == CellOf(side.Town)).ToArray())
                 {
                     if (h.Id == side.Host)
                     {
                         h.Points = 0;
                         if (o.LeadAlive[s]) h.Guard = Math.Max(2, o.Guard[s] + (int)Math.Floor((h.Guard - o.Guard[s]) * back + 1e-9));
-                        else { if (h.Hero != null) Tell($"{Lords.Name(h.Realm)}的主將{h.General}戰死"); Bury(h.Hero); h.Guard = GuardLeast; }
+                        else h.Guard = GuardLeast;
                     }
                     h.Troops.RemoveAll(t => t.N <= 0);
                     if (h.Id == side.Host && !o.LeadAlive[s] && h.Troops.Count == 0) Drop(h);

@@ -20,7 +20,7 @@ namespace Zhanguo.Tests
             Host q = First(w, "qin"); q.Cell = t.Around(World.CellOf(Atlas.Of("宜陽").Id)).First(c => t.Lands[c] == Land.Trail);
             w.Besiege(q.Id, Atlas.Of("宜陽").Id);
             w.March(First(w, "wei").Id, World.CellOf(Atlas.Of("鄴").Id));
-            First(w, "chu").Hero = null;
+            First(w, "chu").Hero = null; First(w, "chu").Guard = World.GuardFull;
             w.Luck.Next(); w.SetTax("qin", 2); w.SetTax("chu", 0); At(w, "陳").Mood = 41; Of(w, "yan").Hungry = true; Of(w, "yan").Grain = 7;
             Assert.That(w.Storm(q.Id), Is.Null);
             // 武將：正要上任的、被關著的、領過賞的、歸順過來的、在別國等著被用的

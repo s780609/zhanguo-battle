@@ -73,6 +73,11 @@ namespace Zhanguo.Core.Campaign
                 Yield site = SiteOf(t);
                 Add(Running(t, site) * (site == Yield.Salt ? 40 : site == Yield.Iron ? 20 : site == Yield.Horse || site == Yield.Wood ? 15 : 0), site == Yield.None ? null : Works.Sites[site].Name);
                 Add(sum * (t.Mood - 60) / 200, "民心");
+                if (t.Keeper is Hero by)
+                {
+                    Add(sum * by.Skill[Hero.Rule] / 500, "郡守");
+                    if (by.Trait == Trait.Trade) Add(sum * .1, "理財");
+                }
             }
             if (Season - t.Taken < 4) Add(-sum / 2, "剛攻下");
             if (Bandits(t)) Add(-sum * .25, "盜賊");
@@ -99,18 +104,18 @@ namespace Zhanguo.Core.Campaign
         public int HireCost(string realm, string type) => Army.CostOf(type) * Cut(Savings(realm), type) / 100;
         /// <summary>一隊一季的維護費，照現有人數算。</summary>
         public int KeepOf(string realm, Troop t) => Keep(Savings(realm), t);
-        /// <summary>一季的維護費。小國的軍隊守在本城，不用付。</summary>
+        /// <summary>一季的維護費，加上武將的俸祿。小國的軍隊守在本城，不用付。</summary>
         public int Upkeep(string realm)
         {
             if (Of(realm).Minor) return 0;
             (int, int) save = Savings(realm);
-            return HostsOf(realm).SelectMany(h => h.Troops).Concat(TownsOf(realm).SelectMany(t => t.Coming)).Sum(t => Keep(save, t));
+            return Salary(realm) + HostsOf(realm).SelectMany(h => h.Troops).Concat(TownsOf(realm).SelectMany(t => t.Coming)).Sum(t => Keep(save, t));
         }
 
         /* ---- 糧 ---- */
 
         /// <summary>秋天那一季的編號：一年只收這一次。</summary>
-        public const int Autumn = 2;
+        public const int Autumn = 2, Winter = 3;
         /// <summary>一隊滿編一季吃多少。</summary>
         private const double Meal = 8;
 
@@ -119,7 +124,7 @@ namespace Zhanguo.Core.Campaign
         {
             if (Of(t.Realm).Minor || Besieged(t)) return 0;
             double grain = t.People / 25.0 * (1 + .25 * t.Farm) + 60 * Running(t, Yield.Grain);
-            return (int)(grain * (Season - t.Taken < 4 ? .5 : 1) * (Bandits(t) ? .6 : 1) + 1e-9);
+            return (int)(grain * (Season - t.Taken < 4 ? .5 : 1) * (Bandits(t) ? .6 : 1) * (t.Keeper?.Trait == Trait.Till ? 1.2 : 1) + 1e-9);
         }
         /// <summary>軍隊一季吃多少糧，照現有人數算。</summary>
         public int EatOf(string realm) => Of(realm).Minor ? 0
@@ -138,7 +143,9 @@ namespace Zhanguo.Core.Campaign
             void Line(string what, int g, int f) { gold += g; grain += f; if (book != null && (g != 0 || f != 0)) book.Add((what, g, f)); }
             if (book == null) gold += Income(r.Id);
             else foreach (IGrouping<string, (string What, int Gold)> g in TownsOf(r.Id).SelectMany(Earn).GroupBy(e => e.What)) Line(g.Key, g.Sum(e => e.Gold), 0);
-            Line("養兵", -Upkeep(r.Id), 0);
+            int wage = Salary(r.Id);
+            Line("養兵", wage - Upkeep(r.Id), 0);
+            Line("俸祿", -wage, 0);
             if (!r.Minor)
             {
                 if (Season % 4 == Autumn) Line("秋收", 0, TownsOf(r.Id).Sum(CropOf));

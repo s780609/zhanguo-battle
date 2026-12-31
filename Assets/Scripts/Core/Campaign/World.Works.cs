@@ -51,12 +51,12 @@ namespace Zhanguo.Core.Campaign
             return null;
         }
 
-        /// <summary>再往上一級的價錢和季數，算上已經在排的級數和林場。</summary>
+        /// <summary>再往上一級的價錢和季數，算上已經在排的級數、林場和會營造的郡守。</summary>
         public (int Gold, int Seasons) PriceOf(Town t, int kind) => Price(t, kind, Math.Min(Planned(t, kind), Works.Of(kind).Most - 1));
         private (int Gold, int Seasons) Price(Town t, int kind, int level)
         {
             (int gold, int seasons) = CostOf(kind, level);
-            return (gold * (100 - Timber(t.Realm)) / 100, seasons);
+            return (gold * (100 - Timber(t.Realm)) / 100 * (t.Keeper?.Trait == Trait.Build ? 4 : 5) / 5, seasons);
         }
 
         /// <summary>開工，或排在正在蓋的後面。排隊的等開工時才付錢。</summary>
