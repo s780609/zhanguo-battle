@@ -25,7 +25,7 @@ namespace Zhanguo.Core.Campaign
             new Law { Id = Till, Branch = "農", Name = "盡地力", Gives = "秋收多兩成", Costs = "全國民心 −3", Mood = -3, From = "wei", Note = "李悝在魏國推行：教農民精耕，一畝多收三斗" },
             new Law { Id = Level, Branch = "農", Name = "平糴", Gives = "買糧、賣糧都是一金換一糧，國庫多存一半的糧", Costs = "每座城一季花 2 金", From = "qi", Note = "豐年官府收糧，荒年賣出。李悝提過，齊國早就有管仲「輕重」的做法" },
             new Law { Id = Fields, Branch = "農", Name = "廢井田", Gives = "田賦多一成二", Costs = "武將忠誠 −6", Loyal = -6, Note = "商鞅第二次變法：開阡陌封疆，土地可以買賣，照畝收稅" },
-            new Law { Id = Plough, Branch = "農", Name = "重農抑商", Gives = "人口長得快三成，一級農田多住 650 戶（本來 500），農田便宜四分之一", Costs = "市的收入少三成", Note = "商鞅：種田織布多的免徭役，經商而窮的罰為官奴" },
+            new Law { Id = Plough, Branch = "農", Name = "重農抑商", Gives = "人口長得快三成，一級農田多住 750 戶（本來 500），農田便宜四分之一", Costs = "市的收入少一成半", Note = "商鞅：種田織布多的免徭役，經商而窮的罰為官奴" },
             new Law { Id = Ranks, Branch = "兵", Name = "軍功爵", Gives = "戰力多 3%，帶兵的功勞多一半", Costs = "養兵貴 5%", Note = "商鞅：斬一首賜爵一級，宗室沒有軍功也不能列入屬籍" },
             new Law { Id = Rolls, Branch = "兵", Name = "什伍編戶", Gives = "補員快一半", Costs = "全國民心 −4", Mood = -4, From = "qin", Note = "秦獻公十年（前 375 年）：為戶籍相伍，五家編成一伍" },
             new Law { Id = Picked, Branch = "兵", Name = "材官選練", Gives = "多帶一支軍隊；本國特色兵便宜四分之一，一級兵營就招得到", Costs = "養兵貴 3%", From = "zhao", Note = "趙烈侯時荀欣主張選練舉賢，挑有本事的人當兵" },

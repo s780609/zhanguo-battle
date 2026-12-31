@@ -73,6 +73,7 @@ namespace Zhanguo.Core.Campaign
         {
             List<Term> gives = d.Out(by);
             if (gives.Where(t => t.Kind != Good.Gold && t.Kind != Good.Grain).GroupBy(t => (t.Kind, t.Kind == Good.Town ? t.N : 0, t.Who)).Any(g => g.Count() > 1)) return "同一條寫了兩次";
+            if (gives.Count(t => t.Kind == Good.Hostage) > 1) return "一次送一個質子就夠了";
             if (gives.Any(t => t.Kind <= Good.Grain && t.N <= 0)) return "金和糧要寫多少";
             if (gives.Where(t => t.Kind == Good.Gold).Sum(t => (long)t.N) > Math.Max(0, Of(by).Gold)) return $"{Lords.Name(by)}沒有這麼多金";
             if (gives.Where(t => t.Kind == Good.Grain).Sum(t => (long)t.N) > Of(by).Grain) return $"{Lords.Name(by)}沒有這麼多糧";

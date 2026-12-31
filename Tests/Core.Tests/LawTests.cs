@@ -78,9 +78,9 @@ namespace Zhanguo.Tests
             (double off, double on) = Both(Laws.Plough, Born); Assert.That(on, Is.EqualTo(off * 1.3).Within(2));
             Assert.That(Both(Laws.Plough, w => w.PriceOf(At(w, "雍"), World.Farm).Gold), Is.EqualTo((200.0, 150.0))); Assert.That(Both(Laws.Plough, w => w.PriceOf(At(w, "雍"), World.Wall).Gold), Is.EqualTo((150.0, 150.0)));
             double Market(World w) { Town t = At(w, "雍"); int was = w.IncomeOf(t); t.Level[World.Market] = 3; return w.IncomeOf(t) - was; }
-            (off, on) = Both(Laws.Plough, Market); Assert.That(on, Is.EqualTo(off * .7).Within(2));
+            (off, on) = Both(Laws.Plough, Market); Assert.That(on, Is.EqualTo(off * .85).Within(2));
             int Room(World w, int farm) { Town t = At(w, "雍"); t.Level[World.Farm] = farm; return w.MostPeople(t); }
-            Assert.That(Both(Laws.Plough, w => Room(w, 0)), Is.EqualTo((2400.0, 2400.0))); Assert.That(Both(Laws.Plough, w => Room(w, 2)), Is.EqualTo((3400.0, 3700.0)), "一級農田多住 650 戶，本來是 500");
+            Assert.That(Both(Laws.Plough, w => Room(w, 0)), Is.EqualTo((2400.0, 2400.0))); Assert.That(Both(Laws.Plough, w => Room(w, 2)), Is.EqualTo((3400.0, 3900.0)), "一級農田多住 750 戶，本來是 500");
         }
 
         /* ---- 兵 ---- */

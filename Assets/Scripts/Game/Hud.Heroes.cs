@@ -45,8 +45,10 @@ namespace Zhanguo.Game
         /// <summary>這個人現在在做什麼。</summary>
         private string Post(Hero h)
         {
+            if (h.Pledge) return h.Holder == Me ? $"{Lords.Name(h.Realm)}國的質子" : $"在{Lords.Name(h.Holder)}當質子";
             if (h.Holder != null) return h.Holder == Me ? $"關著，{Lords.Name(h.Realm)}國的" : $"被{Lords.Name(h.Holder)}關著";
             if (h.Realm != Me) return "來求見";
+            if (h.Envoy != null) return $"出使{Lords.Name(h.Envoy)}" + (h.Due >= 0 ? "，下一季到" : "");
             if (h.Due >= 0) return h.ToHost >= 0 ? "去接軍隊，下一季到" : $"去{Era.Towns[h.ToTown].Name}，下一季到";
             if (Era.HostOf(h) is Host a) return "帶兵，" + (Era.TownAt(a) is Town at ? $"在{at.Name}" : a.Siege >= 0 ? $"在圍{Era.Towns[a.Siege].Name}" : "在外面");
             return Era.TownOf(h) is Town t ? $"守{t.Name}" : Era.Homeward(h) ? "回都城的路上" : "閒著";
@@ -111,8 +113,9 @@ namespace Zhanguo.Game
         {
             if (name != null) chosen = name;
             Hero[] mine = Era.HeroesOf(Me).OrderBy(h => Era.HostOf(h) != null ? 0 : Era.TownOf(h) != null ? 1 : 2).ThenByDescending(h => h.Skill.Sum()).ThenBy(h => h.Name, StringComparer.Ordinal).ToArray(), guests = Era.Guests(Me).ToArray();
-            Hero[] lost = Era.Heroes.Where(h => h.Realm == Me && h.Holder != null).ToArray(), held = Era.Heroes.Where(h => h.Holder == Me).ToArray();
-            Hero on = mine.Concat(guests).Concat(lost).Concat(held).FirstOrDefault(h => h.Name == chosen) ?? mine.Concat(guests).Concat(held).Concat(lost).FirstOrDefault();
+            Hero[] lost = Era.Heroes.Where(h => !h.Pledge && h.Realm == Me && h.Holder != null).ToArray(), held = Era.Heroes.Where(h => !h.Pledge && h.Holder == Me).ToArray(), pledged = Era.Heroes.Where(h => h.Pledge && (h.Realm == Me || h.Holder == Me)).ToArray();
+            Hero[] all = mine.Concat(guests).Concat(pledged).Concat(held).Concat(lost).ToArray();
+            Hero on = all.FirstOrDefault(h => h.Name == chosen) ?? all.FirstOrDefault();
             chosen = on?.Name;
             VisualElement two = Row(Form("武將", 930, ("關閉", CloseSheet)));
             VisualElement left = Quiet(two), right = Quiet(two);
@@ -129,6 +132,7 @@ namespace Zhanguo.Game
             }
             Group("我國", mine, "忠誠", Loyalty);
             Group("來求見", guests, "費用", h => $"{World.Fee(h)} 金");
+            Group("質子", pledged, "還有", h => $"{Stay(h)} 季");
             Group("關在別國", lost, "贖金", h => $"{World.Price(h)} 金");
             Group("關在我國", held, "肯歸順", h => $"{Math.Round(Era.Sway(h) * 100)}%");
             if (on == null) Para(right, "現在一個人也沒有。每年春天會有人來求見。", 16, 0); else Person(Scroller(right, "人" + on.Name), on);
@@ -177,16 +181,15 @@ namespace Zhanguo.Game
             Button Act(string text, bool on, Action click) { Button b = Mini(acts, text, on && MyTurn, click); b.style.marginRight = 6; b.style.marginBottom = 5; return b; }
             // 下命令，成了就說 done，然後重畫這張表
             void Order(string no, string done) { doomed = null; if (game.Did(no)) RealmSay(done); ShowHeroes(); }
-            void Twice(string text, string really, Func<string> order, string done) =>
-                Act(doomed == h.Name + text ? really : text, true, () => { if (doomed == h.Name + text) Order(order(), done); else { doomed = h.Name + text; ShowHeroes(); } });
+            void Sure(string text, string really, Func<string> order, string done) { Button b = Twice(acts, h.Name + text, text, really, () => Order(order(), done), () => ShowHeroes()); b.style.marginRight = 6; b.style.marginBottom = 5; }
             string more = null;
             if (mine)
             {
-                bool busy = h.Due >= 0 || Era.HostOf(h) != null || Era.TownOf(h) != null;
+                bool busy = h.Due >= 0 || h.Envoy != null || Era.HostOf(h) != null || Era.TownOf(h) != null;
                 Act(busy ? "換差事" : "派差事", true, () => ShowPosts(h));
                 if (busy) Act("召回", true, () => Order(Era.Appoint(h, -1, -1), Era.Homeward(h) ? $"{h.Name}動身回都城，下一季到。" : $"{h.Name}在都城待命。"));
                 Act($"賞 {World.Prize} 金", h.Gift != Era.Season && Era.Of(Me).Gold >= World.Prize, () => Order(Era.Reward(h), $"{h.Name}領了賞，忠誠多 10。"));
-                Twice("罷歸", $"真的讓{h.Name}走", () => Era.Release(h), $"{h.Name}離開了。");
+                Sure("罷歸", $"真的讓{h.Name}走", () => Era.Release(h), $"{h.Name}離開了。");
                 more = $"每季俸祿 {World.Wage} 金。派去別的地方，或從別的地方召回，都要下一季才到。";
             }
             else if (h.Visit == Me)
@@ -194,11 +197,12 @@ namespace Zhanguo.Game
                 Act($"錄用　{World.Fee(h)} 金", Era.Of(Me).Gold >= World.Fee(h), () => Order(Era.Recruit(Me, h), $"{h.Name}替我國做事了，派個差事給他吧。"));
                 more = $"之後每季俸祿 {World.Wage} 金。明年春天以前沒有錄用，他就去別的國家。";
             }
+            else if (h.Pledge) more = $"{(h.Holder == Me ? $"{Lords.Name(h.Realm)}送來的" : $"我們送去{Lords.Name(h.Holder)}的")}質子，還有 {Stay(h)} 季就回去，這段時間收下他的那一國態度多 10。送他去的那一國先動手，他就成了俘虜；收下他的那一國先動手，他就回家。";
             else if (h.Holder == Me)
             {
                 Act($"勸降　{Math.Round(Era.Sway(h) * 100)}%", h.Asked != Era.Season, () => Order(Era.Persuade(h), $"{h.Name}歸順了。"));
                 Act($"要贖金　{World.Price(h)} 金", true, () => Order(Era.Ransom(h), $"{Lords.Name(h.Realm)}付了贖金，{h.Name}回去了。"));
-                Twice("處死", $"真的處死{h.Name}", () => Era.Execute(h), $"{h.Name}死了。");
+                Sure("處死", $"真的處死{h.Name}", () => Era.Execute(h), $"{h.Name}死了。");
                 more = "勸降一季一次，關得越久越肯。停戰的時候會放人。處死會讓替我國做事的同鄉寒心。";
             }
             else
@@ -248,6 +252,14 @@ namespace Zhanguo.Game
                 Host a = x;
                 Line((Era.TownAt(a) is Town at ? $"在{at.Name}" : ZhanguoGame.LandName(a.Cell)) + $"，{a.Troops.Sum(t => t.N) + a.Guard} 人", a.Hero == null ? "裨將帶著" : $"{a.General}帶著", Gain(h, a, null), a.Hero == h || h.ToHost == a.Id, () => Send(h, a, null));
             }
+            Heading(b, "出使");
+            foreach (string x in Era.Great.Where(o => o != Me))
+            {
+                string to = x;
+                Hero there = Era.Heroes.Find(o => o.Envoy == to && o.Realm == Me);
+                bool war = Era.AtWar(Me, to);
+                Line($"{Lords.Name(to)}　對我們 {Mood(Era.Regard(to, Me))}", war ? "在打仗，進不去" : there == null ? "沒有使者" : $"{there.Name}在那裡", war ? "" : Sent(h), there == h, () => { if (game.Did(Era.Dispatch(h, to))) { CloseSheet(); RealmSay($"{h.Name}出使{Lords.Name(to)}，下一季到。"); } });
+            }
             Heading(b, "守城");
             foreach (Town x in Era.TownsOf(Me).OrderByDescending(t => Era.IncomeOf(t, h) - Era.IncomeOf(t, null)).ThenBy(t => t.Place))
             {
@@ -286,7 +298,7 @@ namespace Zhanguo.Game
             string Some(IEnumerable<Hero> who) { string[] n = who.Select(h => h.Name).ToArray(); return string.Join("、", n.Take(4)) + (n.Length > 4 ? $"等 {n.Length} 人" : ""); }
             Hero[] spare = mine.Where(h => h.Spare > 0).ToArray();
             if (spare.Length > 0) yield return ($"{Some(spare)}升級了，可以挑一項能力加 5", () => ShowHeroes(spare[0].Name));
-            Hero[] idle = mine.Where(h => h.Due < 0 && Era.HostOf(h) == null && Era.TownOf(h) == null).ToArray();
+            Hero[] idle = mine.Where(h => h.Due < 0 && h.Envoy == null && Era.HostOf(h) == null && Era.TownOf(h) == null).ToArray();
             if (idle.Length > 0 && (Era.HostsOf(Me).Any(h => h.Hero == null && h.Troops.Count > 0) || Era.TownsOf(Me).Any(t => t.Keeper == null && mine.All(h => h.ToTown != t.Place)))) yield return ($"閒著的人：{Some(idle)}。還有軍隊沒有主將，或城沒有郡守", () => ShowHeroes(idle[0].Name));
             Hero[] guests = Era.Guests(Me).Where(h => h.Since == Era.Season && World.Fee(h) <= Era.Of(Me).Gold).ToArray();
             if (guests.Length > 0) yield return ($"有人來求見：{Some(guests)}", () => ShowHeroes(guests[0].Name));

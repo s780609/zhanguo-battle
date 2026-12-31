@@ -313,6 +313,7 @@ namespace Zhanguo.Game
             yield return new WaitForSecondsRealtime(.5f);
             yield return Shot("38-how");
             game.Hud.CloseSheet();
+            foreach (object step in Courts(w)) yield return step;
             game.Did(w.Declare("qin", "wei"));
             string Others() => string.Join(" ", w.Hosts.Where(h => h.Realm != "qin").Select(h => $"{h.Id}:{h.Cell}:{h.Troops.Count}"));
             string stood = Others();
@@ -325,7 +326,9 @@ namespace Zhanguo.Game
             if (w.Season != 1) Fail($"過了一季，季數卻是 {w.Season}");
             // 有國家提議停戰時，上一季的消息寫在同一張表單上，答完接著問下一國
             w.Asks.Clear();
-            foreach (string who in new[] { "han", "zhao" }) w.Asks.Add(new Core.Campaign.Deal { From = who, To = "qin", Both = { new Core.Campaign.Term { Kind = Core.Campaign.Good.Truce } } });
+            foreach (string who in new[] { "wei", "zhao" }) w.Asks.Add(new Core.Campaign.Deal { From = who, To = "qin", Both = { new Core.Campaign.Term { Kind = Core.Campaign.Good.Truce } } });
+            w.Asks[0].Give.Add(new Core.Campaign.Term { Kind = Core.Campaign.Good.Gold, N = 200 });
+            w.Asks[0].Give.Add(new Core.Campaign.Term { Kind = Core.Campaign.Good.Town, N = Core.Campaign.Atlas.Of("少梁").Id });
             game.Hud.SeasonNews(null);
             yield return new WaitForSecondsRealtime(.5f);
             yield return Shot("29-truce");
@@ -418,6 +421,52 @@ namespace Zhanguo.Game
             yield return Year(4);
             yield return Settle(735, 785, 110, .5);
             yield return Shot("34-spring");
+        }
+
+        /// <summary>外交、談判、變法：真的簽一個約、派一個使者、號召一次合縱、推行一條法令，看每張表。</summary>
+        private IEnumerable Courts(Core.Campaign.World w)
+        {
+            Core.Campaign.Term T(Core.Campaign.Good kind, int n = 0) => new Core.Campaign.Term { Kind = kind, N = n };
+            Core.Campaign.Realm qin = w.Of("qin");
+            int gold = qin.Gold;
+            qin.Gold = 3000;
+            // 韓：互市加上使者。韓在他們那邊有一份約、一個敵人，右邊那一欄才看得出排版
+            w.Nudge("han", "qin", 60); w.Nudge("wei", "qin", -45);
+            if (!game.Did(w.Propose(new Core.Campaign.Deal { From = "qin", To = "han", Both = { T(Core.Campaign.Good.Trade), T(Core.Campaign.Good.Ally) } })) || !w.Bound("qin", "han", Core.Campaign.Treaty.Trade)) Fail("和韓簽不了互市和同盟");
+            Core.Campaign.Hero sent = w.HeroesOf("qin").First(h => w.HostOf(h) == null && w.TownOf(h) == null && h.Due < 0);
+            if (!game.Did(w.Dispatch(sent, "han")) || sent.Envoy != "han") Fail("派不了使者");
+            w.Sign("han", "wei", Core.Campaign.Treaty.Ally); w.Declare("zhao", "han");
+            game.Hud.ShowCourts("han");
+            yield return new WaitForSecondsRealtime(.5f);
+            yield return Shot("40-courts");
+            // 和楚談：賣商，換金和一起打魏，看秤和「補到剛好」
+            game.Hud.ShowDeal("chu", new Core.Campaign.Deal { From = "qin", To = "chu", Both = { T(Core.Campaign.Good.Trade) }, Give = { T(Core.Campaign.Good.Town, Core.Campaign.Atlas.Of("商").Id), T(Core.Campaign.Good.Gold, 150) }, Take = { T(Core.Campaign.Good.Grain, 100) } });
+            yield return new WaitForSecondsRealtime(.5f);
+            yield return Shot("41-deal");
+            // 毀約宣戰：韓是我們的盟國，魏有義務幫它
+            game.Hud.AskWar("han");
+            yield return new WaitForSecondsRealtime(.5f);
+            yield return Shot("42-breach");
+            if (w.Breaks("qin", "han") == null) Fail("和韓有盟約，宣戰卻不算毀約");
+            // 魏一國獨大：號召合縱的那一條
+            w.Feared = "wei";
+            foreach (string r in new[] { "zhao", "qi", "chu", "yan" }) w.Nudge(r, "wei", -80);
+            game.Hud.ShowCourts("wei");
+            yield return new WaitForSecondsRealtime(.5f);
+            yield return Shot("43-giant");
+            if (!game.Did(w.Rally("qin")) || !w.InUnion("qin")) Fail("號召不了合縱：" + w.NoRally("qin"));
+            game.Hud.ShowCourts("zhao");
+            yield return new WaitForSecondsRealtime(.5f);
+            yield return Shot("44-union");
+            game.Did(w.Quit("qin"));
+            w.Union = null; w.Feared = null; w.Calls.Clear();
+            // 變法
+            if (!game.Did(w.Enact("qin", Core.Campaign.Laws.Fields)) || qin.Law != Core.Campaign.Laws.Fields) Fail("變不了法");
+            game.Hud.ShowLaws();
+            yield return new WaitForSecondsRealtime(.5f);
+            yield return Shot("45-laws");
+            game.Hud.CloseSheet();
+            qin.Gold = gold;
         }
 
         /// <summary>換場的那一刻，畫面應該還是舊的那一場（疊著剛拍的照片），不能跳掉，照片也不能上下顛倒。</summary>

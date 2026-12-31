@@ -21,7 +21,7 @@ namespace Zhanguo.Core.Campaign
         public int MostPeople(Town t) => PlainPeople(t) + Acres(Of(t.Realm)) * t.Farm;
         public static int PlainPeople(Town t) => Capital(t) ? 5000 : 2400;
         /// <summary>一級農田多養多少戶。</summary>
-        internal static int Acres(Realm r) => r.Has(Laws.Plough) ? 650 : 500;
+        internal static int Acres(Realm r) => r.Has(Laws.Plough) ? 750 : 500;
         public bool Bandits(Town t) => t.Mood < Unrest && Of(t.Realm) is Realm r && !r.Minor && !r.Has(Laws.Bail);
         /// <summary>攻下來沒多久，賦稅和秋收都只有一半。</summary>
         public bool Raw(Town t) => Season - t.Taken < (Of(t.Realm).Has(Laws.Counties) ? 2 : 4);
@@ -78,7 +78,7 @@ namespace Zhanguo.Core.Campaign
                 Add(land * (Rate[r.Tax] - 1), Taxes[r.Tax]);
                 double market = t.Level[Market] * (t.People / 90.0 + (t.Level[Market] > 0 ? Routes(t) * 6 : 0));
                 Add(market, "市");
-                Add(r.Has(Laws.Plough) ? -market * .3 : 0, "抑商");
+                Add(r.Has(Laws.Plough) ? -market * .15 : 0, "抑商");
                 Yield site = SiteOf(t);
                 Add(Running(t, site) * (site == Yield.Salt ? 40 : site == Yield.Iron ? 20 : site == Yield.Horse || site == Yield.Wood ? 15 : 0), site == Yield.None ? null : Works.Sites[site].Name);
                 Add(sum * (t.Mood - 60) / 200, "民心");

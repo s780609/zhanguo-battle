@@ -99,7 +99,8 @@ namespace Zhanguo.Game
                 b.style.marginLeft = 6;
             }
             Tool("武將", () => ShowHeroes());
-            Tool("列國", ShowRealms);
+            Tool("外交", () => ShowCourts());
+            Tool("變法", ShowLaws);
             Tool("大事", ShowNews);
             Tool("操作說明", ShowRealmKeys);
             Tool("選單", ShowRealmMenu);
@@ -198,6 +199,8 @@ namespace Zhanguo.Game
             ("WASD、QE", "移動、旋轉視角，滾輪縮放，中鍵轉動"), ("Tab", "下一支還沒動的軍隊"), ("Enter", "結束這一季"), ("宣戰", "要等下一季才能動手。沒有開戰不能進大國的地界"),
             ("山路與樹林", "走得慢。高山過不去，只能走隘口；大河要從渡口過"), ("圍城", "城裡的糧食吃完，守軍就得出城決戰或開城投降"), ("糧", "每年秋天收一次，軍隊每季都要吃，存不夠就得花錢買"),
             ("民心", "低於 30 鬧盜賊，低於 20 又沒有軍隊守著就叛變。減稅、官署和駐軍都有用"), ("資源地", "鹽場、鐵山這些在城外，敵軍站在旁邊就停產"), ("武將", "每年春天有人來求見。主將能統會勇，軍隊就更能打；郡守會治理，城就多收錢、民心更高"), ("補給", "離開自己的地界，補給每季會少，冬天更多；見底時士兵會逃亡"), ("糧道", "選軍隊看得到綠色點線。敵軍站到旁邊就斷，貼住牠或趕走牠才會通；敵軍的也能這樣截"),
+            ("外交", "看各國對我們的態度和原因，簽約、派使者、送質子。約還在就宣戰是毀約，信用會掉，別國就不敢和我們簽"), ("談判", "每一條都折成金，對方心裡的帳不小於 0 就答應。打不過的時候，賠錢、割城、稱臣都能換停戰"),
+            ("合縱", $"國力到第二名的 {World.Looms} 倍，又有 {World.Vast} 座城，就是一國獨大，別國會聯手對付它。輪到自己獨大時，可以花錢請其中一國退出"), ("變法", "花錢推行法令，一次一條，一年生效。各有好處和代價，推行了就不能反悔"),
             ("稱霸", "佔 16 座城，其中有自己和另外兩國的都城，連續四季"),
         };
 
@@ -395,28 +398,6 @@ namespace Zhanguo.Game
 
         private bool MyTurn => !game.Thinking && game.Asked == null;
 
-        private void Relation(VisualElement body, string id)
-        {
-            if (id == Me) return;
-            Fact(body, "關係", Standing(id));
-            VisualElement row = Row(body);
-            row.style.marginTop = 6;
-            if (Era.AtWar(Me, id)) Mini(row, "提議停戰", MyTurn, () => Truce(id)); else Mini(row, "宣戰", MyTurn, () => AskWar(id));
-        }
-
-        private string Standing(string id)
-        {
-            Pact p = Era.Between(Me, id);
-            return Era.Hostile(Me, id) ? "交戰中" : Era.AtWar(Me, id) ? "已宣戰，下一季開打" : p != null && Era.Season < p.TruceUntil ? $"停戰，還有 {p.TruceUntil - Era.Season} 季" : "和平";
-        }
-
-        private void Truce(string id)
-        {
-            string no = Era.OfferTruce(Me, id);
-            if (game.Did(no)) RealmSay($"{Lords.Name(id)}答應停戰，八季之內互不宣戰。");
-            if (Modal) ShowRealms();
-        }
-
         private static string Count(IEnumerable<Troop> ts) => string.Join("、", ts.GroupBy(t => t.Type).Select(g => $"{Units.Types[g.Key].Name} {g.Count()} 隊")) is string s && s.Length > 0 ? s : "沒有";
 
         private void HostPanel(Host h)
@@ -506,7 +487,7 @@ namespace Zhanguo.Game
         /// <summary>最近一張表單的按鈕，發佈前的檢查拿來按。</summary>
         internal (string Text, Action Do)[] Acts;
 
-        public void CloseSheet() { Visible(sheetBack, false); confirmed = false; }
+        public void CloseSheet() { Visible(sheetBack, false); confirmed = false; doomed = null; }
 
         /// <summary>Esc：先關表單，再取消選取，都沒有就開選單。有仗要決定時不能關。</summary>
         public void RealmEscape()
@@ -532,41 +513,6 @@ namespace Zhanguo.Game
                 l.style.whiteSpace = WhiteSpace.Normal;
                 l.style.flexGrow = 1; l.style.flexShrink = 1; l.style.flexBasis = 0; l.style.marginRight = 10;
                 Mini(r, "去看", true, () => { CloseSheet(); see(); });
-            }
-        }
-
-        private void AskWar(string id)
-        {
-            VisualElement b = Form($"向{Lords.Name(id)}宣戰？", 460, ("宣戰", () => { if (game.Did(Era.Declare(Me, id))) CloseSheet(); }), ("算了", CloseSheet));
-            Para(b, "下一季才能開打，對方這一季就會知道。開戰後兩國的軍隊可以互相進入地界。", 16, 6);
-            string[] foes = Era.Realms.Where(r => !r.Dead && r.Id != Me && Era.AtWar(Me, r.Id)).Select(r => Lords.Name(r.Id)).ToArray();
-            if (foes.Length > 0) Para(b, $"現在已經和{string.Join("、", foes)}交戰。", 16, 0);
-        }
-
-        private void ShowRealms()
-        {
-            VisualElement b = Form("列國", 620, ("關閉", CloseSheet));
-            List<string> rank = Era.Ranking();
-            foreach (Realm r in Era.Realms.Where(r => !r.Dead || r.Id != Lords.Rebels).OrderBy(r => r.Dead).ThenBy(r => r.Minor).ThenBy(r => rank.IndexOf(r.Id)))
-            {
-                string id = r.Id;
-                VisualElement row = Row(b);
-                row.style.alignItems = Align.Center;
-                Pad(row, 3, 0);
-                row.style.minHeight = 38;
-                Label n = Text(row, Lords.Name(id), 18, serif);
-                n.style.width = 58; n.style.marginRight = 12;
-                n.style.backgroundColor = Kit.Hex(RealmProps.Dye(id));
-                n.style.color = Color.white;
-                n.style.unityTextAlign = TextAnchor.MiddleCenter;
-                Pad(n, 2, 2);
-                Round(n, 3);
-                Label about = Text(row, r.Dead ? "已亡" : $"{Era.TownsOf(id).Count()} 城　{Era.HostsOf(id).Sum(h => h.Troops.Sum(t => t.N) + h.Guard)} 人　{(id == Me ? "我國" : Standing(id))}", 15, plain);
-                about.style.flexGrow = 1;
-                if (r.Dead || id == Me) continue;
-                if (Era.Asks.Any(d => d.From == id)) Mini(row, "答覆提議", MyTurn, () => AskDeal(new string[0]));
-                else if (Era.AtWar(Me, id)) Mini(row, "提議停戰", MyTurn, () => Truce(id));
-                else Mini(row, "宣戰", MyTurn, () => AskWar(id));
             }
         }
 

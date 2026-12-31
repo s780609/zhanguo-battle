@@ -158,7 +158,7 @@ namespace Zhanguo.Core.Campaign
             {
                 case Laws.Till: return gain + Crops(w, r) * .2 / 4 * b.Grain;
                 case Laws.Level: return gain + short_ + over * .5 - 2 * towns.Length + (b.Spill > 0 ? Math.Min(w.Barn(r.Id) * .5, b.Spill) * .37 : 0);
-                case Laws.Plough: return gain + towns.Sum(t => .3 * t.People * Math.Max(0, 1 - t.People / (double)w.MostPeople(t)) * t.Mood / 60 * .3 * 3 / 16 + 150 * t.Farm * t.People / (double)w.MostPeople(t) / 20);
+                case Laws.Plough: return gain + towns.Sum(t => .3 * t.People * Math.Max(0, 1 - t.People / (double)w.MostPeople(t)) * t.Mood / 60 * .3 * 3 / 16 + 250 * t.Farm * t.People / (double)w.MostPeople(t) / 20);
                 case Laws.Ranks: return gain + force * .03 * (hosts.All(h => h.Troops.Count >= 9) ? .5 : .3) * (b.War ? 1.5 : 1) + 2 * hosts.Count(h => h.Hero != null);      // 編制滿了，同樣的兵更能打才更值錢
                 case Laws.Rolls: return gain + force * (b.War ? .014 : .005);
                 case Laws.Picked:

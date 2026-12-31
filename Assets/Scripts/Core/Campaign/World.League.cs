@@ -190,6 +190,6 @@ namespace Zhanguo.Core.Campaign
 
         /// <summary>這個合縱說得通：至少兩國、都還在、不含對象，也沒有和對象是自己人或彼此在打的。存檔讀進來時檢查。</summary>
         internal bool Fits(League u) => u.Members.Count >= 2 && u.Members.Distinct().Count() == u.Members.Count && !Of(u.Target).Dead && !u.Members.Contains(u.Target)
-            && u.Members.All(m => !Of(m).Dead && !(Between(m, u.Target) is Pact p && p.War < 0 && (p.Signed[(int)Treaty.Ally] || p.Vassal != null)) && !u.Members.Any(x => AtWar(m, x)));
+            && u.Members.All(m => !Of(m).Dead && !Sworn(m, u.Target) && !u.Members.Any(x => AtWar(m, x)));
     }
 }

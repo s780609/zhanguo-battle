@@ -81,6 +81,7 @@ namespace Zhanguo.Tests
         public void Trade_pays_both_sides_the_same()
         {
             World w = Open();
+            Assert.That((w.TradeWorth("qin", "wei"), w.TradeWorth("wei", "qin"), w.TradeWorth("qin", "yan"), w.TradeOf("qin", "wei")), Is.EqualTo((30, 30, 0, 0)), "還沒簽就知道值多少");
             Assert.That(w.Sign("qin", "wei", Treaty.Trade), Is.Null);
             int each = Math.Min(w.Income("qin"), w.Income("wei")) / 20;
             Assert.That(each, Is.EqualTo(30));
@@ -254,6 +255,26 @@ namespace Zhanguo.Tests
             w = Allied(); w.Peace("han", "wei"); Assert.That(w.Calls, Is.Empty, "仗打完了就不用去了");
             w = Allied(); w.Sign("qin", "han", Treaty.Trade); Assert.That(w.Breaks("qin", "han"), Is.Null, "應盟國之請，和敵人的互市不算數");
             Assert.That(w.Declare("qin", "han"), Is.Null); Assert.That((w.Of("qin").Trust, w.Bound("qin", "han", Treaty.Trade)), Is.EqualTo((70, false)));
+        }
+
+        [Test]
+        public void Who_will_come_to_help_is_known_before_the_first_blow()
+        {
+            // 宣戰以前說會來的，和宣戰以後真的被叫去的，一定一樣
+            void Same(World w, string by, string on, string expect)
+            {
+                string[] said = w.Backers(on, by).OrderBy(r => r).ToArray();
+                Assert.That(string.Join(" ", said), Is.EqualTo(expect));
+                Assert.That(w.Declare(by, on, true), Is.Null);
+                Assert.That(w.Calls.Where(c => c.Foe == by).Select(c => c.Who).OrderBy(r => r), Is.EqualTo(said));
+            }
+            World w = Open("yan"); w.Sign("wei", "han", Treaty.Ally); w.Submit("wei", "chu"); w.Sign("wei", "qi", Treaty.Trade);
+            Same(w, "qin", "wei", "chu han");      // 盟國和宗主；只有互市的不用來
+            w = Open("yan"); w.Sign("wei", "han", Treaty.Ally); w.Sign("wei", "zhao", Treaty.Ally); w.Sign("han", "qin", Treaty.Ally); w.Declare("zhao", "qin"); w.Peace("zhao", "qin");
+            Same(w, "qin", "wei", "");      // 一個也是敵人的盟國，一個還在停戰
+            World Banded() { World v = LeagueTests.Loom("yan"); foreach (string r in States.Order) if (r != "qin") v.Nudge(r, "qin", -60); Assert.That(v.Rally("wei"), Is.Null); return v; }
+            w = Banded(); Same(w, "qin", "wei", string.Join(" ", w.Union.Members.Where(m => m != "wei").OrderBy(m => m)));      // 打一國，合縱的都來
+            w = Banded(); Assert.That(w.Leagued("wei", "han") && w.Leagued("wei", "zhao")); w.Sign("han", "zhao", Treaty.Ally); Same(w, "wei", "han", "zhao");      // 先背叛合縱的，別人不必再顧情面
         }
 
         [Test]

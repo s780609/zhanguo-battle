@@ -72,6 +72,24 @@ namespace Zhanguo.Core.Campaign
             return list;
         }
 
+        /// <summary>把金改到對方剛好肯：不夠就多給，給太多就少給，還有剩就向對方要。除了金什麼都沒談、或拿出全部的金也不肯，是 null。</summary>
+        public static Deal Square(World w, Deal d)
+        {
+            Deal With(int gold)      // 我們給多少，負的是向對方要
+            {
+                List<Term> Rest(List<Term> l) => l.Where(t => t.Kind != Good.Gold).ToList();
+                var x = new Deal { From = d.From, To = d.To, Both = d.Both.ToList(), Give = Rest(d.Give), Take = Rest(d.Take) };
+                if (gold != 0) (gold > 0 ? x.Give : x.Take).Add(Clause(Good.Gold, Math.Abs(gold)));
+                return x;
+            }
+            if (w.Bars(With(0)) != null) return null;
+            if (w.Of(d.From).Minor || w.Of(d.To).Minor) return Balance(w, d, d.To) >= 0 ? With(0) : null;      // 小國只談停戰，不收錢
+            int no = -Math.Max(0, w.Of(d.To).Gold) - 1, yes = Math.Max(0, w.Of(d.From).Gold);
+            if (Balance(w, With(yes), d.To) < 0) return null;
+            while (yes - no > 1) { int mid = no + (yes - no) / 2; if (Balance(w, With(mid), d.To) >= 0) yes = mid; else no = mid; }
+            return With(yes);
+        }
+
         /// <summary>一座城對 realm 值多少金：二十季的收入、建設花掉的一半；自己的故土再加三成。</summary>
         internal static double Prize(World w, Town t, string realm)
         {

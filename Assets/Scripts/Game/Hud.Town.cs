@@ -106,7 +106,7 @@ namespace Zhanguo.Game
             }, ShowBooks);
             Explain(grain, "糧，這一季結算", () => Lines(Era.Ledger(Me).Where(l => l.Grain != 0 && !World.Shortfall(l.What)).Select(l => (l.What, l.Grain)), "合計"), "每年秋天收一次，軍隊每季都要吃。");
             Explain(Chip(() => $"{Tint("城")} {Era.TownsOf(Me).Count()}", ShowTowns), "城", null, "點一下看每座城的民心和收入。");
-            Explain(Chip(() => $"{Tint("軍")} {Era.HostsOf(Me).Count()}／{Era.MostHosts(Me)}", game.NextHost), "軍隊", null, "點一下換看下一支軍隊。兩支軍隊起，每多三座城可以多立一支。");
+            Explain(Chip(() => $"{Tint("軍")} {Era.HostsOf(Me).Count()}／{Era.MostHosts(Me)}", game.NextHost), "軍隊", null, "點一下換看下一支軍隊。兩支軍隊起，每多三座城可以多立一支；推行材官選練再多一支。");
         }
 
         /* ---- 城的面板 ---- */
@@ -408,6 +408,8 @@ namespace Zhanguo.Game
                 if (bare.Length > 0) left.Add(($"沒在蓋東西的城：{Some(bare.Select(t => t.Name))}", () => { hiring = false; LookAt(bare[0]); }));
             }
             left.AddRange(Staff());
+            left.AddRange(Envoys());
+            left.AddRange(Edicts());
             if (Era.Asks.Count > 0) left.Add(($"{string.Join("、", Era.Asks.Select(d => Lords.Name(d.From)))}有提議，還沒答覆", () => AskDeal(new string[0])));
             return left;
         }

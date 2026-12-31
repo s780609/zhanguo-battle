@@ -135,6 +135,42 @@ namespace Zhanguo.Tests
         }
 
         [Test]
+        public void The_exact_price_can_be_worked_out()
+        {
+            World w = Open(); w.Declare("qin", "wei"); w.EndSeason(); w.Of("qin").Gold = 9000; w.Of("wei").Gold = 5000;
+            int Gold(List<Term> l) => l.Where(t => t.Kind == Good.Gold).Sum(t => t.N);
+            Deal Priced(Deal d)      // 剛好肯，再少 1 金就不肯
+            {
+                string was = string.Join(" ", d.Give.Concat(d.Take).Select(t => $"{t.Kind}{t.N}")); Deal x = Regent.Square(w, d);
+                Assert.That(x, Is.Not.Null); Assert.That(w.Bars(x), Is.Null); Assert.That(Side(w, x), Is.GreaterThanOrEqualTo(0));
+                Assert.That(string.Join(" ", d.Give.Concat(d.Take).Select(t => $"{t.Kind}{t.N}")), Is.EqualTo(was), "原來那一份不動");
+                Assert.That(Gold(x.Give) == 0 || Gold(x.Take) == 0, "不會又給又要"); int net = Gold(x.Give) - Gold(x.Take) - 1;
+                List<Term> Rest(List<Term> l) => l.Where(t => t.Kind != Good.Gold).ToList();
+                var less = new Deal { From = d.From, To = d.To, Both = d.Both, Give = Rest(d.Give), Take = Rest(d.Take) }; if (net != 0) (net > 0 ? less.Give : less.Take).Add(T(Good.Gold, Math.Abs(net)));
+                Assert.That(w.Bars(less) != null || Side(w, less) < 0, "再少就不肯"); return x;
+            }
+            Assert.That(Side(w, D("qin", "wei", L(T(Good.Truce)))), Is.LessThan(0));
+            int price = Gold(Priced(D("qin", "wei", L(T(Good.Truce)))).Give); Assert.That(price, Is.GreaterThan(0), "不夠就補");
+            Assert.That(Gold(Priced(D("qin", "wei", L(T(Good.Truce)), L(T(Good.Gold, price + 700)))).Give), Is.EqualTo(price), "給太多就少給");
+            Assert.That(Gold(Priced(D("qin", "wei", L(T(Good.Truce)), L(T(Good.Grain, 100), T(Good.Gold, 5)))).Give), Is.LessThan(price), "糧也算錢");
+            Assert.That(Gold(Priced(D("qin", "chu", null, L(Of(w, "商")))).Take), Is.GreaterThan(0), "賣城可以要錢");
+            w.Of("chu").Gold = 60; Assert.That(Gold(Priced(D("qin", "chu", null, L(Of(w, "商")))).Take), Is.LessThanOrEqualTo(60), "對方拿不出來的不要");
+            Assert.That(Regent.Square(w, D("qin", "chu", null, L(T(Good.Gold, 100)))), Is.Null, "送禮沒有價錢可以算"); Assert.That(Regent.Square(w, D("qin", "wei", L(T(Good.Trade)))), Is.Null, "不成立的");
+            Assert.That(Regent.Square(w, D("qin", "yan", null, null, L(T(Good.War, 0, "wei")))), Is.Null, "怎麼給都不肯");
+            w.Of("qin").Gold = price - 1; Assert.That(Regent.Square(w, D("qin", "wei", L(T(Good.Truce)))), Is.Null, "錢不夠");
+        }
+
+        [Test]
+        public void One_hostage_at_a_time_is_enough()
+        {
+            // 不然閒人送一堆過去，一個抵 80 金
+            World w = Open(); Hero[] two = w.HeroesOf("qin").Take(2).ToArray(); foreach (Hero h in two) w.Appoint(h, -1, -1); w.EndSeason(); w.EndSeason();
+            Assert.That(two.Select(h => w.NoLodge(h, "wei")), Is.All.Null); Term Send(int i) => T(Good.Hostage, 0, two[i].Name);
+            Assert.That(w.Bars(D("qin", "wei", null, L(Send(0), Send(1)))), Does.Contain("一個")); Assert.That(w.Seal(D("qin", "wei", null, L(Send(0)))), Is.Null);
+            Assert.That(w.Bars(D("qin", "wei", null, L(Send(1)))), Does.Contain(two[0].Name)); Assert.That(w.Bars(D("qin", "han", null, L(Send(1)))), Is.Null, "送去別國可以");
+        }
+
+        [Test]
         public void Nobody_promises_what_they_do_not_have()
         {
             World w = Open(); w.Of("wei").Gold = 700;

@@ -105,7 +105,9 @@ namespace Zhanguo.Core.Campaign
         public bool Bound(string a, string b, Treaty t) => t == Treaty.Pass && Leagued(a, b) || Between(a, b) is Pact p && p.War < 0 && (p.Signed[(int)t] || t == Treaty.Pass && (p.Signed[(int)Treaty.Ally] || p.Vassal != null));
 
         /// <summary>自己人：同盟、主從、一起合縱。打了就是背約。</summary>
-        public bool Kin(string a, string b) => Leagued(a, b) || Between(a, b) is Pact p && p.War < 0 && (p.Signed[(int)Treaty.Ally] || p.Vassal != null);
+        public bool Kin(string a, string b) => Leagued(a, b) || Sworn(a, b);
+        /// <summary>同盟或主從。</summary>
+        private bool Sworn(string a, string b) => Between(a, b) is Pact p && p.War < 0 && (p.Signed[(int)Treaty.Ally] || p.Vassal != null);
 
         /// <summary>這兩國為什麼不能簽這個約；null 是可以。truce：正在談停戰，談成了就不算在打。</summary>
         public string NoSign(string a, string b, Treaty t, bool truce = false)
@@ -220,15 +222,19 @@ namespace Zhanguo.Core.Campaign
         /// <summary>who 該不該保護 realm：同盟的，或 realm 是 who 的臣國。</summary>
         private bool Shields(string who, string realm) => Between(who, realm) is Pact p && p.War < 0 && (p.Signed[(int)Treaty.Ally] || p.Vassal == realm);
 
-        /// <summary>realm 被 foe 宣戰，盟國和宗主兩季內要出兵。和敵人也是盟國的、還在停戰的，不用去。</summary>
+        /// <summary>foe 打 realm 的話，有哪些國家得來幫 realm：盟國、宗主；foe 是合縱要對付的那一國時，一起合縱的都來。和 foe 也是自己人的、還在停戰的不用。</summary>
+        public IEnumerable<string> Backers(string realm, string foe) => Great.Where(r => r != realm && r != foe
+            && (Shields(r, realm) || Union?.Target == foe && Leagued(r, realm)) && !AtWar(r, foe) && !(Between(r, foe)?.TruceUntil > Season)
+            && !(Leagued(realm, foe) ? Sworn(r, foe) : Kin(r, foe)));      // foe 打合縱的同伴，自己就先出了合縱，別人不必再顧情面
+
+        /// <summary>realm 被 foe 宣戰，盟國和宗主兩季內要出兵。合縱的在 Rouse 裡一起叫。</summary>
         private void Summon(string realm, string foe)
         {
-            foreach (Realm r in Realms)
+            foreach (string r in Backers(realm, foe).Where(r => Shields(r, realm)).ToArray())
             {
-                if (r.Dead || r.Minor || r.Id == realm || r.Id == foe || !Shields(r.Id, realm) || AtWar(r.Id, foe) || Kin(r.Id, foe) || Between(r.Id, foe)?.TruceUntil > Season) continue;
-                if (Calls.Any(c => c.Who == r.Id && c.Foe == foe)) continue;
-                Calls.Add(new Call { Who = r.Id, Foe = foe, For = realm, Until = Season + 2 });
-                if (r.Id == Player) Tell($"{Lords.Name(realm)}被{Lords.Name(foe)}攻打，請我們出兵");
+                if (Calls.Any(c => c.Who == r && c.Foe == foe)) continue;
+                Calls.Add(new Call { Who = r, Foe = foe, For = realm, Until = Season + 2 });
+                if (r == Player) Tell($"{Lords.Name(realm)}被{Lords.Name(foe)}攻打，請我們出兵");
             }
         }
 
@@ -286,6 +292,7 @@ namespace Zhanguo.Core.Campaign
             if (at == h.Realm || Of(at).Dead || Of(at).Minor) return "不能送去那裡";
             if (HostOf(h) != null || TownOf(h) != null || h.Due >= 0 || h.Envoy != null) return "他身上有差事";
             if (Homeward(h)) return "他還沒回到都城";
+            if (Heroes.Find(x => x.Pledge && x.Realm == h.Realm && x.Holder == at) is Hero there) return $"{there.Name}已經在那裡當質子了";
             return AtWar(h.Realm, at) && !truce ? "還在打仗，要先停戰" : null;
         }
 
@@ -348,8 +355,10 @@ namespace Zhanguo.Core.Campaign
 
         /* ---- 進帳 ---- */
 
-        /// <summary>兩國互市，兩邊一季各賺多少：較小那一國城收入的二十分之一。路不通就沒有。</summary>
-        public int TradeOf(string a, string b) => Bound(a, b, Treaty.Trade) && Borders(a, b) ? Math.Min(Income(a), Income(b)) / 20 : 0;
+        /// <summary>兩國如果互市，兩邊一季各賺多少：較小那一國城收入的二十分之一。路不通就沒有。</summary>
+        public int TradeWorth(string a, string b) => Borders(a, b) ? Math.Min(Income(a), Income(b)) / 20 : 0;
+        /// <summary>現在的互市，兩邊一季各賺多少。</summary>
+        public int TradeOf(string a, string b) => Bound(a, b, Treaty.Trade) ? TradeWorth(a, b) : 0;
         /// <summary>這一國一季要交給宗主多少。沒有宗主是 0。</summary>
         public int Tribute(string vassal) => LordOf(vassal) == null ? 0 : Income(vassal) * Tithe / 100;
 
