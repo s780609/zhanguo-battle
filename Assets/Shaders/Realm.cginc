@@ -34,11 +34,11 @@ float4 RWave(float2 p, float f) { return tex2D(_RWave, p * f / 64); }
 
 // 由北到南，0 到 1
 float RSouth(float2 p) { return saturate(p.y / ((_RSize.y - 1) * _RSize.z)); }
-// 平放的東西上有沒有雪。雪線平常在高山上，冬天越往北降得越低，最北邊連平地都有；high 是高度加上一點雜訊，邊緣才不會整齊
+// 平放的東西上有沒有雪。雪線平常在高山上，冬天越往北降得越低：北邊一片白，中原一塊一塊，江南沒有；high 是高度加上一點雜訊，邊緣才不會整齊
 float RSnow(float2 p, float high)
 {
-    float low = 23 + 4 * _RSeason.y - 25 * _RSeason.w * (1 - smoothstep(.08, .62, RSouth(p)));
-    return smoothstep(low, low + 7, high);
+    float low = 23 + 4 * _RSeason.y - 26 * _RSeason.w * (1 - smoothstep(.22, .80, RSouth(p)));
+    return smoothstep(low, low + 7 - 4 * _RSeason.w, high);
 }
 // 草木枯黃了多少，秋天一半、冬天全部；南方常綠
 float RWither(float2 p) { return (_RSeason.z * .6 + _RSeason.w) * smoothstep(1, .45, RSouth(p)); }
@@ -57,9 +57,26 @@ float3 RHaze(float3 c, float3 w)
     return lerp(c, RSky(to / d), saturate(f * .93));
 }
 
+// 樹和房子的影子：順著陽光壓到地面上，稍微抬高才不會和地面打架
+float RStand(float2 p) { return max(0, tex2Dlod(_RHigh, float4(RUv(p), 0, 0)).r); }
+float3 RCast(float3 w)
+{
+    float2 along = _RSun.xz / _RSun.y, p = w.xz;
+    p = w.xz - along * max(0, w.y - RStand(p));
+    p = w.xz - along * max(0, w.y - RStand(p));
+    return float3(p.x, RStand(p) + .03 + distance(w, REye()) * .0004, p.y);
+}
+// 影子乘上去的顏色：本來就在山影裡的不再加深，越遠越淡，near 是到多遠完全沒有
+fixed4 RShadow(float3 w, float near)
+{
+    float lit = tex2D(_RShade, RUv(w.xz)).r * smoothstep(near, near * .55, distance(w, REye()));
+    return fixed4(lerp(1, float3(.50, .56, .68), lit), 1);
+}
+
 float3 RTone(float3 c)
 {
-    c *= .92;
+    c *= .68;
+    c = max(lerp(dot(c, float3(.3, .6, .1)), c, 1.12), 0);
     c = c * (2.51 * c + .03) / (c * (2.43 * c + .59) + .14);
     return pow(saturate(c), 1 / 2.2);
 }

@@ -82,9 +82,9 @@ Shader "Zhanguo/RealmLand"
                 // 真照片的明暗：兩種大小疊起來才看不出重複，遠了 mip 自己淡成不加不減
                 float4 t1 = tex2D(_RDetail, p / 9) - .5, t2 = tex2D(_RDetail, float2(p.x * .8 - p.y * .6, p.x * .6 + p.y * .8) / 31) - .5, photo = 1 + t1 * 1.5 + t2 * 1.5;
 
-                float dry = saturate(m.b * 1.15 + (big - .5) * .7), bare = RWither(p), pale = saturate(dry + bare * .62 - _RSeason.y * .14 - _RSeason.x * .06);
+                float dry = saturate(m.b * 1.15 + (big - .5) * .7), bare = RWither(p), pale = saturate(dry + bare * .62 - _RSeason.y * .14 - _RSeason.x * .03);
                 float3 grass = lerp(float3(.080, .112, .030), float3(.225, .185, .090), pale);
-                grass *= lerp(1, float3(1.12, 1.28, .82), _RSeason.x * (1 - dry * .6)) * lerp(1, float3(1.10, .98, .78), _RSeason.z * bare) * lerp(1, float3(.94, .90, .98), _RSeason.w * bare);
+                grass *= lerp(1, float3(.98, 1.08, .80), _RSeason.x * (1 - dry * .6)) * lerp(1, float3(1.10, .98, .78), _RSeason.z * bare) * lerp(1, float3(.94, .90, .98), _RSeason.w * bare);
                 grass = lerp(grass, grass * float3(1.3, 1.17, .95), smoothstep(.45, .75, mid)) * (.78 + .5 * fine) * lerp(photo.r, photo.a, smoothstep(.02, .12, slope) * .7);
                 float3 soil = lerp(float3(.23, .165, .10), float3(.42, .325, .20), dry) * photo.b;
                 grass = lerp(grass, soil, smoothstep(.55, .72, some.g * .75 + fine * .3 + slope * 2) * .5);
@@ -131,8 +131,11 @@ Shader "Zhanguo/RealmLand"
                     col = lerp(col, rk, rock * (1 - .45 * m.r));
                 }
 
-                float snow = RSnow(p, w.y + (mid - .5) * 9 + (fine - .5) * 3 * _RSeason.w + (1 - slope * 3) * 2) * (1 - .45 * _RSeason.w * smoothstep(.2, .6, m.r));
-                col = lerp(col, float3(.80, .84, .90) * (.86 + .2 * b0) * lerp(1, stone, .18), snow * (1 - smoothstep(.25, .5, slope)));
+                float snow = RSnow(p, w.y + (mid - .5) * 9 + (fine - .5) * 9 * _RSeason.w + (1 - slope * 3) * 2) * (1 - .45 * _RSeason.w * smoothstep(.2, .6, m.r));
+                // 平地的雪薄，底下的田埂、草叢還看得出來
+                float under = clamp(dot(col, float3(.3, .6, .1)) * 8, .45, 1.2), thin = _RSeason.w * saturate(1 - w.y / 9);
+                float3 white = lerp(float3(.80, .84, .90), float3(.44, .47, .53) * lerp(1, under, .55) * (.62 + .5 * tiny.b + .4 * (some.r - .3)), thin) * (.78 + .3 * b0);
+                col = lerp(col, white * lerp(1, stone, .18), snow * (1 - .1 * thin) * (1 - smoothstep(.25, .5, slope)));
                 float shore = smoothstep(.42, .02, w.y + (fine - .5) * .3) * step(-.2, w.y);
                 col = lerp(col, float3(.19, .158, .098) * (.7 + .6 * fine), shore * (1 - farm * .6) * .75);
                 col *= lerp(.74, 1.26, s.b) * (.82 + .34 * smoothstep(.3, .7, vast.g));
@@ -145,7 +148,7 @@ Shader "Zhanguo/RealmLand"
                 float3 dye = pow(own.rgb, 2.2);
                 float edge = smoothstep(.86, .97, own.a), fill = own.a * own.a * .55 + .16 * step(.003, own.a);
                 float grey = dot(col, float3(.3, .6, .1));
-                col = lerp(col, dye * (.35 + grey * 1.6), saturate(fill * _RTint.x + edge * (.35 + .5 * _RTint.x)));
+                col = lerp(col, dye * (.35 + grey * 1.6), saturate(fill * _RTint.x + edge * (.10 + .75 * _RTint.x)));
 
                 // 移動範圍：裡面微亮，邊上一條金線；會被敵人攔下的地方偏紅
                 float2 go = tex2D(_RReach, p / ((_RSize.xy - 1) * _RSize.z)).rg;

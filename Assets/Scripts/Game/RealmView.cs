@@ -137,7 +137,7 @@ namespace Zhanguo.Game
                 Texture2D high = Picture(Land.W, Land.H, TextureFormat.RFloat, Land.High, false), shade = Picture(Land.W, Land.H, TextureFormat.RGBA32, got.Shade, true), cover = Picture(Land.W, Land.H, TextureFormat.RGBA32, Land.Cover, true);
                 Texture2D noise = Picture(256, 256, TextureFormat.R8, got.Noise, true);
                 noise.wrapMode = TextureWrapMode.Repeat;
-                Texture2D trees = Picture(1024, 512, TextureFormat.RGBA32, Resources.Load<TextAsset>("Art/realmtree").bytes, true);
+                Texture2D trees = Picture(1280, 512, TextureFormat.RGBA32, Resources.Load<TextAsset>("Art/realmtree").bytes, true);
                 trees.mipMapBias = -.6f;      // 遠處的樹才不會糊成一團
                 tree.mainTexture = trees;
                 Texture2D detail = Picture(1024, 1024, TextureFormat.RGBA32, Resources.Load<TextAsset>("Art/realmdetail").bytes, true);

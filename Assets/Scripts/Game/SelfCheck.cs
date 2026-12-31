@@ -306,8 +306,12 @@ namespace Zhanguo.Game
             foreach (Core.Campaign.Town t in w.Towns) { t.Level[Core.Campaign.World.Site] = 1 + t.Place % 2; if (t.Place % 3 == 0) t.People = Core.Campaign.World.PlainPeople(t) + 400; }
             game.PickNone();
             IEnumerator Year(int season) { w.Season = season; yield return new WaitForSecondsRealtime(4); }
-            (_, double sx, double sz) = Core.Campaign.Atlas.Sites[Core.Campaign.Atlas.Of("雍").Id];
+            int yong = Core.Campaign.Atlas.Of("雍").Id;
+            (_, double sx, double sz) = Core.Campaign.Atlas.Sites[yong];
             yield return Settle(sx, sz, 46, .4);
+            Vector2 sign = Vector2.zero;
+            if (!game.OnScreen(game.View.At(sx, sz, 1.6), out sign) || game.Hud.YieldAt(sign - new Vector2(0, 16)) != yong) Fail("點不到雍的鐵山");
+            else if (game.Hint(sign - new Vector2(0, 16))?.Contains("雍的鐵山") != true) Fail("鐵山沒有說明");
             yield return Shot("30-iron");
             yield return Year(2);
             (_, sx, sz) = Core.Campaign.Atlas.Sites[Core.Campaign.Atlas.Of("大梁").Id];

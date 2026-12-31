@@ -1,7 +1,7 @@
-<!doctype html><meta charset=utf8><canvas id=c width=2048 height=1024></canvas><script>
-// 4 種樹 × 上：顏色+透明、下：法線。葉片逐片畫，光影留給遊戲算
-const g=c.getContext('2d',{willReadFrequently:true});g.clearRect(0,0,2048,1024);let s=11;const R=()=>(s=s*48271%2147483647)/2147483647;
-const N=document.createElement('canvas');N.width=2048;N.height=512;const h=N.getContext('2d');
+<!doctype html><meta charset=utf8><canvas id=c width=2560 height=1024></canvas><script>
+// 4 種樹加一棵冬天的枯樹 × 上：顏色+透明、下：法線。葉片逐片畫，光影留給遊戲算
+const g=c.getContext('2d',{willReadFrequently:true});g.clearRect(0,0,2560,1024);let s=11;const R=()=>(s=s*48271%2147483647)/2147483647;
+const N=document.createElement('canvas');N.width=2560;N.height=512;const h=N.getContext('2d');
 const kinds=[{pine:0,c:[62,84,30],w:.40,h:.38,y:.44},{pine:0,c:[84,96,36],w:.38,h:.42,y:.46},{pine:1,c:[36,58,30],w:.30,h:.46,y:.48},{pine:0,c:[112,98,40],w:.40,h:.37,y:.43}];
 kinds.forEach((k,q)=>{const X=q*512,cx=X+256,leaves=[];
  g.strokeStyle='rgb(58,44,30)';for(let i=0;i<9;i++){g.lineWidth=i?6-i*.4:15;g.beginPath();g.moveTo(cx,505);g.quadraticCurveTo(cx,380,cx+(R()-.5)*240*(i?1:0),200+R()*120);g.stroke()}
@@ -15,4 +15,16 @@ kinds.forEach((k,q)=>{const X=q*512,cx=X+256,leaves=[];
   const L=Math.hypot(...l.n),n=l.n.map(a=>a/L);
   for(const[o,f]of[[g,`rgb(${col})`],[h,`rgb(${n.map((a,i)=>Math.round((a*.5+.5)*255))})`]]){o.fillStyle=f;o.beginPath();o.ellipse(px,py,sz,sz*(k.pine?.35:.55),an,0,6.3);o.fill()}}
 });
+// 枯樹：主幹往上長，左右前後伸出大枝，大枝再分兩三次，樹冠才會是一團而不是一把傘。細枝要夠密，遠看才不會整棵不見
+const cx=4*512+256;let far=[];
+function line(x,y,z,X,Y,Z,w){far.push({x,y,X,Y,z:(z+Z)/2,w,t:R(),n:[(X-cx)/200*.8,-(Y-230)/200*.6+.2,Z/200*.6+.45]})}
+function limb(x,y,z,a,b,len,w,deep){
+ const X=x+Math.sin(a)*Math.cos(b)*len,Y=y-Math.cos(a)*len,Z=z+Math.sin(a)*Math.sin(b)*len;line(x,y,z,X,Y,Z,w);
+ if(deep==0)return;for(let i=0;i<3;i++)limb(X,Y,Z,Math.max(-2.1,Math.min(2.1,a*.9+(i-1)*.55+(R()-.5)*.6)),b+(R()-.5)*1.6,len*(.64+.2*R()),Math.max(2.4,w*.62),deep-1)}
+let tx=cx,ty=500;for(let i=0;i<24;i++){const t=i/23,X=cx+(R()-.5)*16*t,Y=352-t*165;line(tx,ty,0,X,Y,0,20*(1-t*.8));tx=X;ty=Y;const q=i*2.4+R();limb(X,Y,0,(i%2?1:-1)*(1.42-1.1*t+(R()-.5)*.35),q,70*(.75+.35*Math.sin(t*3.1))*(.8+.4*R()),9*(1-t*.55),3)}
+far.sort((a,b)=>a.z-b.z);
+for(const o of[g,h]){o.save();o.beginPath();o.rect(4*512+4,4,504,504);o.clip();}      // 不要畫到隔壁那一格
+for(const l of far){const L=Math.hypot(...l.n),n=l.n.map(a=>a/L),v=.62+.35*l.t+.25*Math.max(-.6,Math.min(.6,l.z/200)),c=[96,82,66].map(a=>a*v);
+ for(const[o,f]of[[g,`rgb(${c})`],[h,`rgb(${n.map(a=>Math.round((a*.5+.5)*255))})`]]){o.strokeStyle=f;o.lineCap='round';o.lineWidth=l.w;o.beginPath();o.moveTo(l.x,l.y);o.quadraticCurveTo((l.x+l.X)/2+(l.t-.5)*9,(l.y+l.Y)/2,l.X,l.Y);o.stroke()}}
+g.restore();h.restore();
 g.drawImage(N,0,512);document.title='done'</script>
