@@ -43,6 +43,14 @@ namespace Zhanguo.Core
             AssignSlots(u);
         }
 
+        /// <summary>原地轉向，差得夠多才重新排位。</summary>
+        public void Face(Unit u, double way)
+        {
+            if (u.Rout || Off(way, u.A) < .45) return;
+            u.X = u.Cx; u.Z = u.Cz; u.A = way;
+            AssignSlots(u);
+        }
+
         private static double Off(double a, double b) => Math.Abs(M.AngDiff(a - b));
 
         /// <summary>陣形的定位點離實際的人太遠，就拉回來。</summary>

@@ -68,6 +68,9 @@ namespace Zhanguo.Core
         public readonly List<Goal> Queue = new List<Goal>();
         public Unit Foe;
         public bool Rout, Hidden, March, Fire, Ai, Cmd, Auto, Rallied, Kiting, Stand;
+        /// <summary>現在做的事是部隊長自己決定的，不是玩家的命令。Told：玩家下過幾次命令。</summary>
+        public bool Own;
+        public int Told;
         /// <summary>在自家主將的能力圈裡，士氣有加成。</summary>
         public bool Inspired;
 
@@ -124,7 +127,7 @@ namespace Zhanguo.Core
         public bool? Won;
         public readonly int[] Kills = new int[2], Merit = new int[2], Total = new int[2], Alive = new int[2];
         private readonly double[] power = new double[2], broken = new double[2];
-        /// <summary>兩邊的指揮官；玩家那邊是 null。</summary>
+        /// <summary>兩邊的指揮官；玩家那邊是部隊長（Officers），只管閒著的隊伍。</summary>
         public readonly ICommander[] Captains = new ICommander[2];
         private double ratio = 1;
 
@@ -171,7 +174,7 @@ namespace Zhanguo.Core
             if (sc.Field) Appoint(1, new Commander(this, 1, sc.Skill));
         }
 
-        /// <summary>把一邊交給電腦指揮。</summary>
+        /// <summary>把一邊交給電腦或部隊長指揮。</summary>
         public void Appoint(int side, ICommander c)
         {
             Captains[side] = c;

@@ -204,7 +204,9 @@ namespace Zhanguo.Tests
         [Test]
         public void Men_in_the_line_stand_firm_instead_of_drifting([Values(1, 2)] int seed)
         {
-            var w = new Battle(Army.Field("wei", "qin", "plain", 1500, null), new Dice(seed).Next);
+            // 編制寫死：短兵器多的隊伍踏步比較多，用預設編制的話一改價格數字就跟著變，看不出是不是動作變差
+            var w = new Battle(Army.Field("wei", "qin", "plain", 1500, new Dictionary<string, int> { ["dun"] = 1, ["ji"] = 2, ["dao"] = 1, ["wuzu"] = 2, ["nu"] = 2, ["che"] = 1 },
+                new Dictionary<string, int> { ["dun"] = 1, ["ji"] = 1, ["dao"] = 2, ["ruishi"] = 3, ["nu"] = 2, ["che"] = 1 }), new Dice(seed).Next);
             Orders.AllOut(w);
             double all = 0, still = 0, drift = 0;
             Drill.Run(w, 90, () =>

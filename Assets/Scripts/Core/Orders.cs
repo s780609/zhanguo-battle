@@ -21,7 +21,7 @@ namespace Zhanguo.Core
 
         private static double MeanAngle(List<Unit> us) => M.Atan2(us.Sum(u => M.Sin(u.A)), us.Sum(u => M.Cos(u.A)));
 
-        private static void Free(Unit u) => u.Auto = u.Stand = false;
+        private static void Free(Unit u) { u.Auto = u.Stand = u.Own = false; u.Told++; }
 
         /// <summary>走或跑。站著的隊伍不變。</summary>
         public static void Run(Unit u, bool run)
@@ -36,7 +36,7 @@ namespace Zhanguo.Core
         {
             var at = new List<Goal>();
             foreach (Unit u in us)
-                at.Add(queue && u.Queue.Count > 0 ? u.Queue[u.Queue.Count - 1] : queue && u.Goal != null ? u.Goal.Value : new Goal(u.Cx, u.Cz, u.A));
+                at.Add(queue && u.Queue.Count > 0 ? u.Queue[u.Queue.Count - 1] : queue && u.Goal != null && !u.Own ? u.Goal.Value : new Goal(u.Cx, u.Cz, u.A));
             double cx = at.Average(p => p.X), cz = at.Average(p => p.Z), far = M.Hyp(x - cx, z - cz), mean = M.Atan2(at.Sum(p => M.Sin(p.A)), at.Sum(p => M.Cos(p.A)));
             double turn = far > 5 ? M.AngDiff(M.Atan2(z - cz, x - cx) - mean) : 0;
             if (far < 12 && !run && Math.Abs(turn) > 1.75 && us.All(u => !u.T.Cav)) turn = 0;
@@ -53,8 +53,9 @@ namespace Zhanguo.Core
             {
                 Unit u = us[i];
                 double tx = to[i].X, tz = to[i].Z, a = to[i].A;
+                bool chain = queue && u.Goal != null && !u.Own;      // 部隊長自己要走的路不算，直接換掉
                 Free(u);
-                if (queue && u.Goal != null) { u.Queue.Add(new Goal(tx, tz, a)); u.Run |= run; } else w.OrderMove(u, tx, tz, a, 0, false, run);
+                if (chain) { u.Queue.Add(new Goal(tx, tz, a)); u.Run |= run; } else w.OrderMove(u, tx, tz, a, 0, false, run);
             }
         }
 
@@ -98,7 +99,7 @@ namespace Zhanguo.Core
 
         public static void Hold(Battle w, List<Unit> us)
         {
-            foreach (Unit u in us) { u.Auto = false; u.Stand = true; w.OrderHold(u); }
+            foreach (Unit u in us) { Free(u); u.Stand = true; w.OrderHold(u); }
         }
 
         /// <summary>全軍出擊：馬陵的弩兵留在山上放箭，自由會戰的主將留在後面。</summary>
@@ -107,7 +108,7 @@ namespace Zhanguo.Core
             foreach (Unit u in w.Units)
             {
                 if (u.Side != 0 || !u.Live || (w.Sc.Field ? u.General != null : u.T.Archer)) continue;
-                u.Stand = false;
+                Free(u);
                 u.Auto = true;
                 Unit f = w.NearestFoe(u, true);
                 if (f != null) w.OrderAttack(u, f);

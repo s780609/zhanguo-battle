@@ -375,7 +375,7 @@ namespace Zhanguo.Game
                 k.Choose(on);
                 k.Fade(u.Rout);
                 k.Fold(n == 0);
-                k.Foot.text = u.Rout ? "潰逃" : u.Hidden ? $"埋伏 {n}" : u.Morale < Pace.Waver ? $"動搖 {n}" : u.Break > 0 ? $"脫戰 {n}" : u.Busy > 2 ? $"交戰 {n}" : u.T.Range > 0 && u.Ammo <= 0 ? $"箭盡 {n}" : w.Map.Wood(u.Cx, u.Cz) > .5 ? $"林中 {n}" : n.ToString();
+                k.Foot.text = u.Rout ? "潰逃" : u.Hidden ? $"埋伏 {n}" : u.Morale < Pace.Waver ? $"動搖 {n}" : u.Break > 0 ? $"脫戰 {n}" : u.Busy > 2 ? $"交戰 {n}" : u.Own && u.Foe != null ? $"迎敵 {n}" : u.T.Range > 0 && u.Ammo <= 0 ? $"箭盡 {n}" : w.Map.Wood(u.Cx, u.Cz) > .5 ? $"林中 {n}" : n.ToString();
                 k.Foot.style.color = n > 0 && (u.Rout || u.Morale < Pace.Waver) ? Kit.Hex(0xff9a7a) : Pale;
                 k.Bars(n > 0 ? (float)u.Morale / 100 : 0, n / (float)Math.Max(1, u.N0));
             }

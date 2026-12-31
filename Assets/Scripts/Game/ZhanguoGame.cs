@@ -216,6 +216,7 @@ namespace Zhanguo.Game
             bool mal = !Scen.Field;
             Rig.ReachX = mal ? 80 : Map.FieldX - 2; Rig.ReachZ0 = mal ? -125 : -Map.FieldZ + 2; Rig.ReachZ1 = mal ? 105 : Map.FieldZ + 28; Rig.ReachD = mal ? 190 : 300;
             W = w;
+            W.Appoint(0, new Officers(W, 0));      // 閒著的隊伍由部隊長自己找事做
             troops.Muster(W);
             flags.Muster(W);
             Selected.Clear();

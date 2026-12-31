@@ -55,6 +55,10 @@ namespace Zhanguo.Core
         /// <summary>接戰時站位離腳下超過這麼多公尺才踏步補過去，不然就站穩了打。</summary>
         public const double Loose = 1, LooseCav = 1.8;
         public const double Shove = 1.6, Step = 1.4, SecondRank = 1.5, Wrap = 8;
+        /// <summary>部隊長：敵人多近會轉過去看著、多近會主動迎上去，和離玩家放的位置多遠就不追了；做完玩家的命令先守幾秒。</summary>
+        public const double Alert = 90, NoticeFoot = 55, NoticeCav = 85, LeashFoot = 80, LeashCav = 125, Settle = 8;
+        /// <summary>部隊長要那附近的贏面有幾倍才主動出手（人數乘上兵種相剋）。落單的敵人放寬成 Lone；敵人被友軍纏住、可以打側背時不受這個限制。</summary>
+        public const double Odds = 1.5, Lone = .8;
         /// <summary>武卒離敵隊多近就收弩換戈（隊伍中心的距離）。</summary>
         public const double Drop = 22;
         // 士氣 = 100 − 折損比例 × Loss − min(壓力, Cap)，低於 RoutAt 並撐不過 RoutHold 秒就潰逃。
@@ -153,7 +157,7 @@ namespace Zhanguo.Core
         public static readonly Dictionary<string, (int Hire, int Keep)> Cost = new Dictionary<string, (int, int)>
         {
             ["ji"] = (100, 20), ["nu"] = (120, 25), ["qi"] = (160, 50), ["che"] = (250, 70), ["jiji"] = (175, 32), ["wuzu"] = (300, 55), ["dao"] = (100, 20),
-            ["dun"] = (110, 22), ["ruishi"] = (190, 42), ["xijia"] = (205, 44), ["jinnu"] = (175, 40), ["beidi"] = (200, 75), ["qishe"] = (170, 68),
+            ["dun"] = (110, 22), ["ruishi"] = (170, 42), ["xijia"] = (205, 44), ["jinnu"] = (175, 40), ["beidi"] = (200, 75), ["qishe"] = (170, 68),
         };
 
         public static readonly Dictionary<string, string> About = new Dictionary<string, string>
