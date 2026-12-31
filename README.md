@@ -45,7 +45,7 @@
 
 各兵種見 `docs/models.md`。魏武卒是分開轉的：
 
-原始檔在 `s780609/cover-shooter` 的 `art-source/wei-wuzu/`。模型更新後：
+原始檔在這個 repo 的 `art-source/warring-states/`（說明見那裡的 README）。模型更新後：
 
 ```bash
 python tools/wuzu/build_wuzu.py wei_wuzu.blend Assets/Resources/Art/wuzu.bytes

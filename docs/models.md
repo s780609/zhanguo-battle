@@ -4,7 +4,7 @@
 
 ## 更新模型
 
-原始檔在 `s780609/cover-shooter` 的 `art-source/warring-states/`。需要 Python 3.13：`pip install bpy==5.3.1 numpy`。
+原始檔在這個 repo 的 `art-source/warring-states/`。需要 Python 3.13：`pip install bpy==5.3.1 numpy`。
 
 ```bash
 for f in bu_zu ji_bing horse horse_armored chariot; do python tools/models/bake.py <原始檔資料夾>/$f.blend <烘好的資料夾>/$f.blend; done

@@ -1,4 +1,4 @@
-"""把 cover-shooter 的魏武卒 Blender 模型轉成戰場用的三種精細度。
+"""把 art-source/warring-states 的魏武卒 Blender 模型轉成戰場用的三種精細度。
 
 用法：python build_wuzu.py <wei_wuzu.blend> <輸出.bytes>
 需要 Python 3.13 和 bpy：pip install bpy==5.3.1 numpy

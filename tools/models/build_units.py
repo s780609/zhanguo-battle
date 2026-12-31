@@ -3,7 +3,7 @@
 用法：python build_units.py <bake.py 的輸出資料夾> <輸出資料夾> 兵種...（all 是全部）
 需要 Python 3.13 和 bpy：pip install bpy==5.3.1 numpy
 
-- 原始模型在 s780609/cover-shooter 的 art-source/warring-states：同一副骨架，身體、甲、武器都是分開的零件。
+- 原始模型在這個 repo 的 art-source/warring-states：同一副骨架，身體、甲、武器都是分開的零件。
 - 姿勢照原作 soldier_core.py 的算法擺（骨頭的旋轉以 T-pose 的世界軸表示），動作由著色器再轉。
 - 衣、甲、飾邊、馬毛不存顏色，只存染色代號和深淺，七國的顏色由遊戲載入時染（ModelFile.cs）。
 - 頭上的國別飾物也由遊戲加，這裡只記下頭頂的位置。
