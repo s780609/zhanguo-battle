@@ -13,12 +13,8 @@ namespace Zhanguo.Tests
     {
         private static byte[] Read(string name)
         {
-            for (string d = TestContext.CurrentContext.TestDirectory; d != null; d = Path.GetDirectoryName(d))
-            {
-                string art = Path.Combine(d, "Assets/Resources/Art");
-                if (Directory.Exists(art)) return File.Exists(Path.Combine(art, name + ".bytes")) ? File.ReadAllBytes(Path.Combine(art, name + ".bytes")) : null;
-            }
-            throw new DirectoryNotFoundException();
+            string file = Path.Combine(Drill.Repo(), "Assets/Resources/Art", name + ".bytes");
+            return File.Exists(file) ? File.ReadAllBytes(file) : null;
         }
 
         [Test]
