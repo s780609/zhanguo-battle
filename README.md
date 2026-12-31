@@ -30,6 +30,7 @@
 | `Assets/Shaders` | 光線、霧、士兵動作（全在頂點著色器裡算） |
 | `Assets/Editor` | 產生場景與材質、輸出執行檔 |
 | `tools/arena` | 電腦互打很多場，看平衡、戰鬥時間、傷亡：`dotnet run -c Release --project tools/arena -- 1`；加 `ai 84` 是驗收敵將，讓它帶同樣的兵打舊版 AI |
+| `tools/crowd` | 量「部隊擠成一坨」：框選攻擊、移動、部隊長、敵將對打等八種情況，列出隊伍疊在一起多少、陣線寬深：`dotnet run -c Release --project tools/crowd -- 4`；結論見 `docs/engagement.md` |
 | `Tests/Core.Tests` | 規則和模型的測試：`dotnet test Tests/Core.Tests`，不用裝 Unity |
 | `Assets/Scripts/Game/Transitions.cs` | 換頁淡出淡入、換場景時舊畫面淡掉、開戰的切換畫面、滑鼠游標；時間和進度的規則在 `Art/Curtain.cs` |
 | `tools/build_text.py` | 改了介面文字或旗上的字就要重跑，產生字型、旗字、游標、圖示 |

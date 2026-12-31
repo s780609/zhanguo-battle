@@ -48,7 +48,7 @@ namespace Zhanguo.Core
                 double ox = at[i].X - cx, oz = at[i].Z - cz;
                 to[i] = new Goal(x + ox * c - oz * s, z + ox * s + oz * c, far > 12 ? way : at[i].A + turn);
             }
-            if (far > 12) Part(us, to, way);
+            MakeRoom(w, us, to, way, far > 12);
             for (int i = 0; i < us.Count; i++)
             {
                 Unit u = us[i];
@@ -92,9 +92,56 @@ namespace Zhanguo.Core
             }
         }
 
+        /// <summary>
+        /// 落點互相讓開，也讓開沒選到的友軍要去或站著的地方；動的只有這次下令的隊伍。all 為假時，這批隊伍彼此保持原本的相對位置。
+        /// </summary>
+        internal static void MakeRoom(Battle w, List<Unit> us, Goal[] to, double a, bool all)
+        {
+            var there = new List<(Unit U, Goal G)>();
+            foreach (Unit v in w.Units)
+                if (us.Count > 0 && v.Side == us[0].Side && v.Live && !v.Hidden && !v.March && v.Foe == null && !us.Contains(v))
+                    there.Add((v, v.Queue.Count > 0 ? v.Queue[v.Queue.Count - 1] : v.Goal ?? new Goal(v.Cx, v.Cz, v.A)));
+            for (int round = 0; round < 60; round++)
+            {
+                if (all) Part(us, to, a);
+                double mx = 0, mz = 0;
+                bool still = true;
+                for (int i = 0; i < us.Count; i++)
+                    foreach ((Unit v, Goal g) in there)
+                    {
+                        if (!Battle.Overlap(us[i], to[i], v, g, 1, out double nx, out double nz, out double deep) || deep < .05) continue;
+                        still = false;
+                        double x = -nx * (deep + .1), z = -nz * (deep + .1);
+                        if (all) { to[i].X += x; to[i].Z += z; } else { mx = x; mz = z; }
+                    }
+                if (still) return;
+                if (!all) for (int i = 0; i < us.Count; i++) { to[i].X += mx; to[i].Z += mz; }
+            }
+        }
+
+        /// <summary>
+        /// 框選很多隊點一個敵隊：最近的幾隊打它，其他的分給它旁邊的敵隊，挑順路又剋得動的，已經有人打的往後排。
+        /// 旁邊沒有別的敵隊就全部打它。弓弩和主將一律照點的打。
+        /// </summary>
+        private static Dictionary<Unit, Unit> Share(Battle w, List<Unit> us, Unit foe)
+        {
+            Dictionary<Unit, Unit> to = us.ToDictionary(u => u, u => foe);
+            List<Unit> near = w.Units.Where(v => v != foe && v.Side == foe.Side && v.Live && !v.Hidden && v.Dist(foe) < Pace.ShareNear).ToList();
+            List<Unit> rest = us.Where(u => !u.T.Archer && u.General == null).OrderBy(u => u.Dist(foe)).Skip(Pace.ShareMost).ToList();
+            if (near.Count == 0) return to;
+            Dictionary<Unit, int> sent = near.ToDictionary(v => v, v => 0);
+            foreach (Unit u in rest)
+            {
+                Unit best = near.OrderBy(v => u.Dist(v) + sent[v] * 25 - M.Clamp(Commander.Even(u, v), -1, 1) * 10 + (u.T.Cav && v.T.Arm == Arm.Pole ? 30 : 0)).First();
+                to[u] = best; sent[best]++;
+            }
+            return to;
+        }
+
         public static void Attack(Battle w, List<Unit> us, Unit foe, bool run = false)
         {
-            foreach (Unit u in us) { Free(u); w.OrderAttack(u, foe, run); }
+            Dictionary<Unit, Unit> to = Share(w, us, foe);
+            foreach (Unit u in us) { Free(u); w.OrderAttack(u, to[u], run); }
         }
 
         public static void Hold(Battle w, List<Unit> us)
