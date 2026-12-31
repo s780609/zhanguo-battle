@@ -1,35 +1,73 @@
 using System;
+using System.IO;
+using System.IO.Compression;
 using System.Linq;
+using System.Text;
 using Zhanguo.Core;
 
 namespace Zhanguo.Art
 {
-    /// <summary>部隊卡的圖（Assets/Resources/Art/cards.bytes）裡，每一塊放在哪裡。圖由 tools/cards 產生。</summary>
+    /// <summary>
+    /// 部隊牌（兵符）的圖怎麼放：一國一張（Assets/Resources/Art/tally-國名.bytes），一欄一個兵種，一列一種破損的樣子。
+    /// 圖由 tools/cards 產生，存的是壓過的 DXT5，解開就能直接給顯示卡。
+    /// </summary>
     public static class CardSheet
     {
-        public const int Size = 2048, Wide = 192, High = 288;
-        /// <summary>主將隊的肖像。</summary>
+        public const int Wide = 192, High = 288, Across = 8, Down = 4, SizeX = Across * Wide, SizeY = Down * High;
+        /// <summary>原尺寸加上三層縮小的。</summary>
+        public const int Levels = 4;
+        /// <summary>主將隊。</summary>
         public const string General = "lead";
+        /// <summary>選到時背後那圈光：牌的外形糊開，比牌多出 GlowEdge，存一半大小、只有透明度。</summary>
+        public const string Glow = "tally-glow";
+        public const int GlowEdge = 32, GlowWide = (Wide + 2 * GlowEdge) / 2, GlowHigh = (High + 2 * GlowEdge) / 2;
 
-        /// <summary>左上角的像素位置：一國一列，七個兵種加主將。</summary>
-        public static (int X, int Y) Portrait(string state, string type)
+        /// <summary>牌上方選項的小圓牌：關著的、開著的各一張，每點四個位元組，由上到下。</summary>
+        public const string Coin = "tally-coin";
+        public const int CoinSize = 96;
+
+        public static string File(string state) => "tally-" + state;
+
+        /// <summary>左上角的像素位置。crack 是 Tally 的四種樣子。</summary>
+        public static (int X, int Y) Cell(string state, string type, int crack)
         {
-            int row = Array.IndexOf(States.Order, state), column = type == General ? 7 : Array.IndexOf(Army.Roster(state), type);
-            return column < 0 ? (0, row * High) : (column * Wide, row * High);
+            int column = type == General ? Across - 1 : Array.IndexOf(Army.Roster(state), type);
+            return (Math.Max(0, column) * Wide, crack * High);
         }
 
-        public static readonly (int X, int Y) Silk = (8 * Wide, 0), Frame = (8 * Wide, High), Chosen = (9 * Wide, High);
+        /// <summary>解開後多少位元組：DXT5 一點剛好一個。</summary>
+        public static int Bytes => Enumerable.Range(0, Levels).Sum(l => (SizeX >> l) * (SizeY >> l));
 
-        /// <summary>畫肖像用的模型檔的指紋，存在圖裡。模型換了、圖沒重算，測試就會發現。</summary>
-        public static string Stamp(Func<string, byte[]> read)
+        private const int Head = 16;
+
+        public static byte[] Pack(byte[] raw, string stamp)
+        {
+            using var o = new MemoryStream();
+            o.Write(Encoding.ASCII.GetBytes(stamp), 0, Head);
+            using (var z = new DeflateStream(o, CompressionLevel.Optimal, true)) z.Write(raw, 0, raw.Length);
+            return o.ToArray();
+        }
+
+        public static byte[] Open(byte[] file)
+        {
+            var o = new byte[Bytes];
+            using var z = new DeflateStream(new MemoryStream(file, Head, file.Length - Head), CompressionMode.Decompress);
+            for (int n = 0, k; n < o.Length && (k = z.Read(o, n, o.Length - n)) > 0; n += k) { }
+            return o;
+        }
+
+        /// <summary>存在檔案開頭的指紋。</summary>
+        public static string StampOf(byte[] file) => Encoding.ASCII.GetString(file, 0, Head);
+
+        /// <summary>這一國的士兵模型的指紋。模型換了、牌沒重算，測試就會發現。</summary>
+        public static string Stamp(string state, Func<string, byte[]> read)
         {
             ulong h = 14695981039346656037;
-            foreach (string state in States.Order)
-                foreach (string type in Army.Roster(state).Append(General))
-                {
-                    byte[] b = ModelFile.Find(type == General ? "qi" : type, state, type == General, read);
-                    if (b != null) foreach (byte x in b) h = (h ^ x) * 1099511628211;
-                }
+            foreach (string type in Army.Roster(state).Append(General))
+            {
+                byte[] b = ModelFile.Find(type == General ? "qi" : type, state, type == General, read);
+                if (b != null) foreach (byte x in b) h = (h ^ x) * 1099511628211;
+            }
             return h.ToString("x16");
         }
     }

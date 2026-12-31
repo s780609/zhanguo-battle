@@ -10,6 +10,9 @@ sampler2D _RCover;           // 樹林、農田、乾旱、路
 sampler2D _RShade;           // 日照、凹處、高低
 sampler2D _RBorder;          // 國色，a 是離國界多近
 sampler2D _RNoise;           // 256 格亂數，靠 mip 變平滑，遠看不會閃
+sampler2D _RWave;            // 疊好的雲紋，四種互不相干（Art/RealmNoise.cs）
+sampler2D _RBump;            // 疊好的細小起伏：r 草地、g 岩石
+sampler2D _RSlope;           // 每一點左右、上下鄰居差多高（RealmLand.Slopes）
 sampler2D _RDetail;          // 空照的明暗：r 草、g 岩壁、b 土、a 碎石坡，.5 是不加不減
 float4 _RSize;               // 點數（寬、高）、一點幾公里、時間
 float4 _RSun;                // 太陽方向（z 向南）
@@ -24,12 +27,9 @@ float RHigh(float2 p) { return tex2D(_RHigh, RUv(p)).r; }
 float RHash(float2 p) { p = frac(p * float2(.1031, .1030)); p += dot(p, p.yx + 33.33); return frac((p.x + p.y) * p.x); }
 float RN(float2 p) { return tex2D(_RNoise, (p + .5) / 256).r; }
 
-float RFbm(float2 p)
-{
-    float v = 0, a = .5;
-    for (int i = 0; i < 5; i++) { v += a * RN(p); p = float2(1.6 * p.x - 1.2 * p.y, 1.2 * p.x + 1.6 * p.y) + 7.3; a *= .5; }
-    return v;
-}
+float2 RLean(float2 p) { return (tex2D(_RSlope, RUv(p)).rg - .5) * 64; }
+// 雲紋，f 是一公里幾格；四種一次拿到
+float4 RWave(float2 p, float f) { return tex2D(_RWave, p * f / 64); }
 
 float3 REye() { return float3(_WorldSpaceCameraPos.x, _WorldSpaceCameraPos.y, -_WorldSpaceCameraPos.z); }
 
