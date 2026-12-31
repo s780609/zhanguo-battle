@@ -254,6 +254,7 @@ namespace Zhanguo.Game
                 if (!s.On) continue;
                 s.Box.style.translate = new Translate(s.At.x - (float.IsNaN(s.Box.resolvedStyle.width) ? wide : s.Box.resolvedStyle.width) / 2, s.At.y);
             }
+            Yields(d, taken);
             // 軍旗底下寫人數
             var seen = new HashSet<int>();
             foreach ((int id, Vector3 foot, float _) in game.View.Banners)
@@ -287,6 +288,52 @@ namespace Zhanguo.Game
                 if (s.Value.On && Mathf.Abs(p.x - s.Value.At.x) < s.Value.Box.resolvedStyle.width / 2 && p.y > s.Value.At.y && p.y < s.Value.At.y + 24) return s.Key;
             return -1;
         }
+
+        private readonly Dictionary<int, Sign> yieldSigns = new Dictionary<int, Sign>();
+
+        /// <summary>拉近時，資源地上面一塊小牌寫一個字。停產是紅邊，還沒開發的暗一點。</summary>
+        private void Yields(float d, List<Rect> taken)
+        {
+            foreach (KeyValuePair<int, (Yield Kind, double X, double Z)> y in Atlas.Sites)
+            {
+                if (!yieldSigns.TryGetValue(y.Key, out Sign s))
+                {
+                    yieldSigns[y.Key] = s = new Sign { Box = Text(signs, Works.Sites[y.Value.Kind].Sign, 15, serif) };
+                    s.Box.style.position = Position.Absolute;
+                    s.Box.style.left = s.Box.style.top = 0;
+                    s.Box.style.width = s.Box.style.height = YieldSign;
+                    Pad(s.Box, 0, 0);
+                    s.Box.style.unityTextAlign = TextAnchor.MiddleCenter;
+                    Round(s.Box, 3);
+                }
+                s.On = d < 520 && game.OnScreen(game.View.At(y.Value.X, y.Value.Z, 1.6), out s.At) && s.At.y > 90;
+                s.At.y -= YieldSign + 4;
+                var r = new Rect(s.At.x - YieldSign / 2, s.At.y, YieldSign, YieldSign);
+                if (s.On && taken.Any(o => o.Overlaps(r))) s.On = false;
+                if (s.On) taken.Add(r);
+                Visible(s.Box, s.On);
+                if (!s.On) continue;
+                Town t = Era.Towns[y.Key];
+                bool open = t.Level[World.Site] > 0, halted = open && Era.Halted(t), picked = game.PickedTown == t.Place && tile == World.Site;
+                s.Box.style.backgroundColor = open ? Kit.Hex(0x5a1c12, .95f) : Kit.Hex(0x1c1211, .72f);
+                s.Box.style.color = open ? Gilt : Kit.Hex(0xb9a88a);
+                Border(s.Box, picked || halted ? 2 : 1, picked ? Color.white : halted ? Kit.Hex(0xff5a2a) : open ? Gilt : Rim);
+                s.Box.style.translate = new Translate(r.x, r.y);
+            }
+        }
+
+        private const float YieldSign = 24;
+
+        /// <summary>指到哪座城的資源地小牌，沒有是 -1。</summary>
+        public int YieldAt(Vector2 p)
+        {
+            foreach (KeyValuePair<int, Sign> s in yieldSigns)
+                if (s.Value.On && Mathf.Abs(p.x - s.Value.At.x) < YieldSign / 2 + 2 && p.y > s.Value.At.y - 2 && p.y < s.Value.At.y + YieldSign + 2) return s.Key;
+            return -1;
+        }
+
+        /// <summary>翻到這座城的資源地那塊牌子。</summary>
+        public void ShowYield() { hiring = false; tile = World.Site; razing = false; RealmRefresh(); }
 
         /* ---- 國情與左側 ---- */
 

@@ -17,7 +17,9 @@ namespace Zhanguo.Core.Campaign
         private static readonly double[] Rate = { .75, 1, 1.3 };
 
         public static bool Capital(Town t) => Atlas.Places[t.Place].Kind == PlaceKind.Capital;
-        public static int MostPeople(Town t) => (Capital(t) ? 5000 : 2400) + 500 * t.Farm;
+        /// <summary>最多住多少戶；PlainPeople 是一塊農田都沒有的時候。</summary>
+        public static int MostPeople(Town t) => PlainPeople(t) + 500 * t.Farm;
+        public static int PlainPeople(Town t) => Capital(t) ? 5000 : 2400;
         public bool Bandits(Town t) => t.Mood < Unrest && !Of(t.Realm).Minor;
 
         public string SetTax(string realm, int tax)

@@ -405,6 +405,8 @@ namespace Zhanguo.Game
         /// <summary>左鍵。</summary>
         internal void MapPick(Vector2 p)
         {
+            int site = hud.YieldAt(p);
+            if (site >= 0) { PickTown(site); hud.ShowYield(); return; }
             Host h = HostUnder(p);
             if (h != null) { PickHost(h.Id); return; }
             Town t = TownUnder(p);
@@ -417,6 +419,8 @@ namespace Zhanguo.Game
             if (Thinking || Asked != null) { hud.RealmSay("各國還在行動，等一下。"); return; }
             Host h = Chosen;
             if (h == null || h.Realm != Era.Player) { hud.RealmSay("先用左鍵選自己的軍隊，再按右鍵下令。"); return; }
+            int site = hud.YieldAt(p);
+            if (site >= 0) { Did(Era.March(h.Id, YieldCell(site))); return; }
             Host foe = HostUnder(p);
             Town t = TownUnder(p);
             if (foe != null && foe.Realm != Era.Player) Did(Era.Strike(h.Id, foe.Id, -1));
@@ -431,11 +435,12 @@ namespace Zhanguo.Game
         /// <summary>游標下的地方，用來預覽路線和說明地形。</summary>
         internal string Hint(Vector2 p)
         {
-            Host at = HostUnder(p);
-            Town t = at == null ? TownUnder(p) : null;
-            int cell = at != null ? at.Cell : t != null ? World.CellOf(t.Place) : CellUnder(p);
+            int site = hud.YieldAt(p);
+            Host at = site < 0 ? HostUnder(p) : null;
+            Town t = site < 0 && at == null ? TownUnder(p) : null;
+            int cell = site >= 0 ? YieldCell(site) : at != null ? at.Cell : t != null ? World.CellOf(t.Place) : CellUnder(p);
             if (cell < 0) return null;
-            string land = at != null ? $"{Lords.Name(at.Realm)}　{at.General ?? Clash.Nameless}　{at.Troops.Sum(x => x.N) + at.Guard} 人" : t != null ? $"{t.Name}　{Lords.Name(t.Realm)}" : LandName(cell);
+            string land = site >= 0 ? YieldName(Era.Towns[site]) : at != null ? $"{Lords.Name(at.Realm)}　{at.General ?? Clash.Nameless}　{at.Troops.Sum(x => x.N) + at.Guard} 人" : t != null ? $"{t.Name}　{Lords.Name(t.Realm)}" : LandName(cell);
             Host h = Chosen;
             if (h == null || h.Realm != Era.Player || Thinking || h.Cell == cell) { plan = null; planCell = -1; return land; }
             if (cell != planCell)
@@ -459,6 +464,14 @@ namespace Zhanguo.Game
                 planText = to == -1 ? h.Siege >= 0 && t != null && t.Place == h.Siege ? "右鍵強攻" : t != null ? "右鍵圍城" : "右鍵進攻" : foe && !Era.Hostile(Era.Player, lord) ? "還沒開戰" : plan == null ? "過不去" : Split(h, rule);
             }
             return land + "\n" + planText;
+        }
+
+        private static int YieldCell(int town) => Grid.Shared.At(Atlas.Sites[town].X, Atlas.Sites[town].Z);
+
+        private string YieldName(Town t)
+        {
+            int level = t.Level[World.Site];
+            return $"{t.Name}的{Works.Sites[World.SiteOf(t)].Name}　{(level == 0 ? "還沒開發" : $"{level} 級")}{(level > 0 && Era.Halted(t) ? "，停產中" : "")}　{Lords.Name(t.Realm)}";
         }
 
         internal static string LandName(int cell)

@@ -282,9 +282,12 @@ namespace Zhanguo.Game
             Mini(body, "在這裡新立一軍", MyTurn, () => { if (game.Did(Era.Raise(t.Place))) game.PickHost(Era.Hosts[Era.Hosts.Count - 1].Id); }).style.marginTop = 4;
         }
 
+        /// <summary>翻到招募那一頁，自動檢查用。</summary>
+        internal void ShowHire() { hiring = true; RealmRefresh(); }
+
         /* ---- 國庫、各城 ---- */
 
-        private void ShowBooks()
+        internal void ShowBooks()
         {
             Realm r = Era.Of(Me);
             VisualElement b = Form("國庫", 640, ("關閉", CloseSheet));
@@ -336,7 +339,7 @@ namespace Zhanguo.Game
             Para(right, "不夠時自動去買，2 金一糧；買不起，每支軍隊逃掉一成人。放不下的自動賣掉，兩糧換 1 金。", 15, 0);
         }
 
-        private void ShowTowns()
+        internal void ShowTowns()
         {
             VisualElement b = Form("各城", 660, ("關閉", CloseSheet));
             void Line(string[] cells, Color? color, Town t)

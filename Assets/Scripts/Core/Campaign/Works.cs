@@ -39,10 +39,10 @@ namespace Zhanguo.Core.Campaign
         public static readonly Dictionary<Yield, (string Name, string Sign, string Gives)> Sites = new Dictionary<Yield, (string, string, string)>
         {
             [Yield.Grain] = ("糧田", "糧", "每年秋天多收 60、120 糧"),
-            [Yield.Iron] = ("鐵山", "鐵", "每季 15、30 金，這座城才蓋得了三級冶鐵坊"),
-            [Yield.Salt] = ("鹽場", "鹽", "每季 30、60 金"),
-            [Yield.Horse] = ("馬場", "馬", "每季 10、20 金，國內才蓋得了馬廄"),
-            [Yield.Wood] = ("林場", "木", "每季 10、20 金，全國建設便宜 5%、10%，合計最多 20%"),
+            [Yield.Iron] = ("鐵山", "鐵", "每季 20、40 金，這座城才蓋得了三級冶鐵坊"),
+            [Yield.Salt] = ("鹽場", "鹽", "每季 40、80 金"),
+            [Yield.Horse] = ("馬場", "馬", "每季 15、30 金，國內才蓋得了馬廄"),
+            [Yield.Wood] = ("林場", "木", "每季 15、30 金，全國建設便宜 5%、10%，合計最多 20%"),
         };
     }
 }

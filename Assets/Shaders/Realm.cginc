@@ -19,6 +19,7 @@ float4 _RSun;                // 太陽方向（z 向南）
 float4 _RHaze;               // x 霧多遠
 sampler2D _RReach;           // 選到的軍隊走得到哪裡：r 走得到，g 會被攔下，128 是邊線
 float4 _RTint;               // x 國色多濃、y 要不要畫移動範圍
+float4 _RSeason;             // 春、夏、秋、冬各佔多少，加起來是 1，換季時慢慢變（Art/RealmSites.cs 的 RealmYear）
 
 #define R_SUN float3(3.3, 2.75, 2.05)
 
@@ -30,6 +31,17 @@ float RN(float2 p) { return tex2D(_RNoise, (p + .5) / 256).r; }
 float2 RLean(float2 p) { return (tex2D(_RSlope, RUv(p)).rg - .5) * 64; }
 // 雲紋，f 是一公里幾格；四種一次拿到
 float4 RWave(float2 p, float f) { return tex2D(_RWave, p * f / 64); }
+
+// 由北到南，0 到 1
+float RSouth(float2 p) { return saturate(p.y / ((_RSize.y - 1) * _RSize.z)); }
+// 平放的東西上有沒有雪。雪線平常在高山上，冬天越往北降得越低，最北邊連平地都有；high 是高度加上一點雜訊，邊緣才不會整齊
+float RSnow(float2 p, float high)
+{
+    float low = 23 + 4 * _RSeason.y - 25 * _RSeason.w * (1 - smoothstep(.08, .62, RSouth(p)));
+    return smoothstep(low, low + 7, high);
+}
+// 草木枯黃了多少，秋天一半、冬天全部；南方常綠
+float RWither(float2 p) { return (_RSeason.z * .6 + _RSeason.w) * smoothstep(1, .45, RSouth(p)); }
 
 float3 REye() { return float3(_WorldSpaceCameraPos.x, _WorldSpaceCameraPos.y, -_WorldSpaceCameraPos.z); }
 

@@ -180,12 +180,14 @@ namespace Zhanguo.Game
             return t;
         }
 
-        /* ---- 城與關 ---- */
+        /* ---- 城、關、資源地 ---- */
 
-        private sealed class Site { public MeshFilter Face; public int Wall = -1; }
+        /// <summary>地圖上會換樣子的東西。Look 是現在的樣子，-1 是還沒放。</summary>
+        private sealed class Stand { public MeshFilter Face; public double X, Z; public int Look = -1; public readonly Dictionary<int, Mesh> Made = new Dictionary<int, Mesh>(); }
 
-        private readonly Dictionary<int, Site> sites = new Dictionary<int, Site>();
-        private readonly Dictionary<(int, int), Mesh> townMeshes = new Dictionary<(int, int), Mesh>();
+        private readonly Dictionary<int, Stand> towns = new Dictionary<int, Stand>(), yields = new Dictionary<int, Stand>();
+        private readonly RealmYear year = new RealmYear();
+        private bool fresh = true;      // 剛換一局，季節直接到位
 
         public Vector3 At(double x, double z, double lift = 0) => new Vector3((float)x, (float)(Land.Stand(x, z) + lift), -(float)z);
         public Vector3 At(int cell, double lift = 0) { (double x, double z) = Ground.Shared.Center(cell); return At(x, z, lift); }
@@ -197,23 +199,42 @@ namespace Zhanguo.Game
             {
                 GameObject o = Put(root, p.Name, p.Town ? null : gate, thing);
                 o.transform.position = At(p.X, p.Z);
-                if (p.Town) { sites[p.Id] = new Site { Face = o.GetComponent<MeshFilter>() }; continue; }
+                if (p.Town) { towns[p.Id] = new Stand { Face = o.GetComponent<MeshFilter>(), X = p.X, Z = p.Z }; continue; }
                 // 關門順著路的方向
                 (int a, int b, _) = Atlas.Roads.FirstOrDefault(r => r.A == p.Id || r.B == p.Id);
                 Place to = Atlas.Places[a == p.Id ? b : a];
                 o.transform.rotation = Quaternion.LookRotation(new Vector3((float)(to.X - p.X), 0, -(float)(to.Z - p.Z)));
             }
+            foreach (KeyValuePair<int, (Yield Kind, double X, double Z)> s in Atlas.Sites)
+            {
+                GameObject o = Put(root, Atlas.Places[s.Key].Name + Works.Sites[s.Value.Kind].Name, null, thing);
+                o.transform.position = At(s.Value.X, s.Value.Z);
+                yields[s.Key] = new Stand { Face = o.GetComponent<MeshFilter>(), X = s.Value.X, Z = s.Value.Z };
+            }
         }
 
+        /// <summary>換成編號 look 的樣子；沒做過的先做一個，跟著地面高低擺好。</summary>
+        private void Dress(Stand s, int look, Func<MeshData> make)
+        {
+            if (s.Look == look) return;
+            s.Look = look;
+            if (!s.Made.TryGetValue(look, out Mesh m)) s.Made[look] = m = Kit.Still(RealmProps.Drape(make(), Land, s.X, s.Z));
+            s.Face.sharedMesh = m;
+        }
+
+        /// <summary>城看城牆和人口，資源地看等級，糧田還看季節。</summary>
         private void Towns(World w)
         {
+            int season = w.Season % 4;
             foreach (Town t in w.Towns)
             {
-                Site s = sites[t.Place];
-                if (s.Wall == t.Wall) continue;
-                s.Wall = t.Wall;
-                if (!townMeshes.TryGetValue((t.Place, t.Wall), out Mesh m)) townMeshes[(t.Place, t.Wall)] = m = Kit.Still(RealmProps.Town(Atlas.Places[t.Place].Kind == PlaceKind.Capital, t.Wall, t.Place));
-                s.Face.sharedMesh = m;
+                Stand s = towns[t.Place];
+                int size = RealmProps.SizeOf(t);
+                Dress(s, t.Wall * 3 + size, () => RealmProps.Town(World.Capital(t), t.Wall, t.Place, size, (x, z) => Land.Height(s.X + x, s.Z - z) > .3));
+                if (!yields.TryGetValue(t.Place, out Stand y)) continue;
+                Yield kind = World.SiteOf(t);
+                int level = t.Level[World.Site], now = kind == Yield.Grain ? season : 0;
+                Dress(y, level * 4 + now, () => RealmProps.Site(kind, level, now, t.Place));
             }
         }
 
@@ -370,6 +391,7 @@ namespace Zhanguo.Game
             foreach (Banner b in banners.Values) UnityEngine.Object.Destroy(b.Root.gameObject);
             banners.Clear();
             painted = null;
+            fresh = true;
             Range(null);
         }
 
@@ -494,6 +516,9 @@ namespace Zhanguo.Game
         public void Frame(World w, RealmRig rig, Vector3 eye, float dt)
         {
             marks.Clear();
+            if (fresh) year.Set(w.Season % 4); else year.Turn(w.Season % 4, dt);
+            fresh = false;
+            Shader.SetGlobalVector("_RSeason", new Vector4((float)year.Share[0], (float)year.Share[1], (float)year.Share[2], (float)year.Share[3]));
             Towns(w);
             Borders(w);
             Trees(eye);

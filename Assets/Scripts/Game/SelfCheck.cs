@@ -238,14 +238,29 @@ namespace Zhanguo.Game
             yield return Shot("21-pass");
             yield return Settle(1000, 720, 1300, 0);
             yield return Shot("22-states");
+            // 治理：招兵、蓋農田、改稅，看城的面板和國庫
             Core.Campaign.Town home = w.TownAt(mine);
             game.PickTown(home.Place);
+            game.Hud.ShowHire();
             int gold = w.Of("qin").Gold;
             if (!game.Did(w.Hire(home.Place, "ji")) || w.Of("qin").Gold >= gold) Fail("招不了兵");
             yield return Settle(game.Bird.X, game.Bird.Z, 330, 0);
             game.See(mine.Cell);
             yield return new WaitForSecondsRealtime(1.5f);
-            yield return Shot("23-town");
+            yield return Shot("23-hire");
+            gold = w.Of("qin").Gold;
+            if (!game.Did(w.Build(home.Place, Core.Campaign.World.Farm)) || w.Of("qin").Gold >= gold || home.Building != Core.Campaign.World.Farm) Fail("蓋不了農田");
+            game.Hud.ShowYield();
+            yield return new WaitForSecondsRealtime(.5f);
+            yield return Shot("26-town");
+            if (!game.Did(w.SetTax("qin", 2)) || w.Of("qin").Tax != 2) Fail("改不了稅");
+            game.Hud.ShowBooks();
+            yield return new WaitForSecondsRealtime(.5f);
+            yield return Shot("27-books");
+            game.Hud.ShowTowns();
+            yield return new WaitForSecondsRealtime(.5f);
+            yield return Shot("28-towns");
+            game.Hud.CloseSheet();
             game.Did(w.Declare("qin", "wei"));
             string Others() => string.Join(" ", w.Hosts.Where(h => h.Realm != "qin").Select(h => $"{h.Id}:{h.Cell}:{h.Troops.Count}"));
             string stood = Others();
@@ -286,6 +301,26 @@ namespace Zhanguo.Game
             if (no != null) Fail("存檔讀檔：" + no);
             while (!game.OnMap || game.Veil.Busy) yield return null;
             if (game.Era == w || was != Core.Campaign.SaveFile.Write(game.Era)) Fail("讀回來的存檔和原本不一樣");
+            // 資源地和四季：直接改等級和季節，只看畫面，不存檔
+            w = game.Era;
+            foreach (Core.Campaign.Town t in w.Towns) { t.Level[Core.Campaign.World.Site] = 1 + t.Place % 2; if (t.Place % 3 == 0) t.People = Core.Campaign.World.PlainPeople(t) + 400; }
+            game.PickNone();
+            IEnumerator Year(int season) { w.Season = season; yield return new WaitForSecondsRealtime(4); }
+            (_, double sx, double sz) = Core.Campaign.Atlas.Sites[Core.Campaign.Atlas.Of("雍").Id];
+            yield return Settle(sx, sz, 46, .4);
+            yield return Shot("30-iron");
+            yield return Year(2);
+            (_, sx, sz) = Core.Campaign.Atlas.Sites[Core.Campaign.Atlas.Of("大梁").Id];
+            yield return Settle(sx + 14, sz + 6, 120, 0);
+            yield return Shot("31-autumn");
+            yield return Year(3);
+            yield return Settle(1150, 260, 330, 0);
+            yield return Shot("32-winter");
+            yield return Settle(1000, 720, 1300, 0);
+            yield return Shot("33-snow");
+            yield return Year(4);
+            yield return Settle(735, 785, 110, .5);
+            yield return Shot("34-spring");
         }
 
         /// <summary>換場的那一刻，畫面應該還是舊的那一場（疊著剛拍的照片），不能跳掉，照片也不能上下顛倒。</summary>

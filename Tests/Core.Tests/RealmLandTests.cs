@@ -18,7 +18,7 @@ namespace Zhanguo.Tests
         }
 
         private static readonly Lazy<RealmLand> Lazy = new Lazy<RealmLand>(() => new RealmLand(File.ReadAllBytes(File_())));
-        private static RealmLand L => Lazy.Value;
+        internal static RealmLand L => Lazy.Value;
         private static readonly Terrain T = Terrain.Shared;
 
         [Test]

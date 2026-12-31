@@ -90,6 +90,15 @@ namespace Zhanguo.Tests
             for (int level = 0; level < 3; level++) { t.Level[World.Site] = level; Assert.That(w.IncomeOf(t), Is.EqualTo(120 + gold * level)); }
         }
 
+        /// <summary>牌子上寫的金額要和真的收到的一樣。</summary>
+        [TestCase("安邑")] [TestCase("少梁")] [TestCase("狄道")] [TestCase("商")]
+        public void The_words_on_a_site_say_what_it_pays(string town)
+        {
+            World w = Open(); Town t = At(w, town);
+            int Pay(int level) { t.Level[World.Site] = level; return w.IncomeOf(t) - 120; }
+            Assert.That(Works.Sites[World.SiteOf(t)].Gives, Does.Contain($"每季 {Pay(1)}、{Pay(2)} 金"));
+        }
+
         [Test]
         public void Only_the_best_smithy_and_stable_make_soldiers_cheaper()
         {
