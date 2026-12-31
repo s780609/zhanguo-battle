@@ -117,7 +117,7 @@ jobs:
           if (Test-Path shots/result.txt) { Get-Content shots/result.txt }
           if (-not $done) { throw '五分鐘內沒有跑完' }
           if ($p.ExitCode -ne 0) { throw "遊戲檢查沒過，結束代碼 $($p.ExitCode)" }
-          if ((Get-ChildItem shots/*.png).Count -ne 8) { throw '截圖不齊' }
+          if ((Get-ChildItem shots/*.png).Count -ne 9) { throw '截圖不齊' }
       - uses: actions/upload-artifact@v7
         if: always()
         with:

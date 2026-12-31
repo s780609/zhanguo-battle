@@ -106,7 +106,7 @@ namespace Zhanguo.Game
             field = new FieldView(root);
             troops = new TroopView();
             flags = new FlagView(root);
-            marks = new Quads(root, "Marks", Kit.Load("Mark"), Crowd * 3);
+            marks = new Quads(root, "Marks", Kit.Load("Mark"), Crowd * 4);
             glow = new Quads(root, "Glow", Kit.Load("Glow"), 300);
             arrows = new ArrowView();
             dust = new Dust(root);
@@ -216,6 +216,7 @@ namespace Zhanguo.Game
             bool mal = !Scen.Field;
             Rig.ReachX = mal ? 80 : Map.FieldX - 2; Rig.ReachZ0 = mal ? -125 : -Map.FieldZ + 2; Rig.ReachZ1 = mal ? 105 : Map.FieldZ + 28; Rig.ReachD = mal ? 190 : 300;
             W = w;
+            W.Appoint(0, new Officers(W, 0));      // 閒著的隊伍由部隊長自己找事做
             troops.Muster(W);
             flags.Muster(W);
             Selected.Clear();
@@ -610,8 +611,19 @@ namespace Zhanguo.Game
                 if (!on) continue;
                 foreach (Unit u in W.Units)
                     if (u.Inspired && u.Side == g.Side && !Picked.Contains(u))
-                        foreach (Man m in u.Men) Lay(m.X, m.Z, u.T.Big ? 3 : u.T.Cav ? 1.4 : .8, u.T.Big ? 3 : u.T.Cav ? 1.4 : .8, c, .78f, .12);
+                        foreach (Man m in u.Men) Ring(m, c, .12);
             }
+        }
+
+        /// <summary>一個人腳下的細環：步兵是圓的，馬和車是長的、順著朝向。大小照身體，旁邊的人不會疊在一起；線寬照公尺算，車的環才不會白成一片。</summary>
+        private void Ring(Man m, Color32 c, double lift)
+        {
+            UnitType t = m.U.T;
+            double l = t.Big ? 2.9 : t.Cav ? 1.5 : .56, w = t.Big ? 2.3 : t.Cav ? .78 : .56, fwd = t.Big ? 1.5 : 0;
+            double line = Math.Max(t.Big ? .15 : t.Cav ? .12 : .09, Rig.D * .0021), ca = Math.Cos(m.A), sa = Math.Sin(m.A), x = m.X + ca * fwd, z = m.Z + sa * fwd;
+            double h = W.Map.Height(x, z), gx = (W.Map.Height(x + .6, z) - h) / .6, gz = (W.Map.Height(x, z + .6) - h) / .6;
+            marks.Add(new Vector3((float)x, (float)(h + lift), -(float)z), new Vector3((float)(ca * l), (float)((gx * ca + gz * sa) * l), -(float)(sa * l)),
+                new Vector3((float)(-sa * w), (float)((-gx * sa + gz * ca) * w), -(float)(ca * w)), c, (float)Math.Max(.35, 1 - line / w));
         }
 
         /// <summary>選取的人腳下一圈白環；要去的地方畫出站位和路線。</summary>
@@ -619,12 +631,19 @@ namespace Zhanguo.Game
         {
             void Ghost(Unit u, double x, double z, double a, int files)
             {
-                double k = u.T.Big ? 3 : 1.1;
+                // 每個人一點：步兵圓的，馬和車是長的，順著朝向
+                double c = Math.Cos(a), s = Math.Sin(a), l = u.T.Big ? 2.3 : u.T.Cav ? 1.15 : .36, w = u.T.Big ? 1.5 : u.T.Cav ? .5 : .36;
+                Color32 pale = Gold;
+                pale.a = 150;
                 for (int i = 0; i < u.Men.Count; i++)
                 {
                     Battle.SlotPos(i, u.Men.Count, x, z, a, files, u.T, out double px, out double pz);
-                    Lay(px, pz, k * .72, k * .72, Gold, .69f, .16);
+                    W.Map.Clear(ref px, ref pz, u.T.Body);
+                    double h = W.Map.Height(px, pz), gx = (W.Map.Height(px + .6, pz) - h) / .6, gz = (W.Map.Height(px, pz + .6) - h) / .6;
+                    marks.Add(new Vector3((float)px, (float)(h + .16), -(float)pz), new Vector3((float)(c * l), (float)((gx * c + gz * s) * l), -(float)(s * l)), new Vector3((float)(-s * w), (float)((-gx * s + gz * c) * w), -(float)(c * w)), pale);
                 }
+                Vector3 At(V3 p) => new Vector3((float)p.X, (float)p.Y, -(float)p.Z);
+                foreach (V3[] b in Footprint.Frame(W.Map, u, x, z, a, files, Math.Max(.16, Rig.D * .0022))) marks.Strip(At(b[0]), At(b[1]), At(b[2]), At(b[3]), Gold);
             }
             void Trail(double x0, double z0, double x1, double z1, Color32 c)
             {
@@ -634,8 +653,7 @@ namespace Zhanguo.Game
             if (Plan != null) foreach (LineSlot o in Plan) Ghost(o.U, o.X, o.Z, o.A, o.Files);
             foreach (Unit u in Picked)
             {
-                double r = u.T.Big ? 3.4 : u.T.Cav ? 1.7 : 1.05;
-                foreach (Man m in u.Men) Lay(m.X, m.Z, r, r, White, .73f, .13);
+                foreach (Man m in u.Men) Ring(m, White, .13);
                 if (u.Goal != null && !u.Kiting)
                 {
                     Goal g = u.Goal.Value;

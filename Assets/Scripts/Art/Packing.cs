@@ -137,6 +137,9 @@ namespace Zhanguo.Art
         }
 
         /// <summary>al 是兩步模擬之間的位置（0 到 1），dt 是這一幀的秒數，now 是模擬時間。</summary>
+        /// <summary>被撞飛時離地多高。</summary>
+        public double Lift { get; private set; }
+
         public void Update(double al, double dt, double now)
         {
             if (Settled) return;
@@ -146,6 +149,7 @@ namespace Zhanguo.Art
             if (M.Dead > 0)
             {
                 Pose();
+                Launch(M.Fly > 0 ? thrown / (M.Fly * .2) : 1);
                 fall = Math.Min(1, fall + dt * (big ? 1.1 : cav ? 1.4 : 1.5 + off * .5));
                 if (M.Fly > 0) thrown = Math.Min(M.Fly * .2, thrown + M.Fly * dt * .7);      // 被撞死的飛出去一段
                 x += M.PushX * thrown; z += M.PushZ * thrown;
@@ -163,10 +167,13 @@ namespace Zhanguo.Art
                 else Way += (float)((M.Way - Way) * Math.Min(1, dt * 12));
                 Swing = (float)M.Swing;
                 if (M.Swing > .4 && !M.Aim) aimUntil = now + 3.5;
-                double want = M.Aim ? -1 : M.Foe != null || aimUntil > now ? 1 : 0;      // 戒備：眼前有敵人，或剛放過箭；負的是武卒端弩瞄準
+                bool shoot = M.Aim && (M.U.T.SideArm || M.Foe == null);
+                double want = shoot ? M.Row > 0 && !cav ? -2 : -1 : M.Foe != null || aimUntil > now ? 1 : 0;      // 戒備：眼前有敵人，或剛打過；-1 是平端著弓弩瞄準，-2 是後排抬高，箭從前排頭上過去
                 ready += (want - ready) * Math.Min(1, dt * 6);
                 guard += (M.Guard - guard) * Math.Min(1, dt * 14);
                 Ready = (float)(ready > -.3 && guard > .02 ? Math.Max(ready, 1) + guard : ready);      // 大於 1 的部分是正在擋
+                launch = M.Fly > 0 ? Math.Max(launch, M.Fly) : 0;
+                Launch(launch > 0 ? 1 - M.Fly / launch : 1);
                 // 倒地、爬起來，或只是晃一下
                 bool down = M.Down > .45;
                 if (down) Pose();
@@ -179,8 +186,17 @@ namespace Zhanguo.Art
             if (cav && !big) f += Rear(dt, k, now);
             Limp = (float)(big ? -k : k);
             if (k > 0) Swing = (float)off;
-            Lay(x, h, z, big ? 0 : k, f, cav);
+            Lay(x, h + Lift, z, big ? 0 : k, f, cav);
             if (big) { Ux = (float)back; Uy = 1; Uz = 0; }
+        }
+
+        private double launch;
+
+        /// <summary>飛到一半最高，落地回到 0。done 是飛了幾成。馬和車不會飛。</summary>
+        private void Launch(double done)
+        {
+            done = Math.Max(0, Math.Min(1, done));
+            Lift = M.U.T.Cav || M.Fly < 0 ? 0 : Math.Max(launch, M.Fly) * .1 * 4 * done * (1 - done);
         }
 
         /// <summary>騎手出手時馬揚起前蹄，每次高低不同；接戰時排在後面的馬也會躁動。回傳仰起的角度。</summary>

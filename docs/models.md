@@ -7,7 +7,7 @@
 原始檔在這個 repo 的 `art-source/warring-states/`。需要 Python 3.13：`pip install bpy==5.3.1 numpy`。
 
 ```bash
-for f in bu_zu ji_bing horse horse_armored horse_riding chariot; do python tools/models/bake.py <原始檔資料夾>/$f.blend <烘好的資料夾>/$f.blend; done
+for f in bu_zu ji_bing horse horse_armored horse_riding horse_yan chariot; do python tools/models/bake.py <原始檔資料夾>/$f.blend <烘好的資料夾>/$f.blend; done
 ```
 
 ```bash
@@ -36,7 +36,7 @@ python tools/models/build_arrows.py <烘好的資料夾> Assets/Resources/Art
 
 - 精緻的低多邊形：平面著色、頂點色、沒有貼圖，不走寫實。遊戲沒有金屬反光，不染色的部分要比原始檔亮一些。
 - 平常的鏡頭很遠，**輪廓和國家配色比細節重要**：遠看要分得出兵種，也分得出國家。中、遠兩級的顏色會再提亮。
-- 七國頭飾：秦偏髻紅帶、楚雙羽、齊圓頂銅冑、燕毛皮帽、趙尖帽、魏銅冑紅纓、韓平頂皮弁；主將是高冠。
+- 七國頭飾（給共用模型的兵種）：秦偏髻紅帶、楚雙羽、齊圓頂銅冑、燕毛皮帽、趙尖帽、魏銅冑紅纓、韓平頂皮弁。
 
 ## 兵種怎麼組的
 
@@ -46,21 +46,25 @@ python tools/models/build_arrows.py <烘好的資料夾> Assets/Resources/Art
 | `dao` | 短兵 | 步卒的身體、冑，秦長劍縮短 | 7 |
 | `dun` | 盾兵 | 步卒＋披膊、長盾 | 7，盾 14 |
 | `nu` | 弩兵 | 步卒＋髮髻、弩、箭箙 | 9 |
-| `ruishi` | 銳士（秦） | 秦銳士整套，長劍 | 8 |
+| `ruishi` | 銳士（秦） | 秦國銳士高辨識度版整套（`qin_ruishi_hei`），長鈹換成雙手長劍（規則是短兵）；黑甲朱繩是本色，袍褲照國家染；束髮、高領 | 8 |
 | `xijia` | 犀甲（楚） | 楚國犀甲兵整套（`chu_xijia`），鉞戟換成劍和加大的盾；黑漆、鎏金、朱漆是本色不染，衣褲照國家染；自己有鹿角和長羽，不記頭頂 | 7，盾 14 |
 | `jiji` | 技擊（齊） | 齊國技擊藍袍版整套（`qi_jiji_lan`），短戟換成劍和自製圓盾；袍、褲照國家染，紅袖、紅領、頭帶、小冠、雉尾是本色；不記頭頂。雉尾照原作的段落連成帶子，不用 Decimate | 7，盾 14 |
-| `jinnu` | 勁弩（韓） | 步卒＋冑、披膊，弩放大 1.38 倍 | 9 |
+| `jinnu` | 勁弩（韓） | 韓國勁弩整套（`han_jinnu`），用原作的強弩；自己有平頂皮弁 | 9 |
 | `qi` | 騎兵 | 重騎兵＋披甲馬，長戟 | 3 |
-| `beidi` | 北騎（燕） | 重騎兵＋無甲馬，自製毛皮披肩、矛 | 3 |
+| `beidi` | 北騎（燕） | 燕國北騎整套（`yan_beiqi`），弓換成矛（規則是衝鋒的重騎）；馬是 `horse_yan`，深褐毛色不照國家染，馬鐙轉到腳下 | 3 |
 | `qishe` | 騎射（趙） | 趙國胡服騎射與趙國戰馬整套（`zhao_qishe`、`horse_riding`）；自己戴毛邊皮帽，不記頭頂，遊戲就不加頭飾 | 9 |
-| `lead` | 主將 | 銳士甲＋披甲白馬，自製披風、劍 | 7 |
+| `lead` | 主將 | 主將整套（`zhu_jiang`）＋披甲白馬，纓矛；黑甲是本色，披風、領巾、袍襬是衣色，袍是深衣色。秦的衣色太暗，主將改用朱紅配金緣（`ModelFile.Dyes`） | 3 |
+| `guard` | 親衛（將軍隊裡主將以外的人） | 主將騎兵整套（`jiang_qibing`）＋披甲馬，纓矛 | 3 |
 | `bearer` | 步兵的旗手 | 步卒＋披膊、冑，雙手握旗杆；旗杆和旗面由遊戲畫（`Standard.cs`、`FlagView.cs`） | 無，兩手都算身體 |
 | `bearerqi` | 騎馬的旗手 | 重騎兵＋披甲馬，右手握旗杆 | 無 |
 | `che` | 戰車 | 車、四匹馬（原作兩匹）、三個人，自製傘蓋 | 3、9，車輪 6 |
 
-短兵、勁弩、北騎、主將原作沒有專屬模型，是用現有零件組的；之後有專屬零件，改 `build_units.py` 的 `make` 就好。
+短兵原作沒有專屬模型，是用現有零件組的；之後有專屬零件，改 `build_units.py` 的 `make` 就好。
 
-`art-source/warring-states/` 現在已經有勁弩（`han_jinnu`）、北騎（`yan_beiqi`，馬是 `horse_yan.blend`）、主將（`zhu_jiang`）、主將騎兵（`jiang_qibing`）和秦銳士新版（`qin_ruishi_hei`）的專屬零件，都在 `bu_zu.blend` 裡；`make` 還沒有改用它們，目前轉出來的仍是用舊零件組的樣子。染色表（`DYE`、`PLATES`、`CORDS`）已經先補上這些零件的材質名稱。
+毛皮（一千多撮）和纓（幾十根絲）每一根都是獨立的，直接減面會碎掉，`thin` 先抽稀再加粗，遠處換更稀的一份。
+表裡自己有頭飾的（技擊、犀甲、銳士、勁弩、北騎、騎射、主將、親衛），檔案裡的頭頂數是 0，遊戲不再加國別頭飾。將軍隊用哪個檔由 `ModelFile.Dress` 決定。
+
+勁弩（`han_jinnu`）、北騎（`yan_beiqi`，馬是 `horse_yan.blend`）、主將（`zhu_jiang`）、主將騎兵（`jiang_qibing`）和秦銳士（`qin_ruishi_hei`）的原始零件都在 `art-source/warring-states/bu_zu.blend`。
 
 ### 每個兵種配哪三張臉
 
@@ -104,10 +108,10 @@ python tools/models/build_arrows.py <烘好的資料夾> Assets/Resources/Art
 | 3 | 持長兵的手臂＋長兵 | 戒備時放平，出手時前刺 | 肩 |
 | 7 | 持劍的手臂＋劍 | 舉起、劈下 | 肩 |
 | 8 | 雙手持長劍的手臂＋劍 | 橫掃 | 肩 |
-| 9 | 持弩、弓的手臂＋弩、弓 | 平端、後座 | 肩 |
+| 9 | 持弩、弓的手臂＋弩、弓 | 平端、後排抬高、後座；近戰時斜舉、砸下 | 肩 |
 | 10 | 空著的手臂（或只是提著東西） | 走路反向擺 | 肩 |
 | 14 | 盾（連同持盾的手） | 戒備時舉高；倒下時盾平放在地上，手留在身上 | 盾 0,0,0；左前臂是手肘，膝蓋距離記 1 |
-| 13 | 馬頸和馬頭 | 點頭 | 頸根 |
+| 13 | 馬頸和馬頭；馬尾 | 點頭；跑起來往後飄 | 頸根；尾根（在身體後半，著色器靠前後分辨） |
 | 4、5 | 馬的兩組對角大腿 | 交錯擺 | 各腿的髖或肩 |
 | 15、16 | 對應 4、5 的小腿和蹄 | 擺動並彎曲 | 同上，另填膝蓋距離 |
 | 6 | 車輪 | 轉動 | 輪軸中心 |

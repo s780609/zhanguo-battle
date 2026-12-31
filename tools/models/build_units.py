@@ -25,8 +25,8 @@ BODY, LEG_L, LEG_R, THRUST, LEG_A, LEG_B, WHEEL, CHOP, SWEEP, SHOOT, OFF, SHIN_L
 RIDER_BODY, THIGH_L, THIGH_R, CALF_L, CALF_R = range(20, 25)      # 騎手和馬分開，倒下時才摔得下來（19 是武卒的弩）
 NONE, CLOTH, DARK, PLATE, TRIM, COAT = range(6)
 DYE = {**dict.fromkeys(['robe', 'robe_col', 'robe_hem', 'robe_alt', 'robe_sk', 'lan_robe', 'han_robe', 'yan_coat', 'jg_red', 'jg_dred', 'lacq_red', 'pad', 'x_cloth'], CLOTH), **dict.fromkeys(['trous', 'khaki', 'lacq_blk', 'han_trous', 'yan_trous', 'jg_black', 'x_dark'], DARK),
-       **dict.fromkeys(['lacing', 'helm_d', 'cap', 'cham_l', 'x_plate'] + [a + b for a in ('bz', 'hide', 'hb', 'han', 'jg') for b in '123'], PLATE),
-       **dict.fromkeys(['bz_rim', 'hide_rim', 'hb_rim', 'bz_lace', 'hb_lace', 'headband', 'han_trim', 'han_lace', 'jg_trim', 'jg_lace', 'jg_rim', 'x_trim'], TRIM), 'skin_horse': COAT}
+       **dict.fromkeys(['lacing', 'helm_d', 'cap', 'cham_l', 'x_plate'] + [a + b for a in ('bz', 'hide', 'hb', 'han') for b in '123'], PLATE),
+       **dict.fromkeys(['bz_rim', 'hide_rim', 'hb_rim', 'bz_lace', 'hb_lace', 'headband', 'han_trim', 'han_lace', 'jg_trim', 'x_trim'], TRIM), 'skin_horse': COAT}
 PLATES = {a + b for a in ('bz', 'hide', 'hb', 'chu', 'han', 'jg') for b in '123'} | {'chu_cloud'}
 CORDS = {'bz_lace', 'hb_lace', 'chu_lace', 'han_lace', 'jg_lace', 'string', 'cord', 'wcord', 'fletch'}
 EYES = {'eye_white', 'iris', 'pupil', 'h_eye'}
@@ -236,20 +236,6 @@ def solid(name, v, t, mat, color, bone, part=BODY):
     return p
 
 
-def grid(name, f, nu, nv, mat, color, bone, two=True):
-    v = [f(i / nu, j / nv) for j in range(nv + 1) for i in range(nu + 1)]
-    t = []
-    for j in range(nv):
-        for i in range(nu):
-            a, b = j * (nu + 1) + i, (j + 1) * (nu + 1) + i
-            t += [(a, b, a + 1), (a + 1, b, b + 1)]
-    if two:
-        n = len(v)
-        v = v + v
-        t += [(a + n, c + n, b + n) for a, b, c in t]
-    return solid(name, v, t, mat, color, bone)
-
-
 def lathe(name, ring, axis, center, mat, color, bone, seg=20):
     """繞軸轉出來的東西：ring 是 (沿軸的位置, 半徑)。"""
     a = Vector(axis).normalized()
@@ -264,40 +250,6 @@ def lathe(name, ring, axis, center, mat, color, bone, seg=20):
     return solid(name, [tuple(q) for q in v], t, mat, color, bone)
 
 
-def fur(name, center, size, bone, seed):
-    """毛皮：表面起伏的一團。"""
-    bm = bmesh.new()
-    bmesh.ops.create_icosphere(bm, subdivisions=3, radius=1)
-    r = np.random.default_rng(seed)
-    v = []
-    for q in bm.verts:
-        k = 1 + r.uniform(-.10, .13)
-        v.append(tuple(center[i] + q.co[i] * size[i] * k for i in range(3)))
-    p = solid(name, v, [[q.index for q in f.verts] for f in bm.faces], 'fur', (.50, .42, .31), bone)
-    p.c = p.c * r.uniform(.7, 1.15, len(v))[:, None]
-    return p
-
-
-def cloak(seated):
-    """披風：從兩肩往下，騎馬時搭在馬臀上。骨架是 T-pose，胸骨不轉，所以直接用世界座標。"""
-    def f(u, v):
-        a = (u - .5) * 2
-        wide = .21 + .17 * v
-        fold = .018 * math.sin(u * 19) * (.25 + v)
-        y = .135 + .05 * v + fold - .06 * a * a * (1 - v)
-        z = 1.43 - .03 * a * a - .72 * v
-        if seated:
-            y += .42 * v * v
-            z += .12 * v * v
-        return (a * wide, y, z)
-    c = grid('Cloak', f, 14, 12, 'x_cloth', (.5, .5, .5), 'chest')
-    hem = c.v[:, 2] < c.v[:, 2].min() + (.14 if seated else .08)
-    c.mats = ['x_cloth', 'x_trim']
-    c.m = hem[c.t].all(axis=1).astype(int)
-    c.c = c.c * (.8 + .4 * (np.sin((c.v[:, 0] / .3 + .5) * 19) * .5 + .5))[:, None]
-    return c
-
-
 # ---------------------------------------------------------------- 組兵種
 
 TRUNK = ['Torso_Chest', 'Torso_Abdomen', 'Hips_Belt']
@@ -307,11 +259,17 @@ FEET = ['Foot.L', 'Foot.R', 'Wrap.L', 'Wrap.R']
 SKIRT = ['Tasset.L', 'Tasset.R', 'Flap_Front', 'Flap_Back']
 QIN = ['QinTasset.L', 'QinTasset.R', 'QinFlap_Front', 'QinFlap_Back', 'QinCollar', 'QinBrow', 'QinBracer.L', 'QinBracer.R']
 SHOULDER = ['Pauldron.L', 'Pauldron.R']
+BRACER = ['QinBracer.L', 'QinBracer.R']
+BOOTS = ['CavBoot.L', 'CavBoot.R']
+JINNU = ['JinnuCap', 'JinnuGuard', 'JinnuSash', 'JinnuQuiver', 'JinnuShoe.L', 'JinnuShoe.R']
+YAN = ['YanCap', 'YanFur', 'YanBelt', 'YanSkirt.L', 'YanSkirt.R', 'YanFlap_Front', 'YanFlap_Back', 'YanCuff.L', 'YanCuff.R', 'YanBootFur.L', 'YanBootFur.R']
+JIANG = ['JiangCrest', 'JiangTails', 'JiangScarf', 'JiangCape', 'JiangBeast.L', 'JiangBeast.R', 'JiangBelt', 'JiangJade', 'JiangCuff']
+HEI = ['RuishiHair', 'RuishiCollar', 'RuishiBelt', 'RuishiWrap.L', 'RuishiWrap.R', 'JinnuShoe.L', 'JinnuShoe.R']
 HEADS = ['Head_A', 'Head_B', 'Head_C']
 # 原始檔有八張臉（Head_A 到 Head_H），每個兵種挑三張，不同兵種才不會都長一樣。零件表裡一律寫 HEADS，載入時照這張表換掉。
 # A 年輕鵝蛋臉、B 清瘦八字髭、C 國字臉鬍渣、D 圓臉絡腮鬍、E 花白鬍老兵、F 少年、G 寬顴黑臉細髭、H 長髯（主將）
 FACES = {'ji': 'GAD', 'dao': 'CAG', 'dun': 'DBA', 'xijia': 'CED', 'jiji': 'BFD', 'nu': 'AEG', 'jinnu': 'EFC', 'ruishi': 'BGC', 'qi': 'GDA', 'beidi': 'DGE', 'qishe': 'GFE',
-         'lead': 'HBE', 'che': 'EBF', 'bearer': 'ACG', 'bearerqi': 'BCG'}
+         'lead': 'HBE', 'guard': 'BCG', 'che': 'EBF', 'bearer': 'ACG', 'bearerqi': 'CBD'}
 LOOK = ['ABC']      # 正在轉的兵種用的三張
 BUZU = TRUNK + ARMS + LEGS + HEADS
 ZHAO = ['ZhaoTorso', 'ZhaoCap', 'ZhaoSkirt.L', 'ZhaoSkirt.R', 'ZhaoFlap_Front', 'ZhaoFlap_Back', 'Hips_Belt', 'QinBracer.L', 'QinBracer.R', 'CavBoot.L', 'CavBoot.R',
@@ -323,13 +281,15 @@ RIDER = TRUNK + ARMS + LEGS + SKIRT + HEADS + ['CavBoot.L', 'CavBoot.R']
 
 def human_part(name, right, left, seated):
     base, side = (name[:-2], name[-1]) if name[-2:] in ('.L', '.R') else (name, '')
-    if base in ('UpperArm', 'Forearm', 'Hand', 'Fingers', 'Thumb', 'Pauldron', 'QinBracer'):
-        if base == 'Pauldron' and side == 'L' and left in (SHIELD, BODY):
+    if base == 'JiangCuff':
+        return left
+    if base in ('UpperArm', 'Forearm', 'Hand', 'Fingers', 'Thumb', 'Pauldron', 'QinBracer', 'JiangBeast', 'YanCuff'):
+        if base in ('Pauldron', 'JiangBeast') and side == 'L' and left in (SHIELD, BODY):
             return BODY
         if base == 'UpperArm' and side == 'L' and left == SHIELD:
             return BODY      # 盾只會平移，上臂和披膊留在肩上，肩膀才不會冒出一截袖子
         return left if side == 'L' else right
-    if base in ('Long_Sword', 'Long_Ji', 'Ge_Long', 'Spear', 'Ji_Halberd', 'Crossbow'):
+    if base in ('Long_Sword', 'Long_Ji', 'Ge_Long', 'Spear', 'Ji_Halberd', 'Crossbow', 'Jin_Nu', 'Mao_Ying'):
         return right
     if base in ('Shield', 'Bow', 'Round'):
         return left
@@ -337,9 +297,9 @@ def human_part(name, right, left, seated):
         return BODY
     if base == 'Thigh':
         return LEG_L if side == 'L' else LEG_R
-    if base in ('Shin', 'Foot', 'Wrap', 'QinGreave', 'CavBoot'):
+    if base in ('Shin', 'Foot', 'Wrap', 'QinGreave', 'CavBoot', 'JinnuShoe', 'RuishiWrap', 'YanBootFur'):
         return SHIN_L if side == 'L' else SHIN_R
-    if base in ('Tasset', 'QinTasset', 'JijiLanSkirt'):
+    if base in ('Tasset', 'QinTasset', 'JijiLanSkirt', 'YanSkirt'):
         return TASSET_L if side == 'L' else TASSET_R
     return BODY
 
@@ -374,6 +334,7 @@ def person(folder, blend, names, pose, right=BODY, left=OFF, seated=False, move=
     got.sort(key=lambda p: list(look.values()).index(p.name) if p.name in look.values() else -1)      # 臉照表上的順序
     if 'ZhaoCap' in names:
         split_cap(got)
+    thin(got)
     for p in got:
         if edit and p.name in edit:
             edit[p.name](p)
@@ -381,7 +342,7 @@ def person(folder, blend, names, pose, right=BODY, left=OFF, seated=False, move=
         got.append(p(bones, got) if callable(p) else p)
     for p in got:
         if p.part == BODY:
-            p.part = human_part(p.name, right, left, seated and not mounted)
+            p.part = human_part(getattr(p, 'home', p.name), right, left, seated and not mounted)
             if mounted:
                 p.part = ON_HORSE.get(p.part, p.part)
     fk = pose(bones).fk()
@@ -445,9 +406,11 @@ def horse(folder, blend, names, move=None):
                 top = [p.w.get(b, 0) for b in bs[:1]]
                 share[i] -= .75 * np.asarray(top[0])
         rest = 1 - share.sum(0)
+        if 'Tail' in p.name:      # 尾巴和頸同一個代號，著色器看關節在前還是在後分辨，跑起來會往後飄
+            rest, share[0] = np.zeros(len(p.v)), 1
         mv3 = np.array(mv)
         v = p.v @ mv3[:3, :3].T + mv3[:3, 3]
-        for s, part, joint in [(rest, BODY, (0, 0, 0, 0))] + [(share[i], z[0], z[2]) for i, z in enumerate(zones)]:
+        for s, part, joint in [(rest, BODY, (0, 0, 0, 0))] + [(share[i], z[0], (*at('tail1'), 0) if i == 0 and 'Tail' in p.name else z[2]) for i, z in enumerate(zones)]:
             keep = (s[p.t].max(1) > .22) if p.name == 'Horse' else (s[p.t].mean(1) > .5)
             if keep.sum() < 4:
                 continue
@@ -506,6 +469,77 @@ def split_cap(got):
     cap.t, cap.m = cap.t[~is_fur], cap.m[~is_fur]
 
 
+def thin(got):
+    """毛皮是一千多撮、纓是幾十根絲，每一撮每一根都是獨立的，一起減面會碎掉。抽稀：毛八撮留一撮；纓近的四根留一根、遠的十二根留一根，再加粗補回分量。"""
+    for p in list(got):
+        if p.name in ('ZhaoFur', 'ZhaoTuft'):
+            continue
+        name = np.array(p.mats)[p.m]
+        furry, silk = np.isin(name, ['yan_fur', 'h_fleece']), name == 'jg_tassel'
+        if not furry.any() and not silk.any():
+            continue
+        label, before = islands(p.t, len(p.v))[p.t[:, 0]], len(got)
+        if furry.any():
+            weld = np.unique(np.round(p.v / .0002).astype(int), axis=0, return_inverse=True)[1].ravel()
+            g, at, size = np.unique(islands(weld[p.t], weld.max() + 1)[weld[p.t[:, 0]]], return_inverse=True, return_counts=True)
+            tuft = furry & (size[at] < 100)
+            got.append(Piece('Fur_' + p.name, p.v, p.t[furry & ~tuft], p.m[furry & ~tuft], p.mats, p.c, p.w))      # 毛邊的底，和衣服分開減
+            got.append(Piece('Tuft_' + p.name, p.v, p.t[tuft & (at % 8 == 0)], p.m[tuft & (at % 8 == 0)], p.mats, p.c, p.w))
+        if silk.any():
+            strands = np.unique(label[silk])
+            for tag, step, fat in (('TasselNear', 4, 1.9), ('TasselFar', 12, 4.5)):
+                v, keep = p.v.copy(), strands[::step]
+                for g in keep:
+                    q = np.unique(p.t[label == g])
+                    ring = q[:len(q) // 4 * 4].reshape(-1, 4)      # 一根絲是一圈四個點串起來的管子
+                    mid = v[ring].mean(1, keepdims=True)
+                    v[ring] = mid + (v[ring] - mid) * fat
+                on = silk & np.isin(label, keep)
+                got.append(Piece(tag, v, p.t[on], p.m[on], p.mats, p.c, p.w))
+        for q in got[before:]:      # 跟著原來的部位動
+            q.home, q.part, q.joint = p.name, p.part, p.joint
+        rest = ~furry & ~silk
+        p.t, p.m = p.t[rest], p.m[rest]
+    got[:] = [p for p in got if len(p.t)]
+
+
+def stirrups(beast, man, bones):
+    """馬鐙從鞍側的掛點轉到腳下。"""
+    for s, x in ((1, 'L'), (-1, 'R')):
+        boot = next(p for p in man if p.name == 'CavBoot.' + x)
+        low = boot.v[boot.v[:, 2] < boot.v[:, 2].min() + .03]
+        sole, hang_at, iron = Vector(low.mean(0)), bones['stirrup.' + x], next(p for p in beast if p.name == 'Stirrup.' + x)
+        rest, want = Vector((s * .10, .01, -.49)), sole - hang_at
+        k = want.length / rest.length
+        m = np.array(rest.rotation_difference(want).to_matrix())
+        o = np.array(hang_at)
+        iron.v = o + (iron.v - o) @ m.T * k
+        print('馬鐙', x, '長度要乘', round(k, 2), flush=True)
+
+
+def yan_rider(folder, pose):
+    """燕國北騎：人和馬都是原作專屬的。原作拿弓，遊戲裡是衝鋒的重騎，手上照舊是矛。"""
+    beast, bones = horse(folder, 'horse_yan', ['Horse', 'Mane', 'Tail', 'Saddle', 'Tack', 'WrapTail', 'YanTack', 'YanTailTie', 'YanPack', 'Stirrup.L', 'Stirrup.R'])
+    thin(beast)
+    for p in beast:      # 這匹馬是深褐色，不跟著國家的馬色染
+        p.mats = ['yan_horse' if m == 'skin_horse' else m for m in p.mats]
+    man, _, _ = person(folder, 'bu_zu', BUZU + BOOTS + BRACER + ['Quiver', 'Scabbard', 'Sword', 'Spear'] + YAN, pose, THRUST, BODY, True, Matrix.Translation(bones['saddle']), edit={'Spear': lambda p: longer(p, .35)}, mounted=True)
+    stirrups(beast, man, bones)
+    return beast + man, []
+
+
+def general_rider(folder, names, pose, remap):
+    """主將和他的親衛：黑漆甲是本色，袍、領巾、披風照國家染。冑上有自己的飾物，不記頭頂。馬照舊是披甲馬。"""
+    got, _ = rider(folder, True, RIDER + SHOULDER + BRACER + ['Helmet', 'Scabbard', 'Sword', 'Mao_Ying'] + names, pose, THRUST, BODY)
+    recolor([p for p in got if p.name not in HORSE_GEAR], remap)
+    if 'JiangTails' in names:
+        pheasant(got, 'JiangTails')
+    return got, []
+
+
+HORSE_GEAR = {'Horse', 'Tail', 'Saddle', 'Tack', 'Chamfron', 'Crinet', 'Crupper', 'Peytral', 'WrapTail', 'Mane'}
+
+
 def zhao_rider(folder, pose):
     """趙國騎射：人和馬都是原作專屬的，零件照原作 bu_zu_units.json 的清單。皮帽是自己的，不記頭頂，遊戲就不加頭飾。"""
     beast, bones = horse(folder, 'horse_riding', ['Horse', 'Mane', 'Tail', 'Saddle', 'Tack', 'WrapTail'])
@@ -537,7 +571,6 @@ def round_shield(bones, got):
 
 def make(unit, folder):
     foot = BUZU + FEET + SKIRT
-    furs = [fur('Fur', (0, .10, 1.40), (.20, .10, .11), 'chest', 1), fur('Fur', (.17, .01, 1.45), (.10, .13, .07), 'chest', 2), fur('Fur', (-.17, .01, 1.45), (.10, .13, .07), 'chest', 3)]
     sword = {'Long_Sword': lambda p: shorter(p, .80)}
     if unit == 'ji':
         names = [n for n in BUZU + SKIRT + SHOULDER + ['Foot.L', 'Foot.R', 'Helmet', 'Scabbard', 'Sword', 'RationBag', 'Ji_Halberd']]
@@ -563,20 +596,24 @@ def make(unit, folder):
     if unit == 'nu':
         got, c, _ = person(folder, 'bu_zu', foot + ['Hair', 'Scabbard', 'Quiver', 'Quiver_Strap', 'Crossbow'], lambda b: aim_nu(stand(b)), SHOOT, SHOOT)
         return got, [c]
-    if unit == 'jinnu':
-        got, c, _ = person(folder, 'bu_zu', foot + SHOULDER + ['Helmet', 'Scabbard', 'Quiver', 'Quiver_Strap', 'Crossbow'], lambda b: aim_nu(stand(b)), SHOOT, SHOOT, edit={'Crossbow': lambda p: bigger(p, 1.38)})
-        return got, [c]
-    if unit == 'ruishi':
-        got, c, _ = person(folder, 'bu_zu', BUZU + FEET + SHOULDER + QIN + ['QinGreave.L', 'QinGreave.R', 'Helmet', 'Scabbard', 'Long_Sword'], lambda b: hang(two_edge(stand(b)), 1), SWEEP, OFF, edit={'Long_Sword': lambda p: shorter(p, 1.12)})
-        return got, [c]
+    if unit == 'jinnu':      # 韓國專屬的模型（han_jinnu）。皮弁是自己的，不記頭頂
+        got, _, _ = person(folder, 'bu_zu', BUZU + SKIRT + SHOULDER + BRACER + ['Wrap.L', 'Wrap.R', 'Quiver_Strap', 'Scabbard', 'Sword', 'Jin_Nu'] + JINNU, lambda b: aim_nu(stand(b)), SHOOT, SHOOT)
+        recolor(got, HAN_COLOR)
+        return got, []
+    if unit == 'ruishi':      # 秦國銳士高辨識度版（qin_ruishi_hei），長鈹換成雙手長劍。束髮，不記頭頂
+        got, _, _ = person(folder, 'bu_zu', BUZU + SKIRT + SHOULDER + BRACER + ['Wrap.L', 'Wrap.R', 'Scabbard', 'Long_Sword'] + HEI, lambda b: hang(two_edge(stand(b)), 1), SWEEP, OFF, edit={'Long_Sword': lambda p: shorter(p, 1.12)})
+        recolor(got, HEI_COLOR)
+        return got, []
     if unit == 'qi':
         return rider(folder, True, RIDER + SHOULDER + ['Helmet', 'Scabbard', 'Quiver', 'CavBowcase', 'Long_Ji'], lambda b: rein(pole(sit(b))), THRUST, BODY, edit={'Long_Ji': lambda p: longer(p, .25)})
     if unit == 'beidi':
-        return rider(folder, False, RIDER + ['Helmet', 'Scabbard', 'CavBowcase', 'Spear'], lambda b: rein(pole(sit(b))), THRUST, BODY, edit={'Spear': lambda p: longer(p, .35)}, extra=furs)
+        return yan_rider(folder, lambda b: rein(pole(sit(b))))
     if unit == 'qishe':
         return zhao_rider(folder, lambda b: aim_bow(sit(b)))
     if unit == 'lead':
-        return rider(folder, True, [n for n in RIDER if n not in SKIRT] + SHOULDER + QIN + ['Helmet', 'Scabbard', 'Long_Sword'], lambda b: rein(blade(sit(b))), CHOP, BODY, extra=[cloak(True)])
+        return general_rider(folder, JIANG, lambda b: rein(pole(sit(b))), JIANG_COLOR)
+    if unit == 'guard':
+        return general_rider(folder, ['CavBowcase', 'Quiver', 'WeiqiTassel', 'WeiqiBelt', 'JiangScarf'], lambda b: rein(pole(sit(b))), WEIQI_COLOR)
     # 旗手：旗杆和旗由遊戲畫（Standard.cs 的 Grip 是旗杆的位置），兩隻手屬於身體，不跟著揮
     if unit == 'bearer':
         got, c, _ = person(folder, 'bu_zu', foot + SHOULDER + ['Helmet', 'Scabbard'], lambda b: grab(grab(stand(b), -1, (-.05, -.31, 1.36), (-.3, -.4, -.8, .4, -.9, .4)), 1, (-.05, -.31, 1.05), (.1, -.3, -1, -.6, -.9, 0)), BODY, BODY)
@@ -598,6 +635,15 @@ CHU_COLOR = {'bz1': ('chu1', (.017, .015, .015)), 'bz2': ('chu2', (.013, .012, .
 # 齊國技擊：右袖、領、下襬的緣是絳紅，不隨國家染；袍和褲照樣染成衣色（qi_lan_parts.py 的 QILAN_REMAP）
 LAN_RED = 'lan_red', (.205, .032, .032)
 LAN_COLOR = {'robe_alt': LAN_RED, 'robe_col': LAN_RED, 'robe_hem': LAN_RED, 'lacq_blk': ('lan_black', (.022, .017, .015))}      # 小冠是黑漆，也不染
+
+
+# 主將、親衛騎兵、秦銳士：黑漆甲、朱繩、赭紅甲緣是本色；袍照原作哪塊玄、哪塊朱，換成深衣色和衣色（jiang_parts.py 的 JIANG_REMAP、WEIQI_REMAP、HEI_REMAP）
+JG = {'bz1': ('jg1', (.030, .028, .031)), 'bz2': ('jg2', (.024, .022, .025)), 'bz3': ('jg3', (.038, .035, .038)), 'bz_lace': ('jg_lace', (.300, .034, .028)), 'bz_rim': ('jg_rim', (.150, .055, .038)),
+      'helm_d': ('jg_helm', (.036, .036, .040)), 'boot_l': ('jg_boot', (.024, .022, .022)), 'lacing': ('chu_back', (.026, .024, .025))}
+JIANG_COLOR = {**JG, 'robe': ('jg_black', None), 'robe_alt': ('jg_black', None), 'robe_sk': ('jg_red', None), 'robe_col': ('jg_red', None), 'robe_hem': ('jg_trim', None)}
+WEIQI_COLOR = {**JG, 'robe': ('jg_dred', None), 'robe_alt': ('jg_dred', None), 'robe_sk': ('jg_black', None), 'robe_col': ('jg_black', None), 'robe_hem': ('jg_red', None)}
+HEI_COLOR = {**JG, **{m: ('jg_black', None) for m in ('robe', 'robe_alt', 'robe_sk', 'robe_col', 'robe_hem')}, 'wrap': ('rs_wrap', (.046, .044, .042))}
+HAN_COLOR = {'robe_col': ('han_trim', None), 'robe_hem': ('han_trim', None)}
 
 
 def recolor(got, table):
@@ -648,9 +694,9 @@ def chu_cloud(p):
     print('雲紋', int(plate.sum()), int((plate & red).sum()), flush=True)
 
 
-def pheasant(got):
+def pheasant(got, source='JijiLanTails'):
     """雉尾：原作一根是幾十段各自獨立的薄片，Decimate 會把每段打碎，所以照原本的段落取兩側的邊，連成一條帶子。近的每段都留（橫斑是一深一淺），遠的四段併一段。"""
-    p = next(p for p in got if p.name == 'JijiLanTails')
+    p = next(p for p in got if p.name == source)
     got.remove(p)
     label = islands(p.t, len(p.v))
     kind = {label[t[0]]: p.mats[m] for t, m in zip(p.t, p.m)}
@@ -679,7 +725,7 @@ def pheasant(got):
                     t += [(a, c, b), (b, c, d)] if back else [(a, b, c), (b, d, c)]
                     m += [int(step == 1 and dark[k])] * 2
         q = solid(name, v, t, 'pheasant', (.4, .275, .135), 'head')
-        q.mats, q.m, q.joint = ['pheasant', 'pheasant_d'], np.array(m), p.joint
+        q.mats, q.m, q.joint, q.part = ['pheasant', 'pheasant_d'], np.array(m), p.joint, p.part
         got.append(q)
         print(name, len(t), flush=True)
 
@@ -693,11 +739,12 @@ CLOUD = (.062, 1.307, .046), (.050, 1.220, .036)      # 渦卷的 |x|、高度�
 FOOT = [dict(tris=11000, face=4600, faces=3), dict(tris=3000, face=1300, faces=3), dict(tris=1180, face=70, faces=1)]
 MOUNT = [dict(tris=20000, face=4000, faces=3), dict(tris=5600, face=900, faces=3), dict(tris=2100, face=60, faces=1)]
 CAR = [dict(tris=29000, face=6000, faces=1), dict(tris=10000, face=1200, faces=1), dict(tris=3100, face=180, faces=1)]
-SKIP = [{'TailFar'}, {'TailFar', 'Reins', 'Harness', 'ZhaoTuft'}, {'TailNear', 'JijiLanFlap_Front', 'JijiLanFlap_Back', 'ZhaoTuft', 'Fingers', 'Thumb', 'Quiver_Strap', 'Sword', 'Reins', 'QinBrow', 'Tack', 'WrapTail', 'Harness'}]
+SKIP = [{'TailFar', 'TasselFar'}, {'TailFar', 'TasselNear', 'Reins', 'Harness', 'ZhaoTuft', 'JiangJade'},
+        {'TailNear', 'TasselNear', 'JiangJade', 'JiangCuff', 'JiangBelt', 'WeiqiBelt', 'RuishiBelt', 'RuishiWrap', 'JinnuSash', 'JinnuGuard', 'YanTailTie', 'YanTack', 'YanBelt', 'Stirrup', 'Fur_YanTack', 'Fur_YanBootFur', 'JijiLanFlap_Front', 'JijiLanFlap_Back', 'ZhaoTuft', 'Fingers', 'Thumb', 'Quiver_Strap', 'Sword', 'Reins', 'QinBrow', 'Tack', 'WrapTail', 'Harness'}]
 WEIGHT = [
-    dict(JijiLanHair=1.5, JijiLanCrown=1.4, ChuPlume=1.6, ChuAntlers=2, ChuCrest=1.5, Fingers=1.6, Thumb=1.5, Hand=1.2, Helmet=2, ZhaoCap=2, Long_Sword=2, Crossbow=1.5, Horse=2.2, Tail=.6, Mane=.6, Foot=.7, Harness=1.6),
-    dict(JijiLanHair=1.6, ChuPlume=1.4, ChuAntlers=2, Fingers=.35, Thumb=.3, Hand=.5, Helmet=2, Torso_Chest=1.4, ZhaoTorso=1.4, ZhaoCap=2, Long_Sword=1.6, Crossbow=1.5, Horse=2.6, Tail=.5, Mane=.5, Foot=.5, Wrap=.6, Tack=.5, Hips_Belt=.5, RationBag=.4, Scabbard=.6, Wheel=3.4, Box=1.5),
-    dict(JijiLanHair=2, JijiLanSkirt=2.5, ChuPlume=1.6, ChuAntlers=1.6, Helmet=2.4, Hair=1.6, Torso_Chest=2.6, ZhaoTorso=2.6, ZhaoCap=2.2, UpperArm=1.4, Hand=.4, Horse=3.2, Tail=.5, Mane=.5, Foot=.9, Wrap=.6, Hips_Belt=.4, RationBag=.4, Scabbard=.4, Long_Sword=1.6, Box=1.3, Wheel=3),
+    dict(RuishiHair=1.5, JinnuCap=1.6, YanCap=1.8, JiangCape=1.4, JiangCrest=1.4, Mao_Ying=1.4, Jin_Nu=1.5, JijiLanHair=1.5, JijiLanCrown=1.4, ChuPlume=1.6, ChuAntlers=2, ChuCrest=1.5, Fingers=1.6, Thumb=1.5, Hand=1.2, Helmet=2, ZhaoCap=2, Long_Sword=2, Crossbow=1.5, Horse=2.2, Tail=.6, Mane=.6, Foot=.7, Harness=1.6),
+    dict(RuishiHair=1.6, JinnuCap=1.8, YanCap=2, Fur_YanCap=1.4, JiangCape=1.3, JiangCrest=1.4, Mao_Ying=1.6, Jin_Nu=1.5, JijiLanHair=1.6, ChuPlume=1.4, ChuAntlers=2, Fingers=.35, Thumb=.3, Hand=.5, Helmet=2, Torso_Chest=1.4, ZhaoTorso=1.4, ZhaoCap=2, Long_Sword=1.6, Crossbow=1.5, Horse=2.6, Tail=.5, Mane=.5, Foot=.5, Wrap=.6, Tack=.5, Hips_Belt=.5, RationBag=.4, Scabbard=.6, Wheel=3.4, Box=1.5),
+    dict(RuishiHair=2, JinnuCap=2.2, YanCap=2.2, Fur_YanCap=2, Fur_YanFur=1.6, JiangCape=1.6, JiangCrest=1.6, Mao_Ying=1.8, Jin_Nu=1.6, JijiLanHair=2, JijiLanSkirt=2.5, ChuPlume=1.6, ChuAntlers=1.6, Helmet=2.4, Hair=1.6, Torso_Chest=2.6, ZhaoTorso=2.6, ZhaoCap=2.2, UpperArm=1.4, Hand=.4, Horse=3.2, Tail=.5, Mane=.5, Foot=.9, Wrap=.6, Hips_Belt=.4, RationBag=.4, Scabbard=.4, Long_Sword=1.6, Box=1.3, Wheel=3),
 ]
 
 
@@ -906,11 +953,13 @@ def torso(rest, lod, li, mean, joints):
     todo = []
     for p in rest:
         b = base_name(p.name)
-        if b in SKIP[li]:
+        if b in SKIP[li] or li and b.startswith('Tuft_'):
             continue
         t, m = (p.t, p.m) if li else fronts(p)
         drop = {i for i, x in enumerate(p.mats) if (li and x in PLATES and ('lacing' in p.mats or 'chu_back' in p.mats)) or (x in CORDS and not (li == 0 and x.endswith('_lace')))
                 or (li and b.startswith('Chu') and x in ('chu_rim', 'quill', 'leather_dark')) or (li and b == 'JijiLanCrown' and x != 'lan_black')}      # 冑、領、腰帶上的鎏金細線，遠了看不到又減不下去
+        if li and p.name in ('Crossbow', 'Jin_Nu'):
+            drop |= {i for i, x in enumerate(p.mats) if x == 'leather_dark'}
         keep = ~np.isin(m, list(drop))
         t, m = t[keep], m[keep]
         if li and b.startswith(('JijiLanSkirt', 'JijiLanFlap')):      # 薄布有裡外兩層，減到很少面時會互相吃掉，遠的只留朝外那層
@@ -933,6 +982,9 @@ def torso(rest, lod, li, mean, joints):
     body = []
     for p, t, m, c, plate, k in todo:
         chunks = [(t[~plate], m[~plate], max(6, int(room * k / w)))]
+        if p.name in ('Crossbow', 'Jin_Nu') and li == 0:      # 弩身上纏的皮繩很碎，一起減面會把弩身的額度吃光。近看才留，遠了不要
+            wrap = np.array([x == 'leather_dark' for x in p.mats])[m]
+            chunks = [(t[~wrap], m[~wrap], 380), (t[wrap], m[wrap], 240)]
         if plate.any():
             chunks.append((t[plate], m[plate], max(4, int(plate.sum() * squeeze))))
         for tt, mm, n in chunks:
@@ -952,14 +1004,14 @@ def convert(unit, folder, out, only_faces=False):
     head, table, old = published(path) if only_faces else (None, [], None)
     pieces, crowns = make(unit, folder)
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    lods = CAR if unit == 'che' else MOUNT if unit in ('qi', 'beidi', 'qishe', 'lead', 'bearerqi') else FOOT
+    lods = CAR if unit == 'che' else MOUNT if unit in ('qi', 'beidi', 'qishe', 'lead', 'guard', 'bearerqi') else FOOT
     heads, rest = [p for p in pieces if p.name.startswith('Head_')], [p for p in pieces if not p.name.startswith('Head_')]
     if unit == 'che':
         for h in heads:
             near = [p for p in rest if p.name in ('Helmet', 'Hair', 'Torso_Chest') and abs(p.v.mean(0)[0] - h.v.mean(0)[0]) < .2]
             seen([h], near)
     else:
-        seen(heads, [p for p in rest if p.name in ('Helmet', 'Hair', 'JijiLanHair', 'Torso_Chest', 'ZhaoCap', 'ZhaoTorso')])
+        seen(heads, [p for p in rest if p.name in ('Helmet', 'Hair', 'JijiLanHair', 'Torso_Chest', 'ZhaoCap', 'ZhaoTorso', 'JinnuCap', 'YanCap', 'RuishiHair', 'RuishiCollar')])
     # 同一種材質的平均亮度，染色時當作 1
     total = {}
     for p in pieces:
@@ -1032,7 +1084,7 @@ def face(h, room, li, mean, joints, part, at):
     return np.concatenate(got)
 
 
-ALL = ['ji', 'dao', 'dun', 'nu', 'ruishi', 'xijia', 'jiji', 'jinnu', 'qi', 'beidi', 'qishe', 'lead', 'che', 'bearer', 'bearerqi']
+ALL = ['ji', 'dao', 'dun', 'nu', 'ruishi', 'xijia', 'jiji', 'jinnu', 'qi', 'beidi', 'qishe', 'lead', 'guard', 'che', 'bearer', 'bearerqi']
 if __name__ == '__main__':
     only = '--faces' in sys.argv
     src, dst, *want = [a for a in sys.argv[1:] if a != '--faces']

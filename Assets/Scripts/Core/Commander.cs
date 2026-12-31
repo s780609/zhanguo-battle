@@ -273,7 +273,7 @@ namespace Zhanguo.Core
         }
 
         /// <summary>一對一誰划算：正的是我方佔便宜（自然對數）。</summary>
-        private static double Even(Unit u, Unit v)
+        internal static double Even(Unit u, Unit v)
         {
             double Hit(UnitType a, UnitType d) => M.Clamp(35 + a.Atk - d.Def, 8, 92) * a.Dmg * (1 - d.Armor) * Counter.Edge(a, d) * (a.Sweep > 0 ? 1.6 : 1) / d.Hp;
             return Math.Log(Hit(u.T, v.T) * u.Men.Count / (Hit(v.T, u.T) * v.Men.Count)) * .6;

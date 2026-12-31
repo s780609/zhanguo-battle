@@ -44,15 +44,21 @@ namespace Zhanguo.Core
         public const double Melee = .62, Swing = 2.3, Bolt = .5, Reload = 8.5, Calm = .09;
         // 步伐：每秒公尺數是兵種的 Speed 乘上這些。Speed 是全力奔跑的速度。
         public const double Walk = .5, WalkCav = .37, Run = .9, BackStep = .5;
+        // 衝撞：騎兵和戰車撞倒一個人用掉多少衝勁（擋得住箭的盾更多），碰到敵陣後幾秒自然用完；撞飛的速度和傷害（兵種傷害的幾成）
+        public const double Bump = .11, BumpBig = .016, BumpShield = 1, RushTime = 2, RushTimeBig = 3.4, Throw = 7, ThrowBig = 10.5, Trample = .3, TrampleBig = 1.1, RushSpeed = 4.8;
         // 體力：連續跑幾秒會累垮、近戰幾秒、站著和走路幾秒恢復。Spent 以下才能再跑。
         public const double RunFoot = 38, RunCav = 55, Fight = 170, RestStand = 70, RestWalk = 200, Spent = .55;
         public const double TiredHit = 10, TiredSlow = .3;
-        // 攻擊時離多近開始衝；脫離戰鬥要幾秒，有友軍在旁邊接戰就乘 Cover
-        public const double ChargeFoot = 24, ChargeCav = 48, BreakFoot = 4, BreakCav = 2, Cover = .5;
+        // 攻擊時離多近開始衝；脫離戰鬥至少幾秒，有友軍在旁邊接戰就乘 Cover；時間到了還被纏著就走不了，最多拖到 BreakMost 倍；退的時候每秒走平常的幾成
+        public const double ChargeFoot = 24, ChargeCav = 48, BreakFoot = 9, BreakCav = 5.5, Cover = .75, BreakMost = 1.6, BreakStep = .3;
         // 陣線：推擠的最快速度；前排離站位最多幾公尺；長兵器第二排多出來的觸及；包抄的人能離開站位多遠
         /// <summary>接戰時站位離腳下超過這麼多公尺才踏步補過去，不然就站穩了打。</summary>
         public const double Loose = 1, LooseCav = 1.8;
         public const double Shove = 1.6, Step = 1.4, SecondRank = 1.5, Wrap = 8;
+        /// <summary>部隊長：敵人多近會轉過去看著、多近會主動迎上去，和離玩家放的位置多遠就不追了；做完玩家的命令先守幾秒。</summary>
+        public const double Alert = 90, NoticeFoot = 55, NoticeCav = 85, LeashFoot = 80, LeashCav = 125, Settle = 8;
+        /// <summary>部隊長要那附近的贏面有幾倍才主動出手（人數乘上兵種相剋）。落單的敵人放寬成 Lone；敵人被友軍纏住、可以打側背時不受這個限制。</summary>
+        public const double Odds = 1.5, Lone = .8;
         /// <summary>武卒離敵隊多近就收弩換戈（隊伍中心的距離）。</summary>
         public const double Drop = 22;
         // 士氣 = 100 − 折損比例 × Loss − min(壓力, Cap)，低於 RoutAt 並撐不過 RoutHold 秒就潰逃。
@@ -137,7 +143,7 @@ namespace Zhanguo.Core
             ["wuzu"] = new UnitType { Name = "武卒", Arm = Arm.Pole, Hp = 125, Atk = 38, Def = 43, Armor = .38, Dmg = 38, Reach = 2.6, Speed = 3.5, Gap = 1.1, Deep = 1, Body = .45, Block = .4, Steady = .7, Range = 45, Ammo = 2, Bolt = 60 },
             ["ruishi"] = new UnitType { Name = "銳士", Arm = Arm.Blade, Hp = 133, Atk = 47, Def = 36, Armor = .23, Dmg = 42, Reach = 2.1, Speed = 4.2, Gap = 1.1, Deep = 1, Body = .45, Steady = .8 },
             ["xijia"] = new UnitType { Name = "犀甲", Arm = Arm.Blade, Hp = 140, Atk = 35, Def = 47, Armor = .35, Dmg = 34, Reach = 2, Speed = 3.2, Gap = 1.1, Deep = 1, Body = .45, Block = .3 },
-            ["jinnu"] = new UnitType { Name = "勁弩", Arm = Arm.Bow, Hp = 85, Atk = 15, Def = 15, Armor = .08, Dmg = 23, Reach = 1.9, Speed = 3.4, Gap = 1.1, Deep = 1, Body = .45, Range = 86, Ammo = 10, Bolt = 50, Sharp = .85 },
+            ["jinnu"] = new UnitType { Name = "勁弩", Arm = Arm.Bow, Hp = 100, Atk = 15, Def = 15, Armor = .18, Dmg = 23, Reach = 1.9, Speed = 3.4, Gap = 1.1, Deep = 1, Body = .45, Range = 86, Ammo = 10, Bolt = 58, Sharp = .85 },
             ["beidi"] = new UnitType { Name = "北騎", Hp = 200, Atk = 43, Def = 38, Armor = .16, Dmg = 45, Reach = 2.7, Speed = 8.8, Gap = 1.65, Deep = 3.2, Body = .8, Cav = true, Charge = 2.9, Steady = .6 },
             ["qishe"] = new UnitType { Name = "騎射", Hp = 140, Atk = 29, Def = 26, Armor = .06, Dmg = 34, Reach = 2.4, Speed = 9.2, Gap = 1.65, Deep = 3.2, Body = .8, Cav = true, Charge = 2, Range = 48, Ammo = 22, Bolt = 72, Kite = true },
             ["che"] = new UnitType { Name = "戰車", Hp = 640, Atk = 42, Def = 34, Armor = .25, Dmg = 70, Reach = 4.2, Speed = 7.4, Gap = 5.1, Deep = 6.2, Body = 2.4, Cav = true, Charge = 2.4, Sweep = 3, Big = true },
@@ -151,7 +157,7 @@ namespace Zhanguo.Core
         public static readonly Dictionary<string, (int Hire, int Keep)> Cost = new Dictionary<string, (int, int)>
         {
             ["ji"] = (100, 20), ["nu"] = (120, 25), ["qi"] = (160, 50), ["che"] = (250, 70), ["jiji"] = (175, 32), ["wuzu"] = (300, 55), ["dao"] = (100, 20),
-            ["dun"] = (110, 22), ["ruishi"] = (190, 42), ["xijia"] = (205, 44), ["jinnu"] = (220, 46), ["beidi"] = (200, 75), ["qishe"] = (170, 68),
+            ["dun"] = (110, 22), ["ruishi"] = (170, 42), ["xijia"] = (205, 44), ["jinnu"] = (175, 40), ["beidi"] = (200, 75), ["qishe"] = (170, 68),
         };
 
         public static readonly Dictionary<string, string> About = new Dictionary<string, string>
@@ -165,10 +171,10 @@ namespace Zhanguo.Core
             ["ruishi"] = "輕甲長劍，剋槍矛步兵，斬首累積軍功。",
             ["xijia"] = "甲堅盾厚持劍，適合頂正面。",
             ["jinnu"] = "射程最遠，怕近身、怕騎兵。",
-            ["beidi"] = "衝鋒最猛，不易潰散。剋短兵和弩兵，怕槍矛。",
+            ["beidi"] = "騎兵裡衝鋒最猛，衝得比一般騎兵深，不易潰散。剋短兵和弩兵，怕槍矛。",
             ["qishe"] = "邊跑邊射，會自動拉開距離。",
-            ["che"] = "衝鋒能同時打倒多人。剋短兵和弩兵，怕槍矛。",
-            ["qi"] = "機動快，剋短兵和弩兵，別正面衝槍矛。",
+            ["che"] = "衝鋒最猛，整排輾過去，撞倒一大片。剋短兵和弩兵，怕槍矛正面架住。",
+            ["qi"] = "機動快，全速衝鋒撞得開步兵。剋短兵和弩兵，別正面衝槍矛。",
         };
 
         private static UnitType MakeGuard()
@@ -196,7 +202,7 @@ namespace Zhanguo.Core
             ["qin"] = new State { Name = "秦", General = "白起", Elite = "ruishi", Mount = "che", Trait = "軍功授爵", Text = "銳士輕甲長劍。近戰每斬十六人，全軍攻擊加一，最多加十。" },
             ["chu"] = new State { Name = "楚", General = "項燕", Elite = "xijia", Mount = "che", Trait = "帶甲百萬", Text = "犀甲兵甲堅盾厚。比別國多帶一隊戟兵，但行動較慢。", Extra = true, Slow = .96 },
             ["qi"] = new State { Name = "齊", General = "田單", Elite = "jiji", Mount = "qi", Trait = "技擊之士", Text = "技擊攻擊犀利。佔優勢時士氣很穩，落下風就容易潰散。" },
-            ["yan"] = new State { Name = "燕", General = "樂毅", Elite = "beidi", Mount = "che", Trait = "北地騎兵", Text = "北地騎兵衝鋒最猛，也不易潰散。步兵沒有特色，要靠騎兵決勝。" },
+            ["yan"] = new State { Name = "燕", General = "樂毅", Elite = "beidi", Mount = "che", Trait = "北地騎兵", Text = "北地騎兵衝鋒勝過一般騎兵，也不易潰散。步兵沒有特色，要靠騎兵決勝。" },
             ["zhao"] = new State { Name = "趙", General = "李牧", Elite = "qishe", Mount = "qi", Trait = "胡服騎射", Text = "騎射能邊跑邊射，敵人靠近會自動拉開。近身很弱。" },
             ["wei"] = new State { Name = "魏", General = "吳起", Elite = "wuzu", Mount = "che", Trait = "武卒", Text = "武卒重甲執戈，不易潰散，正面架得住騎兵衝鋒。側面和背後擋不到箭。" },
             ["han"] = new State { Name = "韓", General = "暴鳶", Elite = "jinnu", Mount = "qi", Trait = "天下勁弩", Text = "勁弩射程最遠、最準。近戰很弱，要有人擋在前面。" },

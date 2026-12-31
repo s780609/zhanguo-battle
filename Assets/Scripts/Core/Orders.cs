@@ -21,7 +21,7 @@ namespace Zhanguo.Core
 
         private static double MeanAngle(List<Unit> us) => M.Atan2(us.Sum(u => M.Sin(u.A)), us.Sum(u => M.Cos(u.A)));
 
-        private static void Free(Unit u) => u.Auto = u.Stand = false;
+        private static void Free(Unit u) { u.Auto = u.Stand = u.Own = false; u.Told++; }
 
         /// <summary>走或跑。站著的隊伍不變。</summary>
         public static void Run(Unit u, bool run)
@@ -36,18 +36,59 @@ namespace Zhanguo.Core
         {
             var at = new List<Goal>();
             foreach (Unit u in us)
-                at.Add(queue && u.Queue.Count > 0 ? u.Queue[u.Queue.Count - 1] : queue && u.Goal != null ? u.Goal.Value : new Goal(u.Cx, u.Cz, u.A));
+                at.Add(queue && u.Queue.Count > 0 ? u.Queue[u.Queue.Count - 1] : queue && u.Goal != null && !u.Own ? u.Goal.Value : new Goal(u.Cx, u.Cz, u.A));
             double cx = at.Average(p => p.X), cz = at.Average(p => p.Z), far = M.Hyp(x - cx, z - cz), mean = M.Atan2(at.Sum(p => M.Sin(p.A)), at.Sum(p => M.Cos(p.A)));
             double turn = far > 5 ? M.AngDiff(M.Atan2(z - cz, x - cx) - mean) : 0;
             if (far < 12 && !run && Math.Abs(turn) > 1.75 && us.All(u => !u.T.Cav)) turn = 0;
             // 往回走時各隊的左右位置不變，免得互相穿過去
-            double rot = Math.Abs(turn) < 2.1 ? turn : 0, c = M.Cos(rot), s = M.Sin(rot);
+            double rot = Math.Abs(turn) < 2.1 ? turn : 0, c = M.Cos(rot), s = M.Sin(rot), way = M.Atan2(z - cz, x - cx);
+            var to = new Goal[us.Count];
+            for (int i = 0; i < us.Count; i++)
+            {
+                double ox = at[i].X - cx, oz = at[i].Z - cz;
+                to[i] = new Goal(x + ox * c - oz * s, z + ox * s + oz * c, far > 12 ? way : at[i].A + turn);
+            }
+            if (far > 12) Part(us, to, way);
             for (int i = 0; i < us.Count; i++)
             {
                 Unit u = us[i];
-                double ox = at[i].X - cx, oz = at[i].Z - cz, tx = x + ox * c - oz * s, tz = z + ox * s + oz * c, a = at[i].A + turn;
+                double tx = to[i].X, tz = to[i].Z, a = to[i].A;
+                bool chain = queue && u.Goal != null && !u.Own;      // 部隊長自己要走的路不算，直接換掉
                 Free(u);
-                if (queue && u.Goal != null) { u.Queue.Add(new Goal(tx, tz, a)); u.Run |= run; } else w.OrderMove(u, tx, tz, a, 0, false, run);
+                if (chain) { u.Queue.Add(new Goal(tx, tz, a)); u.Run |= run; } else w.OrderMove(u, tx, tz, a, 0, false, run);
+            }
+        }
+
+        /// <summary>一隊排開後佔多大：從中心到兩側、到前後緣。</summary>
+        public static void Size(Unit u, int files, out double wide, out double deep)
+        {
+            int n = Math.Max(1, u.Men.Count), f = Math.Max(1, Math.Min(files, n));
+            double pad = u.T.Big ? 2.8 : u.T.Cav ? 1.3 : .6;
+            wide = (f - 1) / 2.0 * u.T.Gap + pad;
+            deep = (Math.Ceiling(n / (double)f) - 1) / 2 * u.T.Deep + pad;
+        }
+
+        /// <summary>目的地疊在一起的隊伍互相讓開，往重疊較少的方向讓。全體的中心不動。</summary>
+        private static void Part(List<Unit> us, Goal[] to, double a)
+        {
+            double c = M.Cos(a), s = M.Sin(a);
+            for (int round = 0; round < 80; round++)
+            {
+                bool still = true;
+                for (int i = 0; i < us.Count; i++)
+                    for (int j = i + 1; j < us.Count; j++)
+                    {
+                        Size(us[i], us[i].Files, out double w0, out double d0);
+                        Size(us[j], us[j].Files, out double w1, out double d1);
+                        double dx = to[j].X - to[i].X, dz = to[j].Z - to[i].Z, fwd = dx * c + dz * s, side = -dx * s + dz * c, over = w0 + w1 - Math.Abs(side), deep = d0 + d1 - Math.Abs(fwd);
+                        if (over <= .02 || deep <= .02) continue;
+                        still = false;
+                        double f = 0, g = 0;
+                        if (over <= deep) g = (over + .1) / 2 * (side < 0 ? -1 : 1); else f = (deep + .1) / 2 * (fwd < 0 ? -1 : 1);
+                        double mx = c * f - s * g, mz = s * f + c * g;
+                        to[i].X -= mx; to[i].Z -= mz; to[j].X += mx; to[j].Z += mz;
+                    }
+                if (still) return;
             }
         }
 
@@ -58,7 +99,7 @@ namespace Zhanguo.Core
 
         public static void Hold(Battle w, List<Unit> us)
         {
-            foreach (Unit u in us) { u.Auto = false; u.Stand = true; w.OrderHold(u); }
+            foreach (Unit u in us) { Free(u); u.Stand = true; w.OrderHold(u); }
         }
 
         /// <summary>全軍出擊：馬陵的弩兵留在山上放箭，自由會戰的主將留在後面。</summary>
@@ -67,7 +108,7 @@ namespace Zhanguo.Core
             foreach (Unit u in w.Units)
             {
                 if (u.Side != 0 || !u.Live || (w.Sc.Field ? u.General != null : u.T.Archer)) continue;
-                u.Stand = false;
+                Free(u);
                 u.Auto = true;
                 Unit f = w.NearestFoe(u, true);
                 if (f != null) w.OrderAttack(u, f);

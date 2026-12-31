@@ -96,6 +96,18 @@ float3 ZgRoll(float3 p, float2 c, float a)
     return float3(p.x, k * p.y - s * p.z + c.x, s * p.y + k * p.z + c.y);
 }
 
+// 破旗：uv 是旗面的位置（x 從旗杆往外、y 由下往上），小於 0 的地方沒有布了。k 是破的程度，seed 讓每面破得不一樣
+float ZgTorn(float2 uv, float k, float seed)
+{
+    if (k <= 0) return 1;
+    float2 s = float2(seed * 17.3, seed * 5.1);
+    float fly = 1 - k * (.05 + .42 * ZgNoise(float2(uv.y * 5, 1) + s) + .12 * ZgNoise(float2(uv.y * 26, 9) + s)) - uv.x;      // 外緣撕成一條一條，旗尾沒了
+    float foot = uv.y - k * (.26 * ZgNoise(float2(uv.x * 5, 3) + s) + .07 * ZgNoise(float2(uv.x * 24, 5) + s) - .05);
+    float hole = 1.14 - .44 * k - ZgNoise(uv * float2(5.5, 8) + s * 1.7) - .14 * ZgNoise(uv * float2(24, 33) + s);      // 破洞
+    float slit = abs(frac(uv.y * 3.3 + seed * .7 + .07 * ZgNoise(float2(uv.x * 9, 2) + s)) - .5) - k * .085 * smoothstep(.45, 1, uv.x + .25 * ZgNoise(float2(floor(uv.y * 3.3 + seed * .7), 6) + s));      // 從外緣往裡裂開的長縫
+    return min(min(fly, foot), min(hole, slit));
+}
+
 float ZgBump(float a, float b, float c, float d, float t)
 {
     return smoothstep(a, b, t) * (1 - smoothstep(c, d, t));
@@ -236,7 +248,7 @@ float2 ZgPace(float mv) { return smoothstep(float2(.35, .65), float2(.55, .95), 
 
 float ZgBob(float t, float mv, float2 g)
 {
-    float two = lerp(.01, .028, g.x) * cos(12.566371 * (t - .46)), one = .05 * cos(6.2831853 * (t - .87));
+    float two = lerp(.01, .028, g.x) * cos(12.566371 * (t - .46)), one = .06 * cos(6.2831853 * (t - .87));
     return (lerp(two, one, g.y) - lerp(lerp(.02, .03, g.x), .025, g.y)) * min(1, mv / .06);
 }
 
@@ -247,9 +259,9 @@ float3 ZgHorse(float3 p, float4 joint, bool shin, bool pair, float t, float mv, 
     float2 g = ZgPace(mv);
     float on = min(1, mv / .06), duty = lerp(lerp(.62, .42, g.x), .23, g.y), half_ = lerp(.33 * (.45 + .55 * min(1, mv / .35)) + .05 * g.x, .4, g.y);
     float late = fore ? (pair ? lerp(lerp(.25, .5, g.x), .36, g.y) : lerp(lerp(.75, 1, g.x), .5, g.y)) : (pair ? lerp(.5, .12, g.y) : 0);      // pair：左前右後
-    float u = frac(t - late), s = saturate((u - duty) / (1 - duty)), q = fore ? s * (1.35 - .35 * s) : s * (.7 + .3 * s);
-    float x = on * half_ * (u < duty ? 1 - 2 * u / duty : (s * s * (6 - 4 * s) - 1) - (fore ? 1.2 : .7) * s * (1 - s) * (1 - 2 * s));
-    float y = on * lerp(lerp(.11, .17, g.x), .25, g.y) * (fore ? 1 : .6) * max(0, sin(3.14159265 * q));
+    float u = frac(t - late), s = saturate((u - duty) / (1 - duty)), q = fore ? s * (1.35 - .35 * s) : s * (.35 + .65 * s);
+    float x = on * half_ * (u < duty ? 1 - 2 * u / duty : (s * s * (6 - 4 * s) - 1) - (fore ? 1.2 : 1.7) * (1 - duty) / duty * s * (1 - s) * (1 - 2 * s));
+    float y = on * lerp(lerp(.11, .17, g.x) * (fore ? 1 : .6), fore ? .42 : .26, g.y) * max(0, sin(3.14159265 * q));
     float at = fore ? .47 : -.57, w = fore ? .41 : .34, toe = fore ? .07 : -.04, side = fore ? 1 : -1, low = .84 - w, l2 = sqrt(low * low + toe * toe);
     float sa = sin(pitch), ca = cos(pitch);
     float2 hip = float2(.3 * x + (ca - 1) * at + sa * .26, 1.1 + sa * at - ca * .26 + bob), d = float2(x - hip.x, hip.y - y);
@@ -273,7 +285,7 @@ float3 ZgAnimate(float3 p, float4 joint, float part, float4 anim, float4 lie)
     float seed = anim.z, way = lie.x;
     if (lie.w != 0) { anim.z = 0; way = 0; }
     p.z = -p.z;      // Unity 的 z 和模型相反，算完再轉回去
-    float ph = anim.x, car = step(anim.y, -1.5), mv = abs(anim.y) - 2 * car, rider = step(anim.y, -.0001), gd = saturate(anim.w), gu = saturate(anim.w - 1), aim = saturate(-anim.w), t = 1 - anim.z, hit = step(.001, anim.z);
+    float ph = anim.x, car = step(anim.y, -1.5), mv = abs(anim.y) - 2 * car, rider = step(anim.y, -.0001), gd = saturate(anim.w), gu = saturate(anim.w - 1), aim = saturate(-anim.w), rise = saturate(-anim.w - 1) * .42, t = 1 - anim.z, hit = step(.001, anim.z);
     float wind = hit * ZgBump(0, .2, .26, .46, t), strike = hit * ZgBump(.26, .46, .62, 1, t);      // 蓄力，然後出手
     float sw = sin(ph) * mv * .75, kn = cos(ph) * mv * 1.5, br = sin(_ZgTime * 1.7 + ph * 2.3) * (1 - min(1, mv * 4));
     float2 J = joint.xy, K = joint.xy - float2(0, joint.w);
@@ -284,7 +296,7 @@ float3 ZgAnimate(float3 p, float4 joint, float part, float4 anim, float4 lie)
     float2 g = ZgPace(mv);
     float mate = joint.z;
     if (hoof) mate += (pair ? 1 : -1) * (joint.x > (joint.x > 1.2 ? 2.2 : 0) ? .15 : -.17);
-    float t0 = ph / 6.2831853, step_ = t0 + car * mate * .19, bob = ZgBob(step_, mv, g), tip = .07 * g.y * cos(6.2831853 * (step_ - .1)) * (1 - car);
+    float t0 = ph / 6.2831853, step_ = t0 + car * mate * .19, bob = ZgBob(step_, mv, g), tip = .115 * g.y * cos(6.2831853 * (step_ - .1)) * (1 - car);
     if (leg) { p = ZgYaw(p, float2(J.x, joint.z), way); kn *= max(.35, cos(way)); }      // 橫著踏步：先轉到移動的方向再擺腿
     float run = saturate((mv - .6) / .3);      // 跑步：身體前傾、騰空、手臂擺得大
     if (P == 1) p = ZgPitch(p, J, sw);                                      // 大腿
@@ -296,21 +308,33 @@ float3 ZgAnimate(float3 p, float4 joint, float part, float4 anim, float4 lie)
     else if (P == 3) { p = ZgPitch(p, J, -gd * 1.15 + gu * .5 - strike * .22 - sw * .12 * (1 - gd)); p.x += strike * .7 - wind * .22; }      // 長兵：放平、前刺
     else if (P == 7) { p = ZgPitch(p, J, gd * .45 + gu * .6 + wind * 1.2 - strike - sw * .5 * (1 - gd)); p.x += strike * .22; }      // 劍：舉起、劈下
     else if (P == 8) { p = ZgPitch(p, J, lerp(.45, -.15, gd) + gu * .7 + wind * .45 - strike * .85); p = ZgYaw(p, float2(J.x, joint.z), strike * 1.25 - wind); }      // 雙手長劍：橫掃
-    else if (P == 9) { float k = hit * ZgBump(0, .08, .15, .6, t); p = ZgPitch(p, J, -.55 * (1 - gd) + k * .16); p.x -= k * .1; p.y += gd * .06; }      // 弩、弓：平端、後座
+    else if (P == 9)                                                         // 弩、弓：平端放箭、後座，後排抬高；步兵被近身時斜舉在胸前，用弩身砸下去
+    {
+        float club = gd * (1 - rider), hold = max(aim, gd * rider), k = hit * (1 - club) * ZgBump(0, .08, .15, .6, t);
+        p = ZgPitch(p, J, -.55 * (1 - hold) * (1 - club) + rise + k * .16 + club * (.6 + gu * .4 + wind * .5 - strike * 1.15));
+        p.x += strike * club * .08 - k * .1; p.y += hold * .06;
+    }
     else if (P == 19)                                                        // 武卒的弩：提在手上、端平放箭、近戰時揹在背後
     {
         float3 q = p - float3(.2, .7, .41);
         float kick = hit * aim * ZgBump(0, .08, .15, .6, t);
-        float3 hand = p, back = float3(-.34 - q.y, 1.16 + q.x, q.z), up = ZgPitch(p, float2(.02, .76), .3) + float3(.42 - kick * .1, .6 + kick * .04, -.16);
+        float3 hand = p, back = float3(-.34 - q.y, 1.16 + q.x, q.z), up = ZgPitch(ZgPitch(p, float2(.02, .76), .3) + float3(.42 - kick * .1, .6 + kick * .04, -.16), J, rise);
         hand = ZgPitch(hand, J, -sw * 1.1 * (1 - gd));
         p = lerp(lerp(hand, up, aim), back, smoothstep(.2, .9, gd));
     }
-    else if (P == 10) p = ZgPitch(p, J, lerp(-sw * 1.1 + gd * .85, 1.35, aim));               // 空著的手：反向擺，戒備時前伸
+    else if (P == 10) p = ZgPitch(p, J, lerp(-sw * 1.1 + gd * .85, 1.35 + rise, aim));               // 空著的手：反向擺，戒備時前伸
     else if (P == 14) { p.y += gd * .13 + gu * .2 + abs(sw) * .04; p.x += gd * .07 + gu * .12; p.z += gd * .1; }      // 盾：戒備時舉高護身，擋下一擊時再往上頂
-    else if (P == 13) p = ZgPitch(p, J, lerp(lerp(.05, .012, g.x) * sin(12.566371 * step_), -.09 * cos(6.2831853 * (step_ - .5)), g.y) * min(1, mv / .06));      // 馬頸：走步一步點兩次頭，奔跑時前腳落地就低頭
+    else if (P == 13 && joint.x < (joint.x > 1.2 ? 2.2 : 0))                 // 馬尾：跑起來往後飄，一步起伏一次，越到尾端晚得越多
+    {
+        float down = distance(p.xy, J), ends = smoothstep(0, .9, down);
+        p = ZgPitch(p, J, -(g.x * .35 + g.y * .85) * (1 - .4 * ends) + ends * ((.05 + .2 * g.y) * sin(6.2831853 * step_ - down * 2.6) * min(1, mv / .06) + br * .05));
+    }
+    else if (P == 13) p = ZgPitch(p, J, lerp(lerp(.05, .012, g.x) * sin(12.566371 * step_), -.13 * cos(6.2831853 * (step_ - .5)) - .2 * (1 - car), g.y) * min(1, mv / .06));      // 馬頸：走步一步點兩次頭，奔跑時脖子前伸，前腳落地就低頭
     else if (hoof) p = ZgHorse(p, joint, P > 5, pair, step_, mv, tip, bob * (car > .5 ? .35 : 1));
     else if (P == 6) p = ZgPitch(p, J, -way);                               // 車輪
     if (leg) p = ZgYaw(p, float2(J.x, joint.z), -way);
+    if (rider > .5 && car < .5 && (P == 3 || P == 7 || P == 9 || P == 10 || P == 20))      // 騎手：奔馳時上身前傾，馬前後搖，人用腰吸收掉大半
+        p = ZgPitch(p, float2(.032, 1.5), -(.2 * g.y + tip * .7) * (P == 20 ? smoothstep(1.45, 1.68, p.y) : 1));
     if (rider > .5) { if (!hoof && P != 6) { p = ZgPitch(p, float2(0, 1.1), tip); p.y += car > .5 ? ZgBob(t0, mv, g) * .35 : bob; } }      // 奔馳時前後起伏
     else
     {
