@@ -131,6 +131,24 @@ namespace Zhanguo.Tests
             Assert.That(Tangled(us), Is.LessThan(.05));
         }
 
+        /// <summary>隨機挑地點一隊一隊派過去，一半貼著邊或角：落點都不疊、不出界。只測固定幾個地點，看不出會不會疊。</summary>
+        [Test]
+        public void Units_sent_one_by_one_anywhere_never_share_a_spot([Values("plain", "pass", "river")] string ground)
+        {
+            for (int i = 0; i < 40; i++)
+            {
+                var r = new Random(9000 + i);
+                Battle w = Quiet(i + 1, null, null, "wei", "qin", $"{ground}:{100 + i}");
+                Bounds2 b = w.Sc.Bounds;
+                double x = b.X0 + (b.X1 - b.X0) * r.NextDouble(), z = b.Z0 + (b.Z1 - b.Z0) * r.NextDouble();
+                if (i % 2 == 1) { x = r.Next(2) == 0 ? b.X0 + 3 : b.X1 - 3; if (i % 4 == 1) z = r.Next(2) == 0 ? b.Z0 + 3 : b.Z1 - 3; }
+                List<Unit> us = w.Units.Where(u => u.Side == 0).OrderBy(_ => r.Next()).Take(4 + r.Next(5)).ToList();
+                Clear(w, us.ToArray());
+                foreach (Unit u in us) Orders.Move(w, new List<Unit> { u }, x, z, false);
+                AssertApart(w, us, $"{ground}:{100 + i} 點 ({x:0},{z:0})");
+            }
+        }
+
         /// <summary>前面幾隊把位置排滿，後來的不能在兩隊之間推來推去，最後落在別人身上。</summary>
         [Test]
         public void A_fifth_unit_finds_a_free_spot_instead_of_bouncing([Values("pass:2", "pass:7", "plain")] string map)
