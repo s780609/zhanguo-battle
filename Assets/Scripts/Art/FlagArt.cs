@@ -167,8 +167,8 @@ namespace Zhanguo.Art
 
             // 杆頂
             Collar(new Rgb(OldBronze), top - .05, .040, top + .03, .050);
-            Tassel(new V3(0, top - .02, 0), .44 * big, .115 * big, trim, 48, .18);
-            Tassel(new V3(0, top + .03, 0), .22 * big, .085 * big, dark, 28, .18);
+            Tassel(new V3(0, top - .02, 0), .44 * big, .115 * big, trim, 48, .16);
+            Tassel(new V3(0, top + .03, 0), .22 * big, .085 * big, dark, 28, .16);
             Collar(bronze, top + .03, .052, top + .09, .034);
             Collar(bronze, top + .09, .030, top + .13, .044);
             if (plumes == 0) Tube(new Rgb(Gold), 4, (new V3(0, top + .13, 0), .012 * thick, .012 * thick, 0), (new V3(0, top + .22, 0), .055 * thick, .016 * thick, 0), (new V3(0, top + .46, 0), 0, 0, 0));
