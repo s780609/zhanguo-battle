@@ -48,7 +48,7 @@ namespace Zhanguo.Game
         {
             broken = false;
             StopAllCoroutines();
-            File.WriteAllText(Path.Combine(folder, "result.txt"), problem ?? $"ok，{SystemInfo.graphicsDeviceName}，{SystemInfo.graphicsDeviceType}{note}");
+            File.WriteAllText(Path.Combine(folder, "result.txt"), (problem ?? "ok") + $"，{SystemInfo.graphicsDeviceName}，{SystemInfo.graphicsDeviceType}{note}");
             Application.Quit(problem == null ? 0 : 1);
         }
 
@@ -181,9 +181,11 @@ namespace Zhanguo.Game
             game.FightClash();
             while (game.Phase != Phase.Play || game.Veil.Busy) yield return null;
             Orders.AllOut(game.W);
-            for (int i = 0; i < 30 * 40 && game.W.Won == null; i++) game.W.Step();
+            for (int i = 0; i < 30 * 200 && game.W.Won == null; i++) game.W.Step();
             if (game.W.Won == null) game.RetreatClash();
-            for (float t = 0; t < 10 && game.Phase != Phase.End; t += Time.unscaledDeltaTime) yield return null;
+            // 檢查機沒有顯示卡，一秒只有幾格，要多等一下
+            for (float t = 0; t < 90 && game.Phase != Phase.End; t += Time.unscaledDeltaTime) yield return null;
+            if (game.Phase != Phase.End) { Fail("打完了卻沒有出現戰果"); yield break; }
             yield return new WaitForSecondsRealtime(1);
             yield return Shot("15-result");
             if (w.Find(mine.Id) is Core.Campaign.Host back && back.Troops.Sum(t => t.N) >= men) Fail("打完一場，人數沒有變少");

@@ -111,11 +111,11 @@ jobs:
         run: |
           $p = Start-Process game/ZhanguoBattle/ZhanguoBattle.exe -PassThru -ArgumentList '-screen-fullscreen','0','-screen-width','1600','-screen-height','900','-logFile',"$pwd\player.log",'-check',"$pwd\shots"
           $null = $p.Handle      # 先取一次，之後才讀得到 ExitCode
-          $done = $p.WaitForExit(300000)
+          $done = $p.WaitForExit(540000)
           if (-not $done) { $p.Kill() }
           Get-Content player.log -Tail 60
           if (Test-Path shots/result.txt) { Get-Content shots/result.txt }
-          if (-not $done) { throw '五分鐘內沒有跑完' }
+          if (-not $done) { throw '九分鐘內沒有跑完' }
           if ($p.ExitCode -ne 0) { throw "遊戲檢查沒過，結束代碼 $($p.ExitCode)" }
           if ((Get-ChildItem shots/*.png).Count -ne 15) { throw '截圖不齊' }
       - uses: actions/upload-artifact@v7
