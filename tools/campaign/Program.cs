@@ -35,6 +35,7 @@ internal static class Program
         {
             Land l = t.Lands[c];
             int col = Ground[l];
+            if (t.Wood[c] && l != Land.Road && l != Land.Trail && l != Land.Ferry) col = Mix(col, 0x2f5a2c, .6);
             if (t.Region[c] >= 0 && l != Land.Road && l != Land.Trail && l != Land.Ferry) col = Mix(col, dye.TryGetValue(owner[t.Region[c]], out int d) ? d : 0x8a5f7a, .4);
             if (one.Contains(c)) col = Mix(col, 0xffffff, .62); else if (two.Contains(c)) col = Mix(col, 0xffffff, .3);
             svg.Append($"<rect x='{c % t.W * Px}' y='{c / t.W * Px}' width='{Px}' height='{Px}' fill='#{col:x6}'/>");

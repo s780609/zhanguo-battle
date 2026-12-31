@@ -58,5 +58,25 @@ namespace Zhanguo.Tests
         {
             foreach (Place p in Atlas.Places.Where(p => p.Town)) Assert.That(T.Region[T.At(p.X, p.Z)], Is.EqualTo(p.Id), p.Name);
         }
+
+        /// <summary>樹林比同樣的空地難走，但走得過去；路從林裡穿過時不受影響。</summary>
+        [Test]
+        public void Woods_slow_a_march_but_do_not_stop_it()
+        {
+            double Cost(Land l, bool wood) => T.Cost(Enumerable.Range(0, T.Lands.Length).First(c => T.Lands[c] == l && T.Wood[c] == wood));
+            Assert.That(Cost(Land.Plain, true), Is.EqualTo(2).Within(1e-9));
+            Assert.That(Cost(Land.Hill, true), Is.EqualTo(1 / .3).Within(1e-9));
+            Assert.That(Cost(Land.Plain, false), Is.EqualTo(1 / .7).Within(1e-9));
+            Assert.That(Cost(Land.Road, true), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void Woods_cover_a_fair_part_of_the_land_and_never_the_water_or_the_towns()
+        {
+            int[] land = Enumerable.Range(0, T.Lands.Length).Where(c => T.Lands[c] != Land.Sea && T.Lands[c] != Land.River).ToArray();
+            Assert.That(land.Count(c => T.Wood[c]) / (double)land.Length, Is.InRange(.12, .35));
+            Assert.That(Enumerable.Range(0, T.Lands.Length).All(c => !T.Wood[c] || T.Lands[c] != Land.Sea && T.Lands[c] != Land.River));
+            foreach (Place p in Atlas.Places) Assert.That(T.Wood[T.At(p.X, p.Z)], Is.False, p.Name);
+        }
     }
 }

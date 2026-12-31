@@ -91,6 +91,12 @@ public static class Marching {
 - [x] 確認失敗 → 實作（Dijkstra 加二元堆積；斜走要至少一側走得過）→ 通過。
 - [x] `tools/campaign -- map 輸出.html` 畫出網格、領土和指定城出發的移動範圍，截圖給使用者看遠近合不合適。提交。
 
+### Task 2b: 樹林
+
+使用者要求地圖有樹林。`Terrain.Wood` 標出有樹林的格子（`Atlas.Woods`，位置是示意）：平地 1/0.5、丘陵 1/0.3，路不受影響。林中開戰的戰場挑樹多的平原圖。
+
+- [x] 測試 → 失敗 → 實作 → 通過 → 提交。
+
 ### Task 3: 狀態與一季的收支
 
 **Files:** Create `Dice.cs`、`World.cs`、`World.Season.cs`；Test `WorldTests.cs`
@@ -190,12 +196,19 @@ public Clash Attack(int host, int target); public Clash Storm(int host); public 
 
 ### Task 11: 大地圖的樣子
 
-**Files:** Create `Art/RealmArt.cs`；Test `RealmArtTests.cs`
+使用者的要求：地圖要看得出山脈、樹林、隘口等地形；以《Total War：三國》的戰略大地圖為參考，**做到它那種寫實程度**，不照戰場的低多邊形做。
 
-**Interfaces — Produces:** `static MeshData RealmArt.Ground(Terrain t)`、`Height(double x, double z)`、`Water(Terrain t)`、`Town(PlaceKind kind, int wall)`、`Color32`-free 的 `Rgb[] Tint(World w)`（每格一色）。
+**Files:** Create `Art/RealmArt.cs`（幾何體與地表資料，不碰 Unity）、`Resources/Realm*.shader`（地表、水、樹）；Test `RealmArtTests.cs`
 
-- [ ] 測試：城和路的高度低於旁邊的山；頂點沒有 NaN；整張地面少於 30 萬個三角形。
-- [ ] 實作。地面用細網格加低多邊形起伏；城用 `Landmarks` 的夯土牆與門樓縮成地圖比例 → 提交。
+**Interfaces — Produces:** `static float[] RealmArt.Heights(Terrain t, int w, int h)`（高度圖）、`Splat(Terrain t, …)`（每點的草、林地、岩、土、沙、雪、田、路的比例）、`Trees(Terrain t)`（每棵樹的位置與大小）、`Water(Terrain t)`、`Rgb[] Tint(World w)`（領土染色）。
+
+- [ ] 測試：城和路的高度低於旁邊的山；隘口是兩山之間的低口；河往下游不會往高處流；沒有 NaN；樹只長在 `Wood` 的格子，不壓到城和路。
+- [ ] 地形：高度圖由山脊線加侵蝕後的細紋產生，山有稜線與沖溝，不是一格一格的方塊。
+- [ ] 地表：多層材質依坡度、高度、樹林、田地混合，近看有細節法線，遠看不重複；高山有雪。
+- [ ] 水：河和海有流動的法線、深淺與岸邊淺灘。樹林成片，用大量重複繪製，遠處換成簡化的樹。
+- [ ] 光影：太陽影子、環境遮蔽、遠處霧氣；拉遠時漸漸換成領土染色。
+- [ ] 城、關城、樹的寫實模型與貼圖列成清單交給做模型的 session；沒到之前用現有的代替。
+- [ ] 提交，並把截圖給使用者看過再往下做。
 
 ### Task 12: 畫面與操作
 

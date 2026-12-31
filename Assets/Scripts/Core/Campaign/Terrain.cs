@@ -15,6 +15,8 @@ namespace Zhanguo.Core.Campaign
 
         public readonly int W, H;
         public readonly Land[] Lands;
+        /// <summary>這一格有沒有樹林。林裡的路照走，其他地方更難走。</summary>
+        public readonly bool[] Wood;
         /// <summary>這一格歸哪座城管（Place.Id），荒野是 -1。</summary>
         public readonly int[] Region;
 
@@ -50,6 +52,16 @@ namespace Zhanguo.Core.Campaign
                 Lands[c] = Land.Road;
                 if (p.Town) foreach (int n in Around(c)) if (Lands[n] == Land.Peak) Lands[n] = Land.Hill;      // 城外要有地方可以圍
             }
+            Wood = new bool[W * H];
+            var woods = Atlas.Woods.Select(h => (At: Atlas.Km(h.Lon, h.Lat), h.R)).ToArray();
+            for (int c = 0; c < Lands.Length; c++)
+            {
+                if (Lands[c] == Land.Sea || Lands[c] == Land.River) continue;
+                (double x, double z) = Center(c);
+                double ragged = 1 + .16 * M.Sin(x * .071 + z * .043) + .12 * M.Sin(x * .031 - z * .087);      // 林邊不是正圓
+                Wood[c] = woods.Any(h => M.Hyp(x - h.At.X, z - h.At.Z) <= h.R * ragged);
+            }
+            foreach (Place p in Atlas.Places) Wood[At(p.X, p.Z)] = false;
             Region = Regions();
         }
 
@@ -64,8 +76,8 @@ namespace Zhanguo.Core.Campaign
                 case Land.Road: return 1;
                 case Land.Trail: return 1.8;
                 case Land.Ferry: return 1.5;
-                case Land.Plain: return 1 / .7;
-                case Land.Hill: return 1 / .4;
+                case Land.Plain: return Wood[cell] ? 1 / .5 : 1 / .7;
+                case Land.Hill: return Wood[cell] ? 1 / .3 : 1 / .4;
                 default: return double.PositiveInfinity;
             }
         }
