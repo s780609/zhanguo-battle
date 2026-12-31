@@ -20,7 +20,7 @@ namespace Zhanguo.Core.Campaign
     /// 一場待打的仗。Sides[0] 是動手的一方。
     /// 野戰：Host 打 Foe。強攻：Host 打 Town。出城與決戰：Town 打 Host。
     /// </summary>
-    public sealed class Clash
+    public sealed partial class Clash
     {
         public ClashKind Kind;
         public int Host = -1, Foe = -1, Town = -1;
@@ -42,7 +42,8 @@ namespace Zhanguo.Core.Campaign
             int seed = cell * 7919 % 99991 + 1;
             int[] near = t.Around(cell).ToArray();
             bool Hills(int c) => t.Around(c).SelectMany(t.Around).Any(n => t.Lands[n] == Land.Peak);
-            if (Atlas.Places.Any(p => p.Kind == PlaceKind.Pass && World.Apart(t.At(p.X, p.Z), cell) < 15 && Hills(t.At(p.X, p.Z)))) return "pass:" + seed;
+            Place gate = Array.Find(Atlas.Places, p => p.Kind == PlaceKind.Pass && World.Apart(t.At(p.X, p.Z), cell) < 15);
+            if (gate != null) return (Hills(t.At(gate.X, gate.Z)) ? "pass:" : "river:") + seed;      // 旁邊沒有山的關津就是渡口
             if (t.Lands[cell] == Land.Ferry || near.Any(n => t.Lands[n] == Land.River)) return "river:" + seed;
             if (near.Count(n => t.Lands[n] == Land.Peak) >= 2) return "pass:" + seed;
             if (!t.Wood[cell]) return "plain:" + seed;

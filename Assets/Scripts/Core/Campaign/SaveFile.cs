@@ -1,0 +1,117 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text;
+
+namespace Zhanguo.Core.Campaign
+{
+    /// <summary>
+    /// 存檔：純文字，一行一筆，最後一行是 END，少了就知道檔案不完整。
+    /// 只管轉成文字和讀回來，放哪個檔案由畫面那邊決定。
+    /// </summary>
+    public static class SaveFile
+    {
+        private const string Head = "ZHANGUO ";
+        private const int Version = 1;
+
+        private static string N(double v) => v.ToString("R", CultureInfo.InvariantCulture);
+        private static string S(string s) => string.IsNullOrEmpty(s) ? "-" : s;
+        private static int B(bool b) => b ? 1 : 0;
+
+        public static string Write(World w)
+        {
+            var s = new StringBuilder();
+            void Line(params object[] a) => s.Append(string.Join(" ", a)).Append('\n');
+            void Troops(string kind, List<Troop> list) { foreach (Troop t in list) Line(kind, t.Id, t.Type, t.N); }
+            Line(Head + Version);
+            Line("game", w.Season, w.NextId, w.Turn, w.Streak, S(w.Player), B(w.Onward), (int)w.Skill);
+            Line("luck", w.Luck.State);
+            foreach (Realm r in w.Realms) Line("realm", r.Id, r.Gold, B(r.Minor), B(r.Dead), B(r.Broke));
+            foreach (Town t in w.Towns)
+            {
+                Line("town", t.Place, t.Realm, t.Farm, t.Camp, t.Wall, t.Building, t.Due, t.Stores, t.Taken, t.Hired);
+                Troops("watch", t.Watch); Troops("coming", t.Coming);
+            }
+            foreach (Host h in w.Hosts)
+            {
+                Line("host", h.Id, h.Realm, S(h.General), h.Cell, h.Guard, h.Siege, h.Leave, N(h.Points), B(h.Withdrew));
+                if (h.Route.Count > 0) Line("route", string.Join(" ", h.Route));
+                Troops("troop", h.Troops);
+            }
+            foreach (Pact p in w.Pacts) Line("pact", p.A, p.B, p.War, p.TruceUntil);
+            foreach (Clash c in w.Pending) Line("clash", (int)c.Kind, c.Host, c.Foe, c.Town, c.Cell);
+            foreach ((int season, string text) in w.News) Line("news", season, text);
+            Line("END");
+            return s.ToString();
+        }
+
+        /// <summary>讀不了就回傳 null，why 是給玩家看的原因；讀得了 why 是 null。</summary>
+        public static World Read(string text, out string why)
+        {
+            why = null;
+            if (string.IsNullOrEmpty(text) || !text.StartsWith(Head, StringComparison.Ordinal)) { why = "這不是戰國爭雄的存檔"; return null; }
+            string[] lines = text.Split('\n');
+            if (!int.TryParse(lines[0].Substring(Head.Length), out int version) || version != Version) { why = "這是別的版本的存檔，這一版讀不了"; return null; }
+            if (lines.Length < 2 || lines[lines.Length - 1] != "" || lines[lines.Length - 2] != "END") { why = "存檔不完整"; return null; }
+            try { return Parse(lines); }
+            catch (Exception e) when (e is FormatException || e is IndexOutOfRangeException || e is OverflowException || e is ArgumentException || e is NullReferenceException || e is KeyNotFoundException) { why = "存檔壞了，讀不了"; return null; }
+        }
+
+        private static World Parse(string[] lines)
+        {
+            var w = new World();
+            Terrain map = Terrain.Shared;
+            Town town = null; Host host = null;
+            foreach (string line in lines.Skip(1).Take(lines.Length - 3))
+            {
+                string[] f = line.Split(' ');
+                int I(int i, int low = int.MinValue, int high = int.MaxValue) { int v = int.Parse(f[i], CultureInfo.InvariantCulture); Must(v >= low && v <= high); return v; }
+                bool Yes(int i) => I(i, 0, 1) == 1;
+                int Ground(int i) { int c = I(i, 0, map.Lands.Length - 1); Must(!double.IsInfinity(map.Cost(c))); return c; }
+                string Lord(int i) { Must(Atlas.Start350.ContainsKey(f[i])); return f[i]; }
+                Troop Soldiers() { Must(Units.Cost.ContainsKey(f[2])); return new Troop { Id = I(1, 0), Type = f[2], N = I(3, 0, Army.UnitSize(f[2])) }; }
+                switch (f[0])
+                {
+                    case "game":
+                        w.Season = I(1, 0, 100000); w.NextId = I(2, 1); w.Turn = I(3, 0, 16); w.Streak = I(4, 0); w.Player = f[5] == "-" ? "" : Lord(5); w.Onward = Yes(6); w.Skill = (Skill)I(7, 0, 2);
+                        break;
+                    case "luck": w.Luck = new Dice(ulong.Parse(f[1], CultureInfo.InvariantCulture)); break;
+                    case "realm": w.Realms.Add(new Realm { Id = Lord(1), Gold = I(2, 0, 100000000), Minor = Yes(3), Dead = Yes(4), Broke = Yes(5) }); break;
+                    case "town":
+                        w.Towns.Add(town = new Town { Place = I(1, w.Towns.Count, w.Towns.Count), Realm = Lord(2), Farm = I(3, 0, 3), Camp = I(4, 0, 3), Wall = I(5, 0, 3), Building = I(6, 0, 3), Due = I(7, 0, 200000), Stores = I(8, 0, 6), Taken = I(9, -99, 200000), Hired = I(10, 0, 4) });
+                        Must(town.Building == 0 || World.LevelOf(town, town.Building) < 3);
+                        break;
+                    case "watch": town.Watch.Add(Soldiers()); break;
+                    case "coming": town.Coming.Add(Soldiers()); break;
+                    case "host":
+                        w.Hosts.Add(host = new Host { Id = I(1, 0), Realm = Lord(2), General = f[3] == "-" ? null : f[3], Cell = Ground(4), Guard = I(5, 0, World.GuardFull), Siege = I(6, -1, 39), Leave = I(7, -1, 200000), Points = double.Parse(f[8], NumberStyles.Float, CultureInfo.InvariantCulture), Withdrew = Yes(9) });
+                        Must(host.Points >= 0 && host.Points <= 200);
+                        break;
+                    case "route":
+                        for (int i = 1; i < f.Length; i++)
+                        {
+                            int c = Ground(i), last = i == 1 ? host.Cell : host.Route[i - 2];
+                            Must(Math.Abs(c % map.W - last % map.W) <= 1 && Math.Abs(c / map.W - last / map.W) <= 1);
+                            host.Route.Add(c);
+                        }
+                        break;
+                    case "troop": host.Troops.Add(Soldiers()); break;
+                    case "pact": w.Pacts.Add(new Pact { A = Lord(1), B = Lord(2), War = I(3, -1, 200000), TruceUntil = I(4, 0, 200000) }); break;
+                    case "clash": w.Pending.Add(new Clash { Kind = (ClashKind)I(1, 0, 3), Host = I(2), Foe = I(3), Town = I(4, -1, 39), Cell = Ground(5) }); break;
+                    case "news": w.News.Add((I(1, 0), line.Substring(6 + f[1].Length))); break;
+                    default: throw new FormatException();
+                }
+            }
+            // 每一塊都要在，而且互相對得起來
+            Must(w.Luck != null && w.Realms.Count == Atlas.Start350.Count && w.Realms.Select(r => r.Id).Distinct().Count() == w.Realms.Count && w.Towns.Count == Atlas.Places.Count(p => p.Town));
+            foreach (Realm r in w.Realms) Must(r.Dead != w.Towns.Any(t => t.Realm == r.Id) && r.Minor == Lords.IsMinor(r.Id));
+            Must(w.Hosts.Select(h => h.Id).Distinct().Count() == w.Hosts.Count && w.Hosts.All(h => h.Troops.Count <= Army.MaxUnits && !w.Of(h.Realm).Dead && (h.Siege < 0 || w.Towns[h.Siege].Realm != h.Realm)));
+            List<int> ids = w.Hosts.SelectMany(h => h.Troops).Concat(w.Towns.SelectMany(t => t.Watch.Concat(t.Coming))).Select(t => t.Id).Concat(w.Hosts.Select(h => h.Id)).ToList();
+            Must(ids.Distinct().Count() == ids.Count && ids.All(i => i < w.NextId));
+            return w;
+        }
+
+        private static void Must(bool ok) { if (!ok) throw new FormatException(); }
+    }
+}

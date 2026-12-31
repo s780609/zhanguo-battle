@@ -8,6 +8,8 @@ namespace Zhanguo.Core
     public sealed class Squad
     {
         public string Type, Name, General, State;
+        /// <summary>大地圖上的隊伍編號，打完靠它認回來；其他仗都是 0。</summary>
+        public int Id;
         public int N, Files;
         /// <summary>自由會戰是絕對座標；馬陵是離山道中線的距離。</summary>
         public double Dx, Z, Face;
@@ -165,22 +167,30 @@ namespace Zhanguo.Core
         public static ArmyPlan Deploy(string id, int side, Dictionary<string, int> picks)
         {
             State s = States.All[id];
-            double f = side == 1 ? -1 : 1, face = side == 1 ? Math.PI / 2 : -Math.PI / 2;
             var list = new List<Squad>();
             foreach (string t in Roster(id))
-                for (int i = 0; i < Count(picks, t) && list.Count < MaxUnits; i++) list.Add(new Squad { Type = t });
+                for (int i = 0; i < Count(picks, t) && list.Count < MaxUnits; i++) list.Add(new Squad { Type = t, N = UnitSize(t) });
+            return Arrange(id, side, list, s.Extra, s.General, 32);
+        }
+
+        /// <summary>大地圖的軍隊：每隊有自己的編號和人數，主將由呼叫的人給，沒有免費的隊伍。</summary>
+        public static ArmyPlan Deploy(string id, int side, IList<(int Id, string Type, int N)> troops, string general, int guard) =>
+            Arrange(id, side, troops.Select(t => new Squad { Id = t.Id, Type = t.Type, N = t.N }).ToList(), false, general, Math.Max(2, guard));      // 主將站在第二個，至少要兩騎
+
+        private static ArmyPlan Arrange(string id, int side, List<Squad> list, bool extra, string general, int guard)
+        {
+            double f = side == 1 ? -1 : 1, face = side == 1 ? Math.PI / 2 : -Math.PI / 2;
             var seen = new Dictionary<string, int>();
             foreach (Squad u in list)
             {
                 seen[u.Type] = Count(seen, u.Type) + 1;
                 u.Name = Units.Types[u.Type].Name + (list.Count(v => v.Type == u.Type) > 1 ? Num[seen[u.Type] - 1].ToString() : "");
             }
-            if (s.Extra) list.Add(new Squad { Type = "ji", Name = "後戟" });
+            if (extra) list.Add(new Squad { Type = "ji", Name = "後戟", N = UnitSize("ji") });
             foreach (Squad u in list)
             {
                 UnitType t = Units.Types[u.Type];
-                u.N = UnitSize(u.Type);
-                u.Files = t.Big ? 3 : t.Cav ? 7 : t.Arm == Arm.Bow ? 20 : 11;
+                u.Files = Math.Min(u.N, t.Big ? 3 : t.Cav ? 7 : t.Arm == Arm.Bow ? 20 : 11);
                 Measure(u, t);
             }
             var melee = new Queue<Squad>(list.Where(u => !Units.Types[u.Type].Cav && Units.Types[u.Type].Arm != Arm.Bow));
@@ -205,7 +215,7 @@ namespace Zhanguo.Core
             Lines(melee, any ? 4 : 5);
             Lines(shots, any ? 2 : 3);
             Lines(cav, 4);
-            var g = new Squad { Type = "qi", Name = s.General, General = s.General, N = 32, Files = 11 };
+            var g = new Squad { Type = "qi", Name = general, General = general, N = guard, Files = Math.Min(guard, 11) };
             Measure(g, Units.Types["qi"]);
             rows.Add(new List<Squad> { g });
 

@@ -162,8 +162,8 @@ public Clash Attack(int host, int target); public Clash Storm(int host); public 
 
 **Interfaces — Produces:** `Squad.Id`、`Unit.Id`、`UnitResult.Id`、`UnitResult.Pinned`（正被近身纏住的人數）；`Army.Deploy(string id, int side, IList<(int Id, string Type, int N)> troops, string general, int guard)`；`Battle.Retreat(int side)`；`Scenario Clash.Open()`、`Outcome Clash.Read(Battle w)`。
 
-- [ ] 測試：原本的 `Deploy` 輸出不變；40 人的戟兵上場就是 40 人；楚在大地圖沒有免費的後戟；結果用 `Id` 對得回原隊伍；`Retreat` 後那一方判負，沒被纏住的全數帶回、被纏住的帶回一半；勝方的歸隊比例照任務 6。
-- [ ] 失敗 → 實作 → 全部測試通過（包含舊的）→ 提交。
+- [x] 測試：原本的 `Deploy` 輸出不變；40 人的戟兵上場就是 40 人；楚在大地圖沒有免費的後戟；結果用 `Id` 對得回原隊伍；`Retreat` 後那一方判負，沒被纏住的全數帶回、被纏住的帶回一半；勝方的歸隊比例照任務 6。
+- [x] 失敗 → 實作 → 全部測試通過（包含舊的）→ 提交。
 
 ### Task 8: 自動結算
 
@@ -181,8 +181,8 @@ public Clash Attack(int host, int target); public Clash Storm(int host); public 
 
 **Interfaces — Produces:** `static string SaveFile.Write(World w)`；`static World SaveFile.Read(string text, out string why)`，讀不了回傳 null 和給玩家看的原因。第一行是 `ZHANGUO 1`。
 
-- [ ] 測試：玩 20 季的局面寫出再讀入，再寫出完全相同；讀回後繼續玩 10 季和沒存檔的結果相同；待打的仗也存得回來；空檔、截斷一半、版本 99、不存在的城或兵種都回傳 null 且 `why` 有字，不丟例外。
-- [ ] 失敗 → 實作 → 通過 → 提交。
+- [x] 測試：玩 20 季的局面寫出再讀入，再寫出完全相同；讀回後繼續玩 10 季和沒存檔的結果相同；待打的仗也存得回來；空檔、截斷一半、版本 99、不存在的城或兵種都回傳 null 且 `why` 有字，不丟例外。
+- [x] 失敗 → 實作 → 通過 → 提交。
 
 ### Task 10: 電腦國家與整局對打
 

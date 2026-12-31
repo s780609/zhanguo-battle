@@ -66,6 +66,13 @@ namespace Zhanguo.Core.Campaign
         public static bool Fictional(string general) => general == "燕固" || general == "趙澹";
         public static string Name(string id) => Minor.TryGetValue(id, out string n) ? n : States.All[id].Name;
         public static bool IsMinor(string id) => Minor.ContainsKey(id);
+        /// <summary>小國在戰場上借用哪一國的外觀。foe 是對手，不能和對手穿一樣。</summary>
+        public static string Look(string id, string foe)
+        {
+            if (!IsMinor(id)) return id;
+            string near = id == "yue" || id == "ba" ? "chu" : id == "zhongshan" || id == "yiqu" ? "zhao" : id == "shu" ? "qin" : id == "wey" ? "wei" : id == "zhou" ? "han" : "qi";
+            return near != foe ? near : foe == "han" ? "qi" : "han";
+        }
         public static string Elite(string id) => IsMinor(id) ? null : States.All[id].Elite;
     }
 

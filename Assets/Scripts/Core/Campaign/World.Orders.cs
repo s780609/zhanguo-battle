@@ -279,7 +279,7 @@ namespace Zhanguo.Core.Campaign
             Lift(h);
             h.Route.Clear(); h.Points = 0;
             List<int> path = Home(h);
-            if (path == null) { Hosts.Remove(h); Tell($"{Lords.Name(h.Realm)}的{h.General ?? "裨將"}沒有退路，全軍覆沒"); }
+            if (path == null) { Hosts.Remove(h); Tell($"{Lords.Name(h.Realm)}的{h.General ?? Clash.Nameless}沒有退路，全軍覆沒"); }
             else if (path.Count > 0) h.Cell = path[path.Count - 1];
         }
 
@@ -298,7 +298,7 @@ namespace Zhanguo.Core.Campaign
                     if (h.Id == side.Host)
                     {
                         h.Points = 0;
-                        if (o.LeadAlive[s]) h.Guard = Math.Max(1, o.Guard[s] + (int)Math.Floor((h.Guard - o.Guard[s]) * back + 1e-9));
+                        if (o.LeadAlive[s]) h.Guard = Math.Max(2, o.Guard[s] + (int)Math.Floor((h.Guard - o.Guard[s]) * back + 1e-9));
                         else { if (h.General != null) Tell($"{Lords.Name(h.Realm)}的主將{h.General}戰死"); h.General = null; h.Guard = GuardLeast; }
                     }
                     h.Troops.RemoveAll(t => t.N <= 0);

@@ -1,0 +1,73 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using Zhanguo.Core;
+using Zhanguo.Core.Campaign;
+using static Zhanguo.Tests.WorldTests;
+
+namespace Zhanguo.Tests
+{
+    public class SaveFileTests
+    {
+        /// <summary>玩過幾季、什麼都有一點的局面。</summary>
+        private static World Busy()
+        {
+            World w = Open(); Terrain t = Terrain.Shared;
+            w.Skill = Skill.Hard;
+            w.Hire(At(w, "咸陽").Place, "ruishi"); w.Hire(At(w, "雍").Place, "ji"); w.Build(At(w, "雍").Place, World.Farm); w.Build(At(w, "商").Place, World.Wall);
+            w.Declare("qin", "han"); w.Declare("wei", "wey"); w.EndSeason();
+            Host q = First(w, "qin"); q.Cell = t.Around(World.CellOf(Atlas.Of("宜陽").Id)).First(c => t.Lands[c] == Land.Trail);
+            w.Besiege(q.Id, Atlas.Of("宜陽").Id);
+            w.March(First(w, "wei").Id, World.CellOf(Atlas.Of("鄴").Id));
+            First(w, "chu").General = null;
+            w.Luck.Next();
+            Assert.That(w.Storm(q.Id), Is.Null);
+            return w;
+        }
+
+        [Test]
+        public void A_saved_game_reads_back_exactly()
+        {
+            World w = Busy();
+            string text = SaveFile.Write(w);
+            World r = SaveFile.Read(text, out string why);
+            Assert.That(why, Is.Null);
+            Assert.That(SaveFile.Write(r), Is.EqualTo(text));
+            Assert.That(text, Does.StartWith("ZHANGUO 1\n"));
+            Assert.That(r.Pending.Single().Kind, Is.EqualTo(ClashKind.Storm));
+            Assert.That(r.Next().Sides[1].Troops.Count, Is.EqualTo(2));
+            Assert.That(First(r, "chu").General, Is.Null); Assert.That(First(r, "wei").Route, Is.EqualTo(First(w, "wei").Route)); Assert.That(r.Skill, Is.EqualTo(Skill.Hard));
+        }
+
+        [Test]
+        public void A_loaded_game_goes_on_the_same_way()
+        {
+            World a = Busy(); a.Pending.Clear();
+            World b = SaveFile.Read(SaveFile.Write(a), out _);
+            for (int i = 0; i < 10; i++) { a.EndSeason(); b.EndSeason(); a.Continue("wei"); b.Continue("wei"); }
+            Assert.That(SaveFile.Write(b), Is.EqualTo(SaveFile.Write(a)));
+        }
+
+        [Test]
+        public void Broken_files_are_refused_with_a_reason()
+        {
+            string good = SaveFile.Write(Busy());
+            var bad = new List<string> { null, "", "隨便寫的東西", good.Replace("ZHANGUO 1", "ZHANGUO 99"), good.Replace(" ji ", " xx "), good.Replace("realm qin", "realm qqq"), good.Replace("\nluck ", "\nluck x") };
+            for (int i = 1; i < 20; i++) bad.Add(good.Substring(0, good.Length * i / 20));
+            var r = new Random(4);
+            foreach (string text in bad)
+            {
+                World w = SaveFile.Read(text, out string why);
+                Assert.That(w, Is.Null, text?.Substring(0, Math.Min(40, text.Length)));
+                Assert.That(why, Is.Not.Empty);
+            }
+            for (int i = 0; i < 300; i++)      // 亂改一個字：讀得進來就要能玩，讀不進來就要有理由，都不能當掉
+            {
+                char[] c = good.ToCharArray(); c[r.Next(c.Length)] = "0123456789- x"[r.Next(13)];
+                World w = SaveFile.Read(new string(c), out string why);
+                if (w == null) Assert.That(why, Is.Not.Empty); else { w.Next(); w.Pending.Clear(); w.EndSeason(); }
+            }
+        }
+    }
+}

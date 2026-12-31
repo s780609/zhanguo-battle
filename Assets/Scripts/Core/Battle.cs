@@ -40,6 +40,8 @@ namespace Zhanguo.Core
     public sealed class Unit
     {
         public int Side, N0, Files, Busy, Ammo;
+        /// <summary>Id：大地圖上的隊伍編號。Saved：下令全軍撤退時帶得回來的人數，-1 是沒撤退。</summary>
+        public int Id, Saved = -1;
         public string Type, Name, State, General;
         public UnitType T;
         public double X, Z, A, Cx, Cz, Stress, Morale = 100, Wait, Slow = 1, Think, Low, RoutT, MarchZ;
@@ -102,7 +104,7 @@ namespace Zhanguo.Core
     public struct UnitResult
     {
         public string Type, Name, General;
-        public int Start, Left;
+        public int Id, Start, Left;
         public bool Routed, GeneralAlive;
     }
 
@@ -152,7 +154,7 @@ namespace Zhanguo.Core
                     else { z = s.Z; x = (sc.Field ? 0 : Map.Road(z)) + s.Dx; a = s.Face; }
                     var u = new Unit
                     {
-                        Side = army.Side, Type = s.Type, T = t, Name = s.Name, N0 = s.N, Files = s.Files, X = x, Z = z, A = a, Cx = x, Cz = z,
+                        Side = army.Side, Id = s.Id, Type = s.Type, T = t, Name = s.Name, N0 = s.N, Files = s.Files, X = x, Z = z, A = a, Cx = x, Cz = z,
                         State = s.State ?? sc.States[army.Side], Hidden = !sc.Field && army.Side == 0, March = army.Column, Fire = sc.Field || army.Side == 1,
                         Ai = !sc.Field && army.Side == 1, Cmd = sc.Field && army.Side == 1, Slow = s.State != null ? States.All[s.State].Slow : 1,
                         Ammo = t.Ammo * s.N, General = s.General, MarchZ = z,
@@ -481,12 +483,30 @@ namespace Zhanguo.Core
         }
 
         /// <summary>打完把倖存者交回去，給之後的大地圖用。</summary>
+        /// <summary>這一邊是下令撤退才輸的。</summary>
+        public bool Fled(int side) { foreach (Unit u in Units) if (u.Side == side && u.Saved >= 0) return true; return false; }
+
+        /// <summary>全軍撤退：立刻判負。沒被近身纏住的全數帶回，被纏住的帶回一半。當下就記住人數，收場那幾秒再打也不影響。</summary>
+        public void Retreat(int side)
+        {
+            if (Won != null) return;
+            foreach (Unit u in Units)
+            {
+                if (u.Side != side) continue;
+                int held = 0;
+                foreach (Man m in u.Men) if (m.Foe != null) held++;
+                u.Saved = u.Men.Count - (held + 1) / 2;
+            }
+            Won = side == 1;
+            Events.Add(new BattleEvent { Kind = EventKind.Over });
+        }
+
         public List<UnitResult> Result(int side)
         {
             var list = new List<UnitResult>();
             foreach (Unit u in Units)
                 if (u.Side == side)
-                    list.Add(new UnitResult { Type = u.Type, Name = u.Name, General = u.General, Start = u.N0, Left = u.Men.Count, Routed = u.Rout, GeneralAlive = u.General != null && u.HasLead() });
+                    list.Add(new UnitResult { Id = u.Id, Type = u.Type, Name = u.Name, General = u.General, Start = u.N0, Left = u.Saved >= 0 ? u.Saved : u.Men.Count, Routed = u.Rout, GeneralAlive = u.General != null && u.HasLead() });
             return list;
         }
     }
