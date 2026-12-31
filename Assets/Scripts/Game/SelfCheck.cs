@@ -291,6 +291,26 @@ namespace Zhanguo.Game
             game.Hud.ShowTowns();
             yield return new WaitForSecondsRealtime(.5f);
             yield return Shot("28-towns");
+            // 用人：名單和一個能升級的人、替軍隊挑主將再真的換上去、結束前的提醒、操作說明
+            Core.Campaign.Hero lead = mine.Hero, fresh = w.HeroesOf("qin").First(h => w.HostOf(h) == null && w.TownOf(h) == null);
+            if (lead == null) { Fail("秦軍沒有主將"); yield break; }
+            lead.Level = 1; lead.Spare = 1; lead.Merit = Core.Campaign.World.Need(0);
+            game.Hud.ShowHeroes(lead.Name);
+            yield return new WaitForSecondsRealtime(.5f);
+            yield return Shot("35-heroes");
+            int ruled = lead.Skill[Core.Campaign.Hero.Lead];
+            if (!game.Did(w.Train(lead, Core.Campaign.Hero.Lead)) || lead.Skill[Core.Campaign.Hero.Lead] <= ruled || lead.Spare != 0) Fail("升級的點數加不上去");
+            game.Hud.ShowPick(mine, null);
+            yield return new WaitForSecondsRealtime(.5f);
+            yield return Shot("36-pick");
+            if (!game.Did(w.Appoint(fresh, mine.Id, -1)) || mine.Hero != fresh || w.HostOf(lead) != null) Fail("換不了主將");
+            game.Hud.AskEndSeason();
+            yield return new WaitForSecondsRealtime(.5f);
+            if (!game.Hud.Modal) Fail("商鞅閒著、還有人來求見，結束前卻沒有提醒");
+            yield return Shot("37-remind");
+            game.Hud.ShowRealmKeys();
+            yield return new WaitForSecondsRealtime(.5f);
+            yield return Shot("38-how");
             game.Hud.CloseSheet();
             game.Did(w.Declare("qin", "wei"));
             string Others() => string.Join(" ", w.Hosts.Where(h => h.Realm != "qin").Select(h => $"{h.Id}:{h.Cell}:{h.Troops.Count}"));
@@ -310,9 +330,19 @@ namespace Zhanguo.Game
             for (int i = 0; i < 2; i++) { if (!game.Hud.Modal) Fail("還有國家提議停戰，卻沒有問"); else game.Hud.Acts.Last().Do(); }
             if (game.Hud.Modal || w.Offers.Count > 0) Fail("兩國都答覆了，卻還在問");
             game.Hud.CloseSheet();
-            // 把魏軍搬到秦軍旁邊，看交戰的表單，再真的打進去
+            // 秦軍深入魏境，魏軍站到糧道中間：地圖上的糧道變紅，面板說得出被誰截斷
             mine = w.HostsOf("qin").First();
             Core.Campaign.Host foe = w.HostsOf("wei").First();
+            mine.Cell = Core.Campaign.Terrain.Shared.At(720, 760); mine.Supply = 40;
+            foe.Cell = Core.Campaign.Terrain.Shared.At(645, 785);
+            if (w.Line(mine).Cut == null) Fail("魏軍站在糧道上，糧道卻沒有斷");
+            game.PickHost(mine.Id);
+            yield return new WaitForSecondsRealtime(2);
+            yield return Settle(660, 775, 270, 0);
+            yield return Shot("39-road");
+            game.PickNone();
+            // 再把魏軍搬到秦軍旁邊，看交戰的表單，再真的打進去。補給剩 20，有人餓得上不了場
+            mine.Supply = 20;
             mine.Cell = Core.Campaign.Terrain.Shared.At(690, 790); mine.Points = 100;
             foe.Cell = Core.Campaign.World.ZoneOf(mine.Cell).First(c => c != mine.Cell && w.TownAt(foe) == null | c != foe.Cell);
             w.Pending.Add(new Core.Campaign.Clash { Kind = Core.Campaign.ClashKind.Field, Host = foe.Id, Foe = mine.Id, Cell = mine.Cell });

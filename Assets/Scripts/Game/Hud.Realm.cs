@@ -577,7 +577,7 @@ namespace Zhanguo.Game
             if (Era.News.Count == 0) Para(b, "還沒有大事。", 15, 0);
         }
 
-        private void ShowRealmKeys()
+        internal void ShowRealmKeys()
         {
             VisualElement b = Form("操作說明", 600, ("關閉", CloseSheet));
             Rows(b, RealmHow);
