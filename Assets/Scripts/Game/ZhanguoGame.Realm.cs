@@ -138,7 +138,7 @@ namespace Zhanguo.Game
             {
                 var clock = System.Diagnostics.Stopwatch.StartNew();
                 View.Prepare(() => clock.ElapsedMilliseconds > 40);
-                if (View.Ready && Veil.MayLift) { entering = false; Veil.Lift(); hud.RealmRefresh(); }
+                if (View.Ready && Veil.MayLift) { entering = false; Veil.Lift(); hud.RealmRefresh(); Reached(); }
             }
             Veil.Update(dt, entering ? View.Share * .98 + (View.Ready ? .02 : 0) : 1);
             hud.Resize();
@@ -146,6 +146,7 @@ namespace Zhanguo.Game
             Sounds.Update(W, Phase, true, dt);
             if (View.Ready)
             {
+                if (OnMap) Glide(dt);
                 if (OnMap && !hud.Modal) MapKeys(dt);
                 if (OnMap) Think(dt);
                 Vector3 eye = PlaceBird();
@@ -195,6 +196,7 @@ namespace Zhanguo.Game
                 if (Finished()) return;
                 if (seasonDone) NewSeason();
                 hud.RealmRefresh();
+                Reached();
                 return;
             }
         }
@@ -518,13 +520,18 @@ namespace Zhanguo.Game
 
         /* ---- 鍵盤與滑鼠 ---- */
 
-        private void MapKeys(float dt)
+        /// <summary>鏡頭滑到要看的地方。表單開著也照走，才看得到仗在哪裡打。</summary>
+        private void Glide(float dt)
         {
             if (goal is Vector2 g)
             {
                 Bird.X = M.Mix(Bird.X, g.x, 1 - Math.Exp(-dt * 6)); Bird.Z = M.Mix(Bird.Z, g.y, 1 - Math.Exp(-dt * 6));
                 if (M.Hyp(Bird.X - g.x, Bird.Z - g.y) < 1) goal = null;
             }
+        }
+
+        private void MapKeys(float dt)
+        {
             Keyboard k = Keyboard.current;
             if (k == null) return;
             int On(params Key[] keys) => keys.Any(q => k[q].isPressed) ? 1 : 0;

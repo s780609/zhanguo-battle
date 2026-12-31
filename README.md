@@ -30,8 +30,10 @@
 | `Assets/Shaders` | 光線、霧、士兵動作（全在頂點著色器裡算） |
 | `Assets/Editor` | 產生場景與材質、輸出執行檔 |
 | `tools/arena` | 電腦互打很多場，看平衡、戰鬥時間、傷亡：`dotnet run -c Release --project tools/arena -- 1`；加 `ai 84` 是驗收敵將，讓它帶同樣的兵打舊版 AI |
-| `Assets/Scripts/Core/Campaign` | 戰略大地圖的規則（製作中，遊戲裡還看不到）：地圖資料 `Atlas`、細網格 `Terrain`、行軍 `Marching` |
-| `tools/campaign` | 畫出大地圖的規則地形和行軍範圍：`dotnet run --project tools/campaign -- map 輸出.html 咸陽 大梁` |
+| `Assets/Scripts/Core/Campaign` | 大戰略的規則：地圖資料 `Atlas`、細網格 `Terrain`、行軍 `Marching`、狀態與命令 `World`、開戰與自動結算 `Clash`、`Odds`、電腦六國 `Regent`、存檔 `SaveFile`、`SaveSlots` |
+| `Assets/Scripts/Game/ZhanguoGame.Realm.cs`、`Hud.Realm.cs`、`RealmView.cs` | 大戰略的操作、面板、畫面；地形和鏡頭的計算在 `Art/Realm*.cs`，著色器是 `Shaders/Realm*` |
+| `tools/campaign` | 大地圖的工具：`map 輸出.html 咸陽 大梁` 畫規則地形和行軍範圍；`play 50 1` 讓七國自己玩五十局看平衡；`odds 檔.csv` 量真打的結果，`check 檔.csv` 拿它比對自動結算；`relief 檔` 重算立體地形 |
+| `docs/strategy-map` | 大戰略的設計與分階段計畫 `plan.md`、需要的模型 `models.md` |
 | `Tests/Core.Tests` | 規則和模型的測試：`dotnet test Tests/Core.Tests`，不用裝 Unity |
 | `Assets/Scripts/Game/Transitions.cs` | 換頁淡出淡入、換場景時舊畫面淡掉、開戰的切換畫面、滑鼠游標；時間和進度的規則在 `Art/Curtain.cs` |
 | `tools/build_text.py` | 改了介面文字或旗上的字就要重跑，產生字型、旗字、游標、圖示 |
@@ -147,7 +149,7 @@ python tools/build_sounds.py <audio 資料夾>
 
 1. ~~重新美化士兵和戰場~~（已完成：精緻低多邊形、可拉近、影子與畫質檔位）。
 2. ~~場景模型（樹林、草、石頭等）換成更精緻的低多邊形~~（已完成）。
-3. 大地圖：選一國，調兵、攻城、招募與維護費，兩軍相遇進入戰場。設計與分階段計畫在 `docs/strategy-map/plan.md`，正在分支 `claude/strategy-map` 上施工。
+3. 大地圖：選一國，調兵、攻城、招募與維護費，兩軍相遇進入戰場。第一階段（能玩完一局）做好了，後面的階段見 `docs/strategy-map/plan.md`。
 4. 七國平衡（名將對名將、預設編制、三張圖輪流，1,500 金，每國 36 場，誤差約 ±8 個百分點）：衝鋒加強、脫離戰鬥變慢之後重量，勝率 44–58%。勁弩改成 175 並加了血、甲和弩矢傷害，銳士改成 170。1,000、1,800 金還沒重量。
    改部隊長的判斷要跑 `tools/arena -- wits`：玩家完全不下令，比較有沒有部隊長（目前 28 場平均多剩 2.4%，誤差 ±2.8%）。
    改數值後用 `tools/arena` 重量（每場隨機地圖，設 `FIXED=1` 就用三張固定的），環境變數 `TUNE="jinnu.Range=90,wuzu.Cost=240"` 可以不改程式先試。

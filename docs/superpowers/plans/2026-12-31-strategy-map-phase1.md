@@ -171,9 +171,9 @@ public Clash Attack(int host, int target); public Clash Storm(int host); public 
 
 **Interfaces — Produces:** `static double Odds.Chance(Clash c)`（0–1，Sides[0] 勝率）；`static Outcome Odds.Roll(Clash c, Dice d)`。
 
-- [ ] `tools/campaign -- odds 200` 產生 200 組不同編制、軍費比 1：1 到 1：2、含不滿編的對手，每組真打 10 次，印出勝率與剩餘兵力的平均誤差。
-- [ ] 測試：同樣的 `Dice` 得到同樣的結果；多一隊不會讓勝率變低；牆越高攻方勝率越低；1,000 金對 1,500 金勝率低於 5%。
-- [ ] 用工具的資料擬合，直到勝率和剩餘兵力的平均誤差都在 10 個百分點內 → 提交。
+- [x] `tools/campaign -- odds 200` 產生 200 組不同編制、軍費比 1：1 到 1：2、含不滿編的對手，每組真打 10 次，印出勝率與剩餘兵力的平均誤差。
+- [x] 測試：同樣的 `Dice` 得到同樣的結果；多一隊不會讓勝率變低；牆越高攻方勝率越低；1,000 金對 1,500 金勝率低於 5%。
+- [x] 用工具的資料擬合，直到勝率和剩餘兵力的平均誤差都在 10 個百分點內 → 提交。
 
 ### Task 9: 存檔
 
@@ -190,9 +190,9 @@ public Clash Attack(int host, int target); public Clash Storm(int host); public 
 
 **Interfaces — Produces:** `Regent.Step(World w)`：讓目前的電腦國家走一步，遇到玩家要打的仗就把它放進 `World.Pending` 後停下；`bool World.PlayerTurn`；`Ending World.End`（`None, Hegemon, Unified, Fallen, TimeUp`）。
 
-- [ ] 測試：敵軍圍城時會去救；勝算低於六成不主動進攻；不把都城放空；一局 120 季跑完有結局且沒有例外；沒有軍隊來回晃超過 6 季；稱霸要連續 4 季 16 城且含另外兩座大國都城；兩國同季攻打玩家時產生兩場待打的仗，依序處理；玩家亡國是 `Fallen`。
-- [ ] 失敗 → 實作 → 通過。
-- [ ] `tools/campaign -- play 50`：沒有例外、沒有一國拿第一超過四成、前 20 季至少三國打過仗、六國一季合計 1 秒內。達不到就調 `Global Constraints` 的收入、距離或電腦的偏好，改了要回寫設計文件 → 提交。
+- [x] 測試：敵軍圍城時會去救；勝算低於六成不主動進攻；不把都城放空；一局 120 季跑完有結局且沒有例外；沒有軍隊來回晃超過 6 季；稱霸要連續 4 季 16 城且含另外兩座大國都城；兩國同季攻打玩家時產生兩場待打的仗，依序處理；玩家亡國是 `Fallen`。
+- [x] 失敗 → 實作 → 通過。
+- [x] `tools/campaign -- play 50`：沒有例外、沒有一國拿第一超過四成、前 20 季至少三國打過仗、六國一季合計 1 秒內。達不到就調 `Global Constraints` 的收入、距離或電腦的偏好，改了要回寫設計文件 → 提交。
 
 ### Task 11: 大地圖的樣子
 
@@ -233,7 +233,7 @@ public Clash Attack(int host, int target); public Clash Storm(int host); public 
 
 ### Task 15: 存讀檔介面
 
-- [ ] 檔案放 `Application.persistentDataPath/saves`，先寫 `.tmp` 再換名。每季自動存，留最近 3 份；10 個手動欄位；親自指揮前自動存。主選單有存檔時顯示「繼續」。壞檔顯示原因並留在選單。提交。
+- [x] 檔案放 `Application.persistentDataPath/saves`，先寫 `.tmp` 再換名。每季自動存，留最近 3 份；10 個手動欄位；親自指揮前自動存。主選單有存檔時顯示「繼續」。壞檔顯示原因並留在選單。提交。
 
 ### Task 16: 自動檢查與文件
 
