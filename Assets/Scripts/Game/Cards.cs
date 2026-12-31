@@ -40,7 +40,9 @@ namespace Zhanguo.Game
         {
             public Button Box;
             public Image Silk, Man, Frame, Chosen;
-            public VisualElement Name, Morale, Count;
+            public VisualElement Name, Morale, Count, Strip;
+            public float Wide;
+            private bool folded;
             /// <summary>右上角（編號、幾隊）和底下的一行字。</summary>
             public Label Corner, Foot;
 
@@ -59,6 +61,18 @@ namespace Zhanguo.Game
                 Silk.tintColor = on ? new Color(.36f, .34f, .32f) : Cloth;
             }
 
+            /// <summary>整隊離場後收成窄窄一條，只留名字，位置讓給還在打的部隊。</summary>
+            public void Fold(bool on)
+            {
+                if (on == folded) return;
+                folded = on;
+                float k = Wide / CardWide;
+                Box.style.width = on ? 28 * k : Wide;
+                Box.style.opacity = on ? .6f : 1;
+                foreach (VisualElement v in new VisualElement[] { Silk, Man, Frame, Strip, Corner }) Visible(v, !on);
+                if (on) { Visible(Chosen, false); Name.style.backgroundColor = Kit.Hex(0x4a403a); }
+            }
+
             /// <summary>士氣和剩下的人，0 到 1。</summary>
             public void Bars(float morale, float men)
             {
@@ -73,7 +87,7 @@ namespace Zhanguo.Game
         private Card MakeCard(VisualElement parent, string state, string type, string name, float wide)
         {
             float k = wide / CardWide, high = wide * CardSheet.High / CardSheet.Wide;
-            var c = new Card { Box = Btn(parent, "", null) };
+            var c = new Card { Box = Btn(parent, "", null), Wide = wide };
             c.Box.style.width = wide; c.Box.style.height = high;
             c.Box.style.minHeight = high;
             c.Box.style.flexShrink = 0;
@@ -87,25 +101,26 @@ namespace Zhanguo.Game
             c.Man = Cut(c.Box, CardSheet.Portrait(state, type));
 
             // 底下一條漆：狀態、士氣（金）、剩下的人（紅）
-            VisualElement foot = Quiet(c.Box);
+            VisualElement foot = c.Strip = Quiet(c.Box);
             foot.style.position = Position.Absolute;
             foot.style.left = foot.style.right = 4 * k; foot.style.bottom = 4 * k;
-            foot.style.height = 25 * k;
+            foot.style.height = 27 * k;
             foot.style.backgroundColor = Kit.Hex(0x17100e, .86f);
             c.Foot = Text(foot, "", 12.5f * k, bold);
             c.Foot.style.color = Pale;
             c.Foot.style.unityTextAlign = TextAnchor.MiddleCenter;
-            c.Foot.style.height = 17 * k;
-            VisualElement Bar(float bottom, Color color)
+            c.Foot.style.height = 18 * k;
+            VisualElement Bar(float bottom, Color color, bool full = false)
             {
+                if (!full) Bar(bottom, Kit.Hex(0x4a3a34), true).style.width = Length.Percent(100);      // 底槽，才看得出少了多少
                 VisualElement b = Quiet(foot);
                 b.style.position = Position.Absolute;
                 b.style.left = 0; b.style.bottom = bottom * k;
-                b.style.height = 3 * k;
+                b.style.height = 3.5f * k;
                 b.style.backgroundColor = color;
                 return b;
             }
-            c.Morale = Bar(4, Gilt);
+            c.Morale = Bar(4.5f, Gilt);
             c.Count = Bar(0, Cinnabar);
             c.Frame = Cut(c.Box, CardSheet.Frame);
             c.Chosen = Cut(c.Box, CardSheet.Chosen);

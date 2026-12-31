@@ -204,7 +204,9 @@ namespace Zhanguo.Tests
         [Test]
         public void Men_in_the_line_stand_firm_instead_of_drifting([Values(1, 2)] int seed)
         {
-            var w = new Battle(Army.Field("wei", "qin", "plain", 1500, null), new Dice(seed).Next);
+            // 編制寫死：短兵器多的隊伍踏步比較多，用預設編制的話一改價格數字就跟著變，看不出是不是動作變差
+            var w = new Battle(Army.Field("wei", "qin", "plain", 1500, new Dictionary<string, int> { ["dun"] = 1, ["ji"] = 2, ["dao"] = 1, ["wuzu"] = 2, ["nu"] = 2, ["che"] = 1 },
+                new Dictionary<string, int> { ["dun"] = 1, ["ji"] = 1, ["dao"] = 2, ["ruishi"] = 3, ["nu"] = 2, ["che"] = 1 }), new Dice(seed).Next);
             Orders.AllOut(w);
             double all = 0, still = 0, drift = 0;
             Drill.Run(w, 90, () =>
@@ -224,6 +226,29 @@ namespace Zhanguo.Tests
             TestContext.WriteLine($"站著 {still / all:P0}，慢慢漂 {drift / all:P0}");
             Assert.That(still / all, Is.GreaterThan(.45), "站著的時間");
             Assert.That(drift / all, Is.LessThan(.25), "慢慢漂的時間");
+        }
+
+        /// <summary>兩匹馬交叉成十字時，身體最近的距離是零；要照中心的方向分開，不能卡在一起，也不能越推越進去。</summary>
+        [Test]
+        public void Crossed_horses_come_apart()
+        {
+            var worst = 9.0; var seen = "";
+            for (int k = 0; k < 24; k++)
+            {
+                var w = new Battle(Army.Field("qin", "chu", "plain", 1800, new Dictionary<string, int> { ["qi"] = 2, ["dun"] = 2 }, null), new Random(1).NextDouble);
+                Unit u = Of(w, "qi");
+                Man a = u.Men[0], b = u.Men[u.Men.Count - 1];
+                double way = k * Math.PI / 12, turn = Math.PI / 2 + (k % 3 - 1) * .5, x = a.X - 40, z = a.Z;      // 帶到沒有別人的地方
+                a.X = x; a.Z = z; a.A = 0;
+                b.X = x + .4 * Math.Cos(way); b.Z = z + .4 * Math.Sin(way); b.A = turn;
+                a.Set = b.Set = false;
+                w.Step();
+                double dx = b.X - a.X, dz = b.Z - a.Z, on = dx * Math.Cos(way) + dz * Math.Sin(way);
+                seen += $"{on:0.00} ";
+                worst = Math.Min(worst, on);
+            }
+            TestContext.WriteLine(seen);
+            Assert.That(worst, Is.GreaterThan(.55), "原本相距 .4，一步就要往外分開，不是換一邊卡住");
         }
 
         /// <summary>馬身長兩公尺多：打起來時馬不能疊在一起，也不能踩在自己的步兵身上。</summary>

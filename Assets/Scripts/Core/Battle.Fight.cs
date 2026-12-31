@@ -206,6 +206,74 @@ namespace Zhanguo.Core
             Events.Add(new BattleEvent { Kind = EventKind.Hit, X = o.X, Z = o.Z, H = o.H });
         }
 
+        /// <summary>撞不開的對手：騎兵、戰車，和正面架好槍矛的步兵。</summary>
+        private static bool Holds(Man m, Man o) => o.U.T.Cav || o.Down <= 0 && o.U.T.Arm == Arm.Pole && !o.U.Rout && SideOf(o, m.X, m.Z) == 0;
+
+        /// <summary>
+        /// 衝鋒中的一騎：對準前面直衝，撞開沿路的步兵，直到衝勁用完。回傳 true 表示這一步已經走完。
+        /// 衝勁是一路跑過來累積的；在樹林裡、撤退時沒有。
+        /// </summary>
+        private bool Charging(Man m)
+        {
+            Unit u = m.U;
+            if (u.Break > 0 || !u.Running || u.Back || Map.Wood(m.X, m.Z) > .5) { m.Rush = 0; return false; }
+            if (!u.Burst && u.Drive >= 1) m.Rush = m.V > Pace.RushSpeed ? 1 : 0;      // 還沒碰到敵陣
+            if (m.Rush <= 0) return false;
+            bool big = u.T.Big, hit = false;
+            double c = M.Cos(m.A), s = M.Sin(m.A), body = u.T.Body, nose = big ? 1.2 : Spine;
+            for (int i = -1; i <= 1; i++)
+                for (int j = -1; j <= 1; j++)
+                {
+                    List<Man> l = Near(m.X + i * Cell, m.Z + j * Cell);
+                    if (l == null) continue;
+                    foreach (Man o in l)
+                    {
+                        if (o.U.Side == u.Side || o.Hp <= 0) continue;
+                        double dx = o.X - m.X, dz = o.Z - m.Z, on = dx * c + dz * s, off = -dx * s + dz * c;
+                        if (on < -.3 || !Near2(on - M.Clamp(on, 0, nose), off, (big ? 1.7 : Barrel + .2) + o.U.T.Body)) continue;
+                        hit = true;
+                        if (Holds(m, o)) { m.Rush = 0; return false; }
+                        if (o.Down > 0) continue;
+                        Trample(m, o, c, s, off, 1);
+                        if (big) Knock(m, o, c, s);
+                    }
+                }
+            if (hit) u.Burst = true;
+            if (!u.Burst) return false;      // 還在接近，照陣形跑
+            m.Rush -= Dt / (big ? Pace.RushTimeBig : Pace.RushTime);
+            if (m.Rush <= 0) { m.Rush = 0; return false; }
+            m.Foe = m.Foe != null && m.Foe.Hp > 0 ? m.Foe : FindFoe(m, u.T.Reach);
+            if (m.Foe != null && m.Cd <= 0) Strike(m, m.Foe, false);
+            MoveMan(m, m.X + c * 6, m.Z + s * 6, u.T.Speed * Pace.Run * (.55 + .45 * m.Rush), false);
+            return true;
+        }
+
+        /// <summary>戰車又寬又重：被撞飛的人再撞倒旁邊的一兩個。</summary>
+        private void Knock(Man m, Man o, double c, double s)
+        {
+            List<Man> l = Near(o.X + c, o.Z + s);
+            if (l == null) return;
+            foreach (Man q in l)
+                if (q != o && q.U.Side != m.U.Side && q.Hp > 0 && q.Down <= 0 && !Holds(m, q) && Near2(q.X - o.X, q.Z - o.Z, 1.5) && random() < .5)
+                    Trample(m, q, c, s, (q.Z - m.Z) * c - (q.X - m.X) * s, .5);
+        }
+
+        /// <summary>馬或車撞上一個步兵：往前、往旁邊飛出去，受一點傷，馬也慢下來。</summary>
+        private void Trample(Man m, Man o, double c, double s, double off, double force)
+        {
+            bool big = m.U.T.Big;
+            double side = (off >= 0 ? 1 : -1) * (.45 + random() * .5), on = .8, l = M.Hyp(side, on);
+            m.Rush = Math.Max(0, m.Rush - (big ? Pace.BumpBig : Pace.Bump * 2 / m.U.T.Charge) * force * (1 + o.U.T.Block * Pace.BumpShield));
+            int dir = SideOf(o, m.X, m.Z);
+            o.U.Stress += (big ? 14 : 8) / (double)o.U.N0;
+            Hurt(o, (big ? Pace.TrampleBig : Pace.Trample) * force * m.U.T.Dmg * (1 - o.U.T.Armor) * (.5 + random()), dir, false);
+            if (o.Hp <= 0) Merit[m.U.Side]++;
+            o.PushX = (c * on - s * side) / l; o.PushZ = (s * on + c * side) / l;
+            o.Down = 1.3 + random() * .9;
+            o.Fly = (big ? Pace.ThrowBig : Pace.Throw) * (.6 + .4 * m.Rush) * (.6 + .4 * force);
+            Events.Add(new BattleEvent { Kind = EventKind.Crash, X = o.X, Z = o.Z, H = o.H, U = m.U });
+        }
+
         private static void Aimed(Man o, double x, double z)
         {
             double dx = o.X - x, dz = o.Z - z;

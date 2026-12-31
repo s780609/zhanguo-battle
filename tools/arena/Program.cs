@@ -7,6 +7,7 @@ using Zhanguo.Core;
 /// <summary>
 /// 電腦對電腦打很多場，看平衡和節奏。用法：dotnet run -c Release --project tools/arena -- [每組場數，預設 2] [起始種子] [軍費]
 /// 驗收 AI：… -- ai [場數] [難度 easy|normal|hard] [起始種子]，新 AI 對舊 AI，兩邊同一國、同樣的兵，輪流當兩邊。
+/// 驗收部隊長：… -- wits [場數，預設 28]，玩家完全不下命令，比較有沒有部隊長的兵力差（同一場比兩次，附誤差）。
 /// 每一組兩邊都當過先手。輸出七國勝率、平均戰鬥時間、接戰後的傷亡，和「身後有敵人」的比例（陣線完整時應接近 0）。
 /// </summary>
 internal static class Arena
@@ -53,6 +54,23 @@ internal static class Arena
                 }
             }
         }
+    }
+
+    private static void Wits(string[] args)
+    {
+        int n = args.Length > 1 ? int.Parse(args[1]) : 28;
+        string[] s = { "qin", "chu", "qi", "yan", "zhao", "wei", "han" }, maps = { "plain", "pass", "river" };
+        double Left(bool on, int i)
+        {
+            var w = new Battle(Army.Field(s[i % 7], s[(i + 1 + i / 7 % 6) % 7], maps[i % 3], budget), new Random(i + 1).NextDouble);
+            if (on) w.Appoint(0, new Officers(w, 0));
+            while (w.Won == null && w.T < 180) { w.Step(); w.Events.Clear(); }
+            return w.Alive[0] / (double)w.Total[0] - w.Alive[1] / (double)w.Total[1];
+        }
+        var d = new double[n];
+        Parallel.For(0, n, new ParallelOptions { MaxDegreeOfParallelism = 3 }, i => d[i] = Left(true, i) - Left(false, i));
+        double mean = d.Average();
+        Console.WriteLine($"{n} 場：有部隊長平均多剩 {mean:P1}（誤差 ±{Math.Sqrt(d.Sum(x => (x - mean) * (x - mean)) / n / Math.Max(1, n - 1)):P1}），{d.Count(x => x > 0)} 場較好");
     }
 
     private static void Duel(string[] args)
@@ -102,11 +120,14 @@ internal static class Arena
     {
         Tune(Environment.GetEnvironmentVariable("TUNE"));
         if (args.Length > 0 && args[0] == "ai") { Duel(args); return; }
+        if (args.Length > 0 && args[0] == "wits") { Wits(args); return; }
         int games = args.Length > 0 ? int.Parse(args[0]) : 2, seed = args.Length > 1 ? int.Parse(args[1]) : 1000;
         if (args.Length > 2) budget = int.Parse(args[2]);
         string[] ids = { "qin", "chu", "qi", "yan", "zhao", "wei", "han" }, maps = { "plain", "pass", "river" };
         var jobs = new List<(string, string, string, int)>();
         foreach (string a in ids) foreach (string b in ids) if (a != b) for (int g = 0; g < games; g++) jobs.Add((a, b, maps[(jobs.Count + g) % 3], seed + jobs.Count));
+        string only = Environment.GetEnvironmentVariable("ONLY");      // 只打和這一國有關的場次，調價時比較快
+        if (only != null) jobs.RemoveAll(j => j.Item1 != only && j.Item2 != only);
         var rows = new Row[jobs.Count];
         Parallel.For(0, jobs.Count, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount - 1) }, i => rows[i] = Play(jobs[i].Item1, jobs[i].Item2, jobs[i].Item3, jobs[i].Item4));
         double Avg(Func<Row, double> f) => rows.Average(f);
@@ -115,6 +136,7 @@ internal static class Arena
         foreach (string id in ids)
         {
             List<Row> mine = rows.Where(r => r.A == id || r.B == id).ToList();
+            if (mine.Count == 0) continue;
             Console.WriteLine($"{States.All[id].Name} 勝率 {100.0 * mine.Count(r => r.Won == (r.A == id)) / mine.Count,3:0}%  兵力差 {mine.Average(r => r.A == id ? r.Left : -r.Left),5:+0;-0}  " + string.Join(" ", maps.Select(m => { var k = mine.Where(r => r.Map == m).ToList(); return $"{m} {100.0 * k.Count(r => r.Won == (r.A == id)) / Math.Max(1, k.Count):0}%"; })));
         }
     }

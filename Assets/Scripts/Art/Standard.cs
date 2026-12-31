@@ -4,7 +4,7 @@ using Zhanguo.Core;
 namespace Zhanguo.Art
 {
     /// <summary>
-    /// 一隊的軍旗：由隊裡一個真的士兵扛著（戰車隊插在車上）。他倒下就由最近的人接手；全隊潰逃時旗子倒在地上。
+    /// 一隊的軍旗：由隊裡一個真的士兵扛著（戰車隊插在車上）。他倒下就由最近的人接手；潰逃時斜扛著破旗跑，沒有人了才倒在地上。
     /// 這裡只算旗杆在哪裡，畫的部分在 FlagView。
     /// </summary>
     public sealed class Standard
@@ -15,6 +15,7 @@ namespace Zhanguo.Art
         /// <summary>旗杆的底和頂，Unity 的座標。</summary>
         public V3 Foot, Top;
 
+        private const double Droop = .38;     // 潰逃時旗杆往後斜幾弧度
         private const double Hand = .7;      // 接手要幾秒
         private double hand, fallen, side = 1;
         private V3 foot0, top0;
@@ -22,8 +23,8 @@ namespace Zhanguo.Art
 
         public Standard(Unit u) { U = u; }
 
-        /// <summary>旗手用的模型，雙手握著旗杆。戰車隊、潰逃的時候是 null，照原來的樣子。</summary>
-        public string Model => U.T.Big || U.Rout || Bearer == null || Bearer.Lead ? null : ModelOf(U);
+        /// <summary>旗手用的模型，雙手握著旗杆。戰車隊是 null，照原來的樣子。</summary>
+        public string Model => U.T.Big || Bearer == null || Bearer.Lead ? null : ModelOf(U);
 
         public static string ModelOf(Unit u) => u.T.Big ? null : u.T.Cav ? "bearerqi" : "bearer";
 
@@ -64,14 +65,16 @@ namespace Zhanguo.Art
                     Bearer = next;
                 }
             }
-            bool up = !U.Rout && Fit(Bearer);
+            bool up = Fit(Bearer);
+            Torn = Math.Max(0, Math.Min(1, Torn + dt * (U.Rout ? 1.6 : -1.6)));
             if (up)
             {
-                // 剛重整的隊伍把旗子撿起來
+                // 有人把旗子撿起來
                 if (fallen > 0) { fallen = 0; hand = Hand; foot0 = Foot; top0 = Top; }
                 Figure f = figure(Bearer);
                 V3 g = Grip(U.T.Cav, U.T.Big);
-                V3 a = f.Point(g), b = f.Point(new V3(g.X, g.Y + Length, g.Z));
+                double tilt = Droop * Torn, c = Math.Cos(tilt), n = Math.Sin(tilt), low = U.T.Big ? 0 : .58;      // 繞著握旗的手往後斜
+                V3 a = f.Point(new V3(g.X + n * low, g.Y + low - c * low, g.Z)), b = f.Point(new V3(g.X - n * (Length - low), g.Y + low + c * (Length - low), g.Z));
                 hand = Math.Max(0, hand - dt);
                 double k = hand / Hand;
                 k = k * k * (3 - 2 * k);
@@ -91,6 +94,8 @@ namespace Zhanguo.Art
 
         /// <summary>旗子腳下的地面高度，由畫面填。</summary>
         public double Ground;
+        /// <summary>旗面破成什麼樣子：0 完整，1 是潰逃後邊緣撕裂、滿是破洞。重整回來就恢復。</summary>
+        public double Torn { get; private set; }
         /// <summary>倒在地上了：0 是立著，1 是躺平。</summary>
         public double Fallen => fallen;
     }

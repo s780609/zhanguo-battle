@@ -150,10 +150,15 @@ namespace Zhanguo.Tests
             Assert.That(u.Running, Is.True);
         }
 
-        /// <summary>兩隊打起來之後，照 act 下令，回傳離開原地 8 公尺花的秒數。</summary>
-        private static double Leave(string type, bool help, out int lost)
+        private struct Exit { public double Turn, Far, Step; public int Lost, Hits; }
+
+        /// <summary>
+        /// 兩隊打得正熱時下令後撤。Turn：幾秒後才轉身走；Far：離開原地 8 公尺花幾秒；Step：還沒轉身時每秒退幾公尺；Hits：退的時候挨了幾下。
+        /// chase：敵人追上來，不然敵人也往回退。
+        /// </summary>
+        private static Exit Leave(string type, bool help = false, bool chase = true, int seed = 1)
         {
-            Battle w = Quiet();
+            Battle w = Quiet(seed);
             Unit u = Of(w, type), f = Of(w, "ji", 1), pal = Of(w, "ji");
             if (help) Clear(w, u, f, pal); else Clear(w, u, f);
             Put(u, 0, 8, -Math.PI / 2); Put(f, 0, -8, Math.PI / 2);
@@ -162,23 +167,53 @@ namespace Zhanguo.Tests
             if (help) w.OrderAttack(pal, f);
             for (int i = 0; i < 30 * 14 || i < 30 * 25 && u.Busy <= 4; i++) w.Step();      // 有對手的人數一直在變，等到打得正熱才下令
             Assert.That(u.Busy, Is.GreaterThan(4), "沒打起來");
+            if (!chase) w.OrderMove(f, f.Cx, f.Cz - 40);
             int n = u.Men.Count;
             double x = u.Cx, z = u.Cz, t = w.T;
+            var e = new Exit();
             Orders.Move(w, new List<Unit> { u }, u.Cx, u.Cz + 50, false, true);
             Assert.That(u.Break, Is.GreaterThan(0));
-            while (M.Hyp(u.Cx - x, u.Cz - z) < 8 && w.T - t < 40 && !u.Rout) w.Step();
-            lost = n - u.Men.Count;
-            return w.T - t;
+            while (w.T - t < 60 && !u.Rout && (e.Far == 0 || e.Turn == 0))
+            {
+                bool was = u.Break > 0;
+                w.Events.Clear(); w.Step();
+                if (u.Break > 0) e.Hits += w.Events.Count(v => (v.Kind == EventKind.Hit || v.Kind == EventKind.Parry) && u.Men.Any(m => Math.Abs(m.X - v.X) + Math.Abs(m.Z - v.Z) < .3));
+                double off = M.Hyp(u.Cx - x, u.Cz - z);
+                if (was && u.Break <= 0) { e.Turn = w.T - t; e.Step = off / e.Turn; }
+                if (off >= 8 && e.Far == 0) e.Far = w.T - t;
+            }
+            if (e.Far == 0) e.Far = 60;
+            e.Lost = n - u.Men.Count;
+            TestContext.WriteLine($"{type} 友軍{(help ? "在旁" : "不在")} 敵人{(chase ? "追" : "不追")}：{e.Turn:0.0} 秒後轉身，每秒退 {e.Step:0.00} 公尺，{e.Far:0.0} 秒離開 8 公尺，挨 {e.Hits} 下，陣亡 {e.Lost}");
+            return e;
         }
 
+        /// <summary>交戰中不能說走就走：先面向敵人邊擋邊退，慢慢拉開才轉身；退的時候會挨打。</summary>
         [Test]
-        public void Leaving_a_fight_takes_time_and_costs_men()
+        public void Leaving_a_fight_is_slow_and_costly()
         {
-            double foot = Leave("dao", false, out int lost), horse = Leave("qi", false, out _), helped = Leave("dao", true, out _);
-            Assert.That(foot, Is.InRange(5, 12));
-            Assert.That(horse, Is.LessThan(foot - 1));
-            Assert.That(helped, Is.LessThan(foot - .8));
-            Assert.That(lost, Is.GreaterThanOrEqualTo(0));
+            Exit foot = Leave("dao"), horse = Leave("qi");
+            Assert.That(foot.Turn, Is.InRange(9, 20));
+            Assert.That(foot.Step, Is.InRange(.3, .9), "倒退著走，走不快");
+            Assert.That(foot.Hits, Is.GreaterThan(8), "退的時候敵人還在打");
+            Assert.That(horse.Turn, Is.InRange(5, foot.Turn - 1), "騎馬走得快一些，但也不是馬上");
+        }
+
+        /// <summary>有友軍在旁邊纏住敵人會快一點，但不會變成馬上走。</summary>
+        [Test]
+        public void A_friend_nearby_helps_but_not_much()
+        {
+            double alone = Leave("dao").Turn, helped = Leave("dao", help: true).Turn;
+            Assert.That(helped, Is.InRange(6, alone));
+        }
+
+        /// <summary>敵人緊追不放就退得更久；敵人也退開的話，拉開了就能走，不會乾耗。</summary>
+        [Test]
+        public void It_ends_when_the_enemy_lets_go()
+        {
+            double chased = Leave("dao").Turn, free = Leave("dao", chase: false).Turn;
+            Assert.That(free, Is.InRange(7, 11));
+            Assert.That(chased, Is.GreaterThan(free + 1));
         }
 
         [Test]

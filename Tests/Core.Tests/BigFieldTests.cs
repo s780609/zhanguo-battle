@@ -143,20 +143,25 @@ namespace Zhanguo.Tests
             Assert.That(hits / (double)shots, Is.EqualTo(before).Within(12).Percent);
         }
 
-        /// <summary>同樣一次衝鋒，撞倒的人和放鬆站時差不多，不會因為站得密就倒一大片。</summary>
-        [TestCase("qi", 9.8), TestCase("che", 11.2)]
-        public void A_charge_fells_about_as_many_as_before(string riders, double before)
+        /// <summary>站得密，一次衝鋒會撞倒一大片，但多半爬得起來：倒下的人很多，九秒內陣亡的不到一半，隊伍還在。</summary>
+        [Test]
+        public void A_charge_fells_many_but_most_get_up([Values("qi", "che")] string riders)
         {
             var seen = new HashSet<Man>();
+            int all = 0, dead = 0;
             for (int seed = 1; seed <= 6; seed++)
             {
                 Battle w = Drill.Quiet(seed);
                 Unit horse = Drill.Of(w, riders), men = Drill.Of(w, "dao", 1);
                 Drill.Face(w, horse, men, 50);
                 w.OrderAttack(horse, men, true);
-                Drill.Run(w, 9, () => { foreach (Man m in men.Men) if (m.Down > 0) seen.Add(m); });
+                List<Man> start = men.Men.ToList();
+                Drill.Run(w, 9, () => { foreach (Man m in start) if (m.Down > 0) seen.Add(m); });
+                all += start.Count; dead += start.Count(m => m.Hp <= 0);
             }
-            Assert.That(seen.Count / 6.0, Is.EqualTo(before).Within(25).Percent);
+            TestContext.WriteLine($"{riders} 撞倒 {seen.Count / (double)all:P0} 陣亡 {dead / (double)all:P0}（{all / 6} 人）");
+            Assert.That(seen.Count / (double)all, Is.InRange(.35, riders == "che" ? .95 : .85));
+            Assert.That(dead / (double)all, Is.LessThan(.5));
         }
     }
 }

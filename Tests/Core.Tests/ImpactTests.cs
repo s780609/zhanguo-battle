@@ -38,7 +38,7 @@ namespace Zhanguo.Tests
                     if (m.Down <= 0 && fell.TryGetValue(m, out var f) && f.T > 0) { slid.Add(M.Hyp(m.X - f.X, m.Z - f.Z)); fell[m] = (0, 0, -1); }
                 }
             });
-            Assert.That(fell.Count, Is.InRange(3, 60), "撞倒幾個，但不是整隊");
+            Assert.That(fell.Count, Is.InRange(20, where.Count * .95), "撞倒一大片，但不是整隊");
             Assert.That(struck, Is.False, "躺著不能出手");
             Assert.That(slid, Is.Not.Empty, "之後會站起來");
             Assert.That(slid.Average(), Is.InRange(.4, 4), "往後飛一小段");

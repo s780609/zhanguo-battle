@@ -1,5 +1,5 @@
 // 軍旗和樹上的字板：貼圖、正反面都受光。_Glow 讓背光的旗面不會全黑。
-// 軍旗會飄：_Flutter 的 x 是風多大（0 到 1）、y 錯開每面旗、z 是 1 才算軍旗；字板全是 0，不動。
+// 軍旗會飄：_Flutter 的 x 是風多大（0 到 1）、y 錯開每面旗、z 是 1 才算軍旗、w 是破的程度；字板全是 0，不動。
 Shader "Zhanguo/Cloth"
 {
     Properties
@@ -58,7 +58,7 @@ Shader "Zhanguo/Cloth"
             struct v2f
             {
                 float4 pos : SV_POSITION;
-                float2 uv : TEXCOORD0;
+                float4 uv : TEXCOORD0;      // zw 是旗面的位置，看背面時不翻
                 float3 ambient : TEXCOORD1;
                 float4 sun : TEXCOORD2;      // w 是霧
                 SHADOW_COORDS(3)
@@ -72,7 +72,7 @@ Shader "Zhanguo/Cloth"
                 float3 world = mul(unity_ObjectToWorld, v.vertex).xyz, n = UnityObjectToWorldNormal(v.normal);
                 n *= dot(n, _WorldSpaceCameraPos - world) < 0 ? -1 : 1;
                 o.pos = UnityObjectToClipPos(v.vertex);
-                o.uv = v.texcoord.xy;
+                o.uv = v.texcoord.xyxy;
                 // 旗子往畫面左邊飄時看到的是背面，字要翻回來
                 if (_Flutter.z > .5 && dot(mul((float3x3)unity_ObjectToWorld, float3(1, 0, 0)), UNITY_MATRIX_V[0].xyz) < 0) o.uv.x = 1 - o.uv.x;
                 o.ambient = ZgAmbient(n, world);
@@ -83,7 +83,10 @@ Shader "Zhanguo/Cloth"
 
             fixed4 frag(v2f i) : SV_Target
             {
-                float3 c = tex2D(_MainTex, i.uv).rgb * (i.ambient + i.sun.rgb * SHADOW_ATTENUATION(i)) + _Glow.rgb;
+                float torn = ZgTorn(i.uv.zw, _Flutter.w, _Flutter.y);
+                clip(torn);
+                float worn = 1 - _Flutter.w * (.22 + .4 * (1 - smoothstep(0, .06, torn)));      // 髒了，破口的邊更深
+                float3 c = tex2D(_MainTex, i.uv.xy).rgb * worn * (i.ambient + i.sun.rgb * SHADOW_ATTENUATION(i)) + _Glow.rgb;
                 return fixed4(lerp(c, _ZgFog.rgb, i.sun.w), 1);
             }
             ENDCG
@@ -98,17 +101,18 @@ Shader "Zhanguo/Cloth"
             #pragma fragment frag
             #pragma multi_compile_shadowcaster
 
-            struct v2f { V2F_SHADOW_CASTER; };
+            struct v2f { V2F_SHADOW_CASTER; float2 uv : TEXCOORD1; };
 
             v2f vert(appdata_base v)
             {
                 v2f o;
                 Fly(v);
+                o.uv = v.texcoord.xy;
                 TRANSFER_SHADOW_CASTER_NORMALOFFSET(o)
                 return o;
             }
 
-            float4 frag(v2f i) : SV_Target { SHADOW_CASTER_FRAGMENT(i) }
+            float4 frag(v2f i) : SV_Target { clip(ZgTorn(i.uv, _Flutter.w, _Flutter.y)); SHADOW_CASTER_FRAGMENT(i) }
             ENDCG
         }
     }

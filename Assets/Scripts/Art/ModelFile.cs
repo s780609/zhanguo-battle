@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Zhanguo.Core;
 
 namespace Zhanguo.Art
 {
@@ -15,6 +16,9 @@ namespace Zhanguo.Art
         {
             return Make(Find(type, state, lead, read), type, state, lead);
         }
+
+        /// <summary>這支部隊的人穿哪一種：主將隊除了主將都是親衛（guard），其他就是兵種。</summary>
+        public static string Dress(Unit u) => u.General != null ? "guard" : u.Type;
 
         /// <summary>找出這種兵用哪個檔，沒有是 null。遊戲裡讀檔要在主執行緒，所以和 Make 分開。</summary>
         public static byte[] Find(string type, string state, bool lead, Func<string, byte[]> read) => lead ? read($"{type}-{state}-lead") ?? read("lead") : read($"{type}-{state}") ?? read(type);
@@ -71,7 +75,8 @@ namespace Zhanguo.Art
         private static Rgb[] Dyes(string state, bool lead)
         {
             Palette p = Palette.Of[state];
-            return new[] { default, new Rgb(p.Cloth), new Rgb(p.Dark), new Rgb(p.Plate), new Rgb(p.Trim), new Rgb(Soldiers.Coat(state, lead)) };
+            bool red = lead && state == "qin";      // 秦軍一身玄色，主將照原作：玄袍、朱紅披風、織金緣
+            return new[] { default, new Rgb(red ? p.Trim : p.Cloth), new Rgb(p.Dark), new Rgb(p.Plate), new Rgb(red ? 0xd8b45a : p.Trim), new Rgb(Soldiers.Coat(state, lead)) };
         }
 
         private static void Append(MeshData m, BinaryReader r, Dictionary<int, (int Part, V3 At, double Knee)> joints, double unit, Rgb[] dyes)

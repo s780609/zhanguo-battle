@@ -92,6 +92,15 @@ namespace Zhanguo.Game
                 speed += $"\n換成 {a}、{b}、{map}：按下 {click:F1} ms，之後最久一次 {game.Worst:F1} ms，共 {clock.Elapsed.TotalMilliseconds:F0} ms";
             }
             note = speed + dissolve;
+            // 目的地的框和箭頭
+            var some = game.Mine.Where(u => u.General == null).Take(4).ToList();
+            game.Only(some);
+            double mx = some.Average(u => u.Cx), mz = some.Average(u => u.Cz) - 45;
+            game.MoveTo(some, mx, mz, false);
+            game.Look(mx, mz + 14, 62, .3);
+            yield return new WaitForSecondsRealtime(1);
+            yield return Shot("9-orders");
+            game.Only(new Unit[0]);
             Orders.AllOut(game.W);
             yield return new WaitForSecondsRealtime(3);
             yield return Shot("2-battle");

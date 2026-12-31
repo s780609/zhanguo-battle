@@ -12,7 +12,7 @@ namespace Zhanguo.Tests
     public class UnitModelTests
     {
         private static readonly string[] AllStates = States.All.Keys.ToArray();
-        private static readonly string[] Files = { "ji", "dao", "dun", "nu", "ruishi", "xijia", "jiji", "jinnu", "qi", "beidi", "qishe", "che", "lead", "bearer", "bearerqi" };
+        private static readonly string[] Files = { "ji", "dao", "dun", "nu", "ruishi", "xijia", "jiji", "jinnu", "qi", "beidi", "qishe", "che", "lead", "guard", "bearer", "bearerqi" };
 
         private static byte[] OnDisk(string name)
         {
@@ -60,6 +60,15 @@ namespace Zhanguo.Tests
             }
         }
 
+        /// <summary>秦軍一身玄色，主將的披風也染成玄色就認不出來，所以照原作用朱紅。</summary>
+        [Test]
+        public void The_general_of_qin_wears_a_red_cape()
+        {
+            Rgb c = ModelFile.Load("qi", "qin", true, n => n == "lead" ? Dyed(0) : null)[0][0].C[0], man = ModelFile.Load("x", "qin", false, _ => Dyed(0))[0][0].C[0];
+            Assert.That(c.R, Is.GreaterThan(c.B * 2.5));
+            Assert.That(man.R, Is.LessThan(man.B * 1.2));
+        }
+
         [Test]
         public void Every_state_wears_its_own_headgear()
         {
@@ -81,6 +90,23 @@ namespace Zhanguo.Tests
             var asked = new List<string>();
             ModelFile.Load("qi", "han", true, n => { asked.Add(n); return n == "lead" ? Dyed(1) : null; });
             Assert.That(asked, Is.EqualTo(new[] { "qi-han-lead", "lead" }));
+        }
+
+        /// <summary>主將隊裡主將以外的人是親衛，穿自己的一套，不和普通騎兵混在一起。</summary>
+        [Test]
+        public void The_generals_men_wear_their_own_kit()
+        {
+            var w = new Battle(Army.Field("qin", "han", "plain"), new Random(1).NextDouble);
+            foreach (Unit u in w.Units) Assert.That(ModelFile.Dress(u), Is.EqualTo(u.General != null ? "guard" : u.Type));
+            Assert.That(w.Units.Count(u => ModelFile.Dress(u) == "guard"), Is.EqualTo(2));
+        }
+
+        /// <summary>這幾種模型的頭飾是原作自己的，遊戲不能再疊一頂。</summary>
+        [TestCase("jinnu")] [TestCase("ruishi")] [TestCase("beidi")] [TestCase("lead")] [TestCase("guard")] [TestCase("jiji")] [TestCase("xijia")]
+        public void A_model_with_its_own_headgear_gets_no_other(string file)
+        {
+            byte[] b = OnDisk(file);
+            Assert.That(BitConverter.ToInt32(b, 12 + BitConverter.ToInt32(b, 8) * 20), Is.Zero, "頭頂的數目");
         }
 
         /// <summary>騎射的模型自己戴毛邊皮帽，遊戲不能再疊一頂趙國尖帽上去。</summary>
@@ -127,7 +153,7 @@ namespace Zhanguo.Tests
             byte[] b = OnDisk(file);
             Assert.That(b, Is.Not.Null, "沒有這個檔");
             Assert.That(b.Length, Is.LessThan(2_300_000));
-            int[] most = file == "che" ? new[] { 50000, 16500, 6800 } : file == "qi" || file == "beidi" || file == "qishe" || file == "lead" || file == "bearerqi" ? new[] { 26000, 7600, 3000 } : new[] { 18000, 5200, 2100 };
+            int[] most = file == "che" ? new[] { 50000, 16500, 6800 } : file == "qi" || file == "beidi" || file == "qishe" || file == "lead" || file == "guard" || file == "bearerqi" ? new[] { 26000, 7600, 3000 } : new[] { 18000, 5200, 2100 };
             List<List<MeshData>> lods = Real(file, "wei");
             Assert.That(lods.Count, Is.EqualTo(3));
             for (int i = 0; i < 3; i++) foreach (MeshData m in lods[i]) Assert.That(m.P.Count / 3, Is.InRange(400, most[i]), $"第 {i} 級");
@@ -137,7 +163,7 @@ namespace Zhanguo.Tests
         [TestCase("ji", Part.ArmThrust)] [TestCase("dao", Part.ArmChop)] [TestCase("dun", Part.ArmChop, Part.Shield)] [TestCase("nu", Part.ArmShoot)]
         [TestCase("ruishi", Part.ArmSweep)] [TestCase("xijia", Part.ArmChop, Part.Shield)] [TestCase("jiji", Part.ArmChop, Part.Shield)] [TestCase("jinnu", Part.ArmShoot)]
         [TestCase("qi", Part.ArmThrust, Part.LegA, Part.LegB, Part.ShinA, Part.ShinB, Part.Neck)] [TestCase("beidi", Part.ArmThrust, Part.LegA, Part.Neck)]
-        [TestCase("qishe", Part.ArmShoot, Part.LegB, Part.Neck)] [TestCase("lead", Part.ArmChop, Part.LegA, Part.Neck)] [TestCase("che", Part.ArmThrust, Part.ArmShoot, Part.Wheel, Part.LegA, Part.LegB, Part.Neck)]
+        [TestCase("qishe", Part.ArmShoot, Part.LegB, Part.Neck)] [TestCase("lead", Part.ArmThrust, Part.LegA, Part.Neck)] [TestCase("guard", Part.ArmThrust, Part.LegA, Part.Neck)] [TestCase("che", Part.ArmThrust, Part.ArmShoot, Part.Wheel, Part.LegA, Part.LegB, Part.Neck)]
         public void The_moving_parts_are_there(string file, params int[] parts)
         {
             foreach (List<MeshData> l in Real(file, "qin")) foreach (int p in parts) Assert.That(l[0].Part.Count(q => q == p), Is.GreaterThan(30), $"零件 {p}");
@@ -158,7 +184,7 @@ namespace Zhanguo.Tests
         }
 
         /// <summary>騎手連頭飾都要和馬分開，倒下時人才摔得下來，不會黏在馬背上。</summary>
-        [TestCase("qi")] [TestCase("beidi")] [TestCase("qishe")] [TestCase("lead")] [TestCase("bearerqi")]
+        [TestCase("qi")] [TestCase("beidi")] [TestCase("qishe")] [TestCase("lead")] [TestCase("guard")] [TestCase("bearerqi")]
         public void The_rider_can_part_from_the_horse(string file)
         {
             foreach (List<MeshData> l in Real(file, "zhao")) foreach (MeshData m in l)
@@ -172,7 +198,7 @@ namespace Zhanguo.Tests
         [TestCaseSource(nameof(Files))]
         public void It_stands_on_the_ground_at_the_right_size(string file)
         {
-            bool horse = file == "qi" || file == "beidi" || file == "qishe" || file == "lead" || file == "bearerqi", car = file == "che";
+            bool horse = file == "qi" || file == "beidi" || file == "qishe" || file == "lead" || file == "guard" || file == "bearerqi", car = file == "che";
             foreach (string state in AllStates) foreach (List<MeshData> l in Real(file, state))
             {
                 Assert.That(l[0].P.Min(p => p.Y), Is.EqualTo(0).Within(.06));

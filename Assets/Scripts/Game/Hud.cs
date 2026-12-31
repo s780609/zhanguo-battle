@@ -28,7 +28,7 @@ namespace Zhanguo.Game
         private Cue cue;
         private string infoText;
 
-        private sealed class Tag { public Unit U; public VisualElement Box, Cloth, Bar, Glow; public Label Text; public Rect At; public Vector2 Want; public float Up, Size = Small; public bool On, Big; }
+        private sealed class Tag { public Unit U; public VisualElement Box, Cloth, Rag, Bar, Glow; public Label Text; public Rect At; public Vector2 Want; public float Up, Size = Small; public bool On, Big; }
         private sealed class CardView { public Unit U; public Card Card; }
 
         public Hud(ZhanguoGame game, GameObject on)
@@ -276,6 +276,11 @@ namespace Zhanguo.Game
                 cloth.style.flexShrink = 0;
                 cloth.style.justifyContent = Justify.Center;
                 cloth.style.borderTopRightRadius = cloth.style.borderBottomRightRadius = 5;
+                VisualElement rag = Quiet(cloth);      // 潰逃時換成破旗
+                rag.style.position = Position.Absolute;
+                rag.style.left = rag.style.top = rag.style.right = rag.style.bottom = 0;
+                rag.style.backgroundImage = Rag(tags.Count % 3);
+                Visible(rag, false);
                 Label big = Text(cloth, u.Name.Substring(0, 1), 21, bold);
                 big.style.color = Color.white;
                 big.style.unityTextAlign = TextAnchor.MiddleCenter;
@@ -295,7 +300,7 @@ namespace Zhanguo.Game
                 l.style.backgroundColor = Kit.Hex(0x140b0a, .72f);
                 l.style.paddingLeft = l.style.paddingRight = 4;
                 Round(l, 3);
-                tags.Add(new Tag { U = u, Box = o, Cloth = cloth, Text = l, Bar = b, Glow = glow });
+                tags.Add(new Tag { U = u, Box = o, Cloth = cloth, Rag = rag, Text = l, Bar = b, Glow = glow });
             }
             cards.Clear();
             cardViews.Clear();
@@ -368,8 +373,9 @@ namespace Zhanguo.Game
                 bool on = game.Selected.Contains(u);
                 Card k = c.Card;
                 k.Choose(on);
-                k.Fade(u.Rout || n == 0);
-                k.Foot.text = n == 0 ? "離場" : u.Rout ? "潰逃" : u.Hidden ? $"埋伏 {n}" : u.Morale < Pace.Waver ? $"動搖 {n}" : u.Break > 0 ? $"脫戰 {n}" : u.Busy > 2 ? $"交戰 {n}" : u.T.Range > 0 && u.Ammo <= 0 ? $"箭盡 {n}" : w.Map.Wood(u.Cx, u.Cz) > .5 ? $"林中 {n}" : n.ToString();
+                k.Fade(u.Rout);
+                k.Fold(n == 0);
+                k.Foot.text = u.Rout ? "潰逃" : u.Hidden ? $"埋伏 {n}" : u.Morale < Pace.Waver ? $"動搖 {n}" : u.Break > 0 ? $"脫戰 {n}" : u.Busy > 2 ? $"交戰 {n}" : u.Own && u.Foe != null ? $"迎敵 {n}" : u.T.Range > 0 && u.Ammo <= 0 ? $"箭盡 {n}" : w.Map.Wood(u.Cx, u.Cz) > .5 ? $"林中 {n}" : n.ToString();
                 k.Foot.style.color = n > 0 && (u.Rout || u.Morale < Pace.Waver) ? Kit.Hex(0xff9a7a) : Pale;
                 k.Bars(n > 0 ? (float)u.Morale / 100 : 0, n / (float)Math.Max(1, u.N0));
             }
@@ -479,13 +485,35 @@ namespace Zhanguo.Game
             Visible(t.Glow, chosen);
             if (chosen) t.Glow.style.opacity = .8f + .2f * Mathf.Sin(Time.unscaledTime * 3.4f);
             if (t.Big) t.Text.text = u.Name + (u.Rout ? " 潰逃" : u.Morale < Pace.Waver ? $" 動搖 {u.Men.Count}" : $" {u.Men.Count}");
-            t.Cloth.style.backgroundColor = u.Rout ? Gone : Kit.Hex(Palette.Of[u.State].Ui);
-            Border(t.Cloth, 2, chosen ? Kit.Hex(0xffe9a8) : u == game.Hover ? Gilt : u.Side == 1 ? Kit.Hex(0xe8432a) : Kit.Hex(0x140b0a, .8f));
+            Color dye = u.Rout ? Color.Lerp(Kit.Hex(Palette.Of[u.State].Ui), Gone, .55f) : Kit.Hex(Palette.Of[u.State].Ui);
+            t.Cloth.style.backgroundColor = u.Rout ? Color.clear : dye;
+            t.Rag.style.unityBackgroundImageTintColor = dye;
+            Visible(t.Rag, u.Rout);
+            Visible(t.Bar, !u.Rout);
+            Border(t.Cloth, u.Rout ? 0 : 2, chosen ? Kit.Hex(0xffe9a8) : u == game.Hover ? Gilt : u.Side == 1 ? Kit.Hex(0xe8432a) : Kit.Hex(0x140b0a, .8f));
             t.Bar.style.width = Length.Percent((float)u.Morale);
         }
 
         private const float TagWide = 74, TagHigh = 56, Small = .58f;
         private Texture2D halo;
+
+        private readonly Texture2D[] rags = new Texture2D[3];
+
+        /// <summary>撕破的旗面：右緣和下緣裂成一條一條，中間有破洞。白色的，用的時候再染。</summary>
+        private Texture2D Rag(int kind)
+        {
+            if (rags[kind] != null) return rags[kind];
+            const int w = 138, h = 108;
+            var px = new Color32[w * h];
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    float keep = (float)Tatter.Keep(x / (float)w, y / (float)h, kind) * 26, a = Mathf.Clamp01(keep + .5f), edge = Mathf.Clamp01(keep / 1.6f);
+                    byte c = (byte)(255 * Mathf.Lerp(.42f, 1, edge) * (1 - .12f * Mathf.PerlinNoise(x * .12f, y * .12f + kind * 9)));
+                    px[y * w + x] = new Color32(c, c, c, (byte)(a * 255));
+                }
+            return rags[kind] = Kit.Paint(w, h, px);
+        }
 
         /// <summary>選到的旗後面一團金光。</summary>
         private static Texture2D Halo()

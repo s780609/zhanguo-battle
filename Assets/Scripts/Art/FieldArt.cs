@@ -281,12 +281,12 @@ namespace Zhanguo.Art
         /// <summary>山壁上的岩層，只長在陡坡，順著坡面。</summary>
         private void Crags()
         {
-            if (Map.Id == "plain" || Map.Id == "river") return;
-            List<Man> men = mal ? new Battle(Army.Maling(), () => .5).Men.Where(m => m.U.Side == 0).ToList() : new List<Man>();
+            if (!mal) { Boulders(); return; }
+            List<Man> men = new Battle(Army.Maling(), () => .5).Men.Where(m => m.U.Side == 0).ToList();
             for (int v = 0; v < Scenery.Crags; v++)
             {
                 var set = new Planting { Mesh = Scenery.Crag(v), Far = Scenery.Crag(v, true), Shadow = true };
-                for (int i = 0; i < (mal ? 1500 : 4000) && set.Spots.Count < (mal ? 46 : 26); i++)
+                for (int i = 0; i < 1500 && set.Spots.Count < 46; i++)
                 {
                     double x = (rnd.Next() - .5) * 2 * (fx - 4), z = fz0 + 4 + rnd.Next() * (fz1 - fz0 - 8);
                     double size = 1 + rnd.Next() * 1.3, side = Math.Sign(x - Map.Road(z));
@@ -296,6 +296,21 @@ namespace Zhanguo.Art
                     // 模型的正面朝 +z，轉到下坡的方向
                     set.Spots.Add(new Spot { X = x, Z = z, Y = Rise(x, z) - size * .6, Turn = Math.Atan2(-gx, -gz) + (rnd.Next() - .5) * .5, Size = size, Tall = size * (.9 + rnd.Next() * .5), Tint = new Rgb(Look.Rock).Lerp(new Rgb(1, 1, 1), .25) * (1.3 + rnd.Next() * .3) });
                 }
+                Plants.Add(set);
+            }
+        }
+
+        /// <summary>擋路的大岩石。位置由規則決定（Map.Rocks），這裡只是照著畫。</summary>
+        private void Boulders()
+        {
+            for (int kind = 0; kind < Scenery.Rocks + Scenery.Crags; kind++)
+            {
+                int v = kind - Scenery.Rocks;
+                bool crag = v >= 0;
+                var set = new Planting { Mesh = crag ? Scenery.Crag(v) : Scenery.Rock(kind), Far = crag ? Scenery.Crag(v, true) : Scenery.Rock(kind, true), Shadow = true };
+                foreach (Rock r in Map.Rocks.Where(r => r.Kind == kind))
+                    set.Spots.Add(new Spot { X = r.X, Z = r.Z, Y = Rise(r.X, r.Z) - (crag ? r.Size * .6 : .15), Turn = r.Turn, Size = r.Size, Tall = r.Size * (.9 + rnd.Next() * .4),
+                        Tint = new Rgb(Look.Rock).Lerp(new Rgb(1, 1, 1), crag ? .25 : .55) * ((crag ? 1.3 : 1.1) + rnd.Next() * .25) });
                 Plants.Add(set);
             }
         }
@@ -314,7 +329,8 @@ namespace Zhanguo.Art
             {
                 var p = place();
                 if (p == null) return null;
-                return (p.Value.X, p.Value.Z, p.Value.Size, local * (1.1 + rnd.Next() * .25));
+                double size = !mal && Edge.Outside(p.Value.X, p.Value.Z) < 0 ? .16 + p.Value.Size * .1 : p.Value.Size;      // 界內擋路的大石頭另外放（Boulders），這些小到踩得過去
+                return (p.Value.X, p.Value.Z, size, local * (1.1 + rnd.Next() * .25));
             }
             for (int v = 0; v < Scenery.Rocks; v++) Put(Scenery.Rock(v), (int)Math.Round(n / (double)Scenery.Rocks), pick, far: Scenery.Rock(v, true));
         }
@@ -383,7 +399,7 @@ namespace Zhanguo.Art
                 if (k < .04 || k > .75 || (Map.HasRiver && Math.Abs(z - Map.River(x)) < 11)) return null;
                 return (x, z, .26 + rnd.Next() * .24, null);
             }, .6);
-            Rocks(id == "plain" ? 130 : id == "river" ? 200 : 170, () =>
+            Rocks(id == "plain" ? 130 : id == "river" ? 140 : 170, () =>
             {
                 double x = (rnd.Next() - .5) * 2 * (Edge.X1 + 35), z = (rnd.Next() - .5) * 2 * (Edge.Z1 + 40);
                 if (id == "river")

@@ -39,12 +39,12 @@ namespace Zhanguo.Art
         {
             (double trot, double run) = Pace.Blend(mv);
             double t = ph / (Math.PI * 2);
-            double two = Lerp(.01, .028, trot) * Math.Cos(Math.PI * 4 * (t - .46)), one = .05 * Math.Cos(Math.PI * 2 * (t - .87));
+            double two = Lerp(.01, .028, trot) * Math.Cos(Math.PI * 4 * (t - .46)), one = .06 * Math.Cos(Math.PI * 2 * (t - .87));
             return (Lerp(two, one, run) - Lerp(Lerp(.02, .03, trot), .025, run)) * On(mv);
         }
 
         /// <summary>奔跑時前後起伏，正的是前身抬起。</summary>
-        public static double Pitch(double ph, double mv) => .07 * Pace.Blend(mv).Run * Math.Cos(ph - Math.PI * 2 * .1);
+        public static double Pitch(double ph, double mv) => .115 * Pace.Blend(mv).Run * Math.Cos(ph - Math.PI * 2 * .1);
 
         public static Leg Step(bool fore, bool left, double ph, double mv)
         {
@@ -54,9 +54,10 @@ namespace Zhanguo.Art
             if (u < duty) x = half * (1 - 2 * u / duty);
             else
             {
-                double s = (u - duty) / (1 - duty), q = fore ? s * (1.35 - .35 * s) : s * (.7 + .3 * s);      // 前蹄一離地就收，後蹄先往後伸展才收
-                x = half * ((s * s * (6 - 4 * s) - 1) - (fore ? 1.2 : .7) * s * (1 - s) * (1 - 2 * s));      // 離地後還往後帶一點，落地前先往回收
-                y = Lerp(Lerp(.11, .17, trot), .25, run) * (fore ? 1 : .6) * Math.Sin(Math.PI * q);
+                double s = (u - duty) / (1 - duty), q = fore ? s * (1.35 - .35 * s) : s * (.35 + .65 * s);      // 前蹄一離地就收，後蹄先往後伸展才收
+                double keep = (fore ? .6 : .85) * 2 * (1 - duty) / duty;      // 離地時還帶著往後的速度，落地前先往回收：後腳才會往後蹬直，前腳才會往前伸
+                x = half * ((s * s * (6 - 4 * s) - 1) - keep * s * (1 - s) * (1 - 2 * s));
+                y = Lerp(Lerp(.11, .17, trot) * (fore ? 1 : .6), fore ? .42 : .26, run) * Math.Sin(Math.PI * q);
             }
             x *= on; y *= on;
             double at = fore ? .47 : -.57, w = fore ? ForeArm : HindArm, toe = fore ? ForeToe : HindToe, side = fore ? 1 : -1, a = Pitch(ph, mv);
