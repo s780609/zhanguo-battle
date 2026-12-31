@@ -173,5 +173,36 @@ namespace Zhanguo.Tests
             Assert.That(busy.Count, Is.GreaterThan(3));
             Assert.That(busy.Average(m => all[m].Ready), Is.GreaterThan(.6f));
         }
+
+        /// <summary>弩兵被近身就把弩背到身後、拔出短劍；敵人走了，再舉弩時才收劍。</summary>
+        [TestCase("nu")] [TestCase("jinnu")]
+        public void In_melee_they_draw_their_swords(string type)
+        {
+            var (w, u, f) = Field(type, 12);
+            var all = u.Men.ToDictionary(m => m, m => new Figure(m));
+            void Run(double sec) { for (double t = w.T + sec; w.T < t;) { w.Step(); foreach (Figure g in all.Values) g.Update(1, Pace.Dt, w.T); } }
+            Run(1);
+            Assert.That(all.Values.Any(g => g.Drawn), Is.False, "還沒接戰");
+            w.OrderAttack(f, u, true);
+            Run(8);
+            var busy = u.Men.Where(m => m.Foe != null && m.Down <= 0 && m.Dead <= 0).ToList();
+            Assert.That(busy.Count, Is.GreaterThan(3));
+            Assert.That(busy.Count(m => all[m].Drawn), Is.GreaterThan(busy.Count * .8));
+            foreach (Man m in u.Men) if (m.Aim && m.Foe == null) Assert.That(all[m].Drawn && all[m].Ready < -.5, Is.False, "舉著弩的人手上不會是劍");
+            foreach (Man m in f.Men) { m.X += 60; m.Px = m.X; }
+            Run(5);
+            Assert.That(u.Men.Where(m => m.Dead <= 0 && m.Foe == null).Count(m => all[m].Drawn), Is.Zero, "敵人走了就收劍");
+        }
+
+        [TestCase("wuzu", "wei")] [TestCase("dao", "wei")]
+        public void Only_crossbowmen_change_weapons(string type, string state)
+        {
+            Battle w = Drill.Quiet(mine: new Dictionary<string, int> { [type] = 1 }, a: state);
+            Man m = Drill.Of(w, type).Men[0];
+            var g = new Figure(m);
+            m.Foe = w.Units.First(q => q.Side == 1).Men[0];
+            for (int i = 0; i < 60; i++) g.Update(1, Pace.Dt, i * Pace.Dt);
+            Assert.That(g.Drawn, Is.False);
+        }
     }
 }

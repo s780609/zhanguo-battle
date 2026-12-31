@@ -20,6 +20,9 @@ namespace Zhanguo.Art
         /// <summary>這支部隊的人穿哪一種：主將隊除了主將都是親衛（guard），其他就是兵種。</summary>
         public static string Dress(Unit u) => u.General != null ? "guard" : u.Type;
 
+        /// <summary>近身拔劍後換成哪個模型：弩背到身後、短劍在手上。沒有第二個模型的兵是 null。</summary>
+        public static string Drawn(string type) => type == "nu" || type == "jinnu" ? type + "blade" : null;
+
         /// <summary>找出這種兵用哪個檔，沒有是 null。遊戲裡讀檔要在主執行緒，所以和 Make 分開。</summary>
         public static byte[] Find(string type, string state, bool lead, Func<string, byte[]> read) => lead ? read($"{type}-{state}-lead") ?? read("lead") : read($"{type}-{state}") ?? read(type);
 

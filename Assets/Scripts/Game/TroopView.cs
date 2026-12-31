@@ -15,7 +15,7 @@ namespace Zhanguo.Game
         private static readonly Dictionary<string, Batch[][]> Models = new Dictionary<string, Batch[][]>();
 
         private readonly Material material = Kit.Load("Soldier");
-        private readonly List<(Figure F, Batch[][] Model)> men = new List<(Figure, Batch[][])>();
+        private readonly List<(Figure F, Batch[][] Model, Batch[][] Drawn)> men = new List<(Figure, Batch[][], Batch[][])>();
         private readonly Dictionary<Man, Figure> figures = new Dictionary<Man, Figure>();
         /// <summary>正在扛旗的人換成旗手的模型。</summary>
         private readonly Dictionary<Man, Batch[][]> bearers = new Dictionary<Man, Batch[][]>();
@@ -42,6 +42,8 @@ namespace Zhanguo.Game
             {
                 string type = Standard.ModelOf(u), key = Key(type, u.State, false);
                 if (type != null && seen.Add(key) && !Models.ContainsKey(key)) wanted.Enqueue((key, type, u.State, false));
+                string blade = Blade(u);
+                if (blade != null && seen.Add(Key(blade, u.State, false)) && !Models.ContainsKey(Key(blade, u.State, false))) wanted.Enqueue((Key(blade, u.State, false), blade, u.State, false));
             }
         }
 
@@ -101,7 +103,7 @@ namespace Zhanguo.Game
             // 一種模型七到十一 MB，這場用不到的先丟掉，換國家打很多場才不會一直累積
             var now = new HashSet<string>();
             foreach (Man m in w.Men) now.Add(Key(ModelFile.Dress(m.U), m.U.State, m.Lead));
-            foreach (Unit u in w.Units) if (Standard.ModelOf(u) != null) now.Add(Key(Standard.ModelOf(u), u.State, false));
+            foreach (Unit u in w.Units) foreach (string type in new[] { Standard.ModelOf(u), Blade(u) }) if (type != null) now.Add(Key(type, u.State, false));
             foreach (string old in new List<string>(Models.Keys))
             {
                 if (now.Contains(old)) continue;
@@ -114,9 +116,13 @@ namespace Zhanguo.Game
             {
                 var f = new Figure(m, w.Map);
                 figures[m] = f;
-                men.Add((f, Models[Key(ModelFile.Dress(m.U), m.U.State, m.Lead)]));
+                string blade = Blade(m.U);
+                men.Add((f, Models[Key(ModelFile.Dress(m.U), m.U.State, m.Lead)], blade == null ? null : Models[Key(blade, m.U.State, false)]));
             }
         }
+
+        /// <summary>這支部隊近身拔劍後的模型，不換的是 null。</summary>
+        private static string Blade(Unit u) => ModelFile.Drawn(ModelFile.Dress(u));
 
         private static string Key(string type, string state, bool lead) => $"{type}-{state}-{lead}";
 
@@ -136,13 +142,13 @@ namespace Zhanguo.Game
             foreach (Standard s in all) if (s.Model != null) bearers[s.Bearer] = Models[Key(s.Model, s.U.State, false)];
         }
 
-        public IEnumerable<Figure> Figures { get { foreach ((Figure f, _) in men) yield return f; } }
+        public IEnumerable<Figure> Figures { get { foreach ((Figure f, _, _) in men) yield return f; } }
 
         public void Draw(Camera cam, bool high, float al, float dt, double now)
         {
             GeometryUtility.CalculateFrustumPlanes(cam, sides);
             Vector3 eye = cam.transform.position;
-            foreach ((Figure f, Batch[][] own) in men)
+            foreach ((Figure f, Batch[][] own, Batch[][] drawn) in men)
             {
                 f.Update(al, dt, now);
                 if (f.Hidden) continue;
@@ -150,7 +156,7 @@ namespace Zhanguo.Game
                 bool seen = true;
                 for (int i = 0; i < 4 && seen; i++) seen = sides[i].GetDistanceToPoint(p) > -8;      // 留八公尺，畫面外的人影子才不會突然消失
                 if (!seen) continue;
-                if (!bearers.TryGetValue(f.M, out Batch[][] model)) model = own;
+                if (!bearers.TryGetValue(f.M, out Batch[][] model)) model = f.Drawn && drawn != null ? drawn : own;
                 Batch[] faces = model[Mathf.Min(model.Length - 1, Figure.Detail((p - eye).magnitude, high))];
                 faces[f.M.Id % faces.Length].Add(f);
             }

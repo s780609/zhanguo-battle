@@ -90,6 +90,8 @@ namespace Zhanguo.Art
         public const double Latched = .36;
         /// <summary>這個人正在裝填。</summary>
         public static bool Loading(Man m) => m.Aim && m.Foe == null && m.Dead <= 0 && m.Down <= 0 && m.U.Ammo > 0 && m.Load < 1;
+        /// <summary>弩兵近身時拔了劍，要換成 ModelFile.Drawn 的模型。</summary>
+        public bool Drawn { get; private set; }
         public bool Hidden;
         /// <summary>倒地後就不再變。</summary>
         public bool Settled;
@@ -178,6 +180,7 @@ namespace Zhanguo.Art
                 bool shoot = M.Aim && (M.U.T.SideArm || M.Foe == null);
                 double want = shoot ? M.Row > 0 && !cav ? -2 : -1 : M.Foe != null || aimUntil > now ? 1 : 0;      // 戒備：眼前有敵人，或剛打過；-1 是平端著弓弩瞄準，-2 是後排抬高，箭從前排頭上過去
                 ready += (want - ready) * Math.Min(1, dt * 6);
+                if (Deep >= 1) Drawn = M.Foe != null ? Drawn || ready > -.15 : Drawn && ready > .2;      // 弩放下來才拔劍；要再舉弩，劍先收起來
                 guard += (M.Guard - guard) * Math.Min(1, dt * 14);
                 Ready = (float)(ready > -.3 && guard > .02 ? Math.Max(ready, 1) + guard : ready);      // 大於 1 的部分是正在擋
                 launch = M.Fly > 0 ? Math.Max(launch, M.Fly) : 0;
