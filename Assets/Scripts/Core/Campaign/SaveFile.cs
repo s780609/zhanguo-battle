@@ -30,7 +30,7 @@ namespace Zhanguo.Core.Campaign
             Line("luck", w.Luck.State);
             foreach (Realm r in w.Realms) Line("realm", r.Id, r.Gold, r.Grain, r.Tax, B(r.Minor), B(r.Dead), B(r.Broke), B(r.Hungry));
             foreach (Hero h in w.Heroes)
-                Line("hero", h.Name, h.Home, S(h.Realm), string.Join(" ", h.Skill), (int)h.Trait, h.Born, h.Merit, h.Level, h.Spare, h.Loyal, h.Due, h.ToHost, h.ToTown, S(h.Holder), h.Since, h.Turned, h.Gift, S(h.Visit));
+                Line("hero", h.Name, h.Home, S(h.Realm), string.Join(" ", h.Skill), (int)h.Trait, h.Born, h.Merit, h.Level, h.Spare, h.Loyal, h.Due, h.ToHost, h.ToTown, S(h.Holder), h.Since, h.Turned, h.Gift, h.Asked, S(h.Visit));
             foreach (Town t in w.Towns)
             {
                 Line("town", t.Place, t.Realm, t.People, t.Mood, t.Building, t.Began, t.Due, t.Paid, t.Stores, t.Taken, t.Hired, S(t.Keeper?.Name));
@@ -95,12 +95,12 @@ namespace Zhanguo.Core.Campaign
                         if (town.Building != 0) town.Paid = World.CostOf(town.Building, town.Level[town.Building]).Gold;
                         break;
                     case "hero":
-                        Must(f.Length == 22 && f[1] != "" && w.Who(f[1]) == null && Atlas.Start350.ContainsKey(f[2]));
+                        Must(f.Length == 23 && f[1] != "" && w.Who(f[1]) == null && Atlas.Start350.ContainsKey(f[2]));
                         w.Heroes.Add(new Hero
                         {
                             Name = f[1], Home = f[2], Realm = Great(3) ?? "", Skill = new[] { I(4, 0, 100), I(5, 0, 100), I(6, 0, 100), I(7, 0, 100) }, Trait = (Trait)I(8, 0, (int)Trait.Heart), Born = I(9, -400, 200000),
                             Merit = I(10, 0, 1000000), Level = I(11, 0, Hero.Top), Spare = I(12, 0, Hero.Top), Loyal = I(13, 0, 100), Due = I(14, -1, 200000), ToHost = I(15, -1), ToTown = I(16, -1, 39),
-                            Holder = Great(17), Since = I(18, 0, 200000), Turned = I(19, -99, 200000), Gift = I(20, -99, 200000), Visit = Great(21),
+                            Holder = Great(17), Since = I(18, 0, 200000), Turned = I(19, -99, 200000), Gift = I(20, -99, 200000), Asked = I(21, -99, 200000), Visit = Great(22),
                         });
                         break;
                     case "town":

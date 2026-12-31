@@ -14,9 +14,10 @@ namespace Zhanguo.Core.Campaign
             Sieges();
             foreach (Realm r in Realms) if (!r.Dead) Pay(r);
             foreach (Realm r in Realms) if (!r.Dead && !r.Broke && !r.Hungry) Refill(r);
-            foreach (Town t in Towns) { Finish(t); Grow(t); }
+            foreach (Town t in Towns) { Finish(t); Grow(t); Credit(t.Keeper, 5); }
             Stir();
             Season++;
+            if (Season % 4 == 0) Wither();
             Arrive();
             Report();
             foreach (Host h in Hosts.ToArray()) Rest(h);
@@ -82,7 +83,7 @@ namespace Zhanguo.Core.Campaign
             string lord = Lord(h.Cell);
             if (Passable(h.Realm, lord) || AtWar(h.Realm, lord)) { h.Leave = -1; return; }
             if (h.Leave < 0) h.Leave = Season + 2;
-            else if (Season > h.Leave) { h.Leave = -1; Flee(h); h.Points = StepsOf(h, Season); }
+            else if (Season > h.Leave) { h.Leave = -1; Flee(h, null); h.Points = StepsOf(h, Season); }
         }
 
         /* ---- 輪流 ---- */

@@ -28,8 +28,8 @@ namespace Zhanguo.Core.Campaign
         /// <summary>被哪一國關著，沒有就是 null。Since：從哪一季起被關，或從哪一季起閒著。</summary>
         public string Holder;
         public int Since;
-        /// <summary>哪一季從別國歸順過來、哪一季領過賞，-99 是沒有。</summary>
-        public int Turned = -99, Gift = -99;
+        /// <summary>哪一季從別國歸順過來、哪一季領過賞、被關著時哪一季勸過，-99 是沒有。</summary>
+        public int Turned = -99, Gift = -99, Asked = -99;
         /// <summary>還沒有人用他：今年在哪一國等著，null 是哪裡都不在。</summary>
         public string Visit;
     }

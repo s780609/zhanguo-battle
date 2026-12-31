@@ -25,7 +25,7 @@ namespace Zhanguo.Tests
             Assert.That(w.Storm(q.Id), Is.Null);
             // 武將：正要上任的、被關著的、領過賞的、歸順過來的、在別國等著被用的
             Hero trip = w.Who("公子虔"), held = w.Who("公子卬"), paid = w.Who("孫臏"), wild = w.Who("甘龍");
-            trip.Due = w.Season + 1; trip.ToTown = At(w, "雍").Place; held.Holder = "qin"; held.Since = 1; paid.Gift = 1; paid.Merit = 130; paid.Level = 1; paid.Spare = 1; paid.Skill[Hero.Rule] = 45; paid.Loyal = 33; wild.Visit = "han";
+            trip.Due = w.Season + 1; trip.ToTown = At(w, "雍").Place; held.Holder = "qin"; held.Since = 1; held.Asked = 1; paid.Gift = 1; paid.Merit = 130; paid.Level = 1; paid.Spare = 1; paid.Skill[Hero.Rule] = 45; paid.Loyal = 33; wild.Visit = "han";
             w.Who("江乙").Turned = 0; First(w, "qi").Supply = 41; q.Guard = World.GuardMost(q);
             return w;
         }
@@ -43,7 +43,7 @@ namespace Zhanguo.Tests
             Assert.That(r.Pending.Single().Kind, Is.EqualTo(ClashKind.Storm));
             Assert.That(r.Next().Sides[1].Troops.Count, Is.EqualTo(2));
             Hero trip = r.Who("公子虔"), held = r.Who("公子卬"), paid = r.Who("孫臏");
-            Assert.That((trip.Due, trip.ToTown, trip.ToHost), Is.EqualTo((2, At(w, "雍").Place, -1))); Assert.That((held.Realm, held.Holder, held.Since), Is.EqualTo(("wei", "qin", 1)));
+            Assert.That((trip.Due, trip.ToTown, trip.ToHost), Is.EqualTo((2, At(w, "雍").Place, -1))); Assert.That((held.Realm, held.Holder, held.Since, held.Asked), Is.EqualTo(("wei", "qin", 1, 1)));
             Assert.That((paid.Merit, paid.Level, paid.Spare, paid.Skill[Hero.Rule], paid.Loyal, paid.Gift, paid.Trait), Is.EqualTo((130, 1, 1, 45, 33, 1, Trait.Ruse)));
             Assert.That((r.Who("甘龍").Visit, r.Who("江乙").Turned, First(r, "qi").Supply, At(r, "咸陽").Keeper.Name), Is.EqualTo(("han", 0, 41, "景監")));
             Assert.That(First(r, "chu").General, Is.Null); Assert.That(First(r, "wei").Route, Is.EqualTo(First(w, "wei").Route)); Assert.That(r.Skill, Is.EqualTo(Skill.Hard));

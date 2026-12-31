@@ -114,6 +114,7 @@ namespace Zhanguo.Core.Campaign
             Offers.Remove(a == Player ? b : a);
             foreach (Host h in Hosts) if (h.Siege >= 0 && !Hostile(h.Realm, Towns[h.Siege].Realm)) Lift(h);
             foreach (Host h in Hosts) if (h.Realm == a || h.Realm == b) h.Route.Clear();
+            foreach (Hero h in Heroes) if (h.Holder == a && h.Realm == b || h.Holder == b && h.Realm == a) Free(h);
             string giant = a == Player || b == Player ? null : Giant(Huge);
             Tell($"{Lords.Name(a)}和{Lords.Name(b)}停戰" + (giant == null || giant == a || giant == b ? "" : $"，聯手對付{Lords.Name(giant)}"));
         }
@@ -314,13 +315,18 @@ namespace Zhanguo.Core.Campaign
             return open.Length == 0 ? null : Marching.Path(T, h.Cell, open[0], Rule);
         }
 
-        /// <summary>敗退：直接回到最近的己方城，回不去就沒了。</summary>
-        private void Flee(Host h)
+        /// <summary>敗退：直接回到最近的己方城，回不去就沒了，主將被 by 抓走。by 是 null 就沒有人在追。</summary>
+        private void Flee(Host h, string by)
         {
             Lift(h);
             h.Route.Clear(); h.Points = 0;
             List<int> path = Home(h);
-            if (path == null) { Tell($"{Lords.Name(h.Realm)}的{h.General ?? Clash.Nameless}沒有退路，全軍覆沒"); Drop(h); }
+            if (path == null)
+            {
+                Tell($"{Lords.Name(h.Realm)}的{h.General ?? Clash.Nameless}沒有退路，全軍覆沒");
+                if (by != null) Seize(h.Hero, by, 1);
+                Drop(h);
+            }
             else if (path.Count > 0) h.Cell = path[path.Count - 1];
         }
 
@@ -328,6 +334,8 @@ namespace Zhanguo.Core.Campaign
         public void Settle(Clash c, Outcome o)
         {
             Pending.Remove(c);
+            Side lost = c.Sides[o.Won ? 1 : 0], win = c.Sides[o.Won ? 0 : 1];
+            int merit = 30 + Math.Min(100, (int)(lost.Worth / 20));
             for (int s = 0; s < 2; s++)
             {
                 Side side = c.Sides[s];
@@ -345,6 +353,7 @@ namespace Zhanguo.Core.Campaign
                     Tell($"{Lords.Name(side.Realm)}的{(side.Hero == Find(side.Host)?.Hero ? "主將" : "郡守")}{side.General}戰死");
                     Bury(side.Hero);
                 }
+                else Credit(side.Hero, won ? merit : 10);
                 foreach (Host h in Hosts.Where(h => h.Id == side.Host || side.Town >= 0 && h.Realm == side.Realm && h.Cell == CellOf(side.Town)).ToArray())
                 {
                     if (h.Id == side.Host)
@@ -357,18 +366,19 @@ namespace Zhanguo.Core.Campaign
                     if (h.Id == side.Host && !o.LeadAlive[s] && h.Troops.Count == 0) Drop(h);
                 }
             }
-            Side lost = c.Sides[o.Won ? 1 : 0], win = c.Sides[o.Won ? 0 : 1];
+            bool falls = lost.Town >= 0 && c.Kind != ClashKind.Sally;
+            if (!o.Fled && o.LeadAlive[o.Won ? 1 : 0] && !(falls && lost.Hero == Towns[lost.Town].Keeper)) Seize(lost.Hero, win.Realm, .15);
             string where = Atlas.Places[Math.Max(0, c.Town >= 0 ? c.Town : T.Region[c.Cell])].Name;
             Tell($"{Lords.Name(win.Realm)}在{where}{(c.Town >= 0 ? "" : "附近")}打敗{Lords.Name(lost.Realm)}");
-            if (lost.Town >= 0) { if (c.Kind != ClashKind.Sally) Capture(Towns[lost.Town], win.Realm, Find(win.Host)); }
-            else if (Find(lost.Host) is Host beaten)
+            if (falls) Capture(Towns[lost.Town], win.Realm, Find(win.Host));
+            else if (lost.Town < 0 && Find(lost.Host) is Host beaten)
             {
                 // 收兵的和開戰前撤退一樣只退半季的路；潰敗的才一路散回城裡
-                if (!o.Fled || !(Home(beaten) is List<int> path) || !Back(beaten, path)) Flee(beaten);
+                if (!o.Fled || !(Home(beaten) is List<int> path) || !Back(beaten, path)) Flee(beaten, win.Realm);
             }
         }
 
-        /// <summary>城換主人。by 是進城的軍隊，沒有就是 null。</summary>
+        /// <summary>城換主人。by 是進城的軍隊，沒有就是 null。郡守一半跑不掉。</summary>
         public void Capture(Town t, string realm, Host by)
         {
             string old = t.Realm;
@@ -376,6 +386,8 @@ namespace Zhanguo.Core.Campaign
             foreach (Host h in Hosts) if (h.Siege == t.Place) { h.Siege = -1; h.Route.Clear(); }
             if (Between(old, realm) is Pact p) p.Since = Season;
             for (int k = 0; k < Kinds; k++) t.Level[k] = Math.Max(0, t.Level[k] - 1);
+            Credit(by?.Hero, 40);
+            Seize(t.Keeper, realm, .5);
             Pass(t, realm);
             foreach (Troop x in t.Watch) x.N /= 5;
             t.People -= t.People / 10; t.Mood = Native(t) ? 50 : 30;
@@ -384,12 +396,13 @@ namespace Zhanguo.Core.Campaign
             if (!TownsOf(old).Any())
             {
                 Of(old).Dead = true;
+                foreach (Host h in inside) Seize(h.Hero, realm, 1);
                 foreach (Host h in HostsOf(old).ToArray()) Drop(h);
                 Fall(old);
                 Tell($"{Lords.Name(old)}亡國");
                 return;
             }
-            foreach (Host h in inside) Flee(h);
+            foreach (Host h in inside) Flee(h, realm);
         }
     }
 }

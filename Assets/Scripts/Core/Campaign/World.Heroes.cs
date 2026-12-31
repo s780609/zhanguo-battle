@@ -16,6 +16,8 @@ namespace Zhanguo.Core.Campaign
         public Host HostOf(Hero h) => Hosts.Find(x => x.Hero == h);
         public Town TownOf(Hero h) => Towns.Find(t => t.Keeper == h);
         public int AgeOf(Hero h) => (Season - h.Born) / 4;
+        /// <summary>玩家的人。全部交給電腦時 Player 是空字串，和沒有人用的人一樣，不能只比名字。</summary>
+        private bool Ours(Hero h) => Player != "" && h.Realm == Player;
 
         private static Hero Make(Roster.Entry e, int season) => new Hero { Name = e.Name, Home = e.Home, Skill = (int[])e.Skill.Clone(), Trait = e.Trait, Born = season - e.Age * 4 };
 
@@ -104,8 +106,7 @@ namespace Zhanguo.Core.Campaign
             int from = CellOf(h), to = a?.Cell ?? CellOf((t ?? Seat(h.Realm)).Place);
             if (from != to && Sealed(from)) return "城被圍著，他出不來";
             if (from != to && Sealed(to)) return "城被圍著，他進不去";
-            foreach (Host x in Hosts) if (x.Hero == h) Give(x, null);
-            foreach (Town x in Towns) if (x.Keeper == h) x.Keeper = null;
+            Strip(h);
             Idle(h);
             if (a == null && t == null) return null;
             if (from == to) { Seated(h, a, t); return null; }
@@ -135,13 +136,108 @@ namespace Zhanguo.Core.Campaign
                 Host a = h.ToHost < 0 ? null : Find(h.ToHost); Town t = h.ToTown < 0 ? null : Towns[h.ToTown];
                 if (!Sealed(a?.Cell ?? CellOf(t.Place))) { Seated(h, a, t); continue; }
                 Idle(h);
-                if (h.Realm == Player) Tell($"城被圍著，{h.Name}進不去，回都城待命");
+                if (Ours(h)) Tell($"城被圍著，{h.Name}進不去，回都城待命");
             }
         }
 
         /// <summary>一人一季的俸祿；全國一季付多少。被關著的不領。</summary>
         public const int Wage = 8;
         public int Salary(string realm) => Wage * HeroesOf(realm).Count();
+
+        /* ---- 功勞 ---- */
+
+        private static readonly int[] Needs = { 100, 300, 600, 1000, 1500 };
+        /// <summary>從 level 級再升一級，功勞要累計到多少。</summary>
+        public static int Need(int level) => Needs[level];
+
+        private void Credit(Hero h, int merit)
+        {
+            if (h == null) return;
+            h.Merit += merit;
+            while (h.Level < Hero.Top && h.Merit >= Need(h.Level))
+            {
+                h.Level++; h.Spare++;
+                if (Ours(h)) Tell($"{h.Name}積功升到 {h.Level} 級");
+            }
+        }
+
+        /// <summary>升了級的人挑一項能力加 5。</summary>
+        public string Train(Hero h, int skill)
+        {
+            if (h.Spare <= 0) return "功勞還不夠";
+            if (h.Skill[skill] >= Hero.Best) return "已經到頂了";
+            h.Skill[skill] = Math.Min(Hero.Best, h.Skill[skill] + 5);
+            h.Spare--;
+            return null;
+        }
+
+        /* ---- 被俘 ---- */
+
+        /// <summary>有 odds 的機會被 by 抓走。小國和叛民不關人。</summary>
+        private void Seize(Hero h, string by, double odds)
+        {
+            if (h == null || Of(by).Minor || Luck.Next() >= odds) return;
+            Tell($"{Lords.Name(h.Realm)}的{h.Name}被{Lords.Name(by)}俘虜");
+            Strip(h);
+            Idle(h);
+            h.Holder = by;
+        }
+
+        /// <summary>勸他歸順成功的機會：越忠誠越難，關得越久、故國亡了越容易。</summary>
+        public double Sway(Hero h) => M.Clamp((70 - h.Loyal * .7 + Math.Min(30, (Season - h.Since) * 5) + (Of(h.Realm).Dead ? 30 : 0)) / 100, .03, .9);
+
+        /// <summary>勸關著的人歸順，一人一季一次。</summary>
+        public string Persuade(Hero h)
+        {
+            if (h.Holder == null) return "他沒有被關著";
+            if (h.Asked == Season) return "這一季已經勸過了";
+            h.Asked = Season;
+            if (Luck.Next() >= Sway(h)) return $"{h.Name}不肯歸順";
+            Tell($"{h.Name}歸順{Lords.Name(h.Holder)}");
+            h.Realm = h.Holder; h.Holder = null; h.Loyal = 45; h.Turned = Season;
+            Idle(h);
+            return null;
+        }
+
+        /// <summary>贖回來要多少金：越能幹越貴。</summary>
+        public static int Price(Hero h) => 100 + 4 * h.Skill.Sum(n => Math.Max(0, n - 40));
+
+        /// <summary>故國付錢把人贖回去。電腦國家要留 200 金才肯付。</summary>
+        public string Ransom(Hero h)
+        {
+            if (h.Holder == null) return "他沒有被關著";
+            Realm home = Of(h.Realm), by = Of(h.Holder);
+            int price = Price(h);
+            if (home.Dead) return "他的國家亡了，沒有人付贖金";
+            if (Season - h.Since < 2) return $"再等 {2 - Season + h.Since} 季才談得了贖金";
+            if (home.Gold < price + (home.Id == Player ? 0 : 200)) return home.Id == Player ? "金不夠" : $"{Lords.Name(home.Id)}的金不夠";
+            home.Gold -= price; by.Gold += price;
+            Tell($"{Lords.Name(home.Id)}付 {price} 金，向{Lords.Name(by.Id)}贖回{h.Name}");
+            Free(h);
+            return null;
+        }
+
+        /// <summary>處死關著的人。替這一國做事的同鄉會寒心。</summary>
+        public string Execute(Hero h)
+        {
+            if (h.Holder == null) return "他沒有被關著";
+            Tell($"{Lords.Name(h.Holder)}處死了{Lords.Name(h.Realm)}的{h.Name}");
+            foreach (Hero x in HeroesOf(h.Holder)) if (x.Home == h.Home) x.Loyal = Math.Max(0, x.Loyal - 15);
+            Bury(h);
+            return null;
+        }
+
+        /// <summary>每年春天，滿 60 歲的人有幾個會過世。</summary>
+        private void Wither()
+        {
+            foreach (Hero h in Heroes.ToArray())
+            {
+                int age = AgeOf(h);
+                if (age < 60 || Luck.Next() >= (age - 58) * .015) continue;
+                if (Ours(h) || HostOf(h) != null) Tell($"{Lords.Name(h.Realm)}的{h.Name}過世，享年 {age}");
+                Bury(h);
+            }
+        }
 
         /* ---- 人的去處 ---- */
 
@@ -181,12 +277,13 @@ namespace Zhanguo.Core.Campaign
         }
 
         /// <summary>這個人從世上消失：戰死、處死、老死。</summary>
-        private void Bury(Hero h)
+        private void Bury(Hero h) { Strip(h); Heroes.Remove(h); }
+
+        /// <summary>交出手上的軍隊和城。</summary>
+        private void Strip(Hero h)
         {
-            if (h == null) return;
             foreach (Host x in Hosts) if (x.Hero == h) Give(x, null);
             foreach (Town t in Towns) if (t.Keeper == h) t.Keeper = null;
-            Heroes.Remove(h);
         }
     }
 }
