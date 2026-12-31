@@ -20,11 +20,12 @@ namespace Zhanguo.Tests
             while (w.HostsOf(realm).Count() < armies) w.Hosts.Add(new Host { Id = w.NextId++, Realm = realm, Cell = World.CellOf(w.TownsOf(realm).First().Place), Guard = World.GuardFull });
             foreach (Host h in w.HostsOf(realm)) while (h.Troops.Count < Army.MaxUnits) h.Troops.Add(new Troop { Id = w.NextId++, Type = Lords.Elite(realm), N = Army.UnitSize(Lords.Elite(realm)) });
         }
-        /// <summary>魏打不過秦：秦有兩支滿編的大軍，魏每支只剩幾隊兵，國庫有這麼多金。</summary>
+        /// <summary>魏打不過秦：秦有兩支滿編的大軍，一支已經到了安邑城外；魏每支只剩幾隊兵，國庫有這麼多金。</summary>
         private static World Beaten(int gold, int left, string player = "yan")
         {
             World w = Open(player); w.Declare("qin", "wei"); w.EndSeason(); w.Pending.Clear(); Arm(w, "qin", 2);
             foreach (Host h in w.HostsOf("wei")) h.Troops.RemoveRange(left, h.Troops.Count - left);
+            Camp(w, First(w, "qin"), "安邑");      // 兵臨城下
             w.Of("wei").Gold = gold;
             return w;
         }
@@ -194,12 +195,22 @@ namespace Zhanguo.Tests
             foreach (string player in new[] { "", "wei" })
             {
                 World w = LeagueTests.Loom(player); foreach (string r in States.Order) if (r != "qin") w.Nudge(r, "qin", -60);
-                Assert.That(w.Rally("wei"), Is.Null); foreach (string m in w.Union.Members.ToArray()) if (player != "" && m != "wei" && m != "han") w.Nudge(m, "qin", -200);
+                Assert.That(w.Rally("wei"), Is.Null); foreach (string m in w.Union.Members.ToArray()) if (player != "" && m != "wei") w.Nudge(m, "qin", -200);
                 int n = w.Union.Members.Count, gold = w.Of("qin").Gold; Deal got = null;
                 for (int i = 0; i < 40 && w.Union != null && w.Union.Members.Count == n && got == null; i++) { w.Asks.Clear(); Turn(w, "qin"); got = w.Asks.FirstOrDefault(); w.Season++; }
                 if (player == "") { Assert.That(w.Union == null || w.Union.Members.Count == n - 1); Assert.That(w.News.Any(x => x.Text.Contains("退出合縱"))); Assert.That(States.Order.Any(r => r != "qin" && w.Of(r).Gold > 1200), "收了錢"); }
-                else if (got != null) { Assert.That((got.From, got.Take.Single().Kind), Is.EqualTo(("qin", Good.Quit))); Assert.That(got.Give.Single().Kind, Is.EqualTo(Good.Gold)); }
+                else { Assert.That(got, Is.Not.Null, "最便宜的是玩家，就來問他"); Assert.That((got.From, got.Take.Single().Kind), Is.EqualTo(("qin", Good.Quit))); Assert.That(got.Give.Single().Kind, Is.EqualTo(Good.Gold)); }
             }
+        }
+
+        [Test]
+        public void A_realm_at_war_with_the_player_makes_peace_with_him_before_it_joins_his_league()
+        {
+            World w = LeagueTests.Loom("chu"); w.Of("qin").Gold = 500; foreach (string r in States.Order) if (r != "qin") w.Nudge(r, "qin", -60); w.Of("qi").Away = 99;
+            Assert.That(w.Rally("chu"), Is.Null); Assert.That(w.InUnion("qi"), Is.False); w.Declare("chu", "qi"); w.EndSeason(); w.Pending.Clear(); w.Of("qi").Away = 0; w.Nudge("qi", "qin", -200); Deal ask = null;
+            for (int i = 0; i < 40 && ask == null; i++) { w.Asks.Clear(); Turn(w, "qi"); Assert.That((w.InUnion("qi"), w.AtWar("chu", "qi")), Is.EqualTo((false, true)), "玩家沒點頭，仗不會自己停"); ask = w.Asks.FirstOrDefault(); w.Season++; }
+            Assert.That(ask, Is.Not.Null); Assert.That((ask.From, ask.To, ask.Has(Good.Truce)), Is.EqualTo(("qi", "chu", true)), "先來談停戰");
+            Assert.That(w.Answer(ask, true), Is.Null); for (int i = 0; i < 40 && !w.InUnion("qi"); i++) { Turn(w, "qi"); w.Season++; } Assert.That((w.InUnion("qi"), w.AtWar("chu", "qi")), Is.EqualTo((true, false)), "談成了就加入");
         }
 
         [Test]
@@ -207,7 +218,7 @@ namespace Zhanguo.Tests
         {
             World w = LeagueTests.Loom(); foreach (string r in States.Order) if (r != "qin") w.Nudge(r, "qin", -60); Assert.That(w.Rally("wei"), Is.Null); string m = w.Union.Members[1]; Deal quit = D("qin", m, null, null, L(T(Good.Quit)));
             w.Of("qin").Gold = 1000; int cheap = Regent.Balance(w, quit, m); w.Of("qin").Gold = 40000; Assert.That(Regent.Balance(w, quit, m), Is.LessThanOrEqualTo(cheap - 3000), "看準他有錢，獅子大開口");
-            int n = w.Union.Members.Count; for (int i = 0; i < 4 && w.Union != null; i++) { Turn(w, "qin"); w.Season++; } Assert.That(w.Union == null ? 1 : w.Union.Members.Count, Is.GreaterThanOrEqualTo(n - 1), "一年最多買走一國");
+            int n = w.Union.Members.Count; for (int i = 0; i < 4 && w.Union != null; i++) { Turn(w, "qin"); w.Season++; } Assert.That(w.Union?.Members.Count, Is.EqualTo(n - 1), "一年買走一國，不多不少");
         }
 
         [Test]
@@ -215,7 +226,7 @@ namespace Zhanguo.Tests
         {
             World w = LeagueTests.Loom("wei"); w.Of("qin").Gold = 500; foreach (string r in States.Order) if (r != "qin") w.Nudge(r, "qin", -60);
             var asked = new List<Deal>();
-            for (int i = 0; i < 12 && asked.Count == 0; i++) { w.Asks.Clear(); foreach (string r in States.Order) if (r != "wei" && r != "qin") Turn(w, r); asked.AddRange(w.Asks.Where(d => d.Has(Good.Join))); w.Season++; }
+            for (int i = 0; i < 12 && asked.Count == 0; i++) { w.Asks.Clear(); foreach (string r in States.Order) if (r != "wei" && r != "qin") Turn(w, r); w.EndSeason(); w.Pending.Clear(); asked.AddRange(w.Asks.Where(d => d.Has(Good.Join))); }
             Assert.That(asked, Is.Not.Empty); Assert.That((asked[0].To, asked[0].Take.Single().Kind), Is.EqualTo(("wei", Good.Join)));
             Assert.That(w.Answer(asked[0], true), Is.Null); Assert.That(w.InUnion("wei") && w.Union.Members.Count >= 3);
         }
@@ -271,9 +282,14 @@ namespace Zhanguo.Tests
         /* ---- 守信 ---- */
 
         [Test]
-        public void Nobody_breaks_faith_or_walks_out_of_a_treaty_early([Values(3, 4)] int seed)
+        public void Nobody_breaks_faith_or_walks_out_of_a_treaty_early()
         {
-            World w = World.Open("", (ulong)seed); var made = new Dictionary<(string, string, int), int>(); int treaties = 0;
+            int treaties = Kept(4) + Kept(8); Assert.That(treaties, Is.GreaterThan(4), "真的有在簽約");
+        }
+        /// <summary>電腦自己玩六十季，看有沒有人背約。回傳簽了幾個。</summary>
+        private static int Kept(ulong seed)
+        {
+            World w = World.Open("", seed); var made = new Dictionary<(string, string, int), int>(); int treaties = 0;
             while (w.Season < 60)
             {
                 int season = w.Season; while (w.Season == season && w.End == Ending.None && Regent.Step(w)) { }
@@ -287,7 +303,7 @@ namespace Zhanguo.Tests
                         else if (made.TryGetValue(key, out int since)) { made.Remove(key); if (p.War < 0) Assert.That(season - since, Is.GreaterThanOrEqualTo(7), $"{p.A} {p.B} 第 {since} 季簽、第 {season} 季就沒了"); }
                     }
             }
-            Assert.That(treaties, Is.GreaterThan(1), "真的有在簽約");
+            return treaties;
         }
     }
 }

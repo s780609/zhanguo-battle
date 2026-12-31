@@ -110,8 +110,14 @@ namespace Zhanguo.Core.Campaign
             return (smith * 5, smith * 5 + (pasture ? stable * 10 : 0));
         }
         private static int Cut((int Foot, int Horse) save, string type) => 100 - (Units.Types[type].Cav ? save.Horse : save.Foot);
+        /// <summary>這種建設在這一國做什麼用。重農抑商、材官選練會改掉農田、兵營的說明。</summary>
+        public static string Gives(Realm r, int kind)
+        {
+            string plain = Works.Of(kind).Gives;
+            return kind == Farm ? plain.Replace("500", $"{Acres(r)}") : kind == Camp && r.Has(Laws.Picked) ? plain.Replace("一級有騎兵和戰車，二級有", "一級有騎兵、戰車和") : plain;
+        }
         /// <summary>法令讓郡守的效果變成幾倍。</summary>
-        internal static int Weight(Realm r) => r.Has(Laws.Audit) ? 2 : 1;
+        public static int Weight(Realm r) => r.Has(Laws.Audit) ? 2 : 1;
         /// <summary>法令讓招募、維護的價錢變成幾倍。</summary>
         internal static double Asking(Realm r, string type) => (r.Has(Laws.Riders) && Units.Types[type].Cav ? .8 : 1) * (r.Has(Laws.Picked) && type == Lords.Elite(r.Id) ? .75 : 1);
         internal static double Feeding(Realm r, string type) => (r.Has(Laws.Riders) && Units.Types[type].Cav ? .8 : 1) * (1 + (r.Has(Laws.Ranks) ? .05 : 0) + (r.Has(Laws.Picked) ? .03 : 0));

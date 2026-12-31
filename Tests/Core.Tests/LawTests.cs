@@ -160,5 +160,30 @@ namespace Zhanguo.Tests
             Assert.That(Both(Laws.Merit, w => w.Salary("qin") / (double)w.HeroesOf("qin").Count()), Is.EqualTo((14.0, 7.0))); World both = With(Laws.Merit, Laws.Audit); Assert.That(both.Salary("qin") / (double)both.HeroesOf("qin").Count(), Is.EqualTo(10));
             Assert.That(Both(Laws.Merit, w => w.PriceOf(At(w, "雍"), World.Farm).Gold), Is.EqualTo((200.0, 180.0))); Assert.That(Both(Laws.Merit, v => v.Faith(v.Who("公子虔"))) is var m && m.On - m.Off == -8);
         }
+
+        [Test]
+        public void What_a_building_is_for_is_told_the_way_the_laws_have_it()
+        {
+            string Farm(World w) => World.Gives(w.Of("qin"), World.Farm); string Camp(World w) => World.Gives(w.Of("qin"), World.Camp);
+            Assert.That(Farm(With()), Does.Contain("多住 500 戶")); Assert.That(Farm(With(Laws.Plough)), Does.Contain("多住 750 戶").And.Not.Contain("500"));
+            Assert.That(Camp(With()), Does.Contain("二級有本國的特色兵")); Assert.That(Camp(With(Laws.Picked)), Does.Contain("一級有騎兵、戰車和本國的特色兵").And.Not.Contain("二級"));
+            foreach (Work k in Works.All) Assert.That(World.Gives(With().Of("qin"), k.Kind), Is.EqualTo(k.Gives), k.Name);
+            // 說的和做的一樣
+            foreach (int law in new[] { 0, Laws.Plough })
+            {
+                World w = law == 0 ? With() : With(law); Town t = Xian(w); int was = w.MostPeople(t); t.Level[World.Farm]++; Assert.That(Farm(w), Does.Contain($"多住 {w.MostPeople(t) - was} 戶"));
+            }
+            foreach (int law in new[] { 0, Laws.Picked })
+            {
+                World w = law == 0 ? With() : With(law); Town t = Xian(w); w.Of("qin").Gold = 9000; t.Level[World.Camp] = 1; Assert.That(w.NoHire(t, Lords.Elite("qin")) == null, Is.EqualTo(law != 0));
+            }
+        }
+
+        [Test]
+        public void What_a_governor_is_worth_doubles_with_the_law()
+        {
+            Assert.That(Hero.Gives(Hero.Rule, 94, 2), Is.EqualTo("守城收入多 18.8%，民心多 8")); Assert.That(Hero.Gives(Hero.Lead, 74, 2), Is.EqualTo(Hero.Gives(Hero.Lead, 74)), "帶兵不受影響");
+            Assert.That((World.Weight(With().Of("qin")), World.Weight(With(Laws.Audit).Of("qin"))), Is.EqualTo((1, 2)));
+        }
     }
 }

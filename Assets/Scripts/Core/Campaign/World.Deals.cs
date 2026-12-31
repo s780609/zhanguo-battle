@@ -52,9 +52,16 @@ namespace Zhanguo.Core.Campaign
             if (d.Both.Any(t => t.Kind < Good.Truce || t.Kind > Good.Ally) || d.Give.Concat(d.Take).Any(t => t.Kind >= Good.Truce && t.Kind <= Good.Ally)) return "這一條放錯地方了";
             if (d.Both.GroupBy(t => t.Kind).Any(g => g.Count() > 1)) return "同一條寫了兩次";
             if (truce && !AtWar(a, b)) return "沒有在打仗";
+            if (truce && !Hostile(a, b)) return "還沒開打，下一季才談得了停戰";      // 不然一宣戰就能拿停戰去換錢換地
             if (!truce && AtWar(a, b) && !d.Has(Good.Join)) return "還在打仗，要先停戰";      // 加入合縱，裡面的仗就停了
             string rebel = Union == null ? null : a == Union.Target && InUnion(b) ? b : b == Union.Target && InUnion(a) ? a : null;
             if (rebel != null && !d.Out(rebel).Any(t => t.Kind == Good.Quit) && (truce || d.Has(Good.Pass) || d.Has(Good.Ally) || d.Has(Good.Vassal))) return $"{Lords.Name(rebel)}在合縱裡，要先答應退出";
+            if (d.Has(Good.Join))
+            {
+                if (d.Give.Any(t => t.Kind == Good.Join) && d.Take.Any(t => t.Kind == Good.Join)) return "合縱是一起加入，寫在一邊就好";
+                string giant = Union?.Target ?? Feared;
+                if (giant != null && all.Any(t => t.Kind == Good.War && t.Who != giant)) return $"合縱是要對付{Lords.Name(giant)}，不能同時去打別國";
+            }
             bool bows = d.Has(Good.Vassal);
             foreach (Term t in d.Both)
             {
@@ -129,7 +136,7 @@ namespace Zhanguo.Core.Campaign
         /// <summary>只談停戰。</summary>
         public string OfferTruce(string by, string to) => Propose(new Deal { From = by, To = to, Both = { new Term { Kind = Good.Truce } } });
 
-        /// <summary>雙方都答應了，照單生效：先停戰、簽約，再交東西，最後才向別國開戰。</summary>
+        /// <summary>雙方都答應了，照單生效：先停戰、加入合縱（裡面的仗也停了）、簽約，再交東西，最後才向別國開戰。</summary>
         public string Seal(Deal d)
         {
             string no = Bars(d);
@@ -141,6 +148,7 @@ namespace Zhanguo.Core.Campaign
                     Pact p = Tie(d.From, d.To); p.TruceUntil = Math.Max(p.TruceUntil, Season + Armistice);
                 }
             if (d.Has(Good.Truce)) Peace(d.From, d.To);
+            foreach (string by in new[] { d.From, d.To }) if (d.Out(by).Any(t => t.Kind == Good.Join)) JoinWith(by, d.Other(by));
             foreach (Term t in d.Both) if (t.Kind != Good.Truce) Sign(d.From, d.To, TreatyOf(t.Kind));
             foreach (string by in new[] { d.From, d.To }) if (d.Out(by).Any(t => t.Kind == Good.Vassal)) Submit(by, d.Other(by));
             foreach (string by in new[] { d.From, d.To })
@@ -153,7 +161,6 @@ namespace Zhanguo.Core.Campaign
                         case Good.Grain: Of(by).Grain -= t.N; Of(to).Grain += t.N; gift += t.N / 2; break;
                         case Good.Town: Cede(Towns[t.N], to); break;
                         case Good.Hostage: Lodge(Who(t.Who), to); break;
-                        case Good.Join: JoinWith(by, to); break;
                     }
                 if (gift > 0 && d.Both.Count == 0 && d.In(by).Count == 0) Thank(to, by, gift);
             }
@@ -171,7 +178,7 @@ namespace Zhanguo.Core.Campaign
             if (to == Player || by == Player) Tell($"{Lords.Name(by)}送禮給{Lords.Name(to)}");
         }
 
-        /// <summary>割讓：和和氣氣換主人，建設、人口和民心都留著，駐軍和郡守回自己國。</summary>
+        /// <summary>割讓：和和氣氣換主人，建設、人口和民心都留著，駐軍和郡守回自己國。兩國停戰八季，不能賣了馬上搶回來。</summary>
         private void Cede(Town t, string to)
         {
             string old = t.Realm;
@@ -180,6 +187,7 @@ namespace Zhanguo.Core.Campaign
             Pass(t, to);
             t.People += home;      // 還沒入伍的新兵回家種田
             foreach (Host h in inside) Flee(h, null);
+            Pact p = Tie(old, to); p.TruceUntil = Math.Max(p.TruceUntil, Season + Armistice);
             if (Atlas.Natives[t.Place] == to) Nudge(to, old, Return);
             Tell($"{Lords.Name(old)}把{t.Name}割讓給{Lords.Name(to)}");
         }

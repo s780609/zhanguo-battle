@@ -187,7 +187,7 @@ namespace Zhanguo.Game
                 Gauge(r, 88, n / (float)Hero.Best, Gilt);
                 Label v = Text(r, $"{n}", 16, bold);
                 v.style.width = 34; v.style.marginLeft = 9;
-                Label gives = Text(r, Hero.Gives(i, n), 14, plain);
+                Label gives = Text(r, Hero.Gives(i, n, World.Weight(Era.Of(h.Realm == "" ? Me : h.Realm))), 14, plain);
                 gives.style.flexGrow = 1; gives.style.flexShrink = 1; gives.style.whiteSpace = WhiteSpace.Normal;
                 if (mine && h.Spare > 0) Mini(r, "加 5", MyTurn && n < Hero.Best, () => { game.Did(Era.Train(h, k)); ShowHeroes(); });
             }
@@ -216,12 +216,12 @@ namespace Zhanguo.Game
                 if (busy) Act("召回", true, () => Order(Era.Appoint(h, -1, -1), Era.Homeward(h) ? $"{h.Name}動身回都城，下一季到。" : $"{h.Name}在都城待命。"));
                 Act($"賞 {World.Prize} 金", h.Gift != Era.Season && Era.Of(Me).Gold >= World.Prize, () => Order(Era.Reward(h), $"{h.Name}領了賞，忠誠多 10。"));
                 Sure("罷歸", $"真的讓{h.Name}走", () => Era.Release(h), $"{h.Name}離開了。");
-                more = $"每季俸祿 {World.Wage} 金。派去別的地方，或從別的地方召回，都要下一季才到。";
+                more = $"每季俸祿 {World.WageOf(Era.Of(Me))} 金。派去別的地方，或從別的地方召回，都要下一季才到。";
             }
             else if (h.Visit == Me)
             {
                 Act($"錄用　{World.Fee(h)} 金", Era.Of(Me).Gold >= World.Fee(h), () => Order(Era.Recruit(Me, h), $"{h.Name}替我國做事了，派個差事給他吧。"));
-                more = $"之後每季俸祿 {World.Wage} 金。明年春天以前沒有錄用，他就去別的國家。";
+                more = $"之後每季俸祿 {World.WageOf(Era.Of(Me))} 金。明年春天以前沒有錄用，他就去別的國家。";
             }
             else if (h.Pledge) more = $"{(h.Holder == Me ? $"{Lords.Name(h.Realm)}送來的" : $"我們送去{Lords.Name(h.Holder)}的")}質子，還有 {Stay(h)} 季就回去，這段時間收下他的那一國態度多 10。送他去的那一國先動手，他就成了俘虜；收下他的那一國先動手，他就回家。";
             else if (h.Holder == Me)
@@ -254,7 +254,7 @@ namespace Zhanguo.Game
         {
             string trait = h.Trait == Trait.None ? "" : $"，{Traits.Name(h.Trait)}";
             if (a != null) { double p = Math.Round(Odds.Better(a, h) * 100); return (p == 0 ? "和裨將差不多" : $"戰力{(p > 0 ? "多" : "少")} {Math.Abs(p)}%") + trait; }
-            return $"收入多 {Era.IncomeOf(t, h) - Era.IncomeOf(t, null)} 金，民心多 {Hero.Favor(h.Skill[Hero.Rule]) + (h.Trait == Trait.Heart ? 8 : 0)}{trait}";
+            return $"收入多 {Era.IncomeOf(t, h) - Era.IncomeOf(t, null)} 金，民心多 {Hero.Favor(h.Skill[Hero.Rule]) * World.Weight(Era.Of(Me)) + (h.Trait == Trait.Heart ? 8 : 0)}{trait}";
         }
 
         /// <summary>替這個人挑差事。</summary>
@@ -330,7 +330,7 @@ namespace Zhanguo.Game
             if (guests.Length > 0) yield return ($"有人來求見：{Some(guests)}", () => ShowHeroes(guests[0].Name));
             Hero[] sour = mine.Where(h => h.Loyal < 40 && Era.Faith(h) < 40).ToArray();
             if (sour.Length > 0) yield return ($"忠誠很低：{Some(sour)}。低於 {World.Leaves}，春天就可能走", () => ShowHeroes(sour[0].Name));
-            Hero[] held = Era.Heroes.Where(h => h.Holder == Me && h.Asked != Era.Season).ToArray();
+            Hero[] held = Era.Heroes.Where(h => h.Holder == Me && !h.Pledge && h.Asked != Era.Season).ToArray();
             if (held.Length > 0) yield return ($"這一季還沒勸降：{Some(held)}", () => ShowHeroes(held[0].Name));
         }
 
@@ -341,7 +341,7 @@ namespace Zhanguo.Game
         {
             if (h == null) { Fact(body, title, none); return; }
             Explain(Fact(body, title, Skilled(h) + (h.Trait == Trait.None ? "" : $"　{Tint(Traits.Name(h.Trait))}")), h.Name, null,
-                string.Join("\n", Enumerable.Range(0, 4).Select(i => $"{Hero.Skills[i]}：{Hero.Gives(i, h.Skill[i])}")) + (h.Trait == Trait.None ? "" : $"\n{Traits.Name(h.Trait)}：{Traits.Gives(h.Trait)}"));
+                string.Join("\n", Enumerable.Range(0, 4).Select(i => $"{Hero.Skills[i]}：{Hero.Gives(i, h.Skill[i], World.Weight(Era.Of(h.Realm)))}")) + (h.Trait == Trait.None ? "" : $"\n{Traits.Name(h.Trait)}：{Traits.Gives(h.Trait)}"));
         }
 
         /// <summary>補給：剩多少、這一季會加減多少、糧從哪裡來。</summary>

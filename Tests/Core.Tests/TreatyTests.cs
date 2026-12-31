@@ -198,11 +198,39 @@ namespace Zhanguo.Tests
         public void Leaving_a_lord_is_a_breach_but_letting_a_vassal_go_is_not()
         {
             World w = Open(); w.Submit("wei", "qin");
-            Assert.That(w.Unbind("qin", "wei"), Is.Null); Assert.That((w.LordOf("wei"), w.Of("qin").Trust, w.Regard("wei", "qin")), Is.EqualTo(((string)null, 70, 10)));
+            Assert.That(w.Unbind("qin", "wei"), Is.Null); Assert.That((w.LordOf("wei"), w.Of("qin").Trust, w.Regard("wei", "qin"), w.Breaks("qin", "wei")), Is.EqualTo(((string)null, 70, 10, "停戰（還有 4 季）")));
             Assert.That(w.Unbind("qin", "wei"), Is.Not.Null);
             w.Submit("wei", "qin"); int was = w.Regard("qin", "wei");
             Assert.That(w.Unbind("wei", "qin"), Is.Null); Assert.That((w.LordOf("wei"), w.Of("wei").Trust, w.Regard("qin", "wei") - was), Is.EqualTo(((string)null, 30, -40)));
             Assert.That(w.Breaks("qin", "wei"), Is.Null, "宗主可以馬上討伐");
+        }
+
+        [Test]
+        public void A_vassal_that_walks_out_cannot_hide_behind_the_old_truce()
+        {
+            // 打輸了稱臣換停戰，下一步就脫離
+            World w = Open("han"); w.Declare("wei", "han"); w.EndSeason(); w.Pending.Clear(); w.Peace("wei", "han"); Assert.That(w.Submit("han", "wei"), Is.Null);
+            Assert.That(w.Breaks("wei", "han"), Is.EqualTo("停戰（還有 8 季）、收他們為臣國"));
+            Assert.That(w.Unbind("han", "wei"), Is.Null); Assert.That(w.Breaks("wei", "han"), Is.Null, "停戰也跟著沒了，宗主可以馬上討伐"); Assert.That(w.Of("han").Trust, Is.EqualTo(30));
+        }
+
+        [Test]
+        public void Letting_a_vassal_go_is_no_way_out_of_helping_or_into_attacking()
+        {
+            World w = Open("yan"); w.Submit("wei", "qin"); w.Declare("han", "wei"); Assert.That(w.Calls.Count, Is.EqualTo(1)); int was = w.Regard("wei", "qin");
+            Assert.That(w.Unbind("qin", "wei"), Is.Null);
+            Assert.That((w.LordOf("wei"), w.Of("qin").Trust, w.Regard("wei", "qin") - was, w.Calls.Count), Is.EqualTo(((string)null, 50, -30, 0)), "人家正在挨打，這時放手就是見死不救");
+            w = Open("yan"); w.Submit("wei", "qin"); w.Unbind("qin", "wei"); Assert.That((w.Of("qin").Trust, w.Breaks("qin", "wei")), Is.EqualTo((70, "停戰（還有 4 季）")), "放了手也不能馬上打");
+        }
+
+        [Test]
+        public void Ending_a_treaty_with_the_enemy_does_not_get_anyone_out_of_the_call()
+        {
+            World Called() { World v = Open("yan"); v.Sign("qin", "wei", Treaty.Ally); v.Sign("qin", "han", Treaty.Trade); v.Declare("han", "wei"); Assert.That(v.Calls.Count, Is.EqualTo(1)); return v; }
+            World w = Called(); Assert.That(w.Revoke("qin", "han", Treaty.Trade), Is.Null); Assert.That((w.Bound("qin", "han", Treaty.Trade), w.Breaks("qin", "han"), w.Calls.Count), Is.EqualTo((false, (string)null, 1)), "約解除了，還是要出兵，也還是可以馬上打");
+            Peaceful(w, 3); Assert.That((w.Kin("qin", "wei"), w.Of("qin").Trust), Is.EqualTo((false, 51)), "不去就是見死不救");
+            // 反過來，動手的那一國也不能靠解約把來幫忙的人擋在外面
+            w = Called(); w.Revoke("han", "qin", Treaty.Trade); w.EndSeason(); w.Pending.Clear(); Assert.That(w.Calls.Count, Is.EqualTo(1)); Assert.That(w.Declare("qin", "han"), Is.Null); Assert.That(w.Of("qin").Trust, Is.EqualTo(70));
         }
 
         /* ---- 亡國與復國 ---- */
