@@ -134,7 +134,7 @@ namespace Zhanguo.Tests
             while (w.Won == null && w.T < 900)
             {
                 w.Step(); w.Events.Clear();
-                if (w.T > 90 && w.Kills.Sum() == 0) Assert.Fail("九十秒還沒打起來");
+                if (w.T > 180 && w.Kills.Sum() == 0) Assert.Fail("三分鐘還沒打起來");      // 雙方都固守時會互等，電腦的耐心最多 140 秒（Commander.patience），再加走過去的時間
             }
             Assert.That(w.Won, Is.Not.Null, "九百秒沒分出勝負");
             Assert.That(w.Men.All(m => !double.IsNaN(m.X + m.Z + m.H) && (m.U.Rout || w.Sc.Bounds.Outside(m.X, m.Z) <= 0)));

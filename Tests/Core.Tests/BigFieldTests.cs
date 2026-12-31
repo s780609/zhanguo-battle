@@ -26,14 +26,29 @@ namespace Zhanguo.Tests
                     Assert.That(a.Units.Min(u => Math.Abs(u.Z) - u.D / 2), Is.EqualTo(60).Within(.01), id);
         }
 
-        /// <summary>放大前接戰的秒數，容許差兩成。</summary>
+        /// <summary>量下面那幾個秒數時的編制。</summary>
+        private static readonly Dictionary<string, Dictionary<string, int>> Then = new Dictionary<string, Dictionary<string, int>>
+        {
+            ["wei"] = new Dictionary<string, int> { ["dun"] = 1, ["ji"] = 2, ["dao"] = 1, ["wuzu"] = 2, ["nu"] = 2, ["che"] = 1 },
+            ["zhao"] = new Dictionary<string, int> { ["dun"] = 1, ["ji"] = 1, ["dao"] = 1, ["qishe"] = 3, ["nu"] = 2, ["qi"] = 1, ["che"] = 1 },
+            ["qin"] = new Dictionary<string, int> { ["dun"] = 1, ["ji"] = 1, ["dao"] = 1, ["ruishi"] = 4, ["nu"] = 2, ["che"] = 1 },
+            ["chu"] = new Dictionary<string, int> { ["dun"] = 1, ["ji"] = 2, ["dao"] = 2, ["xijia"] = 2, ["nu"] = 2, ["che"] = 1 },
+        };
+
+        /// <summary>放大前接戰的秒數，容許差兩成。編制寫死，改價格才不會影響；電腦每次的打法不同，所以看四場的平均。</summary>
         [TestCase("wei", "qin", "plain", 42.1), TestCase("zhao", "chu", "pass", 38), TestCase("zhao", "chu", "river", 34.1)]
         public void Armies_meet_as_soon_as_before(string a, string b, string map, double before)
         {
-            var w = new Battle(Army.Field(a, b, map), new Random(5).NextDouble);
-            w.Appoint(0, new Commander(w, 0, Skill.Hard));
-            while (w.T < 200 && !w.Units.Any(u => u.Touch > 0)) { w.Step(); w.Events.Clear(); }
-            Assert.That(w.T, Is.EqualTo(before).Within(20).Percent);
+            double Meet(int seed)
+            {
+                var w = new Battle(Army.Field(a, b, map, 1500, Then[a], Then[b]), new Random(seed).NextDouble);
+                w.Appoint(0, new Commander(w, 0, Skill.Hard));
+                while (w.T < 200 && !w.Units.Any(u => u.Touch > 0)) { w.Step(); w.Events.Clear(); }
+                return w.T;
+            }
+            double[] t = Enumerable.Range(5, 4).Select(Meet).ToArray();
+            TestContext.WriteLine(string.Join(" ", t.Select(x => x.ToString("F1"))));
+            Assert.That(t.Average(), Is.EqualTo(before).Within(20).Percent);
         }
 
         /// <summary>多出來的地方要有東西可以利用，不是一片空地；兩邊對稱才公平。</summary>

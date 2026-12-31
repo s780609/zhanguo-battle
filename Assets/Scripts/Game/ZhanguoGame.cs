@@ -279,6 +279,7 @@ namespace Zhanguo.Game
             rows.Add(("用時", $"{s / 60} 分 {s % 60} 秒"));
             double share = lost / (double)W.Total[0];
             hud.Result(!win ? "敗退" : share < .38 ? "大勝" : share < .58 ? "得勝" : "慘勝", text, rows);
+            Sounds.End(win);
             if (win) Sounds.Horn(2);
             Sounds.Drums(win ? 3 : 1);
         }

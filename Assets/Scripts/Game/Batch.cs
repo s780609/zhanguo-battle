@@ -21,7 +21,7 @@ namespace Zhanguo.Game
         public void Drop() => Object.Destroy(mesh);
 
         public void Add(Figure f) => Add(new Matrix4x4(new Vector4(f.Xx, f.Xy, f.Xz, 0), new Vector4(f.Yx, f.Yy, f.Yz, 0), new Vector4(f.Zx, f.Zy, f.Zz, 0), new Vector4(f.Px, f.Py, f.Pz, 1)),
-            new Vector4(f.Step, f.Gait, f.Swing, f.Ready), f.Limp == 0 ? new Vector4(f.Way, 0, 0, 0) : new Vector4(f.Ux, f.Uy, f.Uz, f.Limp));
+            new Vector4(f.Step, f.Gait, f.Swing, f.Ready), f.Limp == 0 ? new Vector4(f.Way, f.Load, f.Deep, 0) : new Vector4(f.Ux, f.Uy, f.Uz, f.Limp));
 
         public void Add(Matrix4x4 at, Vector4 anim, Vector4 lie)
         {

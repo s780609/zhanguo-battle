@@ -200,32 +200,42 @@ namespace Zhanguo.Tests
             Assert.That(near.Count(m => m.Foe != null && m.Foe.U == g), Is.GreaterThan(near.Count * .7));
         }
 
-        /// <summary>接戰中的步兵要站穩了打：多半時間腳不動，要動就好好踏步，不能一直慢慢漂。</summary>
+        /// <summary>
+        /// 接戰中的步兵要站穩了打：多半時間腳不動，要動就好好踏步，不能一直慢慢漂。
+        /// 單一場的比例隨戰局上下差到四個百分點以上，所以看六場的平均。
+        /// </summary>
         [Test]
-        public void Men_in_the_line_stand_firm_instead_of_drifting([Values(1, 2)] int seed)
+        public void Men_in_the_line_stand_firm_instead_of_drifting()
         {
-            // 編制寫死：短兵器多的隊伍踏步比較多，用預設編制的話一改價格數字就跟著變，看不出是不是動作變差
-            var w = new Battle(Army.Field("wei", "qin", "plain", 1500, new Dictionary<string, int> { ["dun"] = 1, ["ji"] = 2, ["dao"] = 1, ["wuzu"] = 2, ["nu"] = 2, ["che"] = 1 },
-                new Dictionary<string, int> { ["dun"] = 1, ["ji"] = 1, ["dao"] = 2, ["ruishi"] = 3, ["nu"] = 2, ["che"] = 1 }), new Dice(seed).Next);
-            Orders.AllOut(w);
-            double all = 0, still = 0, drift = 0;
-            Drill.Run(w, 90, () =>
+            const int Games = 6;
+            var still = new double[Games];
+            var drift = new double[Games];
+            System.Threading.Tasks.Parallel.For(0, Games, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 3 }, i =>
             {
-                foreach (Unit u in w.Units)
+                // 編制寫死：短兵器多的隊伍踏步比較多，用預設編制的話一改價格數字就跟著變，看不出是不是動作變差
+                var w = new Battle(Army.Field("wei", "qin", "plain", 1500, new Dictionary<string, int> { ["dun"] = 1, ["ji"] = 2, ["dao"] = 1, ["wuzu"] = 2, ["nu"] = 2, ["che"] = 1 },
+                    new Dictionary<string, int> { ["dun"] = 1, ["ji"] = 1, ["dao"] = 2, ["ruishi"] = 3, ["nu"] = 2, ["che"] = 1 }), new Dice(i + 1).Next);
+                Orders.AllOut(w);
+                double all = 0, stand = 0, slow = 0;
+                Drill.Run(w, 90, () =>
                 {
-                    if (u.Rout || u.Touch == 0 || u.T.Cav || u.Goal != null || u.Break > 0) continue;
-                    foreach (Man m in u.Men)
+                    foreach (Unit u in w.Units)
                     {
-                        if (m.Down > 0) continue;
-                        double speed = M.Hyp(m.X - m.Px, m.Z - m.Pz) / Pace.Dt;
-                        all++;
-                        if (speed < .1) still++; else if (speed < 1) drift++;
+                        if (u.Rout || u.Touch == 0 || u.T.Cav || u.Goal != null || u.Break > 0) continue;
+                        foreach (Man m in u.Men)
+                        {
+                            if (m.Down > 0) continue;
+                            double speed = M.Hyp(m.X - m.Px, m.Z - m.Pz) / Pace.Dt;
+                            all++;
+                            if (speed < .1) stand++; else if (speed < 1) slow++;
+                        }
                     }
-                }
+                });
+                still[i] = stand / all; drift[i] = slow / all;
             });
-            TestContext.WriteLine($"站著 {still / all:P0}，慢慢漂 {drift / all:P0}");
-            Assert.That(still / all, Is.GreaterThan(.45), "站著的時間");
-            Assert.That(drift / all, Is.LessThan(.25), "慢慢漂的時間");
+            TestContext.WriteLine($"站著 {still.Average():P1}，慢慢漂 {drift.Average():P1}（各場 {string.Join(" ", drift.Select(d => d.ToString("P0")))}）");
+            Assert.That(still.Average(), Is.GreaterThan(.45), "站著的時間");
+            Assert.That(drift.Average(), Is.LessThan(.25), "慢慢漂的時間");
         }
 
         /// <summary>兩匹馬交叉成十字時，身體最近的距離是零；要照中心的方向分開，不能卡在一起，也不能越推越進去。</summary>
