@@ -82,7 +82,7 @@ namespace Zhanguo.Art
         private readonly Arms arms;
         private readonly bool free;      // 左手空著
         private readonly int id;
-        private readonly double h0, h1, h2;
+        private readonly double h1, h2;
         private double wait, alarm;
         private bool begun;
 
@@ -111,7 +111,7 @@ namespace Zhanguo.Art
             id = m.Id;
             arms = Of(m.U, m.Lead);
             free = arms == Arms.Pole || arms == Arms.Great || arms == Arms.Sword && !Shielded(m.U.Type);
-            h0 = Hash(-1, 1); h1 = Hash(-1, 2); h2 = Hash(-1, 3);
+            h1 = Hash(-1, 2); h2 = Hash(-1, 3);
         }
 
         private static bool Shielded(string type) => type == "dun" || type == "xijia" || type == "jiji";
