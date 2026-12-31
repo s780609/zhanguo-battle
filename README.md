@@ -1,6 +1,10 @@
 # 戰國會戰
 
-類似 Total War 的戰國時代即時戰術遊戲，Windows PC 版，用 Unity 6000.7.1f1 製作。
+類似 Total War 的戰國時代遊戲，Windows PC 版，用 Unity 6000.7.1f1 製作。
+
+- **大戰略**：前 350 年開局，選一國，在大地圖上行軍、圍城、招兵、建設、宣戰，兩軍相遇就進戰場，也可以自動結算。
+- **自由會戰**：不走大地圖，直接選兩國打一場。
+- **馬陵之戰**：照史實佈置的一場伏擊。
 
 **下載**：到 [Releases](https://github.com/s780609/zhanguo-battle/releases/latest) 下載 `ZhanguoBattle-v…-windows.zip`，解壓縮後執行 `ZhanguoBattle.exe`。
 
@@ -10,7 +14,7 @@
 
 1. 跑規則測試，檢查字型缺不缺字。
 2. 用 Unity 建出 Windows 執行檔，版本號是 `2.0.<第幾次執行>`。
-3. 在 Windows 上實際啟動，自己打一小段會戰並截圖。畫面空白、著色器壞掉或有任何錯誤就不發佈。
+3. 在 Windows 上實際啟動，自己打一小段會戰，再開大地圖走一季、打一場、存檔讀檔，一路截圖。畫面空白、著色器壞掉或有任何錯誤就不發佈。
 4. 壓成 zip，連同截圖放到 Releases。
 
 只改說明文件或舊網頁版時不會出新版。要手動出一版，到 Actions 的 release 按 Run workflow。
@@ -74,6 +78,10 @@ python tools/build_sounds.py <audio 資料夾>
 - 近戰：格擋聽兵器種類（刀劍互碰、長兵木桿相撞、盾牌），砍中人是另一種悶聲，對照在 `Conductor.cs` 的 `Clatter`。
 - 弓弩：拉近時每個射手有自己的放弦聲、箭的破空聲，弩兵還有上弦聲（和動作對準，見 `Figure.Latched`）；拉遠混成整隊的齊射。
 - 音樂：`Conductor.cs` 看戰況選佈陣、接戰、激戰、危急、得勝、敗退，每種有幾首輪流放，兩首之間淡接。一種至少放 22 秒才會換，同一首最多放 80 秒。
+
+## 大地圖的地形
+
+山河的位置、樹林和領土寫在 `Assets/Scripts/Core/Campaign/Atlas.cs`，立體地形由 `tools/campaign -- relief` 算好。近看的地面紋理取自 [Poly Haven](https://polyhaven.com) 的四張空照（CC0，不必標示出處），由 `tools/campaign/detail.py` 合成。設計和史料出處見 `docs/strategy-map/plan.md`。
 
 ## 已定案的設計
 

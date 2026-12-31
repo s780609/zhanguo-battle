@@ -76,7 +76,7 @@ jobs:
   play:
     needs: build
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/download-artifact@v8
         with: { name: game, path: game }
@@ -87,7 +87,7 @@ jobs:
           $more = if ($env:SAY -match '只看大地圖') { @('-realm') } else { @() }
           $p = Start-Process game/ZhanguoBattle/ZhanguoBattle.exe -PassThru -ArgumentList (@('-screen-fullscreen','0','-screen-width','1600','-screen-height','900','-logFile',"$pwd\player.log",'-check',"$pwd\shots") + $more)
           $null = $p.Handle      # 先取一次，之後才讀得到 ExitCode
-          $done = $p.WaitForExit(540000)
+          $done = $p.WaitForExit(840000)
           if (-not $done) { $p.Kill() }
           Get-Content player.log -Tail 60
           if (Test-Path shots/result.txt) { Get-Content shots/result.txt }

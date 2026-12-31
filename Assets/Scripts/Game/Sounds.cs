@@ -216,7 +216,7 @@ namespace Zhanguo.Game
             Want("air_wind", paused ? .3 : 1);
             Want("air_river", w.Map.HasRiver ? Hearing.Near(0, z, d, 0, 0) * (paused ? .3 : 1) : 0);
             foreach (Loop l in loops.Values) Fade(l.Source, On ? l.Want * l.Most : 0, dt * 1.6f);
-            Tune(w, phase, paused, dt);
+            Tune(w, phase, paused && phase != Phase.Map, dt);      // 大地圖上戰場是停著的，但音樂照平常的大小放
             for (int i = beats.Count - 1; i >= 0; i--)
             {
                 if (beats[i] > Time.unscaledTime) continue;
