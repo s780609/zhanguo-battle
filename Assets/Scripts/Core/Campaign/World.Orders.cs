@@ -28,18 +28,26 @@ namespace Zhanguo.Core.Campaign
             if (t.Hired > t.Camp) return "這一季的名額用完了";
             Host[] inside = Inside(t).ToArray();
             if (t.Coming.Count >= (inside.Length == 0 ? Army.MaxUnits : inside.Sum(h => Army.MaxUnits - h.Troops.Count))) return "軍隊已經滿十隊";
-            if (r.Gold < Army.CostOf(type)) return "金不夠";
-            r.Gold -= Army.CostOf(type);
+            if (t.People < Stay + Army.UnitSize(type)) return $"人口不夠，城裡至少要留 {Stay} 戶";
+            int cost = HireCost(r.Id, type);
+            if (r.Gold < cost) return "金不夠";
+            r.Gold -= cost;
+            t.People -= Army.UnitSize(type);
             t.Hired++;
             t.Coming.Add(Fresh(type));
             return null;
         }
 
+        /// <summary>解散一隊。在自己的地界裡，人就回那座城種田。</summary>
         public string Dismiss(int host, int troop)
         {
             Host h = Find(host);
-            if (TownAt(h) is Town t && Besieged(t)) return "城被圍著";
-            return h.Troops.RemoveAll(x => x.Id == troop) > 0 ? null : "沒有這一隊";
+            if (TownAt(h) is Town at && Besieged(at)) return "城被圍著";
+            Troop t = h.Troops.Find(x => x.Id == troop);
+            if (t == null) return "沒有這一隊";
+            h.Troops.Remove(t);
+            if (Lord(h.Cell) == h.Realm) Towns[T.Region[h.Cell]].People += t.N;
+            return null;
         }
 
         /// <summary>撤掉一支沒有兵的軍隊，把名額還回來。有名字的主將不能撤，他還會再帶兵。</summary>
@@ -353,7 +361,7 @@ namespace Zhanguo.Core.Campaign
             if (Between(old, realm) is Pact p) p.Since = Season;
             t.Realm = realm; t.Taken = Season; t.Building = 0; t.Queue.Clear(); t.Hired = 0; t.Coming.Clear();
             for (int k = 0; k < Kinds; k++) t.Level[k] = Math.Max(0, t.Level[k] - 1);
-            t.Stores = MostStores(t);
+            t.Stores = MostStores(t); t.People -= t.People / 10;
             t.Watch.Clear();
             for (int k = WatchSize(t); k > 0; k--) { Troop x = Fresh(k % 2 == 0 ? "ji" : "nu"); x.N /= 5; t.Watch.Add(x); }
             if (by != null) by.Cell = CellOf(t.Place);

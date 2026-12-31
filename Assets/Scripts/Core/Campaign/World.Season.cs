@@ -6,15 +6,15 @@ namespace Zhanguo.Core.Campaign
 {
     public enum Ending { None, Hegemon, Unified, Fallen, TimeUp }
 
-    /// <summary>一季的結算：圍城減糧 → 收入與維護 → 補員 → 建設與招募完工 → 換季。</summary>
+    /// <summary>一季的結算：圍城減糧 → 收入與維護 → 補員 → 建設與招募完工、春天長人口 → 換季。</summary>
     public sealed partial class World
     {
         public void EndSeason()
         {
             Sieges();
             foreach (Realm r in Realms) if (!r.Dead) Pay(r);
-            foreach (Realm r in Realms) if (!r.Dead && !r.Broke) Refill(r);
-            foreach (Town t in Towns) Finish(t);
+            foreach (Realm r in Realms) if (!r.Dead && !r.Broke && !r.Hungry) Refill(r);
+            foreach (Town t in Towns) { Finish(t); Grow(t); }
             Season++;
             foreach (Host h in Hosts.ToArray()) Rest(h);
             Reign();
@@ -25,20 +25,19 @@ namespace Zhanguo.Core.Campaign
             foreach (Town t in Towns)
             {
                 Host by = Hosts.Where(h => h.Siege == t.Place).OrderByDescending(h => Worth(h.Troops, h.Guard)).FirstOrDefault();
-                if (by == null || --t.Stores > 0) continue;
+                if (by == null || Season % 4 == Autumn || --t.Stores > 0) continue;      // 秋天城外的莊稼搶收進來，多撐一季
                 t.Stores = 0;
                 if (SideOf(t).Worth * 3 < SideOf(by).Worth) { Capture(t, by.Realm, by); continue; }      // 差太多，開城投降
                 Pending.Add(new Clash { Kind = ClashKind.Last, Host = by.Id, Town = t.Place, Cell = CellOf(t.Place) });
             }
         }
 
+        /// <summary>收錢收糧、付維護費、吃糧。付不出或沒得吃，士兵逃掉一成；兩樣一起也只逃一次。</summary>
         private void Pay(Realm r)
         {
-            int gold = r.Gold + Income(r.Id) - Upkeep(r.Id);
-            r.Broke = gold < 0;
-            r.Gold = Math.Max(0, gold);
-            if (!r.Broke) return;
-            Tell($"{Lords.Name(r.Id)}付不出維護費，士兵逃亡");
+            (r.Gold, r.Grain, r.Broke, r.Hungry) = Reckon(r, null);
+            if (!r.Broke && !r.Hungry) return;
+            Tell(Lords.Name(r.Id) + (r.Broke ? "付不出維護費，士兵逃亡" : "的糧吃完了，士兵逃亡"));
             foreach (Host h in HostsOf(r.Id)) { foreach (Troop t in h.Troops) t.N -= Math.Max(1, t.N / 10); h.Troops.RemoveAll(t => t.N <= 0); }
         }
 
@@ -49,12 +48,13 @@ namespace Zhanguo.Core.Campaign
                 Town home = TownAt(h);
                 double part = home != null ? Besieged(home) ? 0 : .2 : Lord(h.Cell) == r.Id && h.Siege < 0 ? .1 : 0;
                 if (part == 0) continue;
+                Town land = Towns[T.Region[h.Cell]];      // 補的人從這座城徵
                 h.Guard = Math.Min(GuardFull, h.Guard + (int)Math.Ceiling(GuardFull * part));      // 親衛不用錢
                 foreach (Troop t in h.Troops)
                 {
-                    int add = Math.Min(t.Full - t.N, (int)Math.Ceiling(t.Full * part)), price = (int)Math.Ceiling(Army.CostOf(t.Type) * add / (double)t.Full);
+                    int add = Math.Min(Math.Min(t.Full - t.N, (int)Math.Ceiling(t.Full * part)), land.People - Stay), price = (int)Math.Ceiling(HireCost(r.Id, t.Type) * add / (double)t.Full);
                     if (add <= 0 || price > r.Gold) continue;
-                    t.N += add; r.Gold -= price;
+                    t.N += add; land.People -= add; r.Gold -= price;
                 }
             }
             foreach (Town t in TownsOf(r.Id)) if (!Besieged(t)) foreach (Troop x in t.Watch) x.N = Math.Min(x.Full, x.N + (int)Math.Ceiling(x.Full * .2));

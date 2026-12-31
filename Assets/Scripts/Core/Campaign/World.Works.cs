@@ -15,7 +15,7 @@ namespace Zhanguo.Core.Campaign
         public static (int Gold, int Seasons) CostOf(int kind, int level) => Works.Of(kind).Steps[level];
 
         /// <summary>城裡有幾格。城牆、糧倉、資源地不佔格。</summary>
-        public static int Slots(Town t) => Atlas.Places[t.Place].Kind == PlaceKind.Capital ? 5 : 3;
+        public static int Slots(Town t) => Capital(t) ? 5 : 3;
         /// <summary>蓋好的級數，加上正在蓋和排隊的。</summary>
         public static int Planned(Town t, int kind) => t.Level[kind] + (t.Building == kind ? 1 : 0) + t.Queue.Count(k => k == kind);
         /// <summary>用掉幾格，正在蓋和排隊的也算。</summary>

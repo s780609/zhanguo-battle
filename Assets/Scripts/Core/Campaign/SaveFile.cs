@@ -28,10 +28,10 @@ namespace Zhanguo.Core.Campaign
             Line("game", w.Season, w.NextId, w.Turn, w.Streak, S(w.Player), B(w.Onward), (int)w.Skill, w.Stage);
             foreach (string o in w.Offers) Line("offer", o);
             Line("luck", w.Luck.State);
-            foreach (Realm r in w.Realms) Line("realm", r.Id, r.Gold, B(r.Minor), B(r.Dead), B(r.Broke));
+            foreach (Realm r in w.Realms) Line("realm", r.Id, r.Gold, r.Grain, r.Tax, B(r.Minor), B(r.Dead), B(r.Broke), B(r.Hungry));
             foreach (Town t in w.Towns)
             {
-                Line("town", t.Place, t.Realm, t.Building, t.Began, t.Due, t.Paid, t.Stores, t.Taken, t.Hired);
+                Line("town", t.Place, t.Realm, t.People, t.Mood, t.Building, t.Began, t.Due, t.Paid, t.Stores, t.Taken, t.Hired);
                 Line("works", string.Join(" ", t.Level.Skip(1)));
                 if (t.Queue.Count > 0) Line("queue", string.Join(" ", t.Queue));
                 Troops("watch", t.Watch); Troops("coming", t.Coming);
@@ -82,13 +82,15 @@ namespace Zhanguo.Core.Campaign
                         break;
                     case "offer": w.Offers.Add(Lord(1)); break;
                     case "luck": w.Luck = new Dice(ulong.Parse(f[1], CultureInfo.InvariantCulture)); break;
-                    case "realm": w.Realms.Add(new Realm { Id = Lord(1), Gold = I(2, 0, 100000000), Minor = Yes(3), Dead = Yes(4), Broke = Yes(5) }); break;
+                    case "realm" when version == 1: w.Realms.Add(new Realm { Id = Lord(1), Gold = I(2, 0, 100000000), Grain = Lords.IsMinor(f[1]) ? 0 : 500, Minor = Yes(3), Dead = Yes(4), Broke = Yes(5) }); break;
+                    case "realm": w.Realms.Add(new Realm { Id = Lord(1), Gold = I(2, 0, 100000000), Grain = I(3, 0, 1000000), Tax = I(4, 0, World.Taxes.Length - 1), Minor = Yes(5), Dead = Yes(6), Broke = Yes(7), Hungry = Yes(8) }); break;
                     case "town" when version == 1:      // 第一階段的存檔：只有三種建設，沒有排隊
                         w.Towns.Add(town = new Town { Place = I(1, w.Towns.Count, w.Towns.Count), Realm = Lord(2), Farm = I(3, 0, 3), Camp = I(4, 0, 3), Wall = I(5, 0, 3), Building = I(6, 0, 3), Due = I(7, 0, 200000), Stores = I(8, 0, 6), Taken = I(9, -99, 200000), Hired = I(10, 0, 4) });
+                        town.People = (World.Capital(town) ? 4000 : 1920) + 300 * town.Farm;
                         if (town.Building != 0) town.Paid = World.CostOf(town.Building, town.Level[town.Building]).Gold;
                         break;
                     case "town":
-                        w.Towns.Add(town = new Town { Place = I(1, w.Towns.Count, w.Towns.Count), Realm = Lord(2), Building = I(3, 0, World.Kinds - 1), Began = I(4, -1, 200000), Due = I(5, 0, 200000), Paid = I(6, 0, 100000), Stores = I(7, 0, 8), Taken = I(8, -99, 200000), Hired = I(9, 0, 4) });
+                        w.Towns.Add(town = new Town { Place = I(1, w.Towns.Count, w.Towns.Count), Realm = Lord(2), People = I(3, 0, 1000000), Mood = I(4, 0, 100), Building = I(5, 0, World.Kinds - 1), Began = I(6, -1, 200000), Due = I(7, 0, 200000), Paid = I(8, 0, 100000), Stores = I(9, 0, 8), Taken = I(10, -99, 200000), Hired = I(11, 0, 4) });
                         break;
                     case "works":
                         Must(f.Length == World.Kinds);

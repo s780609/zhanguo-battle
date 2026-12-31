@@ -395,10 +395,10 @@ namespace Zhanguo.Game
             Label tip = null;
             foreach (string type in Army.Roster(Me).Where(x => x != null))
             {
-                string one = type, no = Era.Trains(t, type) ?? (Era.Of(Me).Gold < Army.CostOf(type) ? "金不夠" : t.Hired > t.Camp ? "這一季的名額用完了" : null);
+                string one = type, no = Era.Trains(t, type) ?? (Era.Of(Me).Gold < Era.HireCost(Me, type) ? "金不夠" : t.Hired > t.Camp ? "這一季的名額用完了" : null);
                 Card c = MakeCard(hire, look, type, Units.Types[type].Name, 58);
                 Margin(c.Box, 2);
-                c.Foot.text = $"{Army.CostOf(type)}";
+                c.Foot.text = $"{Era.HireCost(Me, type)}";
                 c.Foot.style.color = no == null ? Gilt : Kit.Hex(0xff9a7a);
                 c.Bars(0, 0);
                 Visible(c.Corner, false);
@@ -421,7 +421,7 @@ namespace Zhanguo.Game
             if (mine)
             {
                 Fact(body, "行軍", h.Points <= 0 ? "這一季不能再動" : $"還能走 {Math.Round(h.Points)}／{Marching.Season}{(h.Route.Count > 0 ? "，路還沒走完" : "")}");
-                Fact(body, "維護", $"每季 {h.Troops.Sum(World.KeepOf)} 金");
+                Fact(body, "維護", $"每季 {h.Troops.Sum(t => Era.KeepOf(h.Realm, t))} 金");
             }
             Fact(body, "親衛", $"{h.Guard} 人");
             VisualElement row = Row(body);

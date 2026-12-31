@@ -40,6 +40,8 @@ namespace Zhanguo.Core.Campaign
         public int Place, Building, Began = -1, Due, Paid;
         /// <summary>Stores：圍城還撐得住幾季。Taken：哪一季被攻下。Hired：這一季招了幾隊，就是 Coming 的最後幾隊。</summary>
         public int Stores, Taken = -99, Hired;
+        /// <summary>人口（戶）和民心（0 到 100）。</summary>
+        public int People, Mood = 60;
         public string Realm;
         /// <summary>排在後面要蓋的，開工時才付錢。</summary>
         public List<int> Queue = new List<int>();
@@ -54,9 +56,11 @@ namespace Zhanguo.Core.Campaign
     public sealed class Realm
     {
         public string Id;
-        public int Gold;
-        /// <summary>Broke：上一季付不出維護費。</summary>
-        public bool Minor, Dead, Broke;
+        public int Gold, Grain;
+        /// <summary>稅率：0 輕、1 中、2 重。</summary>
+        public int Tax = 1;
+        /// <summary>Broke：上一季付不出維護費。Hungry：上一季糧吃完了，也買不起。</summary>
+        public bool Minor, Dead, Broke, Hungry;
     }
 
     /// <summary>兩國的關係。War 是哪一季起可以開打，-1 是和平；TruceUntil 之前不能再宣戰。</summary>
@@ -104,7 +108,6 @@ namespace Zhanguo.Core.Campaign
         public static readonly int[] Food = { 2, 3, 4, 6 };
         /// <summary>強攻時城牆讓守方的戰力變成幾倍。</summary>
         public static readonly double[] Rampart = { 1.3, 1.5, 1.8, 2.2 };
-        private static readonly int[] Harvest = { 0, 40, 90, 150 };
 
         /// <summary>Turn：輪到第幾國，0 是玩家，1 起照 Realms 的順序。Streak：玩家連續幾季握有霸業。</summary>
         public int Season, NextId = 1, Turn, Streak;
@@ -138,11 +141,11 @@ namespace Zhanguo.Core.Campaign
         public static World Open(string player, ulong seed)
         {
             var w = new World { Player = player, Luck = new Dice(seed) };
-            foreach (Place p in Atlas.Places) if (p.Town) w.Towns.Add(new Town { Place = p.Id, Stores = Food[0] });
+            foreach (Place p in Atlas.Places) if (p.Town) w.Towns.Add(new Town { Place = p.Id, Stores = Food[0], People = p.Kind == PlaceKind.Capital ? 4000 : 1920 });
             foreach (KeyValuePair<string, string[]> s in Atlas.Start350)
             {
                 bool minor = Lords.IsMinor(s.Key);
-                w.Realms.Add(new Realm { Id = s.Key, Minor = minor, Gold = minor ? 300 : 1000 });
+                w.Realms.Add(new Realm { Id = s.Key, Minor = minor, Gold = minor ? 300 : 1000, Grain = minor ? 0 : 500 });
                 for (int i = 0; i < s.Value.Length; i++)
                 {
                     Town t = w.Towns[Atlas.Of(s.Value[i]).Id];
@@ -195,23 +198,11 @@ namespace Zhanguo.Core.Campaign
         /// <summary>已經可以動手了。宣戰的那一季還不行。</summary>
         public bool Hostile(string a, string b) { Pact p = Between(a, b); return p != null && p.War >= 0 && Season >= p.War; }
 
-        public int IncomeOf(Town t)
-        {
-            if (Besieged(t)) return 0;
-            int gold = (Of(t.Realm).Minor ? 60 : Atlas.Places[t.Place].Kind == PlaceKind.Capital ? 250 : 120) + Harvest[t.Farm];
-            return Season - t.Taken < 4 ? gold / 2 : gold;
-        }
-        public int Income(string realm) => TownsOf(realm).Sum(IncomeOf);
-
-        public static int KeepOf(Troop t) => (int)Math.Ceiling(Units.Cost[t.Type].Keep * t.N / (double)t.Full);
-        /// <summary>一季的維護費，照現有人數算。小國的軍隊守在本城，不用付。</summary>
-        public int Upkeep(string realm) => Of(realm).Minor ? 0 : HostsOf(realm).SelectMany(h => h.Troops).Concat(TownsOf(realm).SelectMany(t => t.Coming)).Sum(KeepOf);
-
         /// <summary>一批兵值多少金，照現有人數算。</summary>
         public static double Worth(IEnumerable<Troop> troops, int guard = 0) => troops.Sum(t => Army.CostOf(t.Type) * t.N / (double)t.Full) + guard * 5.5;
 
         /// <summary>都城四隊守軍，其他城兩隊。</summary>
-        private int WatchSize(Town t) => Atlas.Places[t.Place].Kind == PlaceKind.Capital || Of(t.Realm).Minor && t.Watch.Count > 2 ? 4 : 2;
+        private int WatchSize(Town t) => Capital(t) || Of(t.Realm).Minor && t.Watch.Count > 2 ? 4 : 2;
 
         private void Tell(string text) { News.Add((Season, text)); if (News.Count > 60) News.RemoveAt(0); }
 

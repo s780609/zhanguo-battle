@@ -118,7 +118,7 @@ namespace Zhanguo.Core.Campaign
             while (r.Gold + w.Income(r.Id) < w.Upkeep(r.Id))
             {
                 (Host h, Troop t) = w.HostsOf(r.Id).SelectMany(h => h.Troops.Select(t => (h, t)))
-                    .OrderBy(x => Odds.Might(new Side { Troops = new List<Troop> { x.t } }) / World.KeepOf(x.t)).ThenBy(x => x.t.Id).FirstOrDefault();
+                    .OrderBy(x => Odds.Might(new Side { Troops = new List<Troop> { x.t } }) / w.KeepOf(r.Id, x.t)).ThenBy(x => x.t.Id).FirstOrDefault();
                 if (h == null || w.Dismiss(h.Id, t.Id) != null) return;
             }
         }
@@ -140,7 +140,7 @@ namespace Zhanguo.Core.Campaign
                 {
                     IEnumerable<Troop> here = w.Inside(t).Where(h => h.Troops.Count < Army.MaxUnits).SelectMany(h => h.Troops).Concat(t.Coming);
                     string type = Want(w, t, here.GroupBy(x => x.Type).ToDictionary(g => g.Key, g => g.Count()), r.Gold);
-                    if (type == null || w.Upkeep(r.Id) + Units.Cost[type].Keep > most || w.Hire(t.Place, type) != null) break;
+                    if (type == null || w.Upkeep(r.Id) + w.KeepOf(r.Id, new Troop { Type = type, N = Army.UnitSize(type) }) > most || w.Hire(t.Place, type) != null) break;
                 }
             }
             if (war) Improve(w, r, towns, seat);
@@ -149,7 +149,7 @@ namespace Zhanguo.Core.Campaign
         /// <summary>照預設的完整編制，補還缺的兵種裡最貴的；都不缺就招戟兵和弩兵。</summary>
         private static string Want(World w, Town t, Dictionary<string, int> have, int gold)
         {
-            bool Can(string type) => w.Trains(t, type) == null && Army.CostOf(type) <= gold;
+            bool Can(string type) => w.Trains(t, type) == null && w.HireCost(t.Realm, type) <= gold;
             foreach (KeyValuePair<string, int> e in Army.AutoPicks(t.Realm, 1500).OrderByDescending(e => Army.CostOf(e.Key)).ThenBy(e => e.Key, StringComparer.Ordinal))
                 if (Army.Count(have, e.Key) < e.Value && Can(e.Key)) return e.Key;
             return Army.Count(have, "nu") * 2 < Army.Count(have, "ji") && Can("nu") ? "nu" : Can("ji") ? "ji" : null;

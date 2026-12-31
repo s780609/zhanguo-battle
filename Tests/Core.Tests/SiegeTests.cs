@@ -35,7 +35,11 @@ namespace Zhanguo.Tests
         {
             World w = Ring(wall, out Host q, out Town y);
             q.Troops = q.Troops.Take(3).ToList();      // 守軍還有得打，不會直接投降
-            for (int i = 0; i < seasons; i++) { Assert.That(w.Pending, Is.Empty, "第 " + i + " 季"); w.EndSeason(); }
+            for (int left = seasons; left > 0;)
+            {
+                if (w.Season % 4 != World.Autumn) left--;      // 秋天搶收，那一季不減糧
+                Assert.That(w.Pending, Is.Empty, $"第 {w.Season} 季"); w.EndSeason();
+            }
             Clash c = w.Pending.Single();
             Assert.That(c.Kind, Is.EqualTo(ClashKind.Last));
             w.Settle(w.Next(), Fight(c, false, 0, .8));
@@ -79,7 +83,7 @@ namespace Zhanguo.Tests
         {
             World w = Ring(0, out _, out Town y);
             y.Watch[0].N = 10; y.Watch[1].N = 5;
-            Peaceful(w, 2);
+            Peaceful(w, 3);      // 夏、秋、冬，秋天不減糧
             Assert.That(w.Pending, Is.Empty);
             Assert.That(y.Realm, Is.EqualTo("qin"));
         }
@@ -90,7 +94,7 @@ namespace Zhanguo.Tests
             World w = Ring(2, out Host q, out Town y);
             w.EndSeason();
             Assert.That(y.Stores, Is.EqualTo(3));
-            Assert.That(w.Income("han"), Is.EqualTo(490), "被圍的城沒有收入");
+            Assert.That(w.IncomeOf(y), Is.Zero, "被圍的城沒有收入");
             Assert.That(w.March(q.Id, Cell("洛陽")), Is.Null);
             Assert.That(w.Besieged(y), Is.False);
             Assert.That(y.Stores, Is.EqualTo(4));

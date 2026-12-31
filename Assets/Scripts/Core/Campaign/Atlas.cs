@@ -68,6 +68,23 @@ namespace Zhanguo.Core.Campaign
             return (Of(ends[0]).Id, Of(ends[1]).Id, way);
         }).ToArray();
 
+        /// <summary>從每座城沿路走出去，先到的是哪幾座城；關津不算，穿過去再看。</summary>
+        public static readonly int[][] Next = Places.Where(p => p.Town).Select(p =>
+        {
+            var seen = new HashSet<int> { p.Id }; var todo = new Stack<int>(seen); var towns = new List<int>();
+            while (todo.Count > 0)
+            {
+                int at = todo.Pop();
+                foreach ((int a, int b, Way _) in Roads)
+                {
+                    int to = a == at ? b : b == at ? a : -1;
+                    if (to < 0 || !seen.Add(to)) continue;
+                    if (Places[to].Town) towns.Add(to); else todo.Push(to);
+                }
+            }
+            return towns.OrderBy(i => i).ToArray();
+        }).ToArray();
+
         /// <summary>前 350 年各國的城，照《戰國形勢圖》。第一座是都城。</summary>
         public static readonly Dictionary<string, string[]> Start350 = new Dictionary<string, string[]>
         {
