@@ -167,7 +167,7 @@ namespace Zhanguo.Game
                 float blow = Mathf.Clamp01(f.Air.magnitude / 6) * (1 - (float)s.Fallen);
                 f.Cloth.SetPositionAndRotation(foot + up * ((float)s.Length - .12f) * k, lean * Quaternion.Euler(0, -Mathf.Atan2(f.Air.y, f.Air.x) * Mathf.Rad2Deg, 0));
                 f.Cloth.localScale = Vector3.one * (k * f.Size);
-                f.Props.SetVector(Wind, new Vector4(blow, f.Phase, 1, 0));
+                f.Props.SetVector(Wind, new Vector4(blow, f.Phase, 1, (float)s.Torn));
                 f.Face.SetPropertyBlock(f.Props);
             }
         }

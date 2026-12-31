@@ -57,13 +57,26 @@ namespace Zhanguo.Core
             return false;
         }
 
-        /// <summary>正在肉搏的隊伍不能說走就走：先面向敵人邊擋邊退幾秒。旁邊有友軍也在打，就快得多。</summary>
+        /// <summary>正在肉搏的隊伍不能說走就走：先面向敵人邊擋邊退，拉開了才能轉身。旁邊有友軍也在打，會快一些。</summary>
         private void Leave(Unit u)
         {
-            if (u.Busy < 3 || u.Break > 0) return;
+            if (u.Busy < 3 && u.Touch < 3 || u.Break > 0) return;
             u.Break = u.T.Cav ? Pace.BreakCav : Pace.BreakFoot;
             foreach (Unit v in Units)
                 if (v != u && v.Side == u.Side && v.Live && v.Busy > 2 && v.Break <= 0 && u.Dist(v) < 35) { u.Break *= Pace.Cover; break; }
+            u.BreakBy = T + u.Break * Pace.BreakMost;
+        }
+
+        /// <summary>還有三個以上的敵人追著這一隊打。自己後退時搆不到人，不能只看自己有沒有對手。</summary>
+        private bool Held(Unit u)
+        {
+            int k = 0;
+            foreach (Unit v in Units)
+            {
+                if (v.Side == u.Side || !v.Live || v.Busy == 0) continue;
+                foreach (Man m in v.Men) if (m.Foe != null && m.Foe.U == u && Near2(m.X - m.Foe.X, m.Z - m.Foe.Z, v.T.Reach + 1) && ++k > 2) return true;
+            }
+            return false;
         }
 
         /* ---- 陣形 ---- */
@@ -94,6 +107,7 @@ namespace Zhanguo.Core
             UnitType t = u.T;
             int n = u.Men.Count;
             bool was = u.Running;
+            if (u.Burst && (!Rushing(u) || u.Break > 0)) { u.Burst = false; u.Drive = 0; }
             u.Running = false;
             if (u.Wait > 0) { u.Wait -= Dt; if (busy == 0) return; }
             if (u.March)
@@ -117,10 +131,11 @@ namespace Zhanguo.Core
             if (u.Break > 0)
             {
                 u.Break -= Dt;
+                if (u.Break <= 0 && T < u.BreakBy && (busy > 2 || Held(u))) u.Break = .4;      // 還被纏著，走不掉
                 Unit f = NearestFoe(u);
                 Tire(u, busy, true);
                 if (f == null) { u.Break = 0; return; }
-                double k = Math.Max(.1, u.Dist(f)), v = Stride(u) * .45 * Dt;
+                double k = Math.Max(.1, u.Dist(f)), v = Stride(u) * Pace.BreakStep * Dt;
                 Center(u, 3);
                 u.X += (u.Cx - f.Cx) / k * v; u.Z += (u.Cz - f.Cz) / k * v;
                 return;
@@ -146,6 +161,13 @@ namespace Zhanguo.Core
             u.Running = (u.Run || rush) && !u.Spent && !(u.Touch > 0 && ahead && !was);
             Tire(u, busy, true);
             if (u.Spent) u.Running = false;
+            if (u.Burst)
+            {
+                // 正往敵陣裡衝：每個人自己往前撞（Charging），陣形跟著人走
+                u.X = u.Cx; u.Z = u.Cz; u.Running = true;
+                u.Drive = Math.Max(0, u.Drive - Dt / (t.Big ? Pace.RushTimeBig : Pace.RushTime));
+                return;
+            }
             if (u.Touch > 0 && ahead)
             {
                 // 正面碰上了：衝勁用完就停住，之後往前往後都看推擠。長矛架著的正面，衝勁一下就沒了
@@ -159,7 +181,7 @@ namespace Zhanguo.Core
                 u.X += dx / Math.Max(d, .01) * go; u.Z += dz / Math.Max(d, .01) * go;
                 return;
             }
-            u.Drive = u.Running ? 1 : 0;
+            u.Drive = !u.Running ? 0 : t.Cav && busy > 2 && u.Drive < 1 ? u.Drive : 1;      // 騎兵要離開敵陣重新跑起來，才有下一次衝勁
             if (!u.Back && d > .5) { if (attack && busy > 2 && ahead) Slow(u, way); else Steer(u, way); }
             double step = Stride(u) * (u.Back ? Pace.BackStep : 1) * (lag > (t.Big ? 7 : t.Cav ? 5 : 3) ? .3 : 1) * u.Slow * Map.WoodSpeed(t, u.X, u.Z) * Dt;
             if (d > step) { u.X += dx / d * step; u.Z += dz / d * step; return; }
@@ -171,6 +193,14 @@ namespace Zhanguo.Core
             bool turn = Off(face, u.A) > .35;
             u.A = face; u.Run = false;
             if (turn) AssignSlots(u);
+        }
+
+        /// <summary>三成以上的人還帶著衝勁。</summary>
+        private static bool Rushing(Unit u)
+        {
+            int k = 0;
+            foreach (Man m in u.Men) if (m.Rush > 0) k++;
+            return k > u.Men.Count * .3;
         }
 
         private static bool Set(ref double to, double v) { to = v; return true; }
@@ -231,7 +261,7 @@ namespace Zhanguo.Core
                     if (c == null) continue;
                     foreach (Man o in c)
                     {
-                        if (o.U.Side == m.U.Side || o.U.Rout || o.Hp <= 0) continue;
+                        if (o.U.Side == m.U.Side || o.U.Rout || o.Hp <= 0 || m.Rush > 0 && !Holds(m, o)) continue;      // 帶著衝勁就撞過去
                         double ex = o.X - m.X, ez = o.Z - m.Z, q = ex * ex + ez * ez, touch = body + o.U.T.Body, r = touch + M.Clamp(m.U.T.Reach + Bulk(o.U.T) - touch - .25, .05, m.U.T.Big ? .55 : 1.1);      // 短兵器要站得更近，不然永遠打不到
                         if (q > r * r || q < 1e-6) continue;
                         q = Math.Sqrt(q); ex /= q; ez /= q;
@@ -281,7 +311,7 @@ namespace Zhanguo.Core
             for (int i = 0; i < n; i++)
             {
                 Man m = u.Men[i];
-                m.Aim = mark != null && t.SideArm;
+                m.Aim = mark != null; m.Row = i / u.Files;
                 m.Cd -= Dt; m.Swing = Math.Max(0, m.Swing - Dt * 3);
                 m.Flinch = Math.Max(0, m.Flinch - Dt * 3); m.Guard = Math.Max(0, m.Guard - Dt * 2.2);
                 if (m.Down > 0)
@@ -290,7 +320,14 @@ namespace Zhanguo.Core
                     m.X += m.PushX * m.Fly * Dt; m.Z += m.PushZ * m.Fly * Dt; m.Fly = Math.Max(0, m.Fly - 16 * Dt);
                     continue;
                 }
-                if (u.Rout) { m.Foe = null; Turn(m, M.Atan2(ez, ex)); MoveMan(m, m.X + ex * 9, m.Z + ez * 9, t.Speed * 1.15, false); continue; }
+                if (u.Rout)
+                {
+                    double ox = m.X + ex * 9, oz = m.Z + ez * 9;
+                    Map.Clear(ref ox, ref oz, t.Body); Map.Around(m.X, m.Z, ref ox, ref oz, t.Body);
+                    m.Foe = null; Turn(m, M.Atan2(oz - m.Z, ox - m.X)); MoveMan(m, ox, oz, t.Speed * 1.15, false);
+                    continue;
+                }
+                if (t.Cav && Charging(m)) continue;
                 int rank = i / u.Files;
                 double reach = t.Reach + (rank == 1 && t.Arm == Arm.Pole && u.Touch > 0 ? Pace.SecondRank : 0), side = u.Front != null && !moving ? SideOfSlot(u, i) : 0;
                 bool wrap = u.Front != null && !moving && t.Arm != Arm.Bow && !u.Stand && (side < u.SideMin - 1 || side > u.SideMax + 1);      // 前面沒有敵人的幾路去包側面
@@ -331,6 +368,12 @@ namespace Zhanguo.Core
                     sp = t.Speed * (t.Cav ? Pace.Run : .62);
                 }
                 else if (mark != null && m.Cd <= 0) Shoot(m, mark);
+                if (!u.March)
+                {
+                    // 站位落在石頭裡就站到石頭邊，靠到就好，不跟旁邊的人搶位子；石頭擋在前面就繞
+                    if (Map.Clear(ref tx, ref tz, t.Body) && Near2(tx - m.X, tz - m.Z, 1.5 + t.Body)) { tx = m.X; tz = m.Z; }
+                    else Map.Around(m.X, m.Z, ref tx, ref tz, t.Body);
+                }
                 double off = M.Hyp(tx - m.X, tz - m.Z);
                 if (firm)
                 {

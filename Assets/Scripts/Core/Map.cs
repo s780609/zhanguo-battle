@@ -21,7 +21,7 @@ namespace Zhanguo.Core
     }
 
     /// <summary>地圖：高低、道路、樹林、深水。</summary>
-    public sealed class Map
+    public sealed partial class Map
     {
         /// <summary>自由會戰的戰場大小（從中心到邊界）。界內大致平坦，出了邊界才隆起成山坡。</summary>
         public const double FieldX = 260, FieldZ = 300;

@@ -78,9 +78,40 @@ namespace Zhanguo.Tests
                     Assert.That(leg.Fore ? k : -k, Is.GreaterThan(-.012), $"{leg.Name} 彎反了");
                     bend = Math.Max(bend, Math.Abs(l.Upper - l.Lower));
                     Assert.That(l.Gap, Is.LessThan(.05), $"{leg.Name} 搆不到地");
-                    Assert.That(Math.Abs(l.Upper), Is.LessThan(1), leg.Name);
+                    Assert.That(Math.Abs(l.Upper), Is.LessThan(1.3), leg.Name);
                 }
                 Assert.That(bend, Is.InRange(speed > 5 ? 1 : .5, 2.2), $"{leg.Name} 抬腿時要彎");
+            }
+        }
+
+        /// <summary>照真馬奔跑的影片：前腳離地後整個折到胸口下，後腳往後蹬到幾乎拉直，身體前後搖。</summary>
+        [Test]
+        public void A_gallop_folds_the_forelegs_and_stretches_the_hind_legs()
+        {
+            double mv = Pace.HorseGait(8.5);
+            List<Hooves.Leg> All(bool fore) => Enumerable.Range(0, 500).Select(i => Hooves.Step(fore, true, i / 500.0 * Math.PI * 2, mv)).ToList();
+            List<Hooves.Leg> f = All(true), h = All(false);
+            Hooves.Leg fold = f.OrderByDescending(l => l.Hoof.Y).First();
+            Assert.That(fold.Hoof.Y, Is.GreaterThan(.36), "前蹄收得高");
+            Assert.That(f.Max(l => l.Knee.X - l.Hoof.X), Is.GreaterThan(.24), "小腿往後折");
+            Assert.That(f.Max(l => l.Hoof.X), Is.GreaterThan(.44), "落地前往前伸");
+            Hooves.Leg back = h.OrderBy(l => l.Hoof.X).First();
+            Assert.That(back.Hoof.X, Is.LessThan(-.48), "後腳往後蹬");
+            Assert.That(Math.Abs(back.Upper - back.Lower), Is.LessThan(.75), "蹬出去時接近伸直");
+            Assert.That(h.Max(l => l.Hoof.Y), Is.InRange(.18, .34));
+            double[] tip = Enumerable.Range(0, 100).Select(i => Hooves.Pitch(i / 100.0 * Math.PI * 2, mv)).ToArray();
+            Assert.That(tip.Max() - tip.Min(), Is.InRange(.19, .28), "身體前後搖十幾度");
+        }
+
+        /// <summary>蹄子離地、落地時速度接得上，不會突然抽一下。</summary>
+        [Test]
+        public void Hooves_leave_and_land_without_a_jerk([Values(1.4, 3.2, 8.5)] double speed)
+        {
+            double mv = Pace.HorseGait(speed), top = Pace.Stance(mv).Half * 2 / Pace.Stance(mv).Duty;      // 著地時的速度
+            foreach (var leg in Legs)
+            {
+                double X(int i) => Hooves.Step(leg.Fore, leg.Left, i / 1000.0 * Math.PI * 2, mv).Hoof.X;
+                for (int i = 0; i < 1000; i++) Assert.That(Math.Abs(X(i + 2) - 2 * X(i + 1) + X(i)) * 1000, Is.LessThan(top * .75), $"{leg.Name} 在 {i} 抽了一下");
             }
         }
 

@@ -12,14 +12,17 @@ namespace Zhanguo.Core
         public double Hp, Cd, Swing, Walk, V, Dead;
         public Man Foe;
         public int Att;
-        /// <summary>武卒正端著弩瞄準。</summary>
+        /// <summary>正舉著弓弩瞄準，和站在第幾排（0 是最前面）。只給畫面用。</summary>
         public bool Aim;
+        public int Row;
         /// <summary>挨打晃一下、擋下一擊：出事時是 1，很快退回 0。只給畫面用。</summary>
         public double Flinch, Guard;
         /// <summary>被撞倒，還要幾秒才爬起來。倒著不能打也不能走。</summary>
         public double Down;
         /// <summary>最後一次挨打時力道的方向，和被撞飛的速度（每秒公尺）。</summary>
         public double PushX, PushZ, Fly;
+        /// <summary>衝鋒的衝勁：全速衝過來時是 1，每撞倒一個人就少一點，用完就停下來砍殺。</summary>
+        public double Rush;
         public bool Lead, Gone;
         /// <summary>接戰時站定了，站位離得夠遠才會再踏步。</summary>
         public bool Set;
@@ -52,10 +55,12 @@ namespace Zhanguo.Core
         /// <summary>前排有幾個人現在就打得到敵人。</summary>
         public int Within;
         public double Push, Drive;
+        /// <summary>這一次衝鋒已經撞上敵人，衝勁還沒用完。</summary>
+        public bool Burst;
         /// <summary>敵人在這一隊前方橫向佔的範圍，超出的幾路可以包抄。</summary>
         public double SideMin, SideMax;
-        /// <summary>還要幾秒才脫離得了戰鬥。</summary>
-        public double Break;
+        /// <summary>至少還要幾秒才脫離得了戰鬥；最晚拖到戰場時間 BreakBy。</summary>
+        public double Break, BreakBy;
         /// <summary>Run：下令用跑的。Running：現在真的在跑（累垮了或還沒動就不是）。Back：面向敵人倒退。</summary>
         public bool Run, Running, Back, Spent;
         public List<Man> Men = new List<Man>();
@@ -379,6 +384,7 @@ namespace Zhanguo.Core
                     m.X = M.Clamp(m.X, b.X0, b.X1);
                     if (m.U.Side == 0 || Sc.Field) m.Z = M.Clamp(m.Z, b.Z0, b.Z1);      // 自由會戰兩軍都不能出界；馬陵的魏軍是從界外走進來的
                 }
+                Map.Clear(ref m.X, ref m.Z, m.U.T.Body);
                 m.H = Map.Height(m.X, m.Z);
                 double v = M.Hyp(m.X - m.Px, m.Z - m.Pz) / Dt;
                 m.V += (v - m.V) * .2;
@@ -417,6 +423,9 @@ namespace Zhanguo.Core
 
         private static bool Horse(Man m) => m.U.T.Cav && !m.U.T.Big;
 
+        /// <summary>多重：重的擠過來，輕的讓開。正在衝的馬不會被人擠偏。</summary>
+        private static double Heft(Man m) => m.U.T.Big ? 20 : m.Rush > 0 ? 8 : 1;
+
         /// <summary>兩個身體最近的兩點差多少（改寫 dx、dz），回傳該離多遠。馬是一條線，人和車是一個點。</summary>
         private static double Apart(Man m, Man o, ref double dx, ref double dz)
         {
@@ -436,7 +445,7 @@ namespace Zhanguo.Core
             foreach (Man m in Men)
             {
                 int id = m.Id;
-                double body = m.U.T.Body, mm = m.U.T.Big ? 20 : 1;
+                double body = m.U.T.Body, mm = Heft(m);
                 for (int i = -1; i <= 1; i++)
                     for (int j = -1; j <= 1; j++)
                     {
@@ -449,13 +458,19 @@ namespace Zhanguo.Core
                             double dx = o.X - m.X, dz = o.Z - m.Z, q = dx * dx + dz * dz;
                             if (q > 23.04 || q == 0) continue;      // 23.04：兩輛戰車碰在一起的距離平方
                             double reach = body + o.U.T.Body;
-                            if (Horse(m) || Horse(o)) { reach = Apart(m, o, ref dx, ref dz); q = dx * dx + dz * dz; if (q == 0) continue; }
+                            if (Horse(m) || Horse(o)) 
+                            {
+                                double cx = dx, cz = dz, far = Math.Sqrt(q);
+                                reach = Apart(m, o, ref dx, ref dz); q = dx * dx + dz * dz;
+                                if (q < .01) { dx = cx / far * .1; dz = cz / far * .1; q = .01; }      // 兩匹馬交叉成十字，最近的距離是零，看不出該往哪邊推：照中心的方向分開
+                            }
                             if (q > reach * reach) continue;
                             double d = Math.Sqrt(q);
                             // 站定的人擠一點沒關係，不要推來推去；擠過頭也只推開多出來的部分，不會彈開
                             double over = reach - d - (Horse(m) || Horse(o) ? .1 : m.Set && o.Set ? .3 : m.Set || o.Set ? .2 : 0);
                             if (over <= 0) continue;
-                            double p = over / d * (m.Set || o.Set ? .3 : .8), me = mm * (m.Set ? 5 : 1), mo = (o.U.T.Big ? 20 : 1) * (o.Set ? 5 : 1), pm = p * mo / (me + mo), po = p * me / (me + mo);      // 站定的人站得穩，讓開的是正在走的
+                            bool ride = Horse(m) && Horse(o) && m.Set != o.Set;      // 走著的馬頂到站定的馬：全由走的那匹讓，不然會一直擠進去疊在一起
+                            double p = over / d * (ride ? .8 : m.Set || o.Set ? .3 : .8), firm = ride ? 15 : 5, me = mm * (m.Set ? firm : 1), mo = Heft(o) * (o.Set ? firm : 1), pm = p * mo / (me + mo), po = p * me / (me + mo);      // 站定的人站得穩，讓開的是正在走的
                             m.X -= dx * pm; m.Z -= dz * pm; o.X += dx * po; o.Z += dz * po;
                         }
                     }

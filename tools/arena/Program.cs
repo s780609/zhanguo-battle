@@ -107,6 +107,8 @@ internal static class Arena
         string[] ids = { "qin", "chu", "qi", "yan", "zhao", "wei", "han" }, maps = { "plain", "pass", "river" };
         var jobs = new List<(string, string, string, int)>();
         foreach (string a in ids) foreach (string b in ids) if (a != b) for (int g = 0; g < games; g++) jobs.Add((a, b, maps[(jobs.Count + g) % 3], seed + jobs.Count));
+        string only = Environment.GetEnvironmentVariable("ONLY");      // 只打和這一國有關的場次，調價時比較快
+        if (only != null) jobs.RemoveAll(j => j.Item1 != only && j.Item2 != only);
         var rows = new Row[jobs.Count];
         Parallel.For(0, jobs.Count, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount - 1) }, i => rows[i] = Play(jobs[i].Item1, jobs[i].Item2, jobs[i].Item3, jobs[i].Item4));
         double Avg(Func<Row, double> f) => rows.Average(f);
@@ -115,6 +117,7 @@ internal static class Arena
         foreach (string id in ids)
         {
             List<Row> mine = rows.Where(r => r.A == id || r.B == id).ToList();
+            if (mine.Count == 0) continue;
             Console.WriteLine($"{States.All[id].Name} 勝率 {100.0 * mine.Count(r => r.Won == (r.A == id)) / mine.Count,3:0}%  兵力差 {mine.Average(r => r.A == id ? r.Left : -r.Left),5:+0;-0}  " + string.Join(" ", maps.Select(m => { var k = mine.Where(r => r.Map == m).ToList(); return $"{m} {100.0 * k.Count(r => r.Won == (r.A == id)) / Math.Max(1, k.Count):0}%"; })));
         }
     }

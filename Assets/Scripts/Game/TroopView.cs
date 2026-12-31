@@ -35,8 +35,8 @@ namespace Zhanguo.Game
             var seen = new HashSet<string>();
             foreach (Man m in w.Men)
             {
-                string key = Key(m.U.Type, m.U.State, m.Lead);
-                if (seen.Add(key) && !Models.ContainsKey(key)) wanted.Enqueue((key, m.U.Type, m.U.State, m.Lead));
+                string key = Key(ModelFile.Dress(m.U), m.U.State, m.Lead);
+                if (seen.Add(key) && !Models.ContainsKey(key)) wanted.Enqueue((key, ModelFile.Dress(m.U), m.U.State, m.Lead));
             }
             foreach (Unit u in w.Units)
             {
@@ -100,7 +100,7 @@ namespace Zhanguo.Game
             men.Clear();
             // 一種模型七到十一 MB，這場用不到的先丟掉，換國家打很多場才不會一直累積
             var now = new HashSet<string>();
-            foreach (Man m in w.Men) now.Add(Key(m.U.Type, m.U.State, m.Lead));
+            foreach (Man m in w.Men) now.Add(Key(ModelFile.Dress(m.U), m.U.State, m.Lead));
             foreach (Unit u in w.Units) if (Standard.ModelOf(u) != null) now.Add(Key(Standard.ModelOf(u), u.State, false));
             foreach (string old in new List<string>(Models.Keys))
             {
@@ -114,7 +114,7 @@ namespace Zhanguo.Game
             {
                 var f = new Figure(m, w.Map);
                 figures[m] = f;
-                men.Add((f, Models[Key(m.U.Type, m.U.State, m.Lead)]));
+                men.Add((f, Models[Key(ModelFile.Dress(m.U), m.U.State, m.Lead)]));
             }
         }
 
