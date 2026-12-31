@@ -287,7 +287,6 @@ namespace Zhanguo.Game
 
         /* ---- 命令 ---- */
 
-        internal IEnumerable<Standard> Standards => flags.Standards;      // 暫時：看軍旗用
         internal IEnumerable<Unit> Mine => W.Units.Where(u => u.Side == 0);
         internal List<Unit> Picked => Selected.Where(u => u.Live).ToList();
 

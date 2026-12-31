@@ -6,7 +6,6 @@ using System.Linq;
 using UnityEngine;
 using Zhanguo.Art;
 using Zhanguo.Core;
-using Zhanguo.Core.Campaign;
 
 namespace Zhanguo.Game
 {
@@ -64,7 +63,6 @@ namespace Zhanguo.Game
         {
             string[] args = Environment.GetCommandLineArgs();
             yield return new WaitForSecondsRealtime(3);
-            if (args.Contains("-flags")) { yield return Flags(); Finish(); yield break; }      // 暫時
             if (!args.Contains("-realm")) yield return Battle();
             if (!args.Contains("-battle")) yield return Realm();
             Finish();
@@ -333,40 +331,6 @@ namespace Zhanguo.Game
         }
 
         /// <summary>存一張截圖，順便看畫面是不是空白的，或有著色器壞掉時的洋紅色。</summary>
-        // 暫時：只看軍旗
-        private IEnumerator Flags()
-        {
-            IEnumerator Ready(Scenario sc)
-            {
-                game.Load(sc);
-                while (game.Loading) yield return null;
-                yield return new WaitForSecondsRealtime(.5f);
-                game.Begin();
-                yield return null;
-                while (game.Starting || game.Veil.Busy) yield return null;
-                yield return new WaitForSecondsRealtime(2.5f);
-                game.Only(new Unit[0]);
-            }
-            IEnumerator At(string name, double x, double z, double d, double yaw, float wait = .5f)
-            {
-                game.Look(x, z, d, yaw);
-                yield return new WaitForSecondsRealtime(wait);
-                yield return Shot(name);
-            }
-            yield return Ready(Army.Field("chu", "zhao", "plain:3", 1500, null));
-            Unit[] foot = game.W.Units.Where(u => u.Side == 0 && !u.T.Big && u.General == null).ToArray();
-            Unit[] run = { foot[0], foot[foot.Length - 1], game.W.Units.First(u => u.Side == 0 && u.General != null) };
-            foreach (Unit u in run) { u.Rout = true; u.Rallied = true; }      // 重整過的不會再重整
-            for (int i = 0; i < 45; i++) { game.W.Step(); yield return null; }
-            for (int i = 0; i < run.Length; i++)
-            {
-                Standard s = game.Standards.First(o => o.U == run[i]);
-                note += $"\n{run[i].T.Name} 破 {s.Torn:F2}，倒 {s.Fallen:F2}";
-                yield return At($"5{i}-torn", s.Foot.X, -s.Foot.Z, 13, .4, .2f);
-                yield return At($"5{i}-torn-front", s.Foot.X, -s.Foot.Z, 13, 2.7, .2f);
-            }
-        }
-
         private IEnumerator Shot(string name)
         {
             yield return new WaitForEndOfFrame();

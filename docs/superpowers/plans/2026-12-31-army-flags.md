@@ -134,8 +134,8 @@
 **Files:** Modify `Assets/Scripts/Game/SelfCheck.cs`、`README.md`、`docs/models.md`、`docs/strategy-map/plan.md`；暫時的 `.github/workflows/preview.yml`
 
 - [x] **Step 1: `SelfCheck` 加 `Shot("17-flag")`**：開戰前近看主將的旗和旁邊幾隊。
-- [ ] **Step 2: 全部測試、編譯檢查、`build_text.py --check`**
-- [ ] **Step 3: 推開發分支，用暫時的 `preview.yml` 打包，從紀錄取出截圖**；看：正面、背面、逆光、潰逃、倒地、大地圖遠近、夜戰的馬陵。
-- [ ] **Step 4: 不對的地方修好再打包一次**
-- [ ] **Step 5: 改文件，刪掉 `preview.yml`，推**
+- [x] **Step 2: 全部測試、編譯檢查、`build_text.py --check`**
+- [x] **Step 3: 推開發分支，用暫時的 `preview.yml` 打包，從紀錄取出截圖**；看：正面、背面、逆光、潰逃、倒地、大地圖遠近、夜戰的馬陵。
+- [x] **Step 4: 不對的地方修好再打包一次**
+- [x] **Step 5: 改文件，刪掉 `preview.yml`，推**
 - [ ] **Step 6: 截圖傳給使用者，問要不要併進 `main`**
