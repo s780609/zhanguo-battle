@@ -27,7 +27,7 @@ namespace Zhanguo.Tests
             for (int i = 0; i < u.Men.Count; i++)
             {
                 Man m = u.Men[i];
-                Battle.SlotPos(i, u.Men.Count, x, z, a, u.Files, u.T.Gap, out m.X, out m.Z);
+                Battle.SlotPos(i, u.Men.Count, x, z, a, u.Files, u.T, out m.X, out m.Z);
                 m.Px = m.X; m.Pz = m.Z; m.A = a;
             }
         }
@@ -51,7 +51,7 @@ namespace Zhanguo.Tests
             for (double end = w.T + seconds; w.T < end;) { w.Step(); w.Events.Clear(); each?.Invoke(); }
         }
 
-        /// <summary>步兵身後 1.5 到 6 公尺有敵人的比例。陣線完整時接近 0。</summary>
+        /// <summary>步兵身後三排以內有敵人的比例。陣線完整時接近 0。</summary>
         public static double Mixed(IEnumerable<Unit> units, Battle w)
         {
             int n = 0, bad = 0;
@@ -64,7 +64,7 @@ namespace Zhanguo.Tests
                     foreach (Man o in w.Men)
                     {
                         double dx = o.X - m.X, dz = o.Z - m.Z, d = M.Hyp(dx, dz);
-                        if (o.U.Side == u.Side || o.U.T.Cav || o.U.Rout || d > 6 || d < 1.5 || (dx * c + dz * s) / d > -.7) continue;
+                        if (o.U.Side == u.Side || o.U.T.Cav || o.U.Rout || d > u.T.Deep * 3 || d < u.T.Deep * .75 || (dx * c + dz * s) / d > -.7) continue;
                         bad++; break;
                     }
                 }

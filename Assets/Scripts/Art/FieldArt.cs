@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using Zhanguo.Core;
 
 namespace Zhanguo.Art
@@ -42,6 +43,10 @@ namespace Zhanguo.Art
     public sealed class FieldArt
     {
         public const double TreeOffset = 5.5;
+        /// <summary>自由會戰的遠山和雲推遠幾倍，才在戰場外面。</summary>
+        public const double Horizon = 1.6;
+        /// <summary>中間這一塊（兩軍起始和多半交戰的地方）草最密，外圍長這麼多成。</summary>
+        private const double Sparse = .2;
 
         public readonly Map Map;
         public readonly Look Look;
@@ -59,6 +64,7 @@ namespace Zhanguo.Art
 
         private readonly Lehmer rnd = new Lehmer(11);
         private readonly bool mal;
+        private readonly int threads;
         private readonly double fx, fz0, fz1;
         private readonly List<(double X, double Z, double R)> taken;
         private readonly Dictionary<(int, int), double> shade = new Dictionary<(int, int), double>();
@@ -69,15 +75,17 @@ namespace Zhanguo.Art
             return s - Math.Floor(s);
         }
 
-        public FieldArt(Map map)
+        public FieldArt(Map map, int threads = 1)
         {
+            this.threads = threads;
             Map = map; Look = Look.Of[map.Id]; mal = map.Id == "maling";
             Edge = mal ? Army.Maling().Bounds : new Bounds2(-Map.FieldX, Map.FieldX, -Map.FieldZ, Map.FieldZ);
-            double x1 = mal ? 141 : 200, z0 = mal ? -240 : -220, z1 = mal ? 210 : 220, step = mal ? 1.5 : 2;
-            fx = mal ? 90 : 136; fz1 = mal ? 114 : 156; fz0 = mal ? -168 : -156;
+            double x1 = mal ? 141 : Map.FieldX + 70, z0 = mal ? -240 : -Map.FieldZ - 70, z1 = mal ? 210 : Map.FieldZ + 70, step = mal ? 1.5 : 2;
+            fx = mal ? 90 : Map.FieldX + 6; fz1 = mal ? 114 : Map.FieldZ + 6; fz0 = mal ? -168 : -fz1;
             Sky = Art.Props.Sky(Look.Top, Look.Sky);
             Hills = Art.Props.Mountains(Look, map.Id.Length);
             Clouds = Art.Props.Clouds(Look, map.Id.Length + 3);
+            if (!mal) foreach (MeshData m in new[] { Hills, Clouds }) for (int i = 0; i < m.P.Count; i++) m.P[i] *= Horizon;
             var marks = new Landmarks(this, PathX);
             Marks = marks.Mesh;
             taken = marks.Taken;
@@ -178,7 +186,8 @@ namespace Zhanguo.Art
             var p = new V3[w * (nz + 1)];
             var c = new Rgb[p.Length];
             var dry = new float[p.Length];
-            for (int i = 0; i <= nx; i++)
+            Parallel.For(0, nx + 1, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, threads) }, i =>
+            {
                 for (int j = 0; j <= nz; j++)
                 {
                     double x = x0 + i * s, z = z0 + j * s, h;
@@ -195,6 +204,7 @@ namespace Zhanguo.Art
                     c[i + j * w] = Ground(x, z) * (1 - dark);
                     dry[i + j * w] = (float)Bare(x, z);
                 }
+            });
             for (int i = 0; i < nx; i++)
                 for (int j = 0; j < nz; j++)
                 {
@@ -270,6 +280,8 @@ namespace Zhanguo.Art
             Plants.Add(set);
         }
 
+        private static bool Middle(double x, double z, double fx = 140, double fz = 160) => Math.Abs(x) < fx && Math.Abs(z) < fz;
+
         private bool Used(double x, double z) => taken.Any(t => M.Hyp(t.X - x, t.Z - z) < t.R);
 
         /// <summary>山壁上的岩層，只長在陡坡，順著坡面。</summary>
@@ -280,7 +292,7 @@ namespace Zhanguo.Art
             for (int v = 0; v < Scenery.Crags; v++)
             {
                 var set = new Planting { Mesh = Scenery.Crag(v), Far = Scenery.Crag(v, true), Shadow = true };
-                for (int i = 0; i < 1500 && set.Spots.Count < (mal ? 46 : 13); i++)
+                for (int i = 0; i < (mal ? 1500 : 4000) && set.Spots.Count < (mal ? 46 : 26); i++)
                 {
                     double x = (rnd.Next() - .5) * 2 * (fx - 4), z = fz0 + 4 + rnd.Next() * (fz1 - fz0 - 8);
                     double size = 1 + rnd.Next() * 1.3, side = Math.Sign(x - Map.Road(z));
@@ -348,11 +360,11 @@ namespace Zhanguo.Art
         private void PlantField(double x1, double z0, double z1)
         {
             // 界內的樹只長在樹林裡，看到樹就知道有林中效果；界外的山坡只零星種一些
-            double[] area = Map.Woods.Select(g => Math.PI * g.Rx * g.Rz).ToArray();
+            double[] area = Map.Woods.Select(g => Math.PI * g.Rx * g.Rz * (Middle(g.X, g.Z) ? 1 : .45)).ToArray();
             double total = area.Sum();
             var set = new List<(double X, double Z)>();
             string id = Map.Id;
-            Trees((int)Math.Min(560, Math.Round(total / 22)), () =>
+            Trees((int)Math.Min(id == "river" ? 560 : 760, Math.Round(total / 22)), () =>
             {
                 double k = rnd.Next() * total;
                 int i = 0;
@@ -364,31 +376,33 @@ namespace Zhanguo.Art
                 if (Map.Wood(x, z) > .3) Wooded++; else Stray++;
                 return (x, z, .75 + rnd.Next() * .6, null);
             }, id == "pass" ? .15 : .45);
-            Trees(150, () =>
+            Trees(260, () =>
             {
                 double x = -x1 + 8 + rnd.Next() * (x1 * 2 - 16), z = z0 + 8 + rnd.Next() * (z1 - z0 - 16);
                 if (Edge.Outside(x, z) < 9 || Used(x, z) || Math.Abs(x - PathX(z)) < 9 || (Map.HasRiver && Math.Abs(z - Map.River(x)) < 11)) return null;
                 return (x, z, .8 + rnd.Next() * .8, null);
             }, .2);
-            Trees((int)(total / 60), () =>      // 林緣的小樹，樹林的邊才不會一刀切齊
+            Trees((int)(total / 200), () =>      // 林緣的小樹，樹林的邊才不會一刀切齊
             {
-                double x = (rnd.Next() - .5) * 2 * fx, z = fz0 + rnd.Next() * (fz1 - fz0), k = Map.Wood(x, z);
+                Grove g = Map.Woods[(int)(rnd.Next() * Map.Woods.Length)];
+                double q = .88 + rnd.Next() * .18, th = rnd.Next() * Math.PI * 2, x = g.X + Math.Cos(th) * g.Rx * q, z = g.Z + Math.Sin(th) * g.Rz * q, k = Map.Wood(x, z);
                 if (k < .04 || k > .75 || (Map.HasRiver && Math.Abs(z - Map.River(x)) < 11)) return null;
                 return (x, z, .26 + rnd.Next() * .24, null);
             }, .6);
-            Rocks(id == "plain" ? 60 : 170, () =>
+            Rocks(id == "plain" ? 130 : id == "river" ? 200 : 170, () =>
             {
                 double x = (rnd.Next() - .5) * 2 * (Edge.X1 + 35), z = (rnd.Next() - .5) * 2 * (Edge.Z1 + 40);
                 if (id == "river")
                 {
-                    double d = Math.Abs(z - Map.River(x));
-                    if (d < 7.5 || d > 13 || Map.FordAt(x) > .1) return null;
+                    z = Map.River(x) + (rnd.Next() < .5 ? -1 : 1) * (7.5 + rnd.Next() * 5.5);
+                    if (Map.FordAt(x) > .1) return null;
                     return (x, z, .4 + rnd.Next() * rnd.Next() * 1.6, null);
                 }
                 if (id == "pass")
                 {
-                    double d = Math.Abs(x - 5 * Math.Sin(z / 20));
-                    if (Math.Abs(z) > 44 || d < 17 || d > 40) return null;
+                    z = (rnd.Next() - .5) * 88;      // 多半在中間的山口，其餘在兩側的缺口
+                    double d = 17 + rnd.Next() * 23, side = rnd.Next() < .5 ? -1 : 1;
+                    x = rnd.Next() < .7 ? 5 * Math.Sin(z / 20) + side * d : (rnd.Next() < .5 ? -190 : 190) + side * (d - 5);
                     return (x, z, .5 + rnd.Next() * rnd.Next() * 3, null);
                 }
                 if (Edge.Outside(x, z) < 0 && rnd.Next() < .8) return null;
@@ -401,13 +415,14 @@ namespace Zhanguo.Art
         private void MakeWater()
         {
             Water = new MeshData();
-            const int nx = 320, nz = 34;
+            const double far = Map.FieldX + 70;
+            const int nx = 528, nz = 34;
             var p = new V3[(nx + 1) * (nz + 1)];
             var deep = new float[p.Length];
             for (int j = 0; j <= nz; j++)
                 for (int i = 0; i <= nx; i++)
                 {
-                    double x = -200 + 400.0 * i / nx, z = -17 + 34.0 * j / nz + Map.River(x);
+                    double x = -far + far * 2 * i / nx, z = -17 + 34.0 * j / nz + Map.River(x);
                     p[i + j * (nx + 1)] = new V3(x, -.5, z);
                     deep[i + j * (nx + 1)] = (float)M.Clamp((-.5 - Rise(x, z)) / Deepest, 0, 1);
                 }
@@ -432,14 +447,16 @@ namespace Zhanguo.Art
             {
                 double x = (rnd.Next() - .5) * 2 * (fx + 10), z = fz0 - 8 + rnd.Next() * (fz1 - fz0 + 16);
                 if (Math.Abs(x - PathX(z)) < 3.4 || (Map.HasRiver && Math.Abs(z - Map.River(x)) < 9.5) || Steep(x, z) > .55) return null;
+                if (!mal && !Middle(x, z) && rnd.Next() > Sparse) return null;
                 return (x, z);
             }
             var tint = new Rgb(Look.Grass);
             bool pass = Map.Id == "pass";
+            double more = mal ? 1 : 1 + 3 * Sparse;      // 面積是四倍，外圍疏一點
             for (int v = 0; v < Scenery.Grasses; v++)
             {
                 bool high = v == 1;
-                Put(Scenery.Grass(v), high ? 6000 : 15000, () =>
+                Put(Scenery.Grass(v), (int)((high ? 6000 : 15000) * more), () =>
                 {
                     var p = Wild();
                     if (p == null || (pass && rnd.Next() < .45)) return null;
@@ -451,14 +468,14 @@ namespace Zhanguo.Art
                 }, 0, false, true);
             }
             Undergrowth();
-            Put(Scenery.Rock(2, true), 520, () =>
+            Put(Scenery.Rock(2, true), (int)(520 * more), () =>
             {
                 double x = (rnd.Next() - .5) * 2 * (fx + 10), z = fz0 + rnd.Next() * (fz1 - fz0), size = .07 + rnd.Next() * .14;
                 return (x, z, size, Ground(x, z).Lerp(new Rgb(.8, .78, .74), .35) * (1.4 + rnd.Next() * .7));
             }, .03, false);
             if (mal || pass) return;
             int[] f = { 0xf4efe0, 0xf0d36a, 0xd9b8e0 };
-            Put(Scenery.Flower(), 900, () =>
+            Put(Scenery.Flower(), (int)(900 * more), () =>
             {
                 var p = Wild();
                 if (p == null || Math.Sin(p.Value.X * .11) + Math.Sin(p.Value.Z * .09 + 2) < .3) return null;
@@ -477,12 +494,12 @@ namespace Zhanguo.Art
                 if (!wood || Steep(x, z) > .7 || (Map.HasRiver && Math.Abs(z - Map.River(x)) < 11)) return null;
                 return (x, z, low + rnd.Next() * more, tint ? Ground(x, z).Lerp(new Rgb(Look.Grass), .6) * (.9 + rnd.Next() * .3) : (Rgb?)null);
             };
-            for (int v = 0; v < Scenery.Bushes; v++) Put(Scenery.Bush(v), 150, In(.7, .8, false), .05);
-            Put(Scenery.Fern(), 900, In(.8, .8, true), 0, false, true);
-            Put(Scenery.Stump(), 26, In(.8, .5, false), .02);
-            Put(Scenery.Log(), 30, In(.8, .5, false), .04);
+            for (int v = 0; v < Scenery.Bushes; v++) Put(Scenery.Bush(v), mal ? 150 : 250, In(.7, .8, false), .05);
+            Put(Scenery.Fern(), mal ? 900 : 1500, In(.8, .8, true), 0, false, true);
+            Put(Scenery.Stump(), mal ? 26 : 44, In(.8, .5, false), .02);
+            Put(Scenery.Log(), mal ? 30 : 50, In(.8, .5, false), .04);
             if (Map.HasRiver)
-                Put(Scenery.Reed(), 1300, () =>
+                Put(Scenery.Reed(), 1700, () =>
                 {
                     double x = (rnd.Next() - .5) * 2 * (fx + 10), side = rnd.Next() < .5 ? -1 : 1, z = Map.River(x) + side * (7.2 + rnd.Next() * 2.6);
                     if (Map.FordAt(x) > .1 || Math.Sin(x * .19) + Math.Sin(x * .07 + side) < -.1) return null;

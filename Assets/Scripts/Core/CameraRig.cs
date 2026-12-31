@@ -36,7 +36,7 @@ namespace Zhanguo.Core
         public static bool Ground(Map map, double ox, double oy, double oz, double dx, double dy, double dz, out double x, out double z)
         {
             double a = 0;
-            for (double t = 5; t < 520; t += 2)
+            for (double t = 5; t < 900; t += 2)
             {
                 if (oy + dy * t < map.Height(ox + dx * t, oz + dz * t))
                 {

@@ -42,14 +42,16 @@ namespace Zhanguo.Art
         public sealed class Chunk { public int X, Z, Kind; public Block Near, Far; }
 
         public readonly FieldArt Art;
-        public readonly Block Land, Border, Ruts, Props, Marks, Clouds, Hills, Water, Sky;
+        /// <summary>地面也分塊，鏡頭外的不畫。</summary>
+        public readonly List<Block> Land;
+        public readonly Block Border, Ruts, Props, Marks, Clouds, Hills, Water, Sky;
         public readonly List<Chunk> Chunks = new List<Chunk>();
 
         /// <summary>threads 是最多同時用幾條執行緒。</summary>
         public FieldPack(Map map, int threads = 1)
         {
-            Art = new FieldArt(map);
-            Land = new Block(Art.Land); Border = new Block(Art.Border); Ruts = new Block(Art.Ruts);
+            Art = new FieldArt(map, threads);
+            Land = Split(Packing.Still(Art.Land), Size * 2); Border = new Block(Art.Border); Ruts = new Block(Art.Ruts);
             Props = new Block(MeshData.Merge(Art.Props)); Marks = new Block(Art.Marks);
             Clouds = new Block(Art.Clouds); Hills = new Block(Art.Hills); Sky = new Block(Art.Sky);
             if (Art.Water != null) Water = new Block(Art.Water);
@@ -70,6 +72,19 @@ namespace Zhanguo.Art
                 c.Near = Fill(lot, p => p.Mesh);
                 if (c.Kind == 0) c.Far = Fill(lot, p => p.Far ?? p.Mesh);
             });
+        }
+
+        /// <summary>照三角形的第一個角分到邊長 size 的格子裡。</summary>
+        private static List<Block> Split(Vtx[] v, int size)
+        {
+            var lots = new Dictionary<(int, int), List<Vtx>>();
+            for (int i = 0; i < v.Length; i += 3)
+            {
+                var key = ((int)Math.Floor(v[i].X / size), (int)Math.Floor(v[i].Z / size));
+                if (!lots.TryGetValue(key, out List<Vtx> lot)) lots[key] = lot = new List<Vtx>();
+                lot.Add(v[i]); lot.Add(v[i + 1]); lot.Add(v[i + 2]);
+            }
+            return lots.Values.Select(l => new Block(l.ToArray())).ToList();
         }
 
         private static Block Fill(List<(Planting P, Spot S)> lot, Func<Planting, MeshData> pick)

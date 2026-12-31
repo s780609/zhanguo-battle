@@ -232,7 +232,7 @@ namespace Zhanguo.Core
                     foreach (Man o in c)
                     {
                         if (o.U.Side == m.U.Side || o.U.Rout || o.Hp <= 0) continue;
-                        double ex = o.X - m.X, ez = o.Z - m.Z, q = ex * ex + ez * ez, touch = body + o.U.T.Body, r = touch + M.Clamp(m.U.T.Reach + Bulk(o.U.T) - touch - .25, .05, .5);      // 短兵器要站得更近，不然永遠打不到
+                        double ex = o.X - m.X, ez = o.Z - m.Z, q = ex * ex + ez * ez, touch = body + o.U.T.Body, r = touch + M.Clamp(m.U.T.Reach + Bulk(o.U.T) - touch - .25, .05, m.U.T.Big ? .55 : 1.1);      // 短兵器要站得更近，不然永遠打不到
                         if (q > r * r || q < 1e-6) continue;
                         q = Math.Sqrt(q); ex /= q; ez /= q;
                         double into = dx * ex + dz * ez;
@@ -306,7 +306,7 @@ namespace Zhanguo.Core
                         if (o != null && (o.X - m.X) * M.Cos(u.A) + (o.Z - m.Z) * M.Sin(u.A) < 0) m.Foe = o;
                     }
                 }
-                SlotPos(i, n, u.X, u.Z, u.A, u.Files, t.Gap, out double tx, out double tz);
+                SlotPos(i, n, u.X, u.Z, u.A, u.Files, t, out double tx, out double tz);
                 double? look = null;
                 double sp = pace;
                 bool firm = u.Touch > 0 && !moving && !wrap;      // 在陣線裡：站穩了打
@@ -315,17 +315,18 @@ namespace Zhanguo.Core
                 {
                     double dx = m.Foe.X - m.X, dz = m.Foe.Z - m.Z, dd = M.Hyp(dx, dz), leash = wrap ? Pace.Wrap : t.Cav ? 4 : idle ? 2.5 : Pace.Step;
                     look = M.Atan2(dz, dx);
-                    if (dd < reach + Bulk(m.Foe.U.T))
+                    double hit = reach + Bulk(m.Foe.U.T), near = hit - (t.Big ? .7 : .2);      // 站到多近才停。戰車的戈比誰都長，要壓上去，不能停在別人打不到的地方
+                    if (dd < hit)
                     {
                         if (m.Cd <= 0) Strike(m, m.Foe, false);
-                        if (!moving && Near2(tx - m.X, tz - m.Z, leash + 1) && (u.Drive <= 0 || !t.Cav) && (!firm || m.Set || dd < reach + Bulk(m.Foe.U.T) - .2)) { m.Set = firm; Turn(m, look.Value); continue; }
+                        if (!moving && Near2(tx - m.X, tz - m.Z, leash + 1) && (u.Drive <= 0 || !t.Cav) && (!firm || m.Set && !t.Big || dd < near)) { m.Set = firm; Turn(m, look.Value); continue; }
                     }
-                    else if (!moving)
+                    if (!moving && dd >= (t.Big ? near : hit))
                     {
                         // 往前踏一步去搆，但不離開站位太遠；包抄的可以走得遠一點
                         double gx = m.Foe.X - tx, gz = m.Foe.Z - tz, g = M.Hyp(gx, gz), k = Math.Min(1, leash / Math.Max(.01, g));
                         tx += gx * k; tz += gz * k;
-                        if (Near2(tx - m.X, tz - m.Z, .25)) m.Set = firm; else if (dd < reach + Bulk(m.Foe.U.T) + leash) m.Set = false;      // 踏得到就上，踏不到就別擠
+                        if (Near2(tx - m.X, tz - m.Z, .25)) m.Set = firm; else if (dd < hit + leash) m.Set = false;      // 踏得到就上，踏不到就別擠
                     }
                     sp = t.Speed * (t.Cav ? Pace.Run : .62);
                 }

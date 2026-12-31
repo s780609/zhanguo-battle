@@ -95,7 +95,7 @@ namespace Zhanguo.Core
                     int n = row[i].Men.Count;
                     files[i] = (int)M.Clamp(Math.Floor(room * n / sum + .5) + 1, Math.Min(3, n), Math.Max(3, (n + 1) / 2));
                     total += (files[i] - 1) * row[i].T.Gap;
-                    depth = Math.Max(depth, Math.Ceiling(n / (double)files[i]) * row[i].T.Gap);
+                    depth = Math.Max(depth, Math.Ceiling(n / (double)files[i]) * row[i].T.Deep);
                 }
                 if (prev > 0) back += prev / 2 + depth / 2 + 3;
                 prev = depth;

@@ -89,7 +89,7 @@ namespace Zhanguo.Tests
             double off = 0;
             for (int i = 0; i < u.Files; i++)
             {
-                Battle.SlotPos(i, u.Men.Count, u.X, u.Z, u.A, u.Files, u.T.Gap, out double x, out double z);
+                Battle.SlotPos(i, u.Men.Count, u.X, u.Z, u.A, u.Files, u.T, out double x, out double z);
                 off += M.Hyp(u.Men[i].X - x, u.Men[i].Z - z) / u.Files;
             }
             Assert.That(off, Is.LessThan(1.6));
@@ -191,7 +191,7 @@ namespace Zhanguo.Tests
             Face(w, u, f, 26);
             Clash(w, u, f);
             Run(w, 12);
-            double back = u.Men.Max(m => m.Z), deep = g.Men.Count / (double)g.Files * g.T.Gap;
+            double back = u.Men.Max(m => m.Z), deep = g.Men.Count / (double)g.Files * g.T.Deep;
             Drill.Put(g, u.Cx, back + 3.1 + deep / 2, -Math.PI / 2);
             w.OrderHold(g);
             Run(w, .5);

@@ -123,7 +123,7 @@ namespace Zhanguo.Game
                 GameObject o = Kit.Show(t, name, s.Own(Kit.Still(b)), m, shadow);
                 done?.Invoke(o.transform);
             });
-            Put("Land", p.Land, ground);
+            foreach (Block b in p.Land) Put("Land", b, ground);
             Put("Border", p.Border, line);
             Put("Ruts", p.Ruts, ruts);
             Put("Props", p.Props, lit, true);
@@ -135,8 +135,8 @@ namespace Zhanguo.Game
             // 地圖外一路鋪到霧裡，遠山才不會懸空
             var plane = new MeshData();
             var c = new Rgb(s.Look.Floor);
-            plane.Tri(new V3(-700, -4, -700), new V3(-700, -4, 700), new V3(700, -4, -700), c, c, c);
-            plane.Tri(new V3(700, -4, -700), new V3(-700, -4, 700), new V3(700, -4, 700), c, c, c);
+            plane.Tri(new V3(-1400, -4, -1400), new V3(-1400, -4, 1400), new V3(1400, -4, -1400), c, c, c);
+            plane.Tri(new V3(1400, -4, -1400), new V3(-1400, -4, 1400), new V3(1400, -4, 1400), c, c, c);
             Put("Floor", new Block(plane), floor);
             foreach (FieldPack.Chunk k in p.Chunks)
             {
@@ -196,7 +196,7 @@ namespace Zhanguo.Game
             Shader.SetGlobalVector("_ZgSky", up);
             Shader.SetGlobalVector("_ZgGround", Kit.Hex(Look.HemiGround) * (float)Look.HemiPower);
             Shader.SetGlobalVector("_ZgFog", Kit.Hex(Look.Sky));
-            Shader.SetGlobalVector("_ZgFogRange", dusk ? new Vector4(130, 400) : new Vector4(180, 500));
+            Shader.SetGlobalVector("_ZgFogRange", dusk ? new Vector4(130, 400) : new Vector4(230, 700));
             Shader.SetGlobalVector("_ZgFireColor", Kit.Hex(0xff8a35));
             SetFire(0);
             Color stuck = Kit.Hex(0xb89b6c) * (up + sunColor * dir.y);

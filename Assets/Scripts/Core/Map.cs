@@ -23,12 +23,12 @@ namespace Zhanguo.Core
     public sealed class Map
     {
         /// <summary>自由會戰的戰場大小（從中心到邊界）。界內大致平坦，出了邊界才隆起成山坡。</summary>
-        public const double FieldX = 130, FieldZ = 150;
+        public const double FieldX = 260, FieldZ = 300;
 
         // 林中：步兵和車騎的速度乘上 WoodFoot、WoodCav；衝鋒加成只剩 WoodChargeK 成，也不再必中；落進林中的箭有 WoodCover 的機會被樹擋掉
         public const double WoodFoot = .85, WoodCav = .5, WoodChargeK = .35, WoodCover = .45;
 
-        public static readonly double[] Fords = { -44, 44 };
+        public static readonly double[] Fords = { -44, 44, -160, 160 };
 
         public string Id, Name, Text;
         public Grove[] Woods;
@@ -46,12 +46,20 @@ namespace Zhanguo.Core
         public static double River(double x) => 7 * M.Sin(x / 34);
 
         /// <summary>1 是淺灘正中，0 是深水。</summary>
-        public static double FordAt(double x) => Math.Max(1 - M.Smooth(13, 18, Math.Abs(x - Fords[0])), 1 - M.Smooth(13, 18, Math.Abs(x - Fords[1])));
+        public static double FordAt(double x)
+        {
+            double near = 1e9;
+            foreach (double f in Fords) near = Math.Min(near, Math.Abs(x - f));
+            return 1 - M.Smooth(13, 18, near);
+        }
 
         /// <summary>馬陵山道的半寬：中段窄、兩頭寬。</summary>
         public static double HalfWidth(double z) => 11 + 16 * M.Smooth(58, 120, Math.Abs(z));
 
         private static double Bump(double x, double z, double cx, double cz) => 5.5 * M.Exp(-((x - cx) * (x - cx) + (z - cz) * (z - cz)) / 700);
+
+        /// <summary>外圍的緩丘：離中心 r 以外完全沒有影響。</summary>
+        private static double Knoll(double x, double z, double cx, double cz, double r, double h) => h * (1 - M.Smooth(0, r, M.Hyp(x - cx, z - cz)));
 
         private static Dictionary<string, Map> Make()
         {
@@ -63,24 +71,28 @@ namespace Zhanguo.Core
             };
             var plain = new Map
             {
-                Id = "plain", Name = "平原", Text = "左右各有一座小丘，佔高處有利。",
-                Woods = new[] { new Grove(-106, 12, 19, 58), new Grove(106, -12, 19, 58), new Grove(-24, 21, 15, 12), new Grove(24, -21, 15, 12) },
-                Height = (x, z) => Wave(x * .6, z * .6) * .8 + Bump(x, z, -60, -6) + Bump(x, z, 60, 6) + Rim(x, z) * (16 + Wave(x, z) * 4),
+                Id = "plain", Name = "平原", Text = "中間左右各有一座小丘，佔高處有利；兩側遠處有樹林和高地。",
+                Woods = new[] { new Grove(-106, 12, 19, 58), new Grove(106, -12, 19, 58), new Grove(-24, 21, 15, 12), new Grove(24, -21, 15, 12),
+                    new Grove(-215, 60, 24, 42), new Grove(215, -60, 24, 42), new Grove(-80, 215, 38, 18), new Grove(80, -215, 38, 18), new Grove(-200, -215, 28, 34), new Grove(200, 215, 28, 34) },
+                Height = (x, z) => Wave(x * .6, z * .6) * .8 + Bump(x, z, -60, -6) + Bump(x, z, 60, 6)
+                    + Knoll(x, z, -195, -75, 58, 7) + Knoll(x, z, 195, 75, 58, 7) + Knoll(x, z, 165, -212, 62, 8) + Knoll(x, z, -165, 212, 62, 8) + Rim(x, z) * (16 + Wave(x, z) * 4),
             };
             var pass = new Map
             {
-                Id = "pass", Name = "狹道", Text = "中間兩山夾一口，人多也展不開。",
-                Woods = new[] { new Grove(-102, 92, 20, 40), new Grove(102, -92, 20, 40), new Grove(102, 92, 20, 40), new Grove(-102, -92, 20, 40), new Grove(-84, 0, 36, 20), new Grove(84, 0, 36, 20) },
+                Id = "pass", Name = "狹道", Text = "中間兩山夾一口，人多也展不開；兩側遠處各有一個缺口，繞得過去但很遠。",
+                Woods = new[] { new Grove(-102, 92, 20, 40), new Grove(102, -92, 20, 40), new Grove(102, 92, 20, 40), new Grove(-102, -92, 20, 40), new Grove(-84, 0, 36, 20), new Grove(84, 0, 36, 20),
+                    new Grove(-215, 110, 24, 40), new Grove(215, -110, 24, 40), new Grove(215, 110, 24, 40), new Grove(-215, -110, 24, 40), new Grove(-70, 225, 36, 18), new Grove(70, -225, 36, 18) },
                 Height = (x, z) =>
                 {
-                    double k = M.Exp(-(z / 34 * (z / 34))), d = Math.Abs(x - 5 * M.Sin(z / 20));
-                    return Wave(x, z) * .25 + k * M.Smooth(15, 34, d) * (13 + Wave(x, z) * 1.3) + Rim(x, z) * 20;
+                    double k = M.Exp(-(z / 34 * (z / 34))), d = Math.Abs(x - 5 * M.Sin(z / 20)), gap = M.Smooth(10, 26, Math.Abs(Math.Abs(x) - 190));
+                    return Wave(x, z) * .25 + k * gap * M.Smooth(15, 34, d) * (13 + Wave(x, z) * 1.3) + Rim(x, z) * 20;
                 },
             };
             var river = new Map
             {
-                Id = "river", Name = "渡河", Text = "只有兩處淺灘好走，在深水裡很吃虧。", HasRiver = true,
-                Woods = new[] { new Grove(-106, 72, 19, 48), new Grove(106, -72, 19, 48), new Grove(106, 72, 19, 48), new Grove(-106, -72, 19, 48), new Grove(2, 30, 13, 9), new Grove(-2, -30, 13, 9) },
+                Id = "river", Name = "渡河", Text = "中間有兩處淺灘，兩側遠處還有兩處；在深水裡很吃虧。", HasRiver = true,
+                Woods = new[] { new Grove(-106, 72, 19, 48), new Grove(106, -72, 19, 48), new Grove(106, 72, 19, 48), new Grove(-106, -72, 19, 48), new Grove(2, 30, 13, 9), new Grove(-2, -30, 13, 9),
+                    new Grove(-215, 90, 24, 38), new Grove(215, -90, 24, 38), new Grove(215, 90, 24, 38), new Grove(-215, -90, 24, 38), new Grove(-60, 220, 36, 18), new Grove(60, -220, 36, 18) },
                 Height = (x, z) =>
                 {
                     double k = 1 - M.Smooth(6, 13, Math.Abs(z - River(x)));
@@ -117,7 +129,12 @@ namespace Zhanguo.Core
             if (!HasRiver) return false;
             double s = Math.Sign(z - River(x));
             if (s == Math.Sign(gz - River(gx))) return false;
-            double f = Math.Abs(x - Fords[0]) + Math.Abs(gx - Fords[0]) < Math.Abs(x - Fords[1]) + Math.Abs(gx - Fords[1]) ? Fords[0] : Fords[1];
+            double f = 0, least = 1e9;
+            foreach (double k in Fords)
+            {
+                double way = Math.Abs(x - k) + Math.Abs(gx - k);
+                if (way <= least) { least = way; f = k; }
+            }
             vx = f;
             vz = Math.Abs(x - f) > 6 && Math.Abs(z - River(x)) > 5 ? River(f) + s * 17 : River(f) - s * 16;
             return true;

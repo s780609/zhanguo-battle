@@ -135,7 +135,7 @@ namespace Zhanguo.Core
                 foreach (Squad s in army.Units)
                 {
                     UnitType t = s.General != null ? Core.Units.Guard : Core.Units.Types[s.Type];
-                    double depth = Math.Ceiling(s.N / (double)s.Files) * t.Gap, x, a;
+                    double depth = Math.Ceiling(s.N / (double)s.Files) * t.Deep, x, a;
                     if (army.Column) { z -= depth / 2; x = Map.Road(z); a = Map.RoadAngle(z); }
                     else { z = s.Z; x = (sc.Field ? 0 : Map.Road(z)) + s.Dx; a = s.Face; }
                     var u = new Unit
@@ -147,7 +147,7 @@ namespace Zhanguo.Core
                     };
                     for (int i = 0; i < s.N; i++)
                     {
-                        SlotPos(i, s.N, x, z, a, s.Files, t.Gap, out double mx, out double mz);
+                        SlotPos(i, s.N, x, z, a, s.Files, t, out double mx, out double mz);
                         double h = Map.Height(mx, mz);
                         var m = new Man { U = u, Id = Men.Count, X = mx, Z = mz, H = h, Px = mx, Pz = mz, Ph = h, A = a, Hp = t.Hp, Cd = random() * 1.5, Lead = s.General != null && i == 1 };
                         if (m.Lead) m.Hp = 420;
@@ -174,10 +174,10 @@ namespace Zhanguo.Core
 
         /* ---- 隊形 ---- */
 
-        public static void SlotPos(int i, int n, double x, double z, double a, int files, double gap, out double px, out double pz)
+        public static void SlotPos(int i, int n, double x, double z, double a, int files, UnitType t, out double px, out double pz)
         {
             int ranks = (n + files - 1) / files, rank = i / files, inRank = rank == ranks - 1 ? n - rank * files : files;
-            double side = (i % files - (inRank - 1) / 2.0) * gap, fwd = ((ranks - 1) / 2.0 - rank) * gap, c = M.Cos(a), s = M.Sin(a);
+            double side = (i % files - (inRank - 1) / 2.0) * t.Gap, fwd = ((ranks - 1) / 2.0 - rank) * t.Deep, c = M.Cos(a), s = M.Sin(a);
             px = x + c * fwd - s * side;
             pz = z + s * fwd + c * side;
         }
@@ -412,7 +412,7 @@ namespace Zhanguo.Core
                             if (q > reach * reach) continue;
                             double d = Math.Sqrt(q);
                             // 站定的人擠一點沒關係，不要推來推去；擠過頭也只推開多出來的部分，不會彈開
-                            double over = reach - d - (m.Set && o.Set ? .5 : m.Set || o.Set ? .35 : 0);
+                            double over = reach - d - (m.Set && o.Set ? .3 : m.Set || o.Set ? .2 : 0);
                             if (over <= 0) continue;
                             double p = over / d * (m.Set || o.Set ? .3 : .8), me = mm * (m.Set ? 5 : 1), mo = (o.U.T.Big ? 20 : 1) * (o.Set ? 5 : 1), pm = p * mo / (me + mo), po = p * me / (me + mo);      // 站定的人站得穩，讓開的是正在走的
                             m.X -= dx * pm; m.Z -= dz * pm; o.X += dx * po; o.Z += dz * po;

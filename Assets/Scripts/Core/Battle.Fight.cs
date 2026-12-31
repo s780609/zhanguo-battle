@@ -65,7 +65,7 @@ namespace Zhanguo.Core
             double off = 0;
             for (int i = 0; i < files; i++)
             {
-                SlotPos(i, n, u.X, u.Z, u.A, u.Files, u.T.Gap, out double x, out double z);
+                SlotPos(i, n, u.X, u.Z, u.A, u.Files, u.T, out double x, out double z);
                 off += (u.Men[i].X - x) * c + (u.Men[i].Z - z) * s;
             }
             off /= files;
@@ -218,7 +218,7 @@ namespace Zhanguo.Core
         {
             bool big = m.U.T.Big;
             Events.Add(new BattleEvent { Kind = EventKind.Crash, X = o.X, Z = o.Z, H = o.H, U = m.U });
-            double r = big ? 3 : 2.3;
+            double r = big ? 1.4 : 1.2;
             for (int i = -1; i <= 1; i++)
                 for (int j = -1; j <= 1; j++)
                 {
@@ -258,7 +258,7 @@ namespace Zhanguo.Core
                     foreach (Man o in c)
                     {
                         if (o.U.Side == r.Side || o.Hp <= 0) continue;
-                        double q = M.Hyp(o.X - r.X, o.Z - r.Z) / (o.U.T.Big ? 2.8 : o.U.T.Cav ? 1.4 : 1);
+                        double q = M.Hyp(o.X - r.X, o.Z - r.Z) / (o.U.T.Big ? 2.1 : o.U.T.Cav ? 1 : .55);      // 和間距成比例，站得密不會更容易中箭
                         if (q < bd) { bd = q; best = o; }
                     }
                 }

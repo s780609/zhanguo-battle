@@ -10,7 +10,12 @@ namespace Zhanguo.Core
     {
         public string Name;
         public Arm Arm;
-        public double Hp, Atk, Def, Armor, Dmg, Reach, Speed, Gap, Body;
+        public double Hp, Atk, Def, Armor, Dmg, Reach, Speed, Body;
+        /// <summary>
+        /// 站位左右、前後的距離（中心到中心）：身體大小加上空隙，步兵空 0.5 公尺、騎兵 1、戰車 2。
+        /// 身體的寬和長：步兵 0.6 × 0.5、馬 0.65 × 2.2、戰車連馬 3.1 × 4.2。
+        /// </summary>
+        public double Gap, Deep;
         /// <summary>正面擋箭的機率。</summary>
         public double Block;
         /// <summary>士氣壓力的倍率，越低越穩。</summary>
@@ -90,21 +95,21 @@ namespace Zhanguo.Core
     {
         public static readonly Dictionary<string, UnitType> Types = new Dictionary<string, UnitType>
         {
-            ["ji"] = new UnitType { Name = "戟兵", Arm = Arm.Pole, Hp = 100, Atk = 33, Def = 38, Armor = .15, Dmg = 34, Reach = 2.7, Speed = 3.5, Gap = 2, Body = .75 },
+            ["ji"] = new UnitType { Name = "戟兵", Arm = Arm.Pole, Hp = 100, Atk = 33, Def = 38, Armor = .15, Dmg = 34, Reach = 2.7, Speed = 3.5, Gap = 1.1, Deep = 1, Body = .45 },
             // 短兵：《商君書·境內》記各級軍官配短兵若干人。用劍，不用刀（環首刀到漢代才普及）。代號沿用 dao，舊的編制存檔才讀得到
-            ["dao"] = new UnitType { Name = "短兵", Arm = Arm.Blade, Hp = 100, Atk = 38, Def = 34, Armor = .12, Dmg = 36, Reach = 1.9, Speed = 3.8, Gap = 2, Body = .75 },
-            ["dun"] = new UnitType { Name = "盾兵", Arm = Arm.Blade, Hp = 110, Atk = 28, Def = 46, Armor = .22, Dmg = 28, Reach = 1.8, Speed = 3.3, Gap = 2, Body = .78, Block = .5, Steady = .85 },
-            ["nu"] = new UnitType { Name = "弩兵", Arm = Arm.Bow, Hp = 85, Atk = 16, Def = 16, Armor = .05, Dmg = 24, Reach = 1.9, Speed = 3.5, Gap = 2.1, Body = .75, Range = 78, Ammo = 18, Bolt = 74 },
-            ["jiji"] = new UnitType { Name = "技擊", Arm = Arm.Blade, Hp = 158, Atk = 49, Def = 40, Armor = .3, Dmg = 38, Reach = 2, Speed = 4.4, Gap = 2, Body = .75, Block = .15, Fickle = true },
+            ["dao"] = new UnitType { Name = "短兵", Arm = Arm.Blade, Hp = 100, Atk = 38, Def = 34, Armor = .12, Dmg = 36, Reach = 1.9, Speed = 3.8, Gap = 1.1, Deep = 1, Body = .45 },
+            ["dun"] = new UnitType { Name = "盾兵", Arm = Arm.Blade, Hp = 110, Atk = 28, Def = 46, Armor = .22, Dmg = 28, Reach = 1.8, Speed = 3.3, Gap = 1.1, Deep = 1, Body = .45, Block = .5, Steady = .85 },
+            ["nu"] = new UnitType { Name = "弩兵", Arm = Arm.Bow, Hp = 85, Atk = 16, Def = 16, Armor = .05, Dmg = 24, Reach = 1.9, Speed = 3.5, Gap = 1.1, Deep = 1, Body = .45, Range = 78, Ammo = 18, Bolt = 74 },
+            ["jiji"] = new UnitType { Name = "技擊", Arm = Arm.Blade, Hp = 158, Atk = 49, Def = 40, Armor = .3, Dmg = 38, Reach = 2, Speed = 4.4, Gap = 1.1, Deep = 1, Body = .45, Block = .15, Fickle = true },
             // 七國特色兵
-            ["wuzu"] = new UnitType { Name = "武卒", Arm = Arm.Pole, Hp = 125, Atk = 38, Def = 43, Armor = .38, Dmg = 38, Reach = 2.6, Speed = 3.5, Gap = 2, Body = .78, Block = .4, Steady = .7, Range = 45, Ammo = 2, Bolt = 60 },
-            ["ruishi"] = new UnitType { Name = "銳士", Arm = Arm.Blade, Hp = 133, Atk = 47, Def = 36, Armor = .23, Dmg = 42, Reach = 2.1, Speed = 4.2, Gap = 2.1, Body = .75, Steady = .8 },
-            ["xijia"] = new UnitType { Name = "犀甲", Arm = Arm.Blade, Hp = 140, Atk = 35, Def = 47, Armor = .35, Dmg = 34, Reach = 2, Speed = 3.2, Gap = 2, Body = .78, Block = .3 },
-            ["jinnu"] = new UnitType { Name = "勁弩", Arm = Arm.Bow, Hp = 85, Atk = 15, Def = 15, Armor = .08, Dmg = 23, Reach = 1.9, Speed = 3.4, Gap = 2.1, Body = .75, Range = 86, Ammo = 10, Bolt = 50, Sharp = .85 },
-            ["beidi"] = new UnitType { Name = "北騎", Hp = 200, Atk = 43, Def = 38, Armor = .16, Dmg = 45, Reach = 2.7, Speed = 8.8, Gap = 3.2, Body = 1.15, Cav = true, Charge = 2.9, Steady = .6 },
-            ["qishe"] = new UnitType { Name = "騎射", Hp = 140, Atk = 29, Def = 26, Armor = .06, Dmg = 34, Reach = 2.4, Speed = 9.2, Gap = 3.4, Body = 1.15, Cav = true, Charge = 2, Range = 48, Ammo = 22, Bolt = 72, Kite = true },
-            ["che"] = new UnitType { Name = "戰車", Hp = 640, Atk = 42, Def = 34, Armor = .25, Dmg = 70, Reach = 4.2, Speed = 7.4, Gap = 7.4, Body = 2.4, Cav = true, Charge = 2.4, Sweep = 3, Big = true },
-            ["qi"] = new UnitType { Name = "騎兵", Hp = 150, Atk = 37, Def = 28, Armor = .12, Dmg = 42, Reach = 2.7, Speed = 8.5, Gap = 3.2, Body = 1.15, Cav = true, Charge = 2 },
+            ["wuzu"] = new UnitType { Name = "武卒", Arm = Arm.Pole, Hp = 125, Atk = 38, Def = 43, Armor = .38, Dmg = 38, Reach = 2.6, Speed = 3.5, Gap = 1.1, Deep = 1, Body = .45, Block = .4, Steady = .7, Range = 45, Ammo = 2, Bolt = 60 },
+            ["ruishi"] = new UnitType { Name = "銳士", Arm = Arm.Blade, Hp = 133, Atk = 47, Def = 36, Armor = .23, Dmg = 42, Reach = 2.1, Speed = 4.2, Gap = 1.1, Deep = 1, Body = .45, Steady = .8 },
+            ["xijia"] = new UnitType { Name = "犀甲", Arm = Arm.Blade, Hp = 140, Atk = 35, Def = 47, Armor = .35, Dmg = 34, Reach = 2, Speed = 3.2, Gap = 1.1, Deep = 1, Body = .45, Block = .3 },
+            ["jinnu"] = new UnitType { Name = "勁弩", Arm = Arm.Bow, Hp = 85, Atk = 15, Def = 15, Armor = .08, Dmg = 23, Reach = 1.9, Speed = 3.4, Gap = 1.1, Deep = 1, Body = .45, Range = 86, Ammo = 10, Bolt = 50, Sharp = .85 },
+            ["beidi"] = new UnitType { Name = "北騎", Hp = 200, Atk = 43, Def = 38, Armor = .16, Dmg = 45, Reach = 2.7, Speed = 8.8, Gap = 1.65, Deep = 3.2, Body = .8, Cav = true, Charge = 2.9, Steady = .6 },
+            ["qishe"] = new UnitType { Name = "騎射", Hp = 140, Atk = 29, Def = 26, Armor = .06, Dmg = 34, Reach = 2.4, Speed = 9.2, Gap = 1.65, Deep = 3.2, Body = .8, Cav = true, Charge = 2, Range = 48, Ammo = 22, Bolt = 72, Kite = true },
+            ["che"] = new UnitType { Name = "戰車", Hp = 640, Atk = 42, Def = 34, Armor = .25, Dmg = 70, Reach = 4.2, Speed = 7.4, Gap = 5.1, Deep = 6.2, Body = 2.4, Cav = true, Charge = 2.4, Sweep = 3, Big = true },
+            ["qi"] = new UnitType { Name = "騎兵", Hp = 150, Atk = 37, Def = 28, Armor = .12, Dmg = 42, Reach = 2.7, Speed = 8.5, Gap = 1.65, Deep = 3.2, Body = .8, Cav = true, Charge = 2 },
         };
 
         /// <summary>將軍隊的親衛：騎兵的樣子，但生命、防、甲都高。</summary>

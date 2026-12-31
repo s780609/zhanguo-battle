@@ -12,6 +12,9 @@ namespace Zhanguo.Art
     {
         private const int Earth = 0xb3936a, Thatch = 0x9c8450, Wood = 0x5f4330, Dark = 0x33241b, Tile = 0x4b4a50, Canvas = 0xd8c8a4, Red = 0xa8331f, Iron = 0x3a3a40;
 
+        /// <summary>自由會戰的邊界，東西都從這裡往外算。</summary>
+        private const double OutX = Map.FieldX, OutZ = Map.FieldZ;
+
         public readonly MeshData Mesh;
         /// <summary>已經有東西的地方，不種樹。</summary>
         public readonly List<(double X, double Z, double R)> Taken = new List<(double, double, double)>();
@@ -28,25 +31,24 @@ namespace Zhanguo.Art
             switch (f.Map.Id)
             {
                 case "plain":
-                    CityWall(-64, 64, -197, path(-197));
-                    Camp(-62, 182, 40, 24, 0x6a3a2c);
-                    Camp(96, 180, 30, 20, 0x6a3a2c);
-                    Village(-170, 52, 6); Farm(-164, 2, 34, 46, .1); Farm(-168, -58, 30, 40, -.06);
-                    Village(171, -66, 6); Farm(165, -14, 34, 44, -.08); Farm(168, 44, 28, 40, .1);
-                    Camp(112, -184, 30, 20, 0x3c4a5c); Camp(-112, -184, 30, 20, 0x3c4a5c);
+                    CityWall(-64, 64, -OutZ - 47, path(-OutZ - 47));
+                    Camp(-62, OutZ + 32, 40, 24, 0x6a3a2c); Camp(96, OutZ + 30, 30, 20, 0x6a3a2c); Camp(-190, OutZ + 32, 34, 22, 0x6a3a2c);
+                    Village(-OutX - 40, 52, 6); Farm(-OutX - 34, 2, 34, 46, .1); Farm(-OutX - 38, -58, 30, 40, -.06); Farm(-OutX - 36, 130, 32, 44, .08); Village(-OutX - 40, 200, 6);
+                    Village(OutX + 41, -66, 6); Farm(OutX + 35, -14, 34, 44, -.08); Farm(OutX + 38, 44, 28, 40, .1); Farm(OutX + 36, -140, 32, 44, -.08); Village(OutX + 40, -210, 6);
+                    Camp(112, -OutZ - 34, 30, 20, 0x3c4a5c); Camp(-112, -OutZ - 34, 30, 20, 0x3c4a5c); Camp(200, -OutZ - 34, 34, 22, 0x3c4a5c);
                     break;
                 case "pass":
-                    LongWall(-172, -96, 100); LongWall(172, -96, 100);
-                    CityWall(-34, 34, -196, path(-196));
-                    Camp(-64, 182, 40, 24, 0x6a3a2c); Camp(62, 182, 34, 22, 0x6a3a2c);
-                    Camp(88, -184, 32, 20, 0x3c4a5c); Camp(-88, -184, 32, 20, 0x3c4a5c);
+                    LongWall(-OutX - 42, -96, 100); LongWall(OutX + 42, -96, 100);
+                    CityWall(-34, 34, -OutZ - 46, path(-OutZ - 46));
+                    Camp(-64, OutZ + 32, 40, 24, 0x6a3a2c); Camp(62, OutZ + 32, 34, 22, 0x6a3a2c); Camp(190, OutZ + 32, 34, 22, 0x6a3a2c);
+                    Camp(88, -OutZ - 34, 32, 20, 0x3c4a5c); Camp(-88, -OutZ - 34, 32, 20, 0x3c4a5c); Camp(-190, -OutZ - 34, 34, 22, 0x3c4a5c);
                     break;
                 case "river":
-                    Village(-168, 70, 7); Farm(-166, 118, 34, 34, .1); Farm(-164, 34, 26, 22, 0);
-                    Village(170, -72, 7); Farm(166, -120, 34, 34, -.1); Farm(168, -34, 26, 20, 0);
-                    Camp(-40, 182, 40, 24, 0x6a3a2c); Camp(48, 182, 32, 20, 0x6a3a2c);
-                    Camp(40, -184, 40, 24, 0x3c4a5c); Camp(-52, -184, 32, 20, 0x3c4a5c);
-                    foreach ((double x, double side, double turn) in new[] { (150.0, 3.0, .25), (161, -3.5, .1), (-152, -3, -.2), (-166, 2.5, .15), (178, 2, 0) }) Boat(x, Map.River(x) + side, turn);
+                    Village(-OutX - 38, 70, 7); Farm(-OutX - 36, 118, 34, 34, .1); Farm(-OutX - 34, 34, 26, 22, 0); Village(-OutX - 38, -120, 6); Farm(-OutX - 36, -170, 34, 34, .1);
+                    Village(OutX + 40, -72, 7); Farm(OutX + 36, -120, 34, 34, -.1); Farm(OutX + 38, -34, 26, 20, 0); Village(OutX + 40, 120, 6); Farm(OutX + 36, 170, 34, 34, -.1);
+                    Camp(-40, OutZ + 32, 40, 24, 0x6a3a2c); Camp(48, OutZ + 32, 32, 20, 0x6a3a2c); Camp(-170, OutZ + 32, 34, 22, 0x6a3a2c);
+                    Camp(40, -OutZ - 34, 40, 24, 0x3c4a5c); Camp(-52, -OutZ - 34, 32, 20, 0x3c4a5c); Camp(170, -OutZ - 34, 34, 22, 0x3c4a5c);
+                    foreach ((double x, double side, double turn) in new[] { (OutX + 20, 3.0, .25), (OutX + 31, -3.5, .1), (-OutX - 22, -3, -.2), (-OutX - 36, 2.5, .15), (OutX + 48, 2, 0) }) Boat(x, Map.River(x) + side, turn);
                     break;
                 default:      // 馬陵：孫臏減灶，路旁留下的一圈圈舊灶
                     for (int i = 0; i < 26; i++)

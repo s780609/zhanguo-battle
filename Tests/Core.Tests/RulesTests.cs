@@ -12,7 +12,7 @@ namespace Zhanguo.Tests
     public class RulesTests
     {
         [Test]
-        public void Deployment_matches_the_web_version()
+        public void Deployment_keeps_the_web_version_order()
         {
             foreach (JsonElement a in Golden.Data.GetProperty("armies").EnumerateArray())
             {
@@ -25,8 +25,13 @@ namespace Zhanguo.Tests
                 for (int i = 0; i < wu.Length; i++)
                 {
                     Assert.That($"{units[i].Type} {units[i].Name} {units[i].N} {units[i].Files}", Is.EqualTo($"{wu[i][0]} {wu[i][1]} {wu[i][2]} {wu[i][3]}".Replace("刀兵", "短兵")));      // 網頁版凍結了，還叫舊名
-                    Assert.That(units[i].Dx, Is.EqualTo(wu[i][4].GetDouble()).Within(1e-4));
-                    Assert.That(units[i].Z, Is.EqualTo(wu[i][5].GetDouble()).Within(1e-4));
+                    if (!Units.Types[units[i].Type].Cav) for (int j = 0; j < i; j++)      // 士兵站得比網頁版密，位置不同，但誰在左、誰在前要一樣
+                    {
+                        if (Units.Types[units[j].Type].Cav) continue;      // 車騎在兩翼，前後排數和步兵無關
+                        double dx = wu[i][4].GetDouble() - wu[j][4].GetDouble(), dz = wu[i][5].GetDouble() - wu[j][5].GetDouble();
+                        if (Math.Abs(dx) > 8) Assert.That(Math.Sign(units[i].Dx - units[j].Dx), Is.EqualTo(Math.Sign(dx)), $"{id} {units[i].Name} {units[j].Name}");
+                        if (Math.Abs(dz) > 8) Assert.That(Math.Sign(units[i].Z - units[j].Z), Is.EqualTo(Math.Sign(dz)), $"{id} {units[i].Name} {units[j].Name}");
+                    }
                 }
             }
         }
@@ -71,6 +76,7 @@ namespace Zhanguo.Tests
             {
                 Map map = Map.All[h[0].GetString()];
                 double x = h[1].GetDouble(), z = h[2].GetDouble();
+                if (map.Id != "maling" && (Math.Abs(x) > 130 || Math.Abs(z) > 150)) continue;      // 自由會戰的地圖放大了，中間這一塊才和網頁版相同
                 Assert.That(map.Height(x, z), Is.EqualTo(h[3].GetDouble()).Within(1e-4), $"{map.Id} {x} {z}");
                 Assert.That(map.Wood(x, z), Is.EqualTo(h[4].GetDouble()).Within(1e-4), $"{map.Id} {x} {z}");
             }

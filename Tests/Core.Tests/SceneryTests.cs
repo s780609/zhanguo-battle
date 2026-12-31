@@ -191,7 +191,7 @@ namespace Zhanguo.Tests
         public void The_river_runs_on_beyond_the_field()
         {
             FieldArt f = Art("river");
-            foreach (double x in new[] { -190.0, -160, 160, 190 }) Assert.That(f.Rise(x, Map.River(x)), Is.LessThan(-1));
+            foreach (double x in new[] { -320.0, -285, 285, 320 }) Assert.That(f.Rise(x, Map.River(x)), Is.LessThan(-1));
             foreach (double x in new[] { -120.0, 0, 77 }) Assert.That(f.Rise(x, 40), Is.EqualTo(f.Map.Height(x, 40)));
         }
 

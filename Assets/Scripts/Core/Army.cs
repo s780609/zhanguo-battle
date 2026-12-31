@@ -233,7 +233,7 @@ namespace Zhanguo.Core
         private static void Measure(Squad u, UnitType t)
         {
             u.W = u.Files * t.Gap;
-            u.D = Math.Ceiling(u.N / (double)u.Files) * t.Gap;
+            u.D = Math.Ceiling(u.N / (double)u.Files) * t.Deep;
         }
 
         public static Scenario Field(string a, string b, string map, int budget = 1500, Dictionary<string, int> mine = null, Dictionary<string, int> theirs = null) => new Scenario

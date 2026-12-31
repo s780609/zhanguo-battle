@@ -83,7 +83,7 @@ namespace Zhanguo.Game
             cam = new GameObject("Camera").AddComponent<Camera>();
             cam.gameObject.AddComponent<AudioListener>();
             cam.nearClipPlane = .3f;
-            cam.farClipPlane = 900;
+            cam.farClipPlane = 1800;
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.allowHDR = false;
 
@@ -183,7 +183,7 @@ namespace Zhanguo.Game
             cam.backgroundColor = Kit.Hex(field.Look.Sky);
             dustColor = Color.Lerp(Kit.Hex(field.Look.Path), Color.white, .15f);
             bool mal = !Scen.Field;
-            Rig.ReachX = mal ? 80 : 128; Rig.ReachZ0 = mal ? -125 : -148; Rig.ReachZ1 = mal ? 105 : 178; Rig.ReachD = mal ? 190 : 230;
+            Rig.ReachX = mal ? 80 : Map.FieldX - 2; Rig.ReachZ0 = mal ? -125 : -Map.FieldZ + 2; Rig.ReachZ1 = mal ? 105 : Map.FieldZ + 28; Rig.ReachD = mal ? 190 : 300;
             W = w;
             troops.Muster(W);
             flags.Muster(W);
@@ -559,7 +559,7 @@ namespace Zhanguo.Game
                 double k = u.T.Big ? 3 : 1.1;
                 for (int i = 0; i < u.Men.Count; i++)
                 {
-                    Battle.SlotPos(i, u.Men.Count, x, z, a, files, u.T.Gap, out double px, out double pz);
+                    Battle.SlotPos(i, u.Men.Count, x, z, a, files, u.T, out double px, out double pz);
                     Lay(px, pz, k * .72, k * .72, Gold, .69f, .16);
                 }
             }
