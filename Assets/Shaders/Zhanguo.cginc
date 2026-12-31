@@ -490,7 +490,7 @@ float3 ZgRun(float3 p, float4 joint, int P, float t, float gd, float aim)
         p = ZgPitch(p, J - float2(0, .3), (1.45 - .3 * side * beat) * free * step(0, side) * smoothstep(.06, -.08, p.y - J.y + .3));
         p = ZgPitch(p, J, a * k + gd * .85 + 1.35 * aim);
     }
-    else if (P == 3) { p = ZgPitch(p, J, lerp(-.5 + .08 * beat, -1.15, gd)); p.x += .05 * beat * free; p.y += .1 * free; }      // 長兵：矛頭朝前斜著提起來
+    else if (P == 3) { p = ZgPitch(p, J, lerp(-.64 + .08 * beat, -1.15, gd)); p.x += .05 * beat * free; p.y += .1 * free; }      // 長兵：矛頭朝前斜著提起來
     else if (P == 7) p = ZgPitch(p, J, lerp(.1 + .5 * beat, .45, gd));
     else if (P == 8) p = ZgPitch(p, J, lerp(.55 + .28 * beat, -.15, gd));      // 長劍扛在肩上
     else if (P == 9) p = ZgPitch(p, J, lerp(-.5 + .07 * bounce, .06, gd) * (1 - aim));
