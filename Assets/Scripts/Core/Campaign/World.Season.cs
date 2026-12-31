@@ -1,0 +1,100 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Zhanguo.Core.Campaign
+{
+    /// <summary>一季的結算：圍城減糧 → 收入與維護 → 補員 → 建設與招募完工 → 換季。</summary>
+    public sealed partial class World
+    {
+        public void EndSeason()
+        {
+            Sieges();
+            foreach (Realm r in Realms) if (!r.Dead) Pay(r);
+            foreach (Realm r in Realms) if (!r.Dead && !r.Broke) Refill(r);
+            foreach (Town t in Towns) Finish(t);
+            Season++;
+            foreach (Host h in Hosts.ToArray()) Rest(h);
+            Reign();
+        }
+
+        private void Sieges()
+        {
+            foreach (Town t in Towns)
+            {
+                Host by = Hosts.Where(h => h.Siege == t.Place).OrderByDescending(h => Worth(h.Troops, h.Guard)).FirstOrDefault();
+                if (by == null || --t.Stores > 0) continue;
+                t.Stores = 0;
+                if (SideOf(t).Worth * 3 < SideOf(by).Worth) { Capture(t, by.Realm, by); continue; }      // 差太多，開城投降
+                Pending.Add(new Clash { Kind = ClashKind.Last, Host = by.Id, Town = t.Place, Cell = CellOf(t.Place) });
+            }
+        }
+
+        private void Pay(Realm r)
+        {
+            int gold = r.Gold + Income(r.Id) - Upkeep(r.Id);
+            r.Broke = gold < 0;
+            r.Gold = Math.Max(0, gold);
+            if (!r.Broke) return;
+            Tell($"{Lords.Name(r.Id)}付不出維護費，士兵逃亡");
+            foreach (Host h in HostsOf(r.Id)) { foreach (Troop t in h.Troops) t.N -= Math.Max(1, t.N / 10); h.Troops.RemoveAll(t => t.N <= 0); }
+        }
+
+        private void Refill(Realm r)
+        {
+            foreach (Host h in HostsOf(r.Id))
+            {
+                Town home = TownAt(h);
+                double part = home != null ? Besieged(home) ? 0 : .2 : Lord(h.Cell) == r.Id && h.Siege < 0 ? .1 : 0;
+                if (part == 0) continue;
+                h.Guard = Math.Min(GuardFull, h.Guard + (int)Math.Ceiling(GuardFull * part));      // 親衛不用錢
+                foreach (Troop t in h.Troops)
+                {
+                    int add = Math.Min(t.Full - t.N, (int)Math.Ceiling(t.Full * part)), price = (int)Math.Ceiling(Army.CostOf(t.Type) * add / (double)t.Full);
+                    if (add <= 0 || price > r.Gold) continue;
+                    t.N += add; r.Gold -= price;
+                }
+            }
+            foreach (Town t in TownsOf(r.Id)) if (!Besieged(t)) foreach (Troop x in t.Watch) x.N = Math.Min(x.Full, x.N + (int)Math.Ceiling(x.Full * .2));
+        }
+
+        private void Finish(Town t)
+        {
+            t.Hired = 0;
+            if (Besieged(t)) { if (t.Building != 0) t.Due++; return; }      // 圍城期間停工，新兵也進不了軍隊
+            if (t.Building != 0 && Season + 1 >= t.Due)
+            {
+                if (t.Building == Farm) t.Farm++; else if (t.Building == Camp) t.Camp++; else { t.Wall++; t.Stores = Food[t.Wall]; }
+                t.Building = 0;
+            }
+            foreach (Host h in Inside(t))
+                while (t.Coming.Count > 0 && h.Troops.Count < Army.MaxUnits) { h.Troops.Add(t.Coming[0]); t.Coming.RemoveAt(0); }
+        }
+
+        /// <summary>新的一季：體力補滿，路上剩的零頭留著；站在別國地界太久的送回去。</summary>
+        private void Rest(Host h)
+        {
+            h.Points = Marching.Season + (h.Route.Count > 0 ? Math.Min(h.Points, 50) : 0);
+            h.Withdrew = false;
+            string lord = Lord(h.Cell);
+            if (Passable(h.Realm, lord) || AtWar(h.Realm, lord)) { h.Leave = -1; return; }
+            if (h.Leave < 0) h.Leave = Season + 2;
+            else if (Season > h.Leave) { h.Leave = -1; Flee(h); h.Points = Marching.Season; }
+        }
+
+        /* ---- 勝負 ---- */
+
+        private const int Reigning = 16, Long = 120;
+
+        /// <summary>稱霸的條件：16 城，含自己和另外兩國的都城。</summary>
+        private bool Rules(string realm) => TownsOf(realm).Count() >= Reigning && Atlas.Start350.Count(s => !Lords.IsMinor(s.Key) && Towns[Atlas.Of(s.Value[0]).Id].Realm == realm) >= 3
+            && Towns[Atlas.Of(Atlas.Start350[realm][0]).Id].Realm == realm;
+
+        private void Reign() => Streak = Player != "" && !Of(Player).Dead && Rules(Player) ? Streak + 1 : 0;
+
+        /// <summary>照城數和國力排名。</summary>
+        public List<string> Ranking() => Realms.Where(r => !r.Dead && !r.Minor).OrderByDescending(r => TownsOf(r.Id).Count()).ThenByDescending(r => Power(r.Id)).Select(r => r.Id).ToList();
+        /// <summary>國力：收入加兵力。</summary>
+        public double Power(string realm) => Income(realm) + HostsOf(realm).Sum(h => Worth(h.Troops, h.Guard)) * .5;
+    }
+}

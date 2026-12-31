@@ -1,0 +1,223 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Zhanguo.Core.Campaign
+{
+    /// <summary>地圖上的一隊兵。Id 全局不重複，打完仗靠它認回來。</summary>
+    public sealed class Troop
+    {
+        public int Id, N;
+        public string Type;
+        public int Full => Army.UnitSize(Type);
+    }
+
+    /// <summary>一支軍隊。General 是 null 就由無名的裨將帶。</summary>
+    public sealed class Host
+    {
+        /// <summary>Siege：正在圍哪座城，-1 是沒有。Leave：站在別國地界，到哪一季還沒走就送回去，-1 是沒有這回事。</summary>
+        public int Id, Cell, Guard = World.GuardFull, Siege = -1, Leave = -1;
+        public string Realm, General;
+        public double Points = Marching.Season;
+        /// <summary>這一季已經在開戰前退過一次。</summary>
+        public bool Withdrew;
+        public List<Troop> Troops = new List<Troop>();
+        /// <summary>還沒走完的路。</summary>
+        public List<int> Route = new List<int>();
+    }
+
+    public sealed class Town
+    {
+        /// <summary>Building：0 沒在蓋，其他是 World.Farm、Camp、Wall；Due 是哪一季蓋好。Taken：哪一季被攻下。Hired：這一季招了幾隊，就是 Coming 的最後幾隊。</summary>
+        public int Place, Farm, Camp, Wall, Building, Due, Stores, Taken = -99, Hired;
+        public string Realm;
+        /// <summary>Watch 是不花錢的守軍；Coming 是招好了、還沒有軍隊帶的兵。</summary>
+        public List<Troop> Watch = new List<Troop>(), Coming = new List<Troop>();
+        public string Name => Atlas.Places[Place].Name;
+    }
+
+    public sealed class Realm
+    {
+        public string Id;
+        public int Gold;
+        /// <summary>Broke：上一季付不出維護費。</summary>
+        public bool Minor, Dead, Broke;
+    }
+
+    /// <summary>兩國的關係。War 是哪一季起可以開打，-1 是和平；TruceUntil 之前不能再宣戰。</summary>
+    public sealed class Pact
+    {
+        public string A, B;
+        public int War = -1, TruceUntil;
+    }
+
+    /// <summary>各國的名字與開局主將。</summary>
+    public static class Lords
+    {
+        private static readonly Dictionary<string, string> Minor = new Dictionary<string, string>
+        {
+            ["zhou"] = "周", ["song"] = "宋", ["wey"] = "衛", ["lu"] = "魯", ["zhongshan"] = "中山", ["yue"] = "越", ["yiqu"] = "義渠", ["shu"] = "蜀", ["ba"] = "巴",
+        };
+        /// <summary>前 350 年前後的主將。趙、燕查不到這一年的將領，人物是虛構的。</summary>
+        public static readonly Dictionary<string, string> Generals = new Dictionary<string, string>
+        {
+            ["qin"] = "商鞅", ["chu"] = "景舍", ["qi"] = "田忌", ["yan"] = "燕固", ["zhao"] = "趙澹", ["wei"] = "龐涓", ["han"] = "孔夜",
+        };
+        public static bool Fictional(string general) => general == "燕固" || general == "趙澹";
+        public static string Name(string id) => Minor.TryGetValue(id, out string n) ? n : States.All[id].Name;
+        public static bool IsMinor(string id) => Minor.ContainsKey(id);
+        public static string Elite(string id) => IsMinor(id) ? null : States.All[id].Elite;
+    }
+
+    /// <summary>
+    /// 大地圖的全部狀態與查詢。玩家和電腦都透過同樣的命令改它（World.Orders.cs），一季的結算在 World.Season.cs。
+    /// 欄位都公開，存檔直接讀寫。
+    /// </summary>
+    public sealed partial class World
+    {
+        public const int Farm = 1, Camp = 2, Wall = 3, GuardFull = 32, GuardLeast = 8;
+        /// <summary>城牆 0 到 3 級各撐得住幾季。</summary>
+        public static readonly int[] Food = { 2, 3, 4, 6 };
+        /// <summary>強攻時城牆讓守方的戰力變成幾倍。</summary>
+        public static readonly double[] Rampart = { 1.3, 1.5, 1.8, 2.2 };
+        private static readonly int[] Harvest = { 0, 40, 90, 150 };
+
+        /// <summary>Turn：輪到第幾國，0 是玩家，1 起照 Realms 的順序。Streak：玩家連續幾季握有霸業。</summary>
+        public int Season, NextId = 1, Turn, Streak;
+        /// <summary>玩家的國；空字串是全部交給電腦。</summary>
+        public string Player = "";
+        /// <summary>稱霸之後選擇繼續打。</summary>
+        public bool Onward;
+        public Skill Skill = Skill.Normal;
+        public Dice Luck;
+        public List<Realm> Realms = new List<Realm>();
+        public List<Host> Hosts = new List<Host>();
+        /// <summary>位置和 Atlas.Places 裡的城相同，用 Place.Id 就能查。</summary>
+        public List<Town> Towns = new List<Town>();
+        public List<Pact> Pacts = new List<Pact>();
+        /// <summary>等著打的仗，依序處理完才能繼續。</summary>
+        public List<Clash> Pending = new List<Clash>();
+        /// <summary>最近發生的大事。</summary>
+        public List<(int Season, string Text)> News = new List<(int, string)>();
+
+        private static Terrain T => Terrain.Shared;
+
+        public string Date => $"前 {350 - Season / 4} 年 {"春夏秋冬"[Season % 4]}";
+
+        public static World Open(string player, ulong seed)
+        {
+            var w = new World { Player = player, Luck = new Dice(seed) };
+            foreach (Place p in Atlas.Places) if (p.Town) w.Towns.Add(new Town { Place = p.Id, Stores = Food[0] });
+            foreach (KeyValuePair<string, string[]> s in Atlas.Start350)
+            {
+                bool minor = Lords.IsMinor(s.Key);
+                w.Realms.Add(new Realm { Id = s.Key, Minor = minor, Gold = minor ? 300 : 1000 });
+                for (int i = 0; i < s.Value.Length; i++)
+                {
+                    Town t = w.Towns[Atlas.Of(s.Value[i]).Id];
+                    t.Realm = s.Key;
+                    if (i == 0 && !minor) t.Camp = 2;
+                    for (int k = i == 0 ? 4 : 2; k > 0; k--) t.Watch.Add(w.Fresh(k % 2 == 0 ? "ji" : "nu"));
+                }
+                var h = new Host { Id = w.NextId++, Realm = s.Key, General = minor ? null : Lords.Generals[s.Key], Cell = CellOf(Atlas.Of(s.Value[0]).Id) };
+                IEnumerable<string> types = minor ? new[] { "ji", "ji", "dao", "dun", "nu", "nu" } : Army.AutoPicks(s.Key, 1000).SelectMany(e => Enumerable.Repeat(e.Key, e.Value));
+                foreach (string type in types) h.Troops.Add(w.Fresh(type));
+                w.Hosts.Add(h);
+            }
+            return w;
+        }
+
+        private Troop Fresh(string type) => new Troop { Id = NextId++, Type = type, N = Army.UnitSize(type) };
+
+        /* ---- 查詢 ---- */
+
+        public Realm Of(string realm) => Realms.Find(r => r.Id == realm);
+        public Host Find(int host) => Hosts.Find(h => h.Id == host);
+        public static int CellOf(int place) => T.At(Atlas.Places[place].X, Atlas.Places[place].Z);
+        public IEnumerable<Town> TownsOf(string realm) => Towns.Where(t => t.Realm == realm);
+        public IEnumerable<Host> HostsOf(string realm) => Hosts.Where(h => h.Realm == realm);
+        /// <summary>軍隊站在自己的哪座城裡，不在城裡是 null。</summary>
+        public Town TownAt(Host h) => Towns.Find(t => t.Realm == h.Realm && CellOf(t.Place) == h.Cell);
+        public IEnumerable<Host> Inside(Town t) => Hosts.Where(h => h.Realm == t.Realm && h.Cell == CellOf(t.Place));
+        public bool Besieged(Town t) => Hosts.Any(h => h.Siege == t.Place);
+        /// <summary>這一格歸哪一國，荒野是 null。</summary>
+        public string Lord(int cell) => T.Region[cell] < 0 ? null : Towns[T.Region[cell]].Realm;
+        public int MostHosts(string realm) => 2 + TownsOf(realm).Count() / 4;
+
+        public Pact Between(string a, string b) => Pacts.Find(p => p.A == a && p.B == b || p.A == b && p.B == a);
+        public bool AtWar(string a, string b) => Between(a, b)?.War >= 0;
+        /// <summary>已經可以動手了。宣戰的那一季還不行。</summary>
+        public bool Hostile(string a, string b) { Pact p = Between(a, b); return p != null && p.War >= 0 && Season >= p.War; }
+
+        public int IncomeOf(Town t)
+        {
+            if (Besieged(t)) return 0;
+            int gold = (Of(t.Realm).Minor ? 60 : Atlas.Places[t.Place].Kind == PlaceKind.Capital ? 250 : 120) + Harvest[t.Farm];
+            return Season - t.Taken < 4 ? gold / 2 : gold;
+        }
+        public int Income(string realm) => TownsOf(realm).Sum(IncomeOf);
+
+        public static int KeepOf(Troop t) => (int)Math.Ceiling(Units.Cost[t.Type].Keep * t.N / (double)t.Full);
+        /// <summary>一季的維護費，照現有人數算。小國的軍隊守在本城，不用付。</summary>
+        public int Upkeep(string realm) => Of(realm).Minor ? 0 : HostsOf(realm).SelectMany(h => h.Troops).Concat(TownsOf(realm).SelectMany(t => t.Coming)).Sum(KeepOf);
+
+        /// <summary>一批兵值多少金，照現有人數算。</summary>
+        public static double Worth(IEnumerable<Troop> troops, int guard = 0) => troops.Sum(t => Army.CostOf(t.Type) * t.N / (double)t.Full) + guard * 5.5;
+
+        /// <summary>都城四隊守軍，其他城兩隊。</summary>
+        private int WatchSize(Town t) => Atlas.Places[t.Place].Kind == PlaceKind.Capital || Of(t.Realm).Minor && t.Watch.Count > 2 ? 4 : 2;
+
+        private void Tell(string text) { News.Add((Season, text)); if (News.Count > 60) News.RemoveAt(0); }
+
+        /* ---- 控制範圍 ---- */
+
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, HashSet<int>> Zones = new System.Collections.Concurrent.ConcurrentDictionary<int, HashSet<int>>();
+        /// <summary>控制範圍：25 公里內而且真的走得過去的格子。隔著大山大河不算。</summary>
+        public static HashSet<int> ZoneOf(int cell) => Zones.GetOrAdd(cell, c =>
+        {
+            int r = (int)(Marching.Zone / Terrain.Cell);
+            bool In(int n) => Apart(c, n) <= Marching.Zone && Math.Abs(n / T.W - c / T.W) <= r;
+            return new HashSet<int>(Marching.Reach(T, c, 90, n => In(n) ? Entry.Free : Entry.Shut).Keys);
+        });
+        public static double Apart(int a, int b) => M.Hyp(a % T.W - b % T.W, a / T.W - b / T.W) * Terrain.Cell;
+        /// <summary>近到打得到。</summary>
+        public static bool Close(int target, int from) => ZoneOf(target).Contains(from);
+
+        /// <summary>這支軍隊眼裡每一格進不進得去。先把敵人的控制範圍攤開，找路時才不用每格重算。</summary>
+        public Func<int, Entry> RuleFor(Host h)
+        {
+            var shut = new HashSet<int>(); var stop = new HashSet<int>();
+            var centers = new List<int>();
+            foreach (Town t in Towns)
+            {
+                if (Hostile(h.Realm, t.Realm)) { centers.Add(CellOf(t.Place)); shut.Add(CellOf(t.Place)); }
+                else if (t.Realm == h.Realm && Besieged(t)) shut.Add(CellOf(t.Place));
+            }
+            foreach (Host e in Hosts) if (Hostile(h.Realm, e.Realm)) { centers.Add(e.Cell); shut.Add(e.Cell); }
+            foreach (int c in centers)
+            {
+                HashSet<int> zone = ZoneOf(c);
+                if (!zone.Contains(h.Cell)) { stop.UnionWith(zone); continue; }
+                foreach (int n in zone) if (Apart(c, n) <= Apart(c, h.Cell)) shut.Add(n);      // 已經碰上了，只能往外退
+            }
+            string here = Lord(h.Cell);
+            return cell =>
+            {
+                if (shut.Contains(cell)) return Entry.Shut;
+                string lord = Lord(cell);
+                if (lord != here && !Passable(h.Realm, lord)) return Entry.Shut;      // 人已經在別國地界裡（停戰、換了主人），那一國放他走
+                return stop.Contains(cell) ? Entry.Stop : Entry.Free;
+            };
+        }
+        /// <summary>地界進不進得去。小國擋不住大國借道；大國之間要開戰了才進得去。</summary>
+        public bool Passable(string realm, string lord) => lord == null || lord == realm || Of(lord).Minor && !Of(realm).Minor || Hostile(realm, lord);
+        public Entry Rule(Host h, int cell) => RuleFor(h)(cell);
+
+        /// <summary>這一季還走得到的地方。</summary>
+        public Dictionary<int, double> Reach(int host)
+        {
+            Host h = Find(host);
+            return Stuck(h) != null ? new Dictionary<int, double> { [h.Cell] = 0 } : Marching.Reach(T, h.Cell, h.Points, RuleFor(h));
+        }
+    }
+}

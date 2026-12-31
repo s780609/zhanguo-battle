@@ -1,0 +1,62 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Zhanguo.Core.Campaign
+{
+    /// <summary>野戰；強攻；守軍出城（輸了退回城裡）；糧盡決戰（輸了城就沒了）。</summary>
+    public enum ClashKind { Field, Storm, Sally, Last }
+
+    public sealed class Side
+    {
+        public string Realm, General;
+        /// <summary>Host 是帶兵的軍隊，Town 是出兵的城，沒有是 -1。</summary>
+        public int Host = -1, Town = -1, Guard;
+        public List<Troop> Troops = new List<Troop>();
+        public double Worth => World.Worth(Troops, Guard);
+    }
+
+    /// <summary>
+    /// 一場待打的仗。Sides[0] 是動手的一方。
+    /// 野戰：Host 打 Foe。強攻：Host 打 Town。出城與決戰：Town 打 Host。
+    /// </summary>
+    public sealed class Clash
+    {
+        public ClashKind Kind;
+        public int Host = -1, Foe = -1, Town = -1;
+        /// <summary>輪到這場仗時才由 World.Next 填上，前一場的傷亡才算得進來。</summary>
+        public Side[] Sides;
+        /// <summary>城牆讓 Sides[1] 的戰力變成幾倍，不是強攻就是 1。</summary>
+        public double Wall = 1;
+        public int Cell;
+        public string Field => FieldAt(Cell);
+        public bool Has(string realm) => Sides[0].Realm == realm || Sides[1].Realm == realm;
+
+        /// <summary>戰線附近有多少樹（平方公尺）。</summary>
+        internal static double Trees(string field) => Map.Of(field).Woods.Where(g => Math.Abs(g.X) < 130 && Math.Abs(g.Z) < 110).Sum(g => g.Rx * g.Rz * Math.PI);
+
+        /// <summary>這個地點打仗用哪張戰場。同一格每次都一樣。</summary>
+        public static string FieldAt(int cell)
+        {
+            Terrain t = Terrain.Shared;
+            int seed = cell * 7919 % 99991 + 1;
+            int[] near = t.Around(cell).ToArray();
+            bool Hills(int c) => t.Around(c).SelectMany(t.Around).Any(n => t.Lands[n] == Land.Peak);
+            if (Atlas.Places.Any(p => p.Kind == PlaceKind.Pass && World.Apart(t.At(p.X, p.Z), cell) < 15 && Hills(t.At(p.X, p.Z)))) return "pass:" + seed;
+            if (t.Lands[cell] == Land.Ferry || near.Any(n => t.Lands[n] == Land.River)) return "river:" + seed;
+            if (near.Count(n => t.Lands[n] == Land.Peak) >= 2) return "pass:" + seed;
+            if (!t.Wood[cell]) return "plain:" + seed;
+            return Enumerable.Range(0, 12).Select(i => "plain:" + (seed + i * 100003)).OrderByDescending(Trees).First();      // 林子裡：挑樹最多的一張
+        }
+    }
+
+    /// <summary>一場仗的結果。Left[side][i] 對應 Sides[side].Troops[i]，還沒算歸隊的人。</summary>
+    public sealed class Outcome
+    {
+        /// <summary>Won：Sides[0] 贏。Fled：輸的一方是下令撤退的，Left 就是帶回來的人，不再有人歸隊。</summary>
+        public bool Won, Fled;
+        public int[][] Left;
+        public int[] Guard;
+        public bool[] LeadAlive;
+    }
+}

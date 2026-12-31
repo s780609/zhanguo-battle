@@ -112,8 +112,8 @@ public sealed partial class World { public int Season, NextId, Turn, Streak; pub
   public static World Open(string player, ulong seed); public int Income(string realm); public int Upkeep(string realm); public void EndSeason(); public string Date { get; } }
 ```
 
-- [ ] 測試：秦開局收入 610、燕 490；`Date` 第 0 季是「前 350 年 春」、第 4 季是「前 349 年 春」、第 119 季是「前 321 年 冬」；欠維護費時每隊少一成且 `Gold` 不低於 0；自己城裡 40 人的戟兵一季補 16 人並扣 20 金；佔領後四季收入減半；七大國都城開局兵營二級，小國都城有一支 700 金以內的軍隊。
-- [ ] 失敗 → 實作 → 通過 → 提交。
+- [x] 測試：秦開局收入 610、燕 490；`Date` 第 0 季是「前 350 年 春」、第 4 季是「前 349 年 春」、第 119 季是「前 321 年 冬」；欠維護費時每隊少一成且 `Gold` 不低於 0；自己城裡 40 人的戟兵一季補 16 人並扣 20 金；佔領後四季收入減半；七大國都城開局兵營二級，小國都城有一支 700 金以內的軍隊。
+- [x] 失敗 → 實作 → 通過 → 提交。
 
 ### Task 4: 招募與建設
 
@@ -124,8 +124,8 @@ public sealed partial class World { public int Season, NextId, Turn, Streak; pub
 public string Hire(int town, string type); public string Dismiss(int host, int troop); public string Build(int town, int kind); public string Raise(int town);   // 在城裡新立一軍
 ```
 
-- [ ] 測試：沒兵營時招騎兵被拒；兵營二級才能招本國特色兵；這季名額用完被拒；新兵下一季才到、直接加入城裡的軍隊，沒有軍隊就留在 `Coming`；軍隊滿 10 隊被拒；錢不夠被拒且不扣錢；農田三級要 200、400、700 金與 1、2、3 季；蓋到一半城被佔就停工並退掉進度；軍隊數到上限時 `Raise` 被拒。
-- [ ] 失敗 → 實作 → 通過 → 提交。
+- [x] 測試：沒兵營時招騎兵被拒；兵營二級才能招本國特色兵；這季名額用完被拒；新兵下一季才到、直接加入城裡的軍隊，沒有軍隊就留在 `Coming`；軍隊滿 10 隊被拒；錢不夠被拒且不扣錢；農田三級要 200、400、700 金與 1、2、3 季；蓋到一半城被佔就停工並退掉進度；軍隊數到上限時 `Raise` 被拒。
+- [x] 失敗 → 實作 → 通過 → 提交。
 
 ### Task 5: 宣戰、國界與移動
 
@@ -136,8 +136,8 @@ public string Declare(string by, string on); public string OfferTruce(string by,
 public string March(int host, int cell); public Entry Rule(Host h, int cell); public Dictionary<int,double> Reach(int host);
 ```
 
-- [ ] 測試：宣戰當季不能進對方地界，下一季可以；停戰後 8 季內不能再宣戰；走進敵軍 25 公里內停下、點數歸零；下一季可以退開或攻擊，不能穿過；有敵軍守的函谷過不去；沒開戰的國家進不去；停戰時人在對方境內，`Rule` 放行往自己領土的路，三季內沒離開就送回最近的己方城；多季路線每季自動續走，前面被擋就停下並清掉路線。
-- [ ] 失敗 → 實作 → 通過 → 提交。
+- [x] 測試：宣戰當季不能進對方地界，下一季可以；停戰後 8 季內不能再宣戰；走進敵軍 25 公里內停下、點數歸零；下一季可以退開或攻擊，不能穿過；有敵軍守的函谷過不去；沒開戰的國家進不去；停戰時人在對方境內，`Rule` 放行往自己領土的路，三季內沒離開就送回最近的己方城；多季路線每季自動續走，前面被擋就停下並清掉路線。
+- [x] 失敗 → 實作 → 通過 → 提交。
 
 ### Task 6: 交戰、圍城與佔城
 
@@ -151,8 +151,8 @@ public sealed class Outcome { public bool Won; public int[][] Left; public int[]
 public Clash Attack(int host, int target); public Clash Storm(int host); public string Besiege(int host, int town); public void Settle(Clash c, Outcome o); public string Withdraw(Clash c);
 ```
 
-- [ ] 測試：沒牆的城圍 2 季、三級牆 6 季後守軍出城決戰；守方戰力不到攻方三分之一就投降；攻方走開圍城解除、存糧回滿；守方出場是駐軍加守軍取前 10 隊，沒上場的留在城裡；勝方損失三成歸隊、敗方一成；敗方退到最近的己方城，走不到就消滅；城被佔時建設各降一級；零隊只有將軍隊也能開戰；同一格的山口用 `pass`、渡口用 `river`、其餘 `plain`，每次相同。
-- [ ] 失敗 → 實作 → 通過 → 提交。
+- [x] 測試：沒牆的城圍 2 季、三級牆 6 季後守軍出城決戰；守方戰力不到攻方三分之一就投降；攻方走開圍城解除、存糧回滿；守方出場是駐軍加守軍取前 10 隊，沒上場的留在城裡；勝方損失三成歸隊、敗方一成；敗方退到最近的己方城，走不到就消滅；城被佔時建設各降一級；零隊只有將軍隊也能開戰；同一格的山口用 `pass`、渡口用 `river`、其餘 `plain`，每次相同。
+- [x] 失敗 → 實作 → 通過 → 提交。
 
 ### Task 7: 接上現有戰場
 
