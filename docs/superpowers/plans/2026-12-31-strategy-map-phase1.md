@@ -239,4 +239,4 @@ public Clash Attack(int host, int target); public Clash Storm(int host); public 
 
 - [x] `SelfCheck` 加：開新局 → 招兵 → 移動 → 打一場 → 回地圖 → 存檔 → 讀檔，三張截圖；`release.yml` 的截圖張數由 8 改成 11。
 - [x] `README.md` 補位置表、規則與工具；全部測試、字型檢查通過。
-- [ ] 問使用者同意後才推 `main`，並確認那一版真的發佈成功。
+- [x] 問使用者同意後才推 `main`，並確認那一版真的發佈成功。（v2.0.31）
