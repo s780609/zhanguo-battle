@@ -165,7 +165,7 @@ namespace Zhanguo.Game
                 bool bearer = f.Idle.Bearer = bearers.TryGetValue(f.M, out Batch[][] model);
                 if (!bearer) model = f.Drawn && drawn != null ? drawn : own;
                 float far = (p - eye).magnitude;
-                if (far < 45 || (frame + f.M.Id) % 4 == 0) f.Idle.Pose(now);      // 遠的人四幀算一次就夠
+                if ((frame + f.M.Id) % (far < 45 ? 1 : far < 120 ? 4 : 16) == 0) f.Idle.Pose(now);      // 越遠看得越粗，隔幾幀算一次就夠
                 Batch[] faces = model[Mathf.Min(model.Length - 1, Figure.Detail(far, high))];
                 faces[f.M.Id % faces.Length].Add(f);
             }

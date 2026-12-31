@@ -109,14 +109,14 @@ namespace Zhanguo.Art
         public Idle(Man m)
         {
             id = m.Id;
-            arms = Of(m.U, m.Lead);
+            arms = Of(m.U);
             free = arms == Arms.Pole || arms == Arms.Great || arms == Arms.Sword && !Shielded(m.U.Type);
             h1 = Hash(-1, 2); h2 = Hash(-1, 3);
         }
 
         private static bool Shielded(string type) => type == "dun" || type == "xijia" || type == "jiji";
 
-        public static Arms Of(Unit u, bool lead = false)
+        public static Arms Of(Unit u)
         {
             if (u.T.Big) return Arms.None;
             if (u.T.Cav || u.General != null) return Arms.Rider;
