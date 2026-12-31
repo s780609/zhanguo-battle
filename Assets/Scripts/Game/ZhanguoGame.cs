@@ -329,14 +329,6 @@ namespace Zhanguo.Game
         }
 
         /// <summary>選取的隊伍在走和跑之間切換：有人在走就全部跑。</summary>
-        internal void Run()
-        {
-            List<Unit> us = Picked.Where(u => u.Goal != null || u.Foe != null).ToList();
-            if (us.Count == 0) { Tell("先下令移動或進攻，再切換跑步。", 3); return; }
-            bool run = us.Any(u => !u.Run);
-            foreach (Unit u in us) Orders.Run(u, run);
-        }
-
         internal void AttackUnit(List<Unit> us, Unit foe, bool run)
         {
             if (!W.Sprung) { Tell("還沒放箭。先按「放箭」發動伏擊。", 4); return; }
@@ -360,17 +352,13 @@ namespace Zhanguo.Game
             Sounds.Drums(2);
         }
 
-        internal void Hold() => Orders.Hold(W, Picked);
-
-        /// <summary>按下第 i 個技能（部隊卡上方的印章，或快捷鍵）。</summary>
-        internal void UseSkill(int i)
+        /// <summary>按下一個小選項（牌的上方那一排，或快捷鍵）。</summary>
+        internal void UseSkill(Ability a)
         {
-            List<Unit> us = Picked;
-            Ability a = Abilities.Of(us).ElementAtOrDefault(i);
-            if (a == null) return;
+            List<Unit> us = Picked.Where(u => a.Fits(u.T)).ToList();
+            if (us.Count == 0) return;
             Abilities.Press(W, us, a);
-            List<Unit> fit = us.Where(u => a.Fits(u.T)).ToList();
-            Tell(a.On(fit[0]) ? $"{a.Name}：開。{a.Tip(fit[0])}" : $"{a.Name}：關。", 3);
+            Tell(a.On(us[0]) ? $"{a.Name}：開。{a.Tip(us[0])}" : $"{a.Name}：關。", 3);
         }
 
         internal void SetQuality(bool high)

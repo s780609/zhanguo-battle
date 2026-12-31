@@ -109,15 +109,21 @@ namespace Zhanguo.Game
             game.Look(mx, mz + 14, 62, .3);
             yield return new WaitForSecondsRealtime(1);
             yield return Shot("9-orders");
-            // 射程圈和技能的印章：選弩兵，打開避敵
+            // 射程圈和牌上方的小選項：選弩兵，打開避敵
             Unit bow = game.Mine.First(u => u.T.Archer);
             game.Only(new[] { bow });
-            game.UseSkill(0);
+            game.UseSkill(Abilities.Evade);
             if (!Abilities.Evade.On(bow)) Fail("按了避敵卻沒有打開");
             game.Look(bow.Cx, bow.Cz - 20, 150, .3);
             yield return new WaitForSecondsRealtime(1);
+            // 小選項淡入以後要一直亮著，不能每次重算介面就閃一下
+            for (float t = 0; t < 1; t += Time.unscaledDeltaTime)
+            {
+                if (game.Hud.SkillsShown < .999f) Fail($"牌上方的選項在閃：淡入一秒後透明度又變成 {game.Hud.SkillsShown:F2}");
+                yield return null;
+            }
             yield return Shot("12-skill");
-            game.UseSkill(0);
+            game.UseSkill(Abilities.Evade);
             // 跑步：從側面看一隊正在跑的短兵
             Unit runner = game.Mine.First(u => u.Type == "dao");
             game.Only(new[] { runner });

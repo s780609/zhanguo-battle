@@ -23,7 +23,7 @@ namespace Zhanguo.Core
 
         private static void Free(Unit u) { u.Auto = u.Stand = u.Own = false; u.Told++; }
 
-        /// <summary>走或跑。站著的隊伍不變。</summary>
+        /// <summary>這一趟走或跑。站著的隊伍不變；要之後每次都跑，看 Unit.Haste。</summary>
         public static void Run(Unit u, bool run)
         {
             if (u.Rout || u.Goal == null && u.Foe == null) return;
@@ -55,7 +55,7 @@ namespace Zhanguo.Core
                 double tx = to[i].X, tz = to[i].Z, a = to[i].A;
                 bool chain = queue && u.Goal != null && !u.Own;      // 部隊長自己要走的路不算，直接換掉
                 Free(u);
-                if (chain) { u.Queue.Add(new Goal(tx, tz, a)); u.Run |= run; } else w.OrderMove(u, tx, tz, a, 0, false, run);
+                if (chain) { u.Queue.Add(new Goal(tx, tz, a)); u.Run |= run || u.Haste; } else w.OrderMove(u, tx, tz, a, 0, false, run || u.Haste);
             }
         }
 
@@ -204,7 +204,7 @@ namespace Zhanguo.Core
         public static void Attack(Battle w, List<Unit> us, Unit foe, bool run = false)
         {
             Dictionary<Unit, Unit> to = Share(w, us, foe);
-            foreach (Unit u in us) { Free(u); w.OrderAttack(u, to[u], run); }
+            foreach (Unit u in us) { Free(u); w.OrderAttack(u, to[u], run || u.Haste); }
         }
 
         public static void Hold(Battle w, List<Unit> us)
@@ -221,7 +221,7 @@ namespace Zhanguo.Core
                 Free(u);
                 u.Auto = true;
                 Unit f = w.NearestFoe(u, true);
-                if (f != null) w.OrderAttack(u, f);
+                if (f != null) w.OrderAttack(u, f, u.Haste);
             }
         }
 
@@ -263,7 +263,7 @@ namespace Zhanguo.Core
 
         public static void Apply(Battle w, List<LineSlot> plan, bool run = false)
         {
-            foreach (LineSlot o in plan) { Free(o.U); w.OrderMove(o.U, o.X, o.Z, o.A, o.Files, false, run); }
+            foreach (LineSlot o in plan) { Free(o.U); w.OrderMove(o.U, o.X, o.Z, o.A, o.Files, false, run || o.U.Haste); }
         }
     }
 }

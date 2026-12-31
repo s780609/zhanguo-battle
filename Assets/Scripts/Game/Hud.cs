@@ -21,7 +21,7 @@ namespace Zhanguo.Game
         private readonly Font plain = Kit.Font("NotoSansTC-Regular"), bold = Kit.Font("NotoSansTC-Bold"), serif = Kit.Font("NotoSerifTC-Black");
         private readonly VisualElement root, tagLayer, box, info, keys, top, bar, barFill, hud, cards;
         private readonly Label left, right, say;
-        private readonly Button main, hold, run, pause, fast, help, quality, again, menu, screen;
+        private readonly Button main, pause, fast, help, quality, again, menu, screen;
         private readonly List<Tag> tags = new List<Tag>();
         private readonly List<CardView> cardViews = new List<CardView>();
         private readonly Texture2D sword, hand;
@@ -119,8 +119,6 @@ namespace Zhanguo.Game
             Border(main, 1, Kit.Hex(0xf08a5c));
             main.style.fontSize = 18;
             main.style.paddingLeft = main.style.paddingRight = 22;
-            hold = Act("固守", game.Hold);
-            run = Act("跑步", game.Run);
             pause = Act("暫停", () => game.Paused = !game.Paused);
             fast = Act("1 倍速", () => game.Rate = game.Rate == 1 ? 2 : game.Rate == 2 ? .5 : 1);
             help = Act("操作說明", ShowKeys);
@@ -342,11 +340,8 @@ namespace Zhanguo.Game
         public void Refresh()
         {
             Battle w = game.W;
-            bool sprung = w.Sprung, any = game.Picked.Count > 0;
+            bool sprung = w.Sprung;
             main.text = sprung ? "全軍出擊" : "放箭";
-            Enable(hold, any);
-            Enable(run, any);
-            Pressed(run, game.Picked.Any(u => u.Run && (u.Goal != null || u.Foe != null)));
             Pressed(pause, game.Paused);
             pause.text = game.Paused ? "繼續" : "暫停";
             Pressed(fast, game.Rate != 1);
