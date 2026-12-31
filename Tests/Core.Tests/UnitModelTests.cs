@@ -159,6 +159,18 @@ namespace Zhanguo.Tests
             for (int i = 0; i < 3; i++) foreach (MeshData m in lods[i]) Assert.That(m.P.Count / 3, Is.InRange(400, most[i]), $"第 {i} 級");
         }
 
+        /// <summary>遊戲用「編號 % 臉數」挑臉，所以每一級的臉數要一樣，不然鏡頭拉近時同一個人會換臉。戰車的三個人算一張。</summary>
+        [TestCaseSource(nameof(Files))] [TestCase("wuzu")]
+        public void A_man_keeps_his_face_at_every_distance(string file)
+        {
+            int faces = file == "che" ? 1 : 3;
+            foreach (List<MeshData> l in Real(file, "wei"))
+            {
+                Assert.That(l.Count, Is.EqualTo(faces));
+                Assert.That(l.Select(m => string.Join(" ", m.P.Skip(m.P.Count - 90).Select(p => $"{p.X:F3} {p.Y:F3} {p.Z:F3}"))).Distinct().Count(), Is.EqualTo(faces), "三張臉不能一樣");
+            }
+        }
+
         /// <summary>武器和盾要掛在對的零件上，不然出手時不會動。</summary>
         [TestCase("ji", Part.ArmThrust)] [TestCase("dao", Part.ArmChop)] [TestCase("dun", Part.ArmChop, Part.Shield)] [TestCase("nu", Part.ArmShoot)]
         [TestCase("ruishi", Part.ArmSweep)] [TestCase("xijia", Part.ArmChop, Part.Shield)] [TestCase("jiji", Part.ArmChop, Part.Shield)] [TestCase("jinnu", Part.ArmShoot)]

@@ -52,7 +52,7 @@
 python tools/wuzu/build_wuzu.py wei_wuzu.blend Assets/Resources/Art/wuzu.bytes
 ```
 
-需要 Python 3.13 和 `pip install bpy==5.3.1 numpy`，約半分鐘。輸出三級精細度：近看 2.2 萬個三角形、三張臉輪流用；中距離 5 千；遠看 1.6 千。
+需要 Python 3.13 和 `pip install bpy==5.3.1 numpy`，約半分鐘。輸出三級精細度，每級都有三張臉輪流用：近看 2.2 萬個三角形；中距離 5 千；遠看 1.6 千。
 
 ## 音效
 

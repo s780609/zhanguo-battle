@@ -736,8 +736,8 @@ CLOUD = (.062, 1.307, .046), (.050, 1.220, .036)      # 渦卷的 |x|、高度�
 
 # ---------------------------------------------------------------- 減面
 
-FOOT = [dict(tris=11000, face=4600, faces=3), dict(tris=3000, face=1300, faces=3), dict(tris=1180, face=70, faces=1)]
-MOUNT = [dict(tris=20000, face=4000, faces=3), dict(tris=5600, face=900, faces=3), dict(tris=2100, face=60, faces=1)]
+FOOT = [dict(tris=11000, face=4600, faces=3), dict(tris=3000, face=1300, faces=3), dict(tris=1180, face=70, faces=3)]
+MOUNT = [dict(tris=20000, face=4000, faces=3), dict(tris=5600, face=900, faces=3), dict(tris=2100, face=60, faces=3)]
 CAR = [dict(tris=29000, face=6000, faces=1), dict(tris=10000, face=1200, faces=1), dict(tris=3100, face=180, faces=1)]
 SKIP = [{'TailFar', 'TasselFar'}, {'TailFar', 'TasselNear', 'Reins', 'Harness', 'ZhaoTuft', 'JiangJade'},
         {'TailNear', 'TasselNear', 'JiangJade', 'JiangCuff', 'JiangBelt', 'WeiqiBelt', 'RuishiBelt', 'RuishiWrap', 'JinnuSash', 'JinnuGuard', 'YanTailTie', 'YanTack', 'YanBelt', 'Stirrup', 'Fur_YanTack', 'Fur_YanBootFur', 'JijiLanFlap_Front', 'JijiLanFlap_Back', 'ZhaoTuft', 'Fingers', 'Thumb', 'Quiver_Strap', 'Sword', 'Reins', 'QinBrow', 'Tack', 'WrapTail', 'Harness'}]
@@ -1059,7 +1059,11 @@ def far_face(h, room, mean, joints, part, at):
         push = np.zeros_like(v)
         for k in range(3):
             np.add.at(push, tt[:, k], n)
-        v = v + push / np.maximum(np.linalg.norm(push, axis=1), 1e-12)[:, None] * out
+        push /= np.maximum(np.linalg.norm(push, axis=1), 1e-12)[:, None]
+        v = v + push * out
+        if not out:      # 頭髮和冑也減得很粗，蓋不住底下的頭皮，所以蓋住的地方往內收
+            under = np.array([not h.clear(Vector(q), Vector(d)) for q, d in zip(v, push)])
+            v[under] -= push[under] * .012
         n /= np.maximum(np.linalg.norm(n, axis=1), 1e-12)[:, None]
         a, mid = v[tt], v[tt].mean(1)
         keep = np.array([any(h.clear(Vector(q), Vector(n[i])) for q in (mid[i], *(mid[i] * .4 + a[i] * .6))) for i in range(len(tt))])      # 三角形很大，只看中心會誤丟

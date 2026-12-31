@@ -18,10 +18,14 @@ python tools/models/build_units.py <烘好的資料夾> Assets/Resources/Art all
 
 底色裡有環境遮蔽（四公分內有東西就變暗），而原始檔把所有兵種的零件和八顆頭放在同一個位置。所以第一步照 `<原始檔>_units.json`，每個零件只和同一個兵種身上的東西一起烘，頭只算自己；全部疊著烘會互相遮暗，多做一個兵種，舊兵種就跟著變色。
 
-只想換臉時加 `--faces`：讀回資料夾裡現有的檔，身體照抄，一個位元組都不動，只重做臉那幾塊。
+只想換臉時加 `--faces`：讀回現有的檔，身體照抄，一個位元組都不動，只重做臉那幾塊。武卒的臉也是同一套做法。
 
 ```bash
 python tools/models/build_units.py --faces <烘好的資料夾> Assets/Resources/Art all
+```
+
+```bash
+python tools/wuzu/build_wuzu.py --faces art-source/warring-states/wei_wuzu.blend Assets/Resources/Art/wuzu.bytes
 ```
 
 箭和弩矢是另一支程式，只換格式和減面，不改形狀（`arrow` 給騎射的弓，`bolt` 給弩）：
@@ -68,7 +72,7 @@ python tools/models/build_arrows.py <烘好的資料夾> Assets/Resources/Art
 
 ### 每個兵種配哪三張臉
 
-原始檔有八張臉（`Head_A` 到 `Head_H`，樣子見 `art-source/warring-states/README.md`）。`build_units.py` 的 `FACES` 決定每個兵種挑哪三張，第一張排最前面；`H`（長髯）只給主將。鬍鬚的毛束有幾萬面，轉檔時拿掉，只留底下那層。最遠那級是整顆頭先減面，再丟掉被冑蓋住的部分，順序反過來臉會破掉。改了 `FACES` 要重跑 `build_units.py --faces`，`Assets/Resources/Art` 裡的 `.bytes` 才會換；換完再重算部隊卡的肖像（見最後一節）。
+原始檔有八張臉（`Head_A` 到 `Head_H`，樣子見 `art-source/warring-states/README.md`）。`build_units.py` 的 `FACES` 決定每個兵種挑哪三張，第一張排最前面；`H`（長髯）只給主將；武卒的三張寫在 `build_wuzu.py`。鬍鬚的毛束有幾萬面，轉檔時拿掉，只留底下那層。最遠那級是整顆頭先減面，再丟掉被冑蓋住的部分，順序反過來臉會破掉；被頭髮和冑蓋住的頭皮往內收，不然會戳出來。改了 `FACES` 要重跑 `build_units.py --faces`，`Assets/Resources/Art` 裡的 `.bytes` 才會換；換完再重算部隊卡的肖像（見最後一節）。
 
 ## 檔名
 
@@ -91,9 +95,11 @@ python tools/models/build_arrows.py <烘好的資料夾> Assets/Resources/Art
 |---|---|---|---|
 | 0 | 16 公尺內 | 步兵約 15,500；騎兵約 24,000；戰車約 36,500 | 3 張（戰車 1 張） |
 | 1 | 16 到 50 公尺 | 步兵約 4,500；騎兵約 6,800；戰車約 14,000 | 3 張（戰車 1 張） |
-| 2 | 更遠，也是平常的視角 | 步兵約 1,500；騎兵約 2,500；戰車約 6,500 | 1 張 |
+| 2 | 更遠，也是平常的視角 | 步兵約 1,500；騎兵約 2,500；戰車約 6,500 | 3 張（戰車 1 張） |
 
 這些數字還沒在顯示卡上量過。
+
+遊戲用「士兵編號 % 臉數」挑臉，所以每一級的臉數要一樣，不然鏡頭拉近時同一個人會換臉。戰車的三個人算一張。
 
 ## 零件編號
 
