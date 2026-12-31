@@ -110,6 +110,15 @@ namespace Zhanguo.Game
             yield return new WaitForSecondsRealtime(1);
             yield return Shot("12-skill");
             game.UseSkill(0);
+            // 跑步：從側面看一隊正在跑的短兵
+            Unit runner = game.Mine.First(u => u.Type == "dao");
+            game.Only(new[] { runner });
+            game.W.OrderMove(runner, runner.Cx + 60, runner.Cz - 20, null, 0, false, true);
+            for (int i = 0; i < 90; i++) game.W.Step();
+            if (runner.Men.Count(m => Strides.Running(Pace.Gait(m.V, m.U.T.Speed)) > .9) < runner.Men.Count / 2) Fail("下令跑步，三秒後還有一半以上的人在走");
+            game.Look(runner.Cx, runner.Cz, 9, Math.PI / 2 - runner.A + Math.PI / 2);
+            yield return new WaitForSecondsRealtime(.4f);
+            yield return Shot("13-run");
             game.Only(new Unit[0]);
             Orders.AllOut(game.W);
             yield return new WaitForSecondsRealtime(3);
