@@ -45,6 +45,14 @@ namespace Zhanguo.Game
             private bool folded;
             /// <summary>右上角（編號、幾隊）和底下的一行字。</summary>
             public Label Corner, Foot;
+            /// <summary>編號底下的小印：開著的技能。</summary>
+            public Label Mark;
+
+            public void Seals(string on)
+            {
+                Mark.text = on;
+                Visible(Mark, on.Length > 0 && !folded);
+            }
 
             /// <summary>選到的卡換成亮的框，往上抽出來一點。滑鼠指到時不能動（lift 是 false），不然在邊緣會一直抖。</summary>
             public void Choose(bool on, bool lift = true)
@@ -147,6 +155,16 @@ namespace Zhanguo.Game
             c.Corner.style.backgroundColor = Kit.Hex(0x17100e, .86f);
             Pad(c.Corner, 0, 3 * k);
             c.Corner.style.unityTextAlign = TextAnchor.MiddleCenter;
+            c.Mark = Text(c.Box, "", 11.5f * k, serif);
+            c.Mark.style.position = Position.Absolute;
+            c.Mark.style.right = 5 * k; c.Mark.style.top = 32 * k;
+            c.Mark.style.width = 17 * k;
+            c.Mark.style.whiteSpace = WhiteSpace.Normal;
+            c.Mark.style.color = Color.white;
+            c.Mark.style.backgroundColor = Cinnabar;
+            Border(c.Mark, 1, Gilt);
+            c.Mark.style.unityTextAlign = TextAnchor.MiddleCenter;
+            Visible(c.Mark, false);
             c.Choose(false);
             return c;
         }

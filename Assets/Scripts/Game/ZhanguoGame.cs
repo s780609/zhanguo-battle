@@ -340,7 +340,7 @@ namespace Zhanguo.Game
         {
             if (!W.Sprung) { Tell("還沒放箭。先按「放箭」發動伏擊。", 4); return; }
             Orders.Attack(W, us, foe, run);
-            PingAt(foe.Cx, foe.Cz, true);
+            foreach (Unit f in us.Where(u => u.Foe != null).Select(u => u.Foe).Append(foe).Distinct()) PingAt(f.Cx, f.Cz, true);      // 分派到別隊的也亮一下
         }
 
         internal void ApplyPlan()
@@ -360,6 +360,17 @@ namespace Zhanguo.Game
         }
 
         internal void Hold() => Orders.Hold(W, Picked);
+
+        /// <summary>按下第 i 個技能（部隊卡上方的印章，或快捷鍵）。</summary>
+        internal void UseSkill(int i)
+        {
+            List<Unit> us = Picked;
+            Ability a = Abilities.Of(us).ElementAtOrDefault(i);
+            if (a == null) return;
+            Abilities.Press(W, us, a);
+            List<Unit> fit = us.Where(u => a.Fits(u.T)).ToList();
+            Tell(a.On(fit[0]) ? $"{a.Name}：開。{a.Tip(fit[0])}" : $"{a.Name}：關。", 3);
+        }
 
         internal void SetQuality(bool high)
         {
@@ -526,7 +537,7 @@ namespace Zhanguo.Game
             marks.Add(new Vector3((float)x, (float)(h + lift), -(float)z), new Vector3((float)sx, (float)(gx * sx), 0), new Vector3(0, (float)(gz * sz), -(float)sz), c, inner);
         }
 
-        private static readonly Color32 White = new Color32(255, 255, 255, 242), Gold = new Color32(255, 226, 160, 230), Red = new Color32(255, 58, 34, 242);
+        private static readonly Color32 White = new Color32(255, 255, 255, 242), Gold = new Color32(255, 226, 160, 230), Red = new Color32(255, 58, 34, 242), Sky = new Color32(206, 240, 255, 235);
 
         private void Draw(float al, float dt)
         {
@@ -556,7 +567,7 @@ namespace Zhanguo.Game
                     Glow(at + Vector3.down * 1.2f, 13 * half, 13 * half, new Color32(255, 255, 255, 76));
                 }
             }
-            if (Phase == Phase.Play) { Circles(); Selection(); }
+            if (Phase == Phase.Play) { Circles(); Ranges(); Selection(); }
             for (int i = pings.Count - 1; i >= 0; i--)
             {
                 Ping p = pings[i];
@@ -614,6 +625,33 @@ namespace Zhanguo.Game
                     if (u.Inspired && u.Side == g.Side && !Picked.Contains(u))
                         foreach (Man m in u.Men) Ring(m, c, .12);
             }
+        }
+
+        /// <summary>選到的遠程部隊射得多遠：地上一圈虛線。滑鼠指著敵人的遠程部隊時，用紅色畫它的。</summary>
+        private void Ranges()
+        {
+            var ours = new List<RangeRing.Circle>();
+            var theirs = new List<RangeRing.Circle>();
+            void Take(Unit u, List<RangeRing.Circle> to) { if (RangeRing.Of(u) is var r && r > 0) to.Add(new RangeRing.Circle(u.Cx, u.Cz, r)); }
+            foreach (Unit u in Picked) Take(u, ours);
+            if (Hover != null && !Selected.Contains(Hover)) Take(Hover, Hover.Side == 0 ? ours : theirs);
+            double wide = Math.Max(.26, Rig.D * .003);
+            void Draw(List<RangeRing.Circle> all, Color32 c)
+            {
+                foreach (RangeRing.Dash d in RangeRing.Dashes(all))
+                    for (int i = 0; i < 2; i++)
+                    {
+                        double a = M.Mix(d.A0, d.A1, i / 2.0), b = M.Mix(d.A0, d.A1, (i + 1) / 2.0);
+                        marks.Strip(At(d.On, a, -wide), At(d.On, a, wide), At(d.On, b, -wide), At(d.On, b, wide), c);
+                    }
+            }
+            Vector3 At(RangeRing.Circle o, double a, double off)
+            {
+                double x = o.X + Math.Cos(a) * (o.R + off), z = o.Z + Math.Sin(a) * (o.R + off);
+                return new Vector3((float)x, (float)(W.Map.Height(x, z) + .24), -(float)z);
+            }
+            Draw(ours, Sky);
+            Draw(theirs, Red);
         }
 
         /// <summary>一個人腳下的細環：步兵是圓的，馬和車是長的、順著朝向。大小照身體，旁邊的人不會疊在一起；線寬照公尺算，車的環才不會白成一片。</summary>

@@ -3,6 +3,9 @@ using System.Collections.Generic;
 
 namespace Zhanguo.Core
 {
+    /// <summary>部隊長的打算：迎敵、支援友軍、回原位、架矛等車騎、戒備。</summary>
+    public enum Aim { None, Meet, Help, Return, Brace, Watch }
+
     /// <summary>
     /// 玩家這邊的部隊長。只管閒著的隊伍：轉向靠近的敵人、迎上去打、支援旁邊的友軍，打完回到玩家放的位置。
     /// 玩家一下令（移動、進攻、固守）就照命令，做完才恢復自主；固守的隊伍只轉向，不離開。
@@ -39,11 +42,12 @@ namespace Zhanguo.Core
         {
             if (p.Told != u.Told) { p.Told = u.Told; p.Set = false; }
             bool idle = u.Goal == null && u.Foe == null;
+            if (idle || !u.Own) u.Aim = Aim.None;
             if (!idle && !u.Own) { p.Set = false; p.Rest = w.T + Pace.Settle; return; }      // 玩家的命令還沒做完
             if (idle) u.Own = false;
             if (!p.Set) { p.Set = true; p.X = u.Cx; p.Z = u.Cz; p.A = u.A; p.Quiet = w.T; }
             if (u.Break > 0) return;
-            bool shoots = u.T.Archer && u.Ammo > 0;
+            bool shoots = u.T.Archer && (u.Ammo > 0 || u.Evade);
             if (u.Busy > 2)
             {
                 // 已經打起來了：認準正在打的這一隊，不要只是站著擋
@@ -59,7 +63,8 @@ namespace Zhanguo.Core
                 {
                     if (v.Side == side || !v.Live || v.Hidden) continue;
                     double s = Score(u, p, v);
-                    if (v == u.Foe) s -= 15;      // 已經選了就別三心二意
+                    if (w.Full(u, v)) s += 30;      // 前面被自己人佔滿了，有別的好打就換
+                    else if (v == u.Foe) s -= 15;      // 已經選了就別三心二意
                     if (s < low) { low = s; best = v; }
                 }
                 if (low >= 1e6) best = null;
@@ -68,6 +73,7 @@ namespace Zhanguo.Core
             {
                 p.Quiet = w.T;
                 if (best != u.Foe) Engage(u, best, u.T.Cav && u.Dist(best) < 75);
+                u.Aim = best.Front != null && best.Front != u ? Aim.Help : Aim.Meet;
                 return;
             }
             Unit near = w.NearestFoe(u);
@@ -77,11 +83,35 @@ namespace Zhanguo.Core
             if (u.Foe != null || idle && away && !u.Stand && w.T - p.Quiet > 4)
             {
                 // 追得太遠，或附近沒事了：回到玩家放的位置
+                var to = new[] { new Goal(p.X, p.Z, p.A) };
+                Orders.MakeRoom(w, new List<Unit> { u }, to, p.A, false);
+                p.X = to[0].X; p.Z = to[0].Z;
                 w.OrderMove(u, p.X, p.Z, p.A);
-                u.Own = true;
+                u.Own = true; u.Aim = Aim.Return;
                 return;
             }
+            if (idle && threat && !shoots && u.General == null) u.Aim = near.T.Cav && u.T.Arm == Arm.Pole && !u.T.Cav ? Aim.Brace : Aim.Watch;
             if (idle && threat && !shoots) w.Face(u, M.Atan2(near.Cz - u.Cz, near.Cx - u.Cx));      // 弓弩瞄準時自己會轉
+        }
+
+        /// <summary>部隊長現在在做什麼：短的放在部隊卡上，長的放在說明裡。照平常的樣子做就是 null。</summary>
+        public static (string Short, string Long)? Say(Unit u)
+        {
+            if (!u.Live || u.Hidden) return null;
+            if (u.Pinch > 3) return ("被夾", "被夾擊，士氣一直掉。派人解圍，或把他們撤出來。");
+            if (u.Busy > 2 || u.Break > 0) return null;
+            if (u.Kiting && u.Goal != null) return ("避敵", "敵人靠近，先退開，退開了再射。");
+            if (u.Round != 0) return u.Round > 0 ? ("繞左", "正面有自己人了，從左邊繞過去打側面。") : ("繞右", "正面有自己人了，從右邊繞過去打側面。");
+            if (u.Queued) return ("待命", "前面有自己人在打，在後面待命，有空位就補上。");
+            switch (u.Aim)
+            {
+                case Aim.Help: return ("支援", "去支援正在打的友軍。");
+                case Aim.Meet: return ("迎敵", "敵人靠近，自己迎上去。");
+                case Aim.Return: return ("歸位", "附近沒事了，回到原本的位置。");
+                case Aim.Brace: return ("架矛", "站穩架好長兵器，等車騎撞上來。");
+                case Aim.Watch: return ("戒備", "看著附近的敵人，等他們過來或等到有把握再打。");
+                default: return null;
+            }
         }
 
         private void Engage(Unit u, Unit v, bool run)
