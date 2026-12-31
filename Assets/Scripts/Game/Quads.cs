@@ -4,7 +4,7 @@ using UnityEngine.Rendering;
 
 namespace Zhanguo.Game
 {
-    /// <summary>每幀重建的一堆四邊形：腳下圓斑、選取圈、箭、火光。全部合成一個模型，一次畫完。</summary>
+    /// <summary>每幀重建的一堆四邊形：腳下圓斑、選取圈、火光。全部合成一個模型，一次畫完。</summary>
     internal sealed class Quads
     {
         [StructLayout(LayoutKind.Sequential)]
@@ -48,15 +48,6 @@ namespace Zhanguo.Game
             v[n++] = new Corner { P = p - a + b, C = c, Uv = new Vector3(-1, 1, inner) };
             v[n++] = new Corner { P = p + a + b, C = c, Uv = new Vector3(1, 1, inner) };
             v[n++] = new Corner { P = p + a - b, C = c, Uv = new Vector3(1, -1, inner) };
-        }
-
-        /// <summary>一支箭：兩片交叉的長條，從哪邊看都有厚度。</summary>
-        public void Bolt(Vector3 p, Vector3 dir, Color32 c)
-        {
-            Vector3 d = dir.normalized, s = Vector3.Cross(d, Vector3.up);
-            s = s.sqrMagnitude < 1e-4f ? Vector3.right : s.normalized;
-            Add(p, d * .625f, s * .035f, c);
-            Add(p, d * .625f, Vector3.Cross(d, s) * .035f, c);
         }
 
         public void Flush()

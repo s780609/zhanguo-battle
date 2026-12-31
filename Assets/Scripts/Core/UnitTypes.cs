@@ -58,6 +58,8 @@ namespace Zhanguo.Core
         // 士氣 = 100 − 折損比例 × Loss − min(壓力, Cap)，低於 RoutAt 並撐不過 RoutHold 秒就潰逃。
         // 壓力最大時約折損六成才會潰；完全沒壓力要折損九成。主將還在的將軍隊，折損與壓力都只算 Guard 成。
         public const double Loss = 95, Cap = 28, RoutAt = 14, RoutHold = 5, Waver = 42, RallyDist = 30, RallyWait = 7, Guard = .6;
+        /// <summary>主將的能力圈：幾公尺內的友軍加多少士氣。將軍隊潰逃或全滅時，全軍扣多少，重整回來就恢復。</summary>
+        public const double Aura = 45, Inspire = 10, Forsaken = 12;
 
         /// <summary>步幅：慢步也有兩成多，走路約 .5，全力跑約 1。著色器在 .65 以上改成跑步的姿勢。</summary>
         public static double Gait(double v, double top)
@@ -119,7 +121,7 @@ namespace Zhanguo.Core
         public static readonly Dictionary<string, (int Hire, int Keep)> Cost = new Dictionary<string, (int, int)>
         {
             ["ji"] = (100, 20), ["nu"] = (120, 25), ["qi"] = (160, 50), ["che"] = (250, 70), ["jiji"] = (175, 32), ["wuzu"] = (300, 55), ["dao"] = (100, 20),
-            ["dun"] = (110, 22), ["ruishi"] = (190, 42), ["xijia"] = (195, 44), ["jinnu"] = (250, 46), ["beidi"] = (200, 75), ["qishe"] = (170, 68),
+            ["dun"] = (110, 22), ["ruishi"] = (190, 42), ["xijia"] = (205, 44), ["jinnu"] = (220, 46), ["beidi"] = (200, 75), ["qishe"] = (170, 68),
         };
 
         public static readonly Dictionary<string, string> About = new Dictionary<string, string>

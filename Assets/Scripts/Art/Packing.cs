@@ -93,6 +93,10 @@ namespace Zhanguo.Art
         private double back, turn, roll;
 
         private double ready;
+        // 馬揚蹄：剩多少（1 到 0）、這次揚多高；struck 是上一幀的出手，用來認出新的一擊
+        private double rear, high, struck;
+        private int blows, asked;
+        private const double Haunch = .75, RearTime = .85;      // 後蹄在馬身中心後面多遠；揚一次幾秒
 
         /// <summary>往力道的方向倒：1 是往後仰，-1 是往前撲。</summary>
         private double Back => M.PushX == 0 && M.PushZ == 0 ? off > .5 ? 1 : -1 : M.PushX * Math.Cos(M.A) + M.PushZ * Math.Sin(M.A) < .2 ? 1 : -1;
@@ -166,10 +170,28 @@ namespace Zhanguo.Art
                 if (lean > 0) { Move *= (float)(1 - lean); Ready *= (float)(1 - k); }
                 else f = M.Flinch * M.Flinch * (cav ? .07 : .24) * Back;
             }
+            if (cav && !big) f += Rear(dt, k, now);
             Limp = (float)(big ? -k : k);
             if (k > 0) Swing = (float)off;
             Lay(x, h, z, big ? 0 : k, f, cav);
             if (big) { Ux = (float)back; Uy = 1; Uz = 0; }
+        }
+
+        /// <summary>騎手出手時馬揚起前蹄，每次高低不同；接戰時排在後面的馬也會躁動。回傳仰起的角度。</summary>
+        private double Rear(double dt, double fallen, double now)
+        {
+            if (rear <= 0 && fallen <= 0)
+            {
+                double r = (M.Id * 31 + blows * 17) % 10 / 10.0;
+                int beat = (int)(now * 2);      // 每半秒看一次，平均六秒輪到一次
+                if (M.Swing > struck + .3) { rear = 1; high = .16 + r * .26; blows++; }
+                else if (M.U.Touch > 0 && M.V < 1 && beat != asked && (M.Id * 7919L + beat * 104729L) % 1009 % 12 == 0) { rear = 1; high = .05 + r * .1; blows++; }
+                asked = beat;
+            }
+            struck = M.Swing;
+            rear = fallen > 0 ? 0 : Math.Max(0, rear - dt / RearTime);
+            double up = Math.Sin(rear * Math.PI);
+            return high * up * up;
         }
 
         private static double Smooth(double t) => t * t * (3 - 2 * t);
@@ -213,6 +235,10 @@ namespace Zhanguo.Art
             Yx = (float)ay.X; Yy = (float)ay.Y; Yz = (float)-ay.Z;
             Zx = (float)-az.X; Zy = (float)-az.Y; Zz = (float)az.Z;      // Unity 的 z 和模型相反
             Px = (float)x; Py = (float)(h + k * size * (cav ? LieHorse : LieMan)); Pz = (float)-z;
+            if (!cav || k > 0 || f == 0) return;
+            // 以後蹄為軸，後蹄才不會陷進地裡
+            double fore = (Math.Cos(f) - 1) * Haunch * size;
+            Px += (float)(fore * ca); Py += (float)(Math.Sin(f) * Haunch * size); Pz -= (float)(fore * sa);
         }
 
         /// <summary>跟著身體的一點（模型座標）現在在哪裡，Unity 的座標。身體的起伏和前傾要和著色器 ZgAnimate 的零件 0 一致。</summary>

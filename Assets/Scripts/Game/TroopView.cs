@@ -12,49 +12,6 @@ namespace Zhanguo.Game
     /// <summary>畫出所有士兵。同一種模型的人一批一批交給顯示卡（GPU instancing），動作在著色器裡算。</summary>
     internal sealed class TroopView
     {
-        private const int Most = 125;      // 一批的人數，要裝得進顯示卡的常數緩衝
-
-        /// <summary>一種模型在這一幀要畫的人。</summary>
-        private sealed class Batch
-        {
-            private readonly Mesh mesh;
-            private readonly List<(Matrix4x4[] At, Vector4[] Anim, Vector4[] Lie, MaterialPropertyBlock Props)> pages = new List<(Matrix4x4[], Vector4[], Vector4[], MaterialPropertyBlock)>();
-            private int n;
-            private Vector3 low, high;      // 這批人的範圍，太大的話影子會不準
-
-            public Batch(Mesh mesh) { this.mesh = mesh; }
-
-            public void Drop() => Object.Destroy(mesh);
-
-            public void Add(Figure f)
-            {
-                int page = n / Most, i = n % Most;
-                if (page == pages.Count) pages.Add((new Matrix4x4[Most], new Vector4[Most], new Vector4[Most], new MaterialPropertyBlock()));
-                pages[page].At[i] = new Matrix4x4(new Vector4(f.Xx, f.Xy, f.Xz, 0), new Vector4(f.Yx, f.Yy, f.Yz, 0), new Vector4(f.Zx, f.Zy, f.Zz, 0), new Vector4(f.Px, f.Py, f.Pz, 1));
-                pages[page].Anim[i] = new Vector4(f.Step, f.Move, f.Swing, f.Ready);
-                pages[page].Lie[i] = f.Limp == 0 ? new Vector4(f.Way, 0, 0, 0) : new Vector4(f.Ux, f.Uy, f.Uz, f.Limp);
-                var p = new Vector3(f.Px, f.Py, f.Pz);
-                low = n == 0 ? p : Vector3.Min(low, p);
-                high = n == 0 ? p : Vector3.Max(high, p);
-                n++;
-            }
-
-            public void Draw(Material material, bool shadows)
-            {
-                var bounds = new Bounds((low + high) / 2, high - low + Vector3.one * 12);
-                for (int page = 0; page * Most < n; page++)
-                {
-                    (Matrix4x4[] at, Vector4[] anim, Vector4[] lie, MaterialPropertyBlock props) = pages[page];
-                    props.SetVectorArray(AnimId, anim);
-                    props.SetVectorArray(LieId, lie);
-                    var how = new RenderParams(material) { matProps = props, worldBounds = bounds, shadowCastingMode = shadows ? ShadowCastingMode.On : ShadowCastingMode.Off, receiveShadows = true };
-                    Graphics.RenderMeshInstanced(how, mesh, 0, at, Mathf.Min(Most, n - page * Most));
-                }
-                n = 0;
-            }
-        }
-
-        private static readonly int AnimId = Shader.PropertyToID("_Anim"), LieId = Shader.PropertyToID("_Lie");
         private static readonly Dictionary<string, Batch[][]> Models = new Dictionary<string, Batch[][]>();
 
         private readonly Material material = Kit.Load("Soldier");
@@ -163,7 +120,7 @@ namespace Zhanguo.Game
 
         private static string Key(string type, string state, bool lead) => $"{type}-{state}-{lead}";
 
-        private static byte[] Bytes(string name)
+        internal static byte[] Bytes(string name)
         {
             if (Files.TryGetValue(name, out byte[] b)) return b;
             var file = Resources.Load<TextAsset>("Art/" + name);

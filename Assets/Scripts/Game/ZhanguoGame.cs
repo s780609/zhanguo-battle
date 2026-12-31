@@ -59,7 +59,8 @@ namespace Zhanguo.Game
         private FieldView field;
         private TroopView troops;
         private FlagView flags;
-        private Quads marks, glow, bolts, stuck;
+        private Quads marks, glow;
+        private ArrowView arrows;
         private Dust dust;
         private double acc;
         private float now, uiTime, endTime, shake;
@@ -72,7 +73,6 @@ namespace Zhanguo.Game
 
         private readonly List<Ping> pings = new List<Ping>();
         private readonly List<Spark> sparks = new List<Spark>();
-        private readonly List<(Vector3 P, Vector3 Dir)> landed = new List<(Vector3, Vector3)>();
         private Flight? flight;
 
         /* ---- 建立 ---- */
@@ -103,8 +103,7 @@ namespace Zhanguo.Game
             flags = new FlagView(root);
             marks = new Quads(root, "Marks", Kit.Load("Mark"), Crowd * 3);
             glow = new Quads(root, "Glow", Kit.Load("Glow"), 300);
-            bolts = new Quads(root, "Bolts", Kit.Load("Bolt"), 700);
-            stuck = new Quads(root, "Stuck", Kit.Load("Bolt"), 700);
+            arrows = new ArrowView();
             dust = new Dust(root);
             Sounds = new Sounds(gameObject) { On = PlayerPrefs.GetInt("zhanguo.sound", 1) == 1, Music = PlayerPrefs.GetInt("zhanguo.music", 1) == 1 };
             Controls = new Controls(this);
@@ -216,7 +215,7 @@ namespace Zhanguo.Game
             Selected.Clear();
             pings.Clear();
             sparks.Clear();
-            landed.Clear();
+            arrows.Clear();
             dust.Clear();
             Sounds.Reset();
             shake = 0;
@@ -491,16 +490,17 @@ namespace Zhanguo.Game
                         if (sparks.Count < 80) sparks.Add(new Spark { P = new Vector3((float)e.X, (float)e.H + 1.4f, -(float)e.Z), Life = 1 });
                         break;
                     case EventKind.Stick:
-                        Arrow r = e.Arrow;
-                        landed.Add((new Vector3((float)r.X, (float)r.H + .32f, -(float)r.Z), new Vector3((float)(r.X - r.X0), -14, -(float)(r.Z - r.Z0))));
-                        if (landed.Count > 320) landed.RemoveAt(0);
+                        arrows.Stick(e.Arrow);
                         break;
                     case EventKind.Spring:
                         Sounds.Drums(3);
                         flame = !Scen.Field;
                         Tell(e.Order ? "萬弩齊發！魏軍亂了陣腳。" : "伏兵被發現了，魏軍搶先反應！", 6);
                         break;
-                    case EventKind.Rout: Tell($"{Scen.Names[e.U.Side]}軍{e.U.Name}潰逃了！", 3.5f); break;
+                    case EventKind.Rout:
+                        if (e.U.General == null) Tell($"{Scen.Names[e.U.Side]}軍{e.U.Name}潰逃了！", 3.5f);
+                        else { Tell($"{Scen.Names[e.U.Side]}軍主將隊潰逃，全軍士氣低落！", 6); Sounds.Drums(2); }
+                        break;
                     case EventKind.Rally:
                         Tell($"{Scen.Names[e.U.Side]}軍{e.U.Name}重整隊伍，回來了！", 4);
                         if (e.U.Side == 0) Sounds.Drums(1);
@@ -548,7 +548,7 @@ namespace Zhanguo.Game
                     Glow(at + Vector3.down * 1.2f, 13 * half, 13 * half, new Color32(255, 255, 255, 76));
                 }
             }
-            if (Phase == Phase.Play) Selection();
+            if (Phase == Phase.Play) { Circles(); Selection(); }
             for (int i = pings.Count - 1; i >= 0; i--)
             {
                 Ping p = pings[i];
@@ -578,17 +578,30 @@ namespace Zhanguo.Game
             marks.Flush();
             glow.Flush();
             dust.Draw(W, cam, dustColor, Phase == Phase.Title || Paused ? 0 : dt * (float)Rate);
+            arrows.Draw(cam, W, al, High);
+        }
 
-            bolts.Clear();
-            foreach (Arrow r in W.Arrows)
+        /// <summary>主將的能力圈：自己的金色、對方的紅色。選了主將，圈裡得到加成的人腳下也有金環。</summary>
+        private void Circles()
+        {
+            foreach (Unit g in W.Units)
             {
-                double p = M.Clamp((r.T + al * Pace.Dt) / r.Life, 0, 1), y = r.H0 + (r.H - r.H0) * p + r.Arc * 4 * p * (1 - p);
-                bolts.Bolt(new Vector3((float)(r.X0 + (r.X - r.X0) * p), (float)y, -(float)(r.Z0 + (r.Z - r.Z0) * p)), new Vector3((float)(r.X - r.X0), (float)(r.H - r.H0 + r.Arc * 4 * (1 - 2 * p)), -(float)(r.Z - r.Z0)), new Color32(255, 240, 200, 255));
+                if (!Battle.Leads(g)) continue;
+                bool on = Picked.Contains(g) || Hover == g;
+                Color32 c = g.Side == 0 ? Gold : Red;
+                c.a = (byte)(on ? 235 : g.Side == 0 ? 120 : 80);
+                const int dots = 144;
+                double r = on ? .42 : .3;
+                for (int i = 0; i < dots; i++)
+                {
+                    double a = (i + now * .4) / dots * Math.PI * 2;      // 慢慢轉，和地上別的記號分得開
+                    Lay(g.Cx + Math.Cos(a) * Pace.Aura, g.Cz + Math.Sin(a) * Pace.Aura, r, r, c, 0, .2);
+                }
+                if (!on) continue;
+                foreach (Unit u in W.Units)
+                    if (u.Inspired && u.Side == g.Side && !Picked.Contains(u))
+                        foreach (Man m in u.Men) Lay(m.X, m.Z, u.T.Big ? 3 : u.T.Cav ? 1.4 : .8, u.T.Big ? 3 : u.T.Cav ? 1.4 : .8, c, .78f, .12);
             }
-            bolts.Flush();
-            stuck.Clear();
-            foreach ((Vector3 p, Vector3 d) in landed) stuck.Bolt(p, d, field.StuckColor);
-            stuck.Flush();
         }
 
         /// <summary>選取的人腳下一圈白環；要去的地方畫出站位和路線。</summary>

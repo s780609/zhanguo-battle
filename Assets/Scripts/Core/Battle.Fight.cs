@@ -240,7 +240,7 @@ namespace Zhanguo.Core
             Man o = v.Men[(int)Math.Floor(random() * v.Men.Count)];
             double d = M.Hyp(o.X - m.X, o.Z - m.Z), life = d / 48 + .12, s = (.45 + d * .026) * m.U.T.Sharp;
             double tx = o.X + (o.X - o.Px) / Dt * life * .8 + M.Gauss(random) * s, tz = o.Z + (o.Z - o.Pz) / Dt * life * .8 + M.Gauss(random) * s;
-            Arrows.Add(new Arrow { X0 = m.X, Z0 = m.Z, H0 = m.H + 1.5, X = tx, Z = tz, H = Map.Height(tx, tz), Life = life, Arc = .4 + d * .045, Side = m.U.Side, Dmg = m.U.T.Bolt * Pace.Bolt });
+            Arrows.Add(new Arrow { X0 = m.X, Z0 = m.Z, H0 = m.H + 1.5, X = tx, Z = tz, H = Map.Height(tx, tz), Life = life, Arc = .4 + d * .045, Side = m.U.Side, From = m.U.Type, Dmg = m.U.T.Bolt * Pace.Bolt });
             m.U.Ammo--; m.Swing = 1; m.Cd = Pace.Reload * (.85 + random() * .3); m.A = M.Atan2(o.Z - m.Z, o.X - m.X); Shots++;
             Events.Add(new BattleEvent { Kind = EventKind.Shot, X = m.X, Z = m.Z, H = m.H, U = m.U });
         }

@@ -63,6 +63,8 @@ namespace Zhanguo.Core
         public readonly List<Goal> Queue = new List<Goal>();
         public Unit Foe;
         public bool Rout, Hidden, March, Fire, Ai, Cmd, Auto, Rallied, Kiting, Stand;
+        /// <summary>在自家主將的能力圈裡，士氣有加成。</summary>
+        public bool Inspired;
 
         public bool Live => !Rout && Men.Count > 0;
         public double Dist(Unit v) => M.Hyp(Cx - v.Cx, Cz - v.Cz);
@@ -73,6 +75,8 @@ namespace Zhanguo.Core
     {
         public double X0, Z0, H0, X, Z, H, T, Life, Arc, Dmg;
         public int Side;
+        /// <summary>射的是哪個兵種。</summary>
+        public string From;
         public bool Done;
     }
 
@@ -251,6 +255,25 @@ namespace Zhanguo.Core
             return c == null || c.Count == 0 ? null : c;
         }
 
+        /* ---- 主將 ---- */
+
+        /// <summary>能力圈還在不在：主將活著、將軍隊沒潰逃、不在埋伏中。</summary>
+        public static bool Leads(Unit u) => u.General != null && u.Live && !u.Hidden && u.HasLead();
+
+        /// <summary>主將帶來的士氣加減：在能力圈裡加，將軍隊潰逃或全滅時全軍扣。</summary>
+        private double Sway(Unit u)
+        {
+            double k = 0;
+            u.Inspired = false;
+            foreach (Unit g in Units)
+            {
+                if (g.General == null || g.Side != u.Side || g == u) continue;
+                if (!g.Live) k = -Pace.Forsaken;
+                else if (!u.Inspired && u.Dist(g) < Pace.Aura && Leads(g)) u.Inspired = true;
+            }
+            return k + (u.Inspired ? Pace.Inspire : 0);
+        }
+
         /* ---- 每一步 ---- */
 
         private void StepUnit(Unit u)
@@ -261,7 +284,7 @@ namespace Zhanguo.Core
             u.Cx = sx / n; u.Cz = sz / n; u.Busy = busy;
             u.Stress *= M.Exp(-Dt * Pace.Calm);
             double firm = u.General != null && u.HasLead() ? Pace.Guard : 1;      // 主將還在，親衛不輕易退
-            u.Morale = M.Clamp(100 - ((1 - n / (double)u.N0) * Pace.Loss + Math.Min(u.Stress, Pace.Cap)) * firm - broken[u.Side], 0, 100);
+            u.Morale = M.Clamp(100 - ((1 - n / (double)u.N0) * Pace.Loss + Math.Min(u.Stress, Pace.Cap)) * firm - broken[u.Side] + Sway(u), 0, 100);
             u.Low = u.Morale < Pace.RoutAt ? u.Low + Dt : 0;      // 士氣見底要撐過幾秒才會真的潰逃
             if (!u.Rout && u.Low > Pace.RoutHold)
             {
@@ -390,6 +413,23 @@ namespace Zhanguo.Core
             }
         }
 
+        private const double Barrel = .5, Spine = .7;      // 馬身當成一條長 2 × Spine、粗 2 × Barrel 的膠囊
+
+        private static bool Horse(Man m) => m.U.T.Cav && !m.U.T.Big;
+
+        /// <summary>兩個身體最近的兩點差多少（改寫 dx、dz），回傳該離多遠。馬是一條線，人和車是一個點。</summary>
+        private static double Apart(Man m, Man o, ref double dx, ref double dz)
+        {
+            double a = Horse(m) ? Spine : 0, b = Horse(o) ? Spine : 0;
+            double ax = M.Cos(m.A), az = M.Sin(m.A), bx = M.Cos(o.A), bz = M.Sin(o.A);
+            double dot = ax * bx + az * bz, da = dx * ax + dz * az, db = dx * bx + dz * bz, den = 1 - dot * dot;
+            double s = a == 0 ? 0 : b == 0 || den < 1e-4 ? M.Clamp(da, -a, a) : M.Clamp((da - dot * db) / den, -a, a);
+            double t = M.Clamp(s * dot - db, -b, b);
+            s = M.Clamp(da + t * dot, -a, a);
+            dx += bx * t - ax * s; dz += bz * t - az * s;
+            return (a > 0 ? Barrel : m.U.T.Body) + (b > 0 ? Barrel : o.U.T.Body);
+        }
+
         /// <summary>人和人不重疊。戰車重得多：人和馬擠上來，讓開的是他們。</summary>
         private void Separate()
         {
@@ -409,10 +449,11 @@ namespace Zhanguo.Core
                             double dx = o.X - m.X, dz = o.Z - m.Z, q = dx * dx + dz * dz;
                             if (q > 23.04 || q == 0) continue;      // 23.04：兩輛戰車碰在一起的距離平方
                             double reach = body + o.U.T.Body;
+                            if (Horse(m) || Horse(o)) { reach = Apart(m, o, ref dx, ref dz); q = dx * dx + dz * dz; if (q == 0) continue; }
                             if (q > reach * reach) continue;
                             double d = Math.Sqrt(q);
                             // 站定的人擠一點沒關係，不要推來推去；擠過頭也只推開多出來的部分，不會彈開
-                            double over = reach - d - (m.Set && o.Set ? .3 : m.Set || o.Set ? .2 : 0);
+                            double over = reach - d - (Horse(m) || Horse(o) ? .1 : m.Set && o.Set ? .3 : m.Set || o.Set ? .2 : 0);
                             if (over <= 0) continue;
                             double p = over / d * (m.Set || o.Set ? .3 : .8), me = mm * (m.Set ? 5 : 1), mo = (o.U.T.Big ? 20 : 1) * (o.Set ? 5 : 1), pm = p * mo / (me + mo), po = p * me / (me + mo);      // 站定的人站得穩，讓開的是正在走的
                             m.X -= dx * pm; m.Z -= dz * pm; o.X += dx * po; o.Z += dz * po;

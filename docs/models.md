@@ -16,6 +16,14 @@ python tools/models/build_units.py <烘好的資料夾> Assets/Resources/Art all
 
 第一步把底色烘到頂點，原始檔改了才要重跑（約 2 分鐘）。第二步組兵種、擺姿勢、減面、寫檔，可以只指定幾個兵種（每種約 10 秒）。武卒另外用 `tools/wuzu/build_wuzu.py`。
 
+箭和弩矢是另一支程式，只換格式和減面，不改形狀（`arrow` 給騎射的弓，`bolt` 給弩）：
+
+```bash
+python tools/models/build_arrows.py <烘好的資料夾> Assets/Resources/Art
+```
+
+原點在桿的正中央，+x 是飛行方向，三級精細度。擺法在 `Shaft.cs`：桿照實只有七公釐粗，近看是真的粗細，遠了才加粗到一個像素左右；落空的箭斜插進土裡。
+
 ## 風格
 
 - 精緻的低多邊形：平面著色、頂點色、沒有貼圖，不走寫實。遊戲沒有金屬反光，不染色的部分要比原始檔亮一些。
