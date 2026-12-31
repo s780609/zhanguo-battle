@@ -18,7 +18,7 @@ STRICT = {('Head_',): {1: 0.001, 2: 0.002, 3: 0.005},                           
           ('JijiLanTails', 'JiangTails', 'JijiPlume', 'ChuPlume', 'Plume', 'JijiLanSkirt', 'JijiLanFlap', 'JijiLanSash', 'ChuSash'): {1: 0.002, 2: 0.004, 3: 0.007}}      # 薄片和帶子, 差一點就斷開
 # 戰車是幾百根獨立的木條和藤條拼成的, 用人物那套會減成碎片: 每根至少留一個盒子, 不做薄板化
 OVERRIDE = {'chariot': {1: dict(ratio=0.30, small=0.010, top=0.008),                                              # 戰車: 車輿的藤條各自減面, 不然整條塌掉
-                       2: dict(ratio=0.13, small=0.030, per_island=(('Box',), 0.10, 26)),
+                       2: dict(ratio=0.13, small=0.030, per_island=(('Box',), 0.07, 18)),
                        3: dict(ratio=0.05, small=0.060, imin=10, ofloor=120, per_island=(('Box',), 0.04, 12))}}
 DEFAULT = ['wei_wuzu', 'ji_bing', 'che_bing', 'nu_bing', 'gong_bing', 'chang_ji', 'dun_bing', 'qin_ruishi', 'zhong_qibing', 'zhao_qishe', 'qi_jiji', 'chu_xijia', 'qi_jiji_lan', 'han_jinnu', 'yan_beiqi', 'zhu_jiang', 'jiang_qibing', 'qin_ruishi_hei', 'horse', 'horse_armored', 'horse_riding', 'horse_yan', 'chariot',
            *('heads/head_' + t for t in 'abcdefgh'), 'parts/hair_topknot', 'weapons/shield']
