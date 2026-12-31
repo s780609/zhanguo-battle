@@ -82,7 +82,7 @@ namespace Zhanguo.Core
         /// <summary>主將的能力圈：幾公尺內的友軍加多少士氣。將軍隊潰逃或全滅時，全軍扣多少，重整回來就恢復。</summary>
         public const double Aura = 45, Inspire = 10, Forsaken = 12;
 
-        /// <summary>步幅：慢步也有兩成多，走路約 .5，全力跑約 1。著色器在 .65 以上改成跑步的姿勢。</summary>
+        /// <summary>步幅：慢步也有兩成多，走路約 .5，全力跑約 1。.65 以上是跑步的姿勢，見 Strides。</summary>
         public static double Gait(double v, double top)
         {
             const double walk = .5, least = .24;
@@ -121,8 +121,11 @@ namespace Zhanguo.Core
             return Math.PI * duty / (half * 1.12);
         }
 
+        /// <summary>步兵跑步每前進一公尺，腳步相位前進多少：一步（左右腳各一次）約 2.4 公尺。腳落在哪裡見 Strides。</summary>
+        public const double RunBeat = 2.6;
+
         /// <summary>每走一公尺，腳步相位前進多少。步子小就踏得密，腳才踩得住地。</summary>
-        public static double Beat(double v, UnitType t) => t.Cav ? Hoofbeat(HorseGait(v)) : v > t.Speed * .68 ? 2.6 : 1.7 / Math.Max(.24, Gait(v, t.Speed));
+        public static double Beat(double v, UnitType t) => t.Cav ? Hoofbeat(HorseGait(v)) : v > t.Speed * .68 ? RunBeat : 1.7 / Math.Max(.24, Gait(v, t.Speed));
     }
 
     /// <summary>

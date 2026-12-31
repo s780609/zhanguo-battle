@@ -277,14 +277,19 @@ namespace Zhanguo.Art
         /// <summary>跟著身體的一點（模型座標）現在在哪裡，Unity 的座標。身體的起伏和前傾要和著色器 ZgAnimate 的零件 0 一致。</summary>
         public V3 Point(V3 p)
         {
-            double ph = Step, mv = Math.Abs(Move), run = Math.Max(0, Math.Min(1, (mv - .6) / .3)), a, cy;
-            double x = p.X, y = p.Y;
-            if (M.U.T.Cav) { a = M.U.T.Big ? 0 : Hooves.Pitch(ph, mv); cy = 1.1; }
-            else { a = -.2 * run; cy = .9; }
-            double k = Math.Cos(a), s = Math.Sin(a), qx = k * x - s * (y - cy), qy = s * x + k * (y - cy) + cy;
-            if (M.U.T.Cav) qy += Hooves.Bob(ph, mv) * (M.U.T.Big ? .35 : 1);
-            else qy += -(1 - Math.Cos(Math.Sin(ph) * mv * .75)) * .9 * (1 - run) + (Math.Abs(Math.Cos(ph)) * .11 - .1) * run;
-            double z = -p.Z;
+            double ph = Step, mv = Math.Abs(Move), qx = p.X, qy = p.Y, z = -p.Z;
+            if (M.U.T.Cav)
+            {
+                double a = M.U.T.Big ? 0 : Hooves.Pitch(ph, mv), k = Math.Cos(a), s = Math.Sin(a);
+                qx = k * p.X - s * (p.Y - 1.1);
+                qy = s * p.X + k * (p.Y - 1.1) + 1.1 + Hooves.Bob(ph, mv) * (M.U.T.Big ? .35 : 1);
+            }
+            else
+            {
+                double run = Strides.Running(mv);
+                qy -= (1 - Math.Cos(Math.Sin(ph) * mv * .75)) * .9;
+                if (run > 0) { V3 q = Strides.Body(p, ph); qx += (q.X - qx) * run; qy += (q.Y - qy) * run; z -= (q.Z - p.Z) * run; }
+            }
             return new V3(Xx * qx + Yx * qy + Zx * z + Px, Xy * qx + Yy * qy + Zy * z + Py, Xz * qx + Yz * qy + Zz * z + Pz);
         }
 

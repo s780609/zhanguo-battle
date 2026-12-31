@@ -417,6 +417,91 @@ float3 ZgReload(float3 p, float4 joint, int Q, float u, float deep, float rise, 
     return p;
 }
 
+// ---- 步兵跑步，和 Strides.cs 是同一套算式，要改就兩邊一起改。t 是走到一步的幾分之幾 ----
+#define ZG_RUN_DUTY .3
+#define ZG_RUN_FRONT .2
+#define ZG_RUN_BACK .447      // 2π × 著地的比例 ÷ Pace.RunBeat ÷ 1.12 − ZG_RUN_FRONT
+#define ZG_RUN_LEAN .24
+
+float ZgRunRise(float t) { return -.06 - .045 * cos(12.566371 * (t - .25 - ZG_RUN_DUTY * .5)); }
+
+// 手臂往前擺多少，和同一邊的腿相反
+float ZgRunArm(float side, float t) { return -side * .62 * cos(6.2831853 * (t - .58)) - .2; }
+
+// 一條腿：x 大腿、y 小腿往前轉多少，z 腳掌對小腿轉多少。先定腳踝在哪裡，再反算
+float3 ZgRunLeg(bool left, float t, float rise)
+{
+    float u = frac(t - (left ? .25 : .75)), x, y, foot = 0, turn = 0, down = step(u, ZG_RUN_DUTY);
+    if (down > .5)
+    {
+        float w = u / ZG_RUN_DUTY, off = .87 * smoothstep(.5, 1, w);
+        x = lerp(ZG_RUN_FRONT, -ZG_RUN_BACK, w);
+        y = .09 + .13 * sin(off);
+        foot = .12 * (1 - smoothstep(0, .3, w)) - off;
+    }
+    else
+    {
+        float s = (u - ZG_RUN_DUTY) / (1 - ZG_RUN_DUTY), keep = (ZG_RUN_FRONT + ZG_RUN_BACK) * (1 - ZG_RUN_DUTY) / ZG_RUN_DUTY;
+        x = lerp(-ZG_RUN_BACK, ZG_RUN_FRONT, s * s * (3 - 2 * s)) - keep * (s < .5 ? 1 : .6) * s * (1 - s) * (1 - 2 * s);
+        y = .09 + .13 * sin(.87) * (1 - s) * (1 - s) + .37 * sin(3.14159265 * s * (1.45 - .45 * s));
+        turn = lerp(-.06, .04, s) - .45 * sin(3.14159265 * s);
+    }
+    float hy = .895 + rise, l = max(.1, length(float2(x, hy - y))), r = min(l, .805 * .9995);
+    float upper = atan2(x, hy - y) + acos(clamp((.173889 + r * r - .150544) / (.834 * r), -1, 1));
+    float lower = atan2(x - sin(upper) * .417, hy - cos(upper) * .417 - y);
+    return float3(upper, lower, down > .5 ? foot - lower : turn);
+}
+
+// 跑步的樣子。p 是站著的位置，P 是零件編號，gd 是舉起兵器的程度，aim 是正在瞄準
+float3 ZgRun(float3 p, float4 joint, int P, float t, float gd, float aim)
+{
+    float2 J = joint.xy;
+    float rise = ZgRunRise(t), side = joint.z < 0 ? 1 : -1, free = (1 - gd) * (1 - aim);
+    bool shin = P == 11 || P == 12;
+    if (P == 1 || P == 2 || shin || P == 17 || P == 18)
+    {
+        float3 leg = ZgRunLeg(P == 1 || P == 11 || P == 17, t, rise);
+        if (shin)
+        {
+            p = ZgPitch(p, float2(0, .09), leg.z * (1 - smoothstep(.07, .16, p.y)));
+            p = ZgPitch(p, J - float2(0, joint.w), leg.y - leg.x);
+        }
+        else if (P < 17) p = ZgPitch(p, float2(0, .478), (leg.y - leg.x) * .5 * (1 - smoothstep(.46, .6, p.y)));      // 褲口跟著膝蓋彎
+        p = ZgPitch(p, J, P > 16 ? leg.x * (leg.x > 0 ? .85 : .45) : leg.x);
+        p.y += rise;
+        return p;
+    }
+    float beat = cos(6.2831853 * (t - .58)), bounce = cos(12.566371 * (t - .1)), twist = -.16 * beat, high = p.y;
+    if (P == 0)
+    {
+        float hem = 1 - smoothstep(.62, .95, p.y);      // 袍子下襬：前面被抬起的大腿頂起來，後面被往後蹬的腿帶開
+        if (hem > 0)
+        {
+            float2 a = float2(ZgRunLeg(true, t, rise).x, ZgRunLeg(false, t, rise).x);
+            float near = p.z < 0 ? a.x : a.y, far = p.z < 0 ? a.y : a.x, k = lerp(near, far, .5 * (1 - smoothstep(0, .14, abs(p.z))));
+            float front = smoothstep(-.06, .1, p.x);
+            p = ZgPitch(p, float2(0, .9), hem * lerp(min(k, 0) * .5, max(k, 0) * .7 + ZG_RUN_LEAN, front));
+        }
+        twist *= smoothstep(.9, 1.15, high) * (1 - smoothstep(1.42, 1.55, high));      // 肩膀跟著手擺，頭一直朝前
+    }
+    else if (P == 10)      // 空著的手：手肘彎起來，前後擺
+    {
+        float a = ZgRunArm(side, t) * free, k = side > 0 ? 1 : .35;      // 武卒右手提著弩，只輕輕擺
+        p = ZgPitch(p, J - float2(0, .3), (1.45 - .3 * side * beat) * free * step(0, side) * smoothstep(.06, -.08, p.y - J.y + .3));
+        p = ZgPitch(p, J, a * k + gd * .85 + 1.35 * aim);
+    }
+    else if (P == 3) { p = ZgPitch(p, J, lerp(-.5 + .08 * beat, -1.15, gd)); p.x += .05 * beat * free; p.y += .1 * free; }      // 長兵：矛頭朝前斜著提起來
+    else if (P == 7) p = ZgPitch(p, J, lerp(.1 + .5 * beat, .45, gd));
+    else if (P == 8) p = ZgPitch(p, J, lerp(.55 + .28 * beat, -.15, gd));      // 長劍扛在肩上
+    else if (P == 9) p = ZgPitch(p, J, lerp(-.5 + .07 * bounce, .06, gd) * (1 - aim));
+    else if (P == 19) p = ZgPitch(p, J, ZgRunArm(-1, t) * .35);
+    else if (P == 14) { p.y += gd * .13 + .05 + .025 * bounce; p.x += gd * .07 - .06 * beat * free; p.z += gd * .1; }
+    p = ZgYaw(p, float2(0, 0), twist);
+    p = ZgPitch(p, float2(0, .9), -ZG_RUN_LEAN * (1 - .4 * smoothstep(1.5, 1.6, high) * step(P, .5)));      // 上身前傾，頭抬一點看前面
+    p.y += rise;
+    return p;
+}
+
 // joint：關節位置和膝蓋距離。anim：x 步伐相位、y 移動量（負的是騎馬，戰車再減 2）、z 出手（1 到 0）、w 戒備。lie.w 是 0 時 lie.x 是腿往哪邊邁，0 是正前方（戰車是輪子滾了多少），lie.y 是弩裝填到幾成，lie.z 是裝填時彎腰多深，0 是不用弩的人；不是 0 就是倒地的人，見 ZgFallen，這時 anim.z 是亂數。part 見 Soldiers.cs
 float3 ZgAnimate(float3 p, float4 joint, float part, float4 anim, float4 lie)
 {
@@ -440,7 +525,7 @@ float3 ZgAnimate(float3 p, float4 joint, float part, float4 anim, float4 lie)
     if (hoof) mate += (pair ? 1 : -1) * (joint.x > (joint.x > 1.2 ? 2.2 : 0) ? .15 : -.17);
     float t0 = ph / 6.2831853, step_ = t0 + car * mate * .19, bob = ZgBob(step_, mv, g), tip = .115 * g.y * cos(6.2831853 * (step_ - .1)) * (1 - car);
     if (leg) { p = ZgYaw(p, float2(J.x, joint.z), way); kn *= max(.35, cos(way)); }      // 橫著踏步：先轉到移動的方向再擺腿
-    float run = saturate((mv - .6) / .3);      // 跑步：身體前傾、騰空、手臂擺得大
+    float run = smoothstep(.53, .65, mv) * (1 - rider);      // 跑步是另一套動作，見 ZgRun
     if (P == 1) p = ZgPitch(p, J, sw);                                      // 大腿
     else if (P == 2) p = ZgPitch(p, J, -sw);
     else if (P == 11) { p = ZgPitch(p, K, -max(0, kn)); p = ZgPitch(p, J, sw); }      // 小腿：往前擺時彎膝
@@ -482,9 +567,16 @@ float3 ZgAnimate(float3 p, float4 joint, float part, float4 anim, float4 lie)
     if (rider > .5) { if (!hoof && P != 6) { p = ZgPitch(p, float2(0, 1.1), tip); p.y += car > .5 ? ZgBob(t0, mv, g) * .35 : bob; } }      // 奔馳時前後起伏
     else
     {
-        if (!leg) p = ZgPitch(p, float2(0, .9), -.2 * run);
-        p.y += lerp(-(1 - cos(sw)) * .9, abs(cos(ph)) * .11 - .1, run);      // 走路步幅大時身體下沉，後腳才踩得到地；跑步時兩步之間騰空
+        p.y -= (1 - cos(sw)) * .9;      // 走路步幅大時身體下沉，後腳才踩得到地
         if (P != 1 && P != 2 && P != 11 && P != 12) p.y += br * .006;
+        if (run > 0)
+        {
+            float3 q = whole;
+            if (leg) q = ZgYaw(q, float2(J.x, joint.z), way);
+            q = ZgRun(q, joint, P, t0, gd, aim);
+            if (leg) q = ZgYaw(q, float2(J.x, joint.z), -way);
+            p = lerp(p, q, run * (1 - hit * (leg || P == 0 ? 0 : 1)));      // 出手的時候手照原來的動作
+        }
     }
     if (lie.w != 0) p = ZgFallen(p, joint, P, lie, seed, rider);
     p.z = -p.z;
