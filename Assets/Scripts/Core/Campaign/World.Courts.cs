@@ -208,7 +208,8 @@ namespace Zhanguo.Core.Campaign
         {
             Pacts.RemoveAll(p => p.A == realm || p.B == realm);
             Calls.RemoveAll(c => c.Who == realm || c.Foe == realm || c.For == realm);
-            Of(realm).Trust = Fair; Of(realm).Away = 0;
+            Realm r = Of(realm);
+            r.Trust = Fair; r.Away = r.Done = r.Law = r.LawDue = 0;
             if (Feared == realm) Feared = null;
             if (Union?.Target == realm) Disband($"{Lords.Name(realm)}亡了，合縱散了");
             else if (InUnion(realm)) Depart(realm);

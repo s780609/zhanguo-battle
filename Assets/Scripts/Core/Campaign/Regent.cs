@@ -50,12 +50,12 @@ namespace Zhanguo.Core.Campaign
 
         private static void Act(World w, Host h, bool minor)
         {
-            Side me = World.SideOf(h);
+            Side me = w.SideOf(h);
             Town home = w.TownAt(h);
             if (home != null && w.Besieged(home))
             {
                 Host ring = w.Hosts.First(e => e.Siege == home.Place);
-                if (Odds.Chance(w.SideOf(home), World.SideOf(ring)) >= .55) w.Sally(home.Place);
+                if (Odds.Chance(w.SideOf(home), w.SideOf(ring)) >= .55) w.Sally(home.Place);
                 return;
             }
             // 兩軍對峙時你出我回，會每季照樣重來。來回兩趟就放棄，回城守一年，這一年連別的城被圍也不去
@@ -68,9 +68,9 @@ namespace Zhanguo.Core.Campaign
             }
             bool rest = home != null && w.Season < h.Hold;      // 剛退回來，除非有城被圍，不再出去
             // 身邊的敵軍：打得過就打，打不過就走
-            Host[] near = w.Hosts.Where(e => w.Hostile(e.Realm, h.Realm) && w.TownAt(e) == null && World.Close(e.Cell, h.Cell)).OrderByDescending(e => Odds.Chance(me, World.SideOf(e))).ToArray();
-            if (!rest && near.Length > 0 && Odds.Chance(me, World.SideOf(near[0])) >= .6 && Odds.Chance(me, Gang(w, h, near[0].Cell, 60)) >= .5 && w.Attack(h.Id, near[0].Id) == null) return;
-            if (near.Length > 0 && Odds.Chance(me, World.SideOf(near[near.Length - 1])) < .4 && home == null) { Retire(w, h); return; }
+            Host[] near = w.Hosts.Where(e => w.Hostile(e.Realm, h.Realm) && w.TownAt(e) == null && World.Close(e.Cell, h.Cell)).OrderByDescending(e => Odds.Chance(me, w.SideOf(e))).ToArray();
+            if (!rest && near.Length > 0 && Odds.Chance(me, w.SideOf(near[0])) >= .6 && Odds.Chance(me, Gang(w, h, near[0].Cell, 60)) >= .5 && w.Attack(h.Id, near[0].Id) == null) return;
+            if (near.Length > 0 && Odds.Chance(me, w.SideOf(near[near.Length - 1])) < .4 && home == null) { Retire(w, h); return; }
             if (h.Siege >= 0)
             {
                 Town t = w.Towns[h.Siege];
@@ -161,7 +161,7 @@ namespace Zhanguo.Core.Campaign
         }
 
         /// <summary>cell 附近的敵軍全部加起來。幾支軍隊聚在一起時，不能只看其中一支打不打得過。</summary>
-        private static Side Gang(World w, Host h, int cell, double r) => new Side { Troops = w.Hosts.Where(e => w.Hostile(e.Realm, h.Realm) && w.TownAt(e) == null && World.Apart(e.Cell, cell) <= r).SelectMany(e => World.SideOf(e).Troops).ToList() };
+        private static Side Gang(World w, Host h, int cell, double r) => new Side { Troops = w.Hosts.Where(e => w.Hostile(e.Realm, h.Realm) && w.TownAt(e) == null && World.Apart(e.Cell, cell) <= r).SelectMany(e => w.SideOf(e).Troops).ToList() };
 
         private static bool Invade(World w, Host h, Side me)
         {

@@ -16,6 +16,8 @@ namespace Zhanguo.Core.Campaign
         public int Host = -1, Town = -1, Guard;
         /// <summary>有多少人上得了場：補給不夠時有人餓得打不動。</summary>
         public double Fit = 1;
+        /// <summary>法令讓戰力多幾成。</summary>
+        public double Drill;
         public List<Troop> Troops = new List<Troop>();
         public double Worth => World.Worth(Troops, Guard);
         /// <summary>這一隊上得了場的人數。</summary>

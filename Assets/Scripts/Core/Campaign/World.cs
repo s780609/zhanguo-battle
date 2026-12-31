@@ -71,6 +71,9 @@ namespace Zhanguo.Core.Campaign
         public int Trust = World.Fair;
         /// <summary>退出過合縱：到這一季才能再加入。</summary>
         public int Away;
+        /// <summary>推行過的法令，一條一個位元，用 Has 查。Law 是正在推行的（0 是沒有），LawDue 是哪一季生效。</summary>
+        public int Done, Law, LawDue;
+        public bool Has(int law) => (Done >> law & 1) == 1;
         /// <summary>Broke：上一季付不出維護費。Hungry：上一季糧吃完了，也買不起。</summary>
         public bool Minor, Dead, Broke, Hungry;
     }
@@ -167,7 +170,7 @@ namespace Zhanguo.Core.Campaign
             foreach (KeyValuePair<string, string[]> s in Atlas.Start350)
             {
                 bool minor = Lords.IsMinor(s.Key);
-                w.Realms.Add(new Realm { Id = s.Key, Minor = minor, Gold = minor ? 300 : 1000, Grain = minor ? 0 : 300 });
+                w.Realms.Add(new Realm { Id = s.Key, Minor = minor, Gold = minor ? 300 : 1000, Grain = minor ? 0 : 300, Done = Laws.Start(s.Key) });
                 for (int i = 0; i < s.Value.Length; i++)
                 {
                     Town t = w.Towns[Atlas.Of(s.Value[i]).Id];

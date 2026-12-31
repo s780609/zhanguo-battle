@@ -56,7 +56,7 @@ namespace Zhanguo.Tests
             Host v = First(w, "wei"), h = First(w, "han");
             v.Troops = v.Troops.Take(2).ToList();
             h.Cell = Cell("新鄭") + T.W * 6; v.Cell = h.Cell + 2;
-            Assert.That(Odds.Chance(World.SideOf(v), World.SideOf(h), 1), Is.LessThan(.6));
+            Assert.That(Odds.Chance(w.SideOf(v), w.SideOf(h), 1), Is.LessThan(.6));
             int news = w.News.Count(n => n.Text.StartsWith("魏"));
             Turn(w, "wei");
             Assert.That(w.News.Skip(news).Any(n => n.Text.Contains("打敗")), Is.False);
@@ -110,7 +110,7 @@ namespace Zhanguo.Tests
             while (strong.Troops.Count < 10) strong.Troops.Add(new Troop { Id = w.NextId++, Type = "wuzu", N = 80 });
             double before = World.Apart(h.Cell, weak.Cell);
             Assert.That(World.Apart(strong.Cell, h.Cell), Is.LessThan(before)); Assert.That(World.Close(strong.Cell, h.Cell), Is.False);
-            Assert.That(Odds.Chance(World.SideOf(h), World.SideOf(strong)), Is.LessThan(.4)); Assert.That(Odds.Chance(World.SideOf(h), World.SideOf(weak)), Is.GreaterThan(.7));
+            Assert.That(Odds.Chance(w.SideOf(h), w.SideOf(strong)), Is.LessThan(.4)); Assert.That(Odds.Chance(w.SideOf(h), w.SideOf(weak)), Is.GreaterThan(.7));
             Turn(w, "han");
             Assert.That(World.Apart(h.Cell, weak.Cell), Is.LessThan(before - 20), "去救新鄭，不是掉頭回家");
         }
@@ -411,11 +411,11 @@ namespace Zhanguo.Tests
         public void A_siege_that_cannot_be_fed_ends_before_the_men_starve()
         {
             (World w, Host q) = Ring(30, 4, 5); Side wall = w.SideOf(At(w, "少梁"));
-            Assert.That(Odds.Chance(World.SideOf(q), wall, World.Rampart[3]), Is.LessThan(.5)); Assert.That(Odds.Chance(World.SideOf(q), wall), Is.GreaterThan(.6));
+            Assert.That(Odds.Chance(w.SideOf(q), wall, World.Rampart[3]), Is.LessThan(.5)); Assert.That(Odds.Chance(w.SideOf(q), wall), Is.GreaterThan(.6));
             Turn(w, "qin"); Assert.That((q.Siege, w.Next()), Is.EqualTo((-1, (Clash)null)), "打不下來就回去");
             for (int i = 0; i < 3; i++) { w.EndSeason(); Assert.That(q.Supply, Is.GreaterThan(0)); Turn(w, "qin"); }
 
-            (w, q) = Ring(30, 3, 5); wall = w.SideOf(At(w, "少梁")); Assert.That(Odds.Chance(World.SideOf(q), wall, World.Rampart[3]), Is.InRange(.5, .84));
+            (w, q) = Ring(30, 3, 5); wall = w.SideOf(At(w, "少梁")); Assert.That(Odds.Chance(w.SideOf(q), wall, World.Rampart[3]), Is.InRange(.5, .84));
             w.Turn = w.Realms.FindIndex(r => r.Id == "qin") + 1; w.Stage = 0; for (int i = 0; i < 5 && w.Next() == null; i++) Regent.Step(w);
             Assert.That(w.Next()?.Kind, Is.EqualTo(ClashKind.Storm), "打得下就強攻");
 
@@ -432,14 +432,14 @@ namespace Zhanguo.Tests
             Host Of(string realm, int cell, int k) { var h = new Host { Id = w.NextId++, Realm = realm, Cell = cell, Points = 100, Guard = 32, Troops = Enumerable.Range(0, k).Select(_ => new Troop { Id = n++, Type = "ji", N = 80 }).ToList() }; w.Hosts.Add(h); return h; }
             Host ring = Of("wei", T.Around(at).First(c => World.Close(at, c) && T.Lands[c] == Land.Road), men), weak = Of("qin", Cell(where), 5);
             ring.Siege = Atlas.Of("咸陽").Id; ring.Aim = ring.Siege; Town t = w.Towns[ring.Siege]; t.Stores = 4; t.Level[World.Wall] = 3; t.Watch.AddRange(Enumerable.Range(0, 3).Select(_ => new Troop { Id = n++, Type = "ji", N = 80 }));
-            Assert.That(Odds.Chance(World.SideOf(ring), w.SideOf(t), World.Rampart[3]), Is.LessThan(.85), "不能直接打下來");
+            Assert.That(Odds.Chance(w.SideOf(ring), w.SideOf(t), World.Rampart[3]), Is.LessThan(.85), "不能直接打下來");
             return (w, ring, weak);
         }
 
         [Test]
         public void An_army_too_weak_to_lift_a_siege_goes_behind_it_and_cuts_its_road()
         {
-            (World w, Host ring, Host weak) = Outmatched("雍"); Assert.That(w.Line(ring).From, Is.Not.Null); Assert.That(w.Line(ring).Cut, Is.Null); Assert.That(Odds.Chance(World.SideOf(weak), World.SideOf(ring)), Is.LessThan(.5));
+            (World w, Host ring, Host weak) = Outmatched("雍"); Assert.That(w.Line(ring).From, Is.Not.Null); Assert.That(w.Line(ring).Cut, Is.Null); Assert.That(Odds.Chance(w.SideOf(weak), w.SideOf(ring)), Is.LessThan(.5));
             for (int i = 0; i < 4; i++) { Turn(w, "qin"); weak.Points = 100; }
             Assert.That(w.Line(ring).Cut, Is.SameAs(weak), "繞到背後截斷牠的糧道"); Assert.That(World.Apart(weak.Cell, ring.Cell), Is.GreaterThan(60), "離大軍遠一點");
             int at = weak.Cell; Turn(w, "qin"); Assert.That((weak.Cell, w.Line(ring).Cut), Is.EqualTo((at, weak)), "截住了就守著不走");

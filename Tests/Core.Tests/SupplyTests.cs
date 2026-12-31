@@ -172,10 +172,10 @@ namespace Zhanguo.Tests
         public void Four_seasons_without_a_line_ruin_an_army(bool open)
         {
             (World w, Host q) = Away(); q.Troops = Army.AutoPicks("qin", 1500).SelectMany(e => Enumerable.Repeat(e.Key, e.Value)).Select((t, i) => new Troop { Id = 9000 + i, Type = t, N = Army.UnitSize(t) }).ToList();
-            Side fresh = World.SideOf(new Host { Realm = "wei", Troops = q.Troops.Select(t => new Troop { Id = t.Id, Type = t.Type, N = t.N }).ToList() });
+            Side fresh = w.SideOf(new Host { Realm = "wei", Troops = q.Troops.Select(t => new Troop { Id = t.Id, Type = t.Type, N = t.N }).ToList() });
             if (!open) Cut(w, q);
             for (int i = 0; i < 4; i++) w.EndSeason();
-            double win = Odds.Chance(World.SideOf(q), fresh);
+            double win = Odds.Chance(w.SideOf(q), fresh);
             if (open) Assert.That(win, Is.EqualTo(.5).Within(1e-9)); else Assert.That(win, Is.LessThan(.25));
         }
     }

@@ -22,6 +22,7 @@ namespace Zhanguo.Core.Campaign
             Drift();
             Season++;
             Report();
+            Reform();
             Relieve();
             Judge();
             Muster();
@@ -59,6 +60,7 @@ namespace Zhanguo.Core.Campaign
                 Town home = TownAt(h);
                 double part = home != null ? Besieged(home) ? 0 : .2 : Lord(h.Cell) == r.Id && h.Siege < 0 ? .1 : 0;
                 if (part == 0) continue;
+                if (r.Has(Laws.Rolls)) part *= 1.5;
                 Town land = Towns[T.Region[h.Cell]];      // 補的人從這座城徵
                 h.Guard = Math.Min(GuardMost(h), h.Guard + (int)Math.Ceiling(GuardFull * part));      // 親衛不用錢
                 foreach (Troop t in h.Troops)

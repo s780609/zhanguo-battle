@@ -151,7 +151,7 @@ namespace Zhanguo.Tests
             Assert.That(y.Realm, Is.EqualTo(Lords.Rebels)); Assert.That(rebels.Dead, Is.False); Assert.That(w.Hostile("qin", Lords.Rebels)); Assert.That(Lords.Name(Lords.Rebels), Is.EqualTo("叛民"));
             Assert.That(SaveFile.Write(SaveFile.Read(SaveFile.Write(w), out _)), Is.EqualTo(SaveFile.Write(w)));
             Host q = First(w, "qin"), rose = w.HostsOf(Lords.Rebels).Single();
-            foreach (Clash c in new[] { new Clash { Kind = ClashKind.Field, Host = q.Id, Foe = rose.Id, Cell = q.Cell } }) { c.Sides = new[] { World.SideOf(q), w.SideOf(y) }; Assert.That(Odds.Chance(c), Is.GreaterThan(.6), "正常的軍隊打得贏"); }
+            foreach (Clash c in new[] { new Clash { Kind = ClashKind.Field, Host = q.Id, Foe = rose.Id, Cell = q.Cell } }) { c.Sides = new[] { w.SideOf(q), w.SideOf(y) }; Assert.That(Odds.Chance(c), Is.GreaterThan(.6), "正常的軍隊打得贏"); }
             w.EndTurn(); RegentTests.Run(w);
             Assert.That(y.Realm, Is.EqualTo(Lords.Rebels), "叛民守著，不會自己散掉");
             w.Capture(y, "qin", q);

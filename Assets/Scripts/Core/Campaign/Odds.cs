@@ -26,10 +26,10 @@ namespace Zhanguo.Core.Campaign
         /// <summary>主將的統率和特性讓這一方的戰力變成幾倍，裨將是 1。i 是第幾方，0 是動手的；wall 不是 1 就是強攻。</summary>
         public static double Edge(Side s, int i, double wall)
         {
-            if (s.Hero == null) return 1;
+            if (s.Hero == null) return 1 + s.Drill;
             Trait t = s.Hero.Trait;
             bool on = t == Trait.Rush && i == 0 || t == Trait.Hold && i == 1 || t == Trait.Ruse && wall == 1;
-            return 1 + Hero.Might(s.Hero.Skill[Hero.Lead]) + (on ? .02 : 0);
+            return 1 + Hero.Might(s.Hero.Skill[Hero.Lead]) + (on ? .02 : 0) + s.Drill;
         }
 
         /// <summary>這支軍隊換這個人帶，戰力比裨將帶多幾成。親衛算滿編，特性不算。</summary>

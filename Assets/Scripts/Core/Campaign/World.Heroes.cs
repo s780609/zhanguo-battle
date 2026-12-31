@@ -81,7 +81,7 @@ namespace Zhanguo.Core.Campaign
 
         /// <summary>一季能走幾點：主將的智和疾行讓人走得遠，冬天走得慢。</summary>
         public double StepsOf(Host h, int season) =>
-            (Marching.Season + Hero.Stride(h.Hero?.Skill[Hero.Wit] ?? Hero.Plain) + (h.Hero?.Trait == Trait.Swift ? 15 : 0)) * (season % 4 == Winter ? .75 : 1);
+            (Marching.Season + Hero.Stride(h.Hero?.Skill[Hero.Wit] ?? Hero.Plain) + (h.Hero?.Trait == Trait.Swift ? 15 : 0) + (Of(h.Realm).Has(Laws.Riders) ? 5 : 0)) * (season % 4 == Winter ? .75 : 1);
 
         /// <summary>補給剩這麼多時，有多少人上得了場：三成以上沒有影響，見底時少 8%。</summary>
         private static double FitOf(Host h) => h.Supply >= Thin ? 1 : .92 + .08 * h.Supply / Thin;
@@ -102,6 +102,7 @@ namespace Zhanguo.Core.Campaign
             Add("賞賜", Math.Max(0, 20 - 2 * (Season - h.Gift)));
             Add("欠餉", Of(h.Realm).Broke ? -25 : 0);
             Add("剛歸順", -Math.Max(0, 25 - 2 * (Season - h.Turned)));
+            foreach (Law l in Laws.All) if (l.Loyal != 0 && Of(h.Realm).Has(l.Id)) Add(l.Name, l.Loyal);
             Add("國勢衰弱", TownsOf(h.Realm).Skip(2).Any() ? 0 : -15);
             return list;
         }
@@ -269,7 +270,8 @@ namespace Zhanguo.Core.Campaign
 
         /// <summary>一人一季的俸祿；全國一季付多少。被關著的不領。</summary>
         public const int Wage = 14;
-        public int Salary(string realm) => Wage * HeroesOf(realm).Count();
+        public static int WageOf(Realm r) => (Wage + (r.Has(Laws.Audit) ? 6 : 0)) / (r.Has(Laws.Merit) ? 2 : 1);
+        public int Salary(string realm) => WageOf(Of(realm)) * HeroesOf(realm).Count();
 
         /// <summary>不再用這個人，讓他走。沒有人用他以後，可能去別國求見。</summary>
         public string Release(Hero h)
@@ -298,6 +300,9 @@ namespace Zhanguo.Core.Campaign
                 if (Ours(h)) Tell($"{h.Name}積功升到 {h.Level} 級");
             }
         }
+
+        /// <summary>打仗的功勞，有軍功爵的國家多記一半。</summary>
+        private void Laurel(Hero h, int merit) { if (h != null) Credit(h, Of(h.Realm).Has(Laws.Ranks) ? merit * 3 / 2 : merit); }
 
         /// <summary>升了級的人挑一項能力加 5。</summary>
         public string Train(Hero h, int skill)

@@ -56,7 +56,11 @@ namespace Zhanguo.Core.Campaign
         private (int Gold, int Seasons) Price(Town t, int kind, int level)
         {
             (int gold, int seasons) = CostOf(kind, level);
-            return (gold * (100 - Timber(t.Realm)) / 100 * (t.Keeper?.Trait == Trait.Build ? 4 : 5) / 5, seasons);
+            Realm r = Of(t.Realm);
+            gold = gold * (100 - Timber(t.Realm)) / 100 * (t.Keeper?.Trait == Trait.Build ? 4 : 5) / 5;
+            if (r.Has(Laws.Merit)) gold = gold * 9 / 10;
+            if (r.Has(Laws.Plough) && kind == Farm) gold = gold * 3 / 4;
+            return (gold, seasons);
         }
 
         /// <summary>開工，或排在正在蓋的後面。排隊的等開工時才付錢。</summary>

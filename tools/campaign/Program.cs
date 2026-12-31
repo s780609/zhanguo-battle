@@ -167,7 +167,7 @@ internal static class Program
                 var h = new Host { Realm = realm, Hero = hero ? new Hero { Name = "名將", Skill = new[] { lead, valor, 30, 30 }, Trait = trait } : null };
                 h.Guard = World.GuardMost(h);
                 h.Troops.AddRange(Army.AutoPicks(realm, gold).SelectMany(e => Enumerable.Repeat(e.Key, e.Value)).Select(t => new Troop { Id = ++id, Type = t, N = Army.UnitSize(t) }));
-                return World.SideOf(h);
+                return new World().SideOf(h);
             }
             var c = new Clash { Kind = ClashKind.Field, Sides = new[] { One(up == 0), One(up == 1) }, Cell = Draw(i).Cell };
             Scenario sc = c.Open("", Skill.Hard);

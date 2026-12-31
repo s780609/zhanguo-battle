@@ -72,7 +72,7 @@ namespace Zhanguo.Tests
             int n = 0;
             var h = new Host { Realm = realm, Hero = by, Guard = World.GuardMost(by?.Skill[Hero.Valor] ?? Hero.Plain) };
             foreach (string t in Army.AutoPicks(realm, gold).SelectMany(e => Enumerable.Repeat(e.Key, e.Value))) h.Troops.Add(new Troop { Id = ++n, Type = t, N = Army.UnitSize(t) });
-            return World.SideOf(h);
+            return new World().SideOf(h);
         }
 
         [Test]
@@ -150,7 +150,7 @@ namespace Zhanguo.Tests
         [Test]
         public void Hungry_men_stay_out_of_the_fight_but_are_not_lost()
         {
-            foreach ((int supply, double fit) in new[] { (100, 1), (30, 1), (15, .96), (0, .92) }) Assert.That(World.SideOf(new Host { Supply = supply }).Fit, Is.EqualTo(fit).Within(1e-9));
+            foreach ((int supply, double fit) in new[] { (100, 1), (30, 1), (15, .96), (0, .92) }) Assert.That(new World().SideOf(new Host { Supply = supply }).Fit, Is.EqualTo(fit).Within(1e-9));
             (World w, Clash c, Host q, _) = Meet(supply: 0);
             Side me = c.Sides[0];
             Assert.That(me.Troops.Select(me.Up), Is.EqualTo(new[] { 73, 1 }), "再少也有一個人上場"); Assert.That(me.Out, Is.EqualTo(74 + me.Guard), "戰報說的出戰人數，不算餓著沒上場的");

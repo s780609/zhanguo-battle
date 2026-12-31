@@ -66,7 +66,7 @@ namespace Zhanguo.Core.Campaign
             {
                 if (t.Realm == me || !edge.TryGetValue(t.Realm, out var from) || w.Breaks(me, t.Realm) != null) continue;
                 int at = World.CellOf(t.Place);
-                double away = reach.TryGetValue(at, out double straight) ? straight : from.Cost + World.Apart(from.Cell, at) * 1.4, chance = Odds.Chance(World.SideOf(best), w.SideOf(t));
+                double away = reach.TryGetValue(at, out double straight) ? straight : from.Cost + World.Apart(from.Cell, at) * 1.4, chance = Odds.Chance(w.SideOf(best), w.SideOf(t));
                 bool minor = w.Of(t.Realm).Minor, looms = t.Realm == giant;
                 if (chance < .6 || away > (looms ? Far : Near)) continue;
                 List<string> wars = Wars(w, t.Realm);

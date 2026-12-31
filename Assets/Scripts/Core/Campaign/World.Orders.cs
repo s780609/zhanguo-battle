@@ -15,7 +15,7 @@ namespace Zhanguo.Core.Campaign
             if (Units.Types[type].Cav && type != Lords.Elite(t.Realm) && t.Camp < 1) return "要先蓋兵營";
             if (type == "ji" || type == "dao" || type == "dun" || type == "nu" || type == "qi" || type == "che") return null;
             if (type != Lords.Elite(t.Realm)) return "本國沒有這種兵";
-            return t.Camp < 2 ? "要二級兵營" : Season - t.Taken < 4 ? "剛攻下的城還招不到特色兵" : null;
+            return t.Camp < (Of(t.Realm).Has(Laws.Picked) ? 1 : 2) ? Of(t.Realm).Has(Laws.Picked) ? "要先蓋兵營" : "要二級兵營" : Season - t.Taken < 4 ? "剛攻下的城還招不到特色兵" : null;
         }
 
         private string Working(Town t) => Of(t.Realm).Broke ? "欠著維護費" : Besieged(t) ? "城被圍著" : null;
@@ -287,7 +287,9 @@ namespace Zhanguo.Core.Campaign
             return null;
         }
 
-        public static Side SideOf(Host h) => new Side { Realm = h.Realm, Hero = h.Hero, General = h.General, Host = h.Id, Guard = h.Guard, Fit = FitOf(h), Troops = h.Troops.ToList() };
+        /// <summary>軍功爵讓一國的兵戰力多幾成。</summary>
+        private double DrillOf(string realm) => Of(realm)?.Has(Laws.Ranks) == true ? .03 : 0;
+        public Side SideOf(Host h) => new Side { Realm = h.Realm, Hero = h.Hero, General = h.General, Host = h.Id, Guard = h.Guard, Fit = FitOf(h), Drill = DrillOf(h.Realm), Troops = h.Troops.ToList() };
 
         /// <summary>城這一方：駐軍在前，守軍在後，最多十隊。駐軍沒有主將就聽郡守的；沒有駐軍，由郡守或裨將帶一小隊親衛。</summary>
         public Side SideOf(Town t)
@@ -297,7 +299,7 @@ namespace Zhanguo.Core.Campaign
             Hero by = lead?.Hero ?? t.Keeper;
             return new Side
             {
-                Realm = t.Realm, Town = t.Place, Host = lead?.Id ?? -1, Hero = by, General = by?.Name, Guard = lead?.Guard ?? GuardLeast + GuardMost(by?.Skill[Hero.Valor] ?? Hero.Plain) - GuardFull,
+                Realm = t.Realm, Town = t.Place, Drill = DrillOf(t.Realm), Host = lead?.Id ?? -1, Hero = by, General = by?.Name, Guard = lead?.Guard ?? GuardLeast + GuardMost(by?.Skill[Hero.Valor] ?? Hero.Plain) - GuardFull,
                 Troops = inside.SelectMany(h => h.Troops).Concat(t.Watch.Where(x => x.N > 0)).Take(Army.MaxUnits).ToList(),
             };
         }
@@ -377,7 +379,7 @@ namespace Zhanguo.Core.Campaign
                     Tell($"{Lords.Name(side.Realm)}的{(side.Hero == Find(side.Host)?.Hero ? "主將" : "郡守")}{side.General}戰死");
                     Bury(side.Hero);
                 }
-                else Credit(side.Hero, won ? merit : 10);
+                else Laurel(side.Hero, won ? merit : 10);
                 foreach (Host h in Hosts.Where(h => h.Id == side.Host || side.Town >= 0 && h.Realm == side.Realm && h.Cell == CellOf(side.Town)).ToArray())
                 {
                     if (h.Id == side.Host)
@@ -411,7 +413,7 @@ namespace Zhanguo.Core.Campaign
             if (Between(old, realm) is Pact p) p.Since = Season;
             Nudge(old, realm, -10);
             for (int k = 0; k < Kinds; k++) t.Level[k] = Math.Max(0, t.Level[k] - 1);
-            Credit(by?.Hero, 40);
+            Laurel(by?.Hero, 40);
             Seize(t.Keeper, realm, .5);
             Pass(t, realm);
             foreach (Troop x in t.Watch) x.N /= 5;
