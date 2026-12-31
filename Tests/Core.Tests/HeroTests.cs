@@ -153,7 +153,7 @@ namespace Zhanguo.Tests
             foreach ((int supply, double fit) in new[] { (100, 1), (30, 1), (15, .96), (0, .92) }) Assert.That(World.SideOf(new Host { Supply = supply }).Fit, Is.EqualTo(fit).Within(1e-9));
             (World w, Clash c, Host q, _) = Meet(supply: 0);
             Side me = c.Sides[0];
-            Assert.That(me.Troops.Select(me.Up), Is.EqualTo(new[] { 73, 1 }), "再少也有一個人上場");
+            Assert.That(me.Troops.Select(me.Up), Is.EqualTo(new[] { 73, 1 }), "再少也有一個人上場"); Assert.That(me.Out, Is.EqualTo(74 + me.Guard), "戰報說的出戰人數，不算餓著沒上場的");
             Assert.That(Odds.Might(me), Is.LessThan(Odds.Might(Meet().C.Sides[0]) * .96));
             var b = new Battle(c.Open("qin", Skill.Normal), new Random(3).NextDouble);
             Assert.That(b.Units.Single(u => u.Id == 9001).Men.Count, Is.EqualTo(73));
@@ -212,8 +212,8 @@ namespace Zhanguo.Tests
             Assert.That(w.Appoint(jing, -1, yong.Place), Is.Null); Assert.That((qian.Due, qian.ToTown), Is.EqualTo((-1, -1)), "後派的算，先派的回去待命");
             Peaceful(w, 1);
             Assert.That((yong.Keeper, jing.Due, w.CellOf(jing)), Is.EqualTo((jing, -1, World.CellOf(yong.Place))));
-            Assert.That(w.Appoint(jing, -1, -1), Is.Null); Assert.That((yong.Keeper, w.CellOf(jing), jing.Since), Is.EqualTo(((Hero)null, World.CellOf(xian.Place), 1)), "召回就回都城");
-            Assert.That(w.Appoint(jing, -1, -1), Is.Not.Null, "本來就閒著");
+            Assert.That(w.Appoint(jing, -1, -1), Is.Null); Assert.That((yong.Keeper, w.Homeward(jing), jing.Since), Is.EqualTo(((Hero)null, true, 1)), "召回要一季才回到都城");
+            Assert.That(w.Appoint(jing, -1, -1), Does.Contain("路上")); Peaceful(w, 1); Assert.That((w.CellOf(jing), w.Homeward(jing)), Is.EqualTo((World.CellOf(xian.Place), false))); Assert.That(w.Appoint(jing, -1, -1), Does.Contain("待命"), "本來就閒著");
             // 帶兵的人換去守別的城：軍隊這一季起由裨將帶，名額外的親衛不會留下
             q.Guard = World.GuardMost(q); w.Appoint(zhuang, -1, At(w, "商").Place); Assert.That((q.Hero, q.Guard), Is.EqualTo(((Hero)null, 32)));
             Assert.That(SaveFile.Write(SaveFile.Read(SaveFile.Write(w), out string why)), Is.EqualTo(SaveFile.Write(w)), why);
@@ -229,12 +229,45 @@ namespace Zhanguo.Tests
             w.Appoint(qian, far.Id, -1); Assert.That(w.Disband(far.Id), Is.Null); Assert.That((qian.Due, qian.ToHost), Is.EqualTo((-1, -1)), "要去的軍隊撤了");
             w.Capture(yong, "wei", null); Assert.That((zhuang.Due, zhuang.ToTown), Is.EqualTo((-1, -1)), "要去的城丟了");
             Peaceful(w, 1); Assert.That(shang.Keeper, Is.SameAs(jing));
-            w.Capture(shang, "wei", null); Assert.That((shang.Keeper, w.CellOf(jing)), Is.EqualTo(((Hero)null, World.CellOf(xian.Place))), "守的城丟了，人回都城");
+            w.Capture(shang, "wei", null); Assert.That((shang.Keeper, w.Homeward(jing)), Is.EqualTo(((Hero)null, true)), "守的城丟了，人回都城");
             foreach (Hero h in w.Heroes) Assert.That(w.Fits(h), h.Name);
             // 把主將留在空軍隊裡撤掉軍隊：人回來，不會跟著不見
             Host q = First(w, "qin"); Hero lead = q.Hero; Assert.That(w.Disband(q.Id), Is.Null); Assert.That((w.HostOf(lead), w.Who(lead.Name)), Is.EqualTo(((Host)null, lead)));
             // 都城丟了，待命的人在剩下的第一座城
-            w.Capture(xian, "wei", null); Assert.That(w.CellOf(jing), Is.EqualTo(World.CellOf(w.TownsOf("qin").First().Place)));
+            w.Capture(xian, "wei", null); Peaceful(w, 1); Assert.That(w.CellOf(jing), Is.EqualTo(World.CellOf(w.TownsOf("qin").First().Place)));
+        }
+
+        [Test]
+        public void Coming_back_takes_as_long_as_going_there()
+        {
+            World w = Open("wei"); Host far = First(w, "wei"); Hero pang = far.Hero, ang = Who(w, "公子卬"); Town liang = At(w, "大梁"), an = At(w, "安邑"); int away = World.CellOf(an.Place), home = World.CellOf(liang.Place);
+            far.Cell = away; var near = new Host { Id = w.NextId++, Realm = "wei", Cell = home, Guard = 8 }; w.Hosts.Add(near);
+            // 先召回再派，不能變成當場換地方
+            Assert.That(w.Appoint(pang, -1, -1), Is.Null); Assert.That((far.Hero, w.CellOf(pang), pang.Due), Is.EqualTo(((Hero)null, away, -1)));
+            Assert.That(SaveFile.Write(SaveFile.Read(SaveFile.Write(w), out string why)), Is.EqualTo(SaveFile.Write(w)), why); Assert.That(w.Fits(pang));
+            Assert.That(w.Appoint(pang, far.Id, -1), Is.Null); Assert.That((far.Hero, pang.From), Is.EqualTo((pang, -1)), "還沒走，反悔沒有關係");
+            w.Appoint(pang, -1, -1); Assert.That(w.Appoint(pang, near.Id, -1), Is.Null); Assert.That((near.Hero, pang.Due), Is.EqualTo(((Hero)null, 1)));
+            Assert.That(w.Appoint(pang, -1, an.Place), Is.Null); Assert.That(an.Keeper, Is.SameAs(pang), "派去那邊的城倒是馬上就到");
+            // 被換下來的人也一樣
+            Assert.That(w.Appoint(Who(w, "龍賈"), -1, an.Place), Is.Null); Assert.That((an.Keeper.Name, w.Homeward(pang)), Is.EqualTo(("龍賈", true)));
+            w.Appoint(pang, near.Id, -1); Assert.That((near.Hero, pang.Due), Is.EqualTo(((Hero)null, 1))); Peaceful(w, 1); Assert.That((near.Hero, pang.From), Is.EqualTo((pang, -1)));
+            // 人在都城，還沒出發就改派，不用等
+            w.Appoint(ang, -1, an.Place); Assert.That(ang.Due, Is.EqualTo(2)); Assert.That(w.Appoint(ang, near.Id, -1), Is.Null); Assert.That((near.Hero, ang.Due, w.Homeward(pang)), Is.EqualTo((ang, -1, false)));
+            // 軍隊撤了，主將也要走回來
+            far.Troops.Clear(); w.Appoint(pang, far.Id, -1); Peaceful(w, 1); Assert.That(far.Hero, Is.SameAs(pang)); w.Disband(far.Id); Assert.That(w.Homeward(pang)); foreach (Hero h in w.Heroes) Assert.That(w.Fits(h), h.Name);
+        }
+
+        [Test]
+        public void A_shut_town_keeps_everyone_in_even_when_the_posts_change_hands()
+        {
+            World w = Open(); w.Declare("qin", "wei"); w.EndSeason(); Town an = At(w, "安邑"), liang = At(w, "大梁"); int cell = World.CellOf(an.Place);
+            Host in1 = First(w, "wei"); Hero pang = in1.Hero, ang = Who(w, "公子卬"), long1 = Who(w, "龍賈"), gui = Who(w, "白圭"); in1.Cell = cell; an.Keeper = ang; Assert.That(w.HostOf(long1).Cell, Is.EqualTo(cell));
+            First(w, "qin").Siege = an.Place;
+            Assert.That(w.Appoint(long1, -1, an.Place), Does.Contain("公子卬"), "換下來的人出不了城"); Assert.That(w.Appoint(ang, in1.Id, -1), Does.Contain("龐涓"));
+            Assert.That((an.Keeper, in1.Hero, w.HostOf(long1) != null), Is.EqualTo((ang, pang, true)), "什麼都沒變");
+            in1.Troops.Clear(); Assert.That(w.Disband(in1.Id), Does.Contain("圍")); Assert.That(w.HostOf(pang), Is.SameAs(in1));
+            an.Keeper = null; Assert.That(w.Appoint(long1, -1, an.Place), Is.Null, "沒有人要出城，就可以換");
+            First(w, "qin").Siege = liang.Place; in1.Cell = World.CellOf(liang.Place); Assert.That(w.Appoint(pang, -1, liang.Place), Is.Null, "都城裡換手，換下來的就在城裡待命"); Assert.That(w.Homeward(gui), Is.False);
         }
 
         [Test]
@@ -353,7 +386,7 @@ namespace Zhanguo.Tests
                 World w = Open(); w.Luck = new Core.Campaign.Dice((ulong)i * 7717); Town y = At(w, "宜陽"); Hero k = y.Keeper = Who(w, "許息");
                 w.Capture(y, i % 3 == 0 ? "song" : "qin", null);
                 Assert.That(y.Keeper, Is.Null);
-                if (k.Holder != null) { held++; Assert.That((k.Holder, i % 3 == 0), Is.EqualTo(("qin", false))); } else { home++; Assert.That(w.CellOf(k), Is.EqualTo(World.CellOf(At(w, "新鄭").Place))); }
+                if (k.Holder != null) { held++; Assert.That((k.Holder, i % 3 == 0), Is.EqualTo(("qin", false))); } else { home++; Assert.That(w.Homeward(k), "走回都城"); }
             }
             Assert.That(held, Is.InRange(80, 120), "兩百次裡大約一半");
         }
@@ -373,7 +406,7 @@ namespace Zhanguo.Tests
             {
                 (w, h) = Captive(); h.Loyal = 40; w.Luck = new Core.Campaign.Dice((ulong)i * 31); double p = w.Sway(h); Assert.That(p, Is.EqualTo(.42).Within(1e-9));
                 string no = w.Persuade(h);
-                if (no == null) { won++; Assert.That((h.Realm, h.Holder, h.Loyal, h.Turned, w.Fits(h)), Is.EqualTo(("qin", (string)null, 45, 0, true))); Assert.That(w.HeroesOf("qin"), Does.Contain(h)); }
+                if (no == null) { won++; Assert.That((h.Realm, h.Holder, h.Loyal, h.Turned, w.Fits(h)), Is.EqualTo(("qin", (string)null, 45, 0, true))); Assert.That(w.HeroesOf("qin"), Does.Contain(h)); Assert.That(w.News.Last().Text, Is.EqualTo("魏的公子卬歸順秦"), "寫出是哪一國的人，不然故國的玩家不會發現"); }
                 else { Assert.That((h.Realm, h.Holder), Is.EqualTo(("wei", "qin"))); Assert.That(w.Persuade(h), Is.Not.Null, "這一季已經勸過"); Assert.That(h.Asked, Is.Zero); }
             }
             Assert.That(won / 300.0, Is.InRange(.34, .50));
@@ -399,6 +432,7 @@ namespace Zhanguo.Tests
         {
             (World w, Hero h) = Captive(); Hero mine = Who(w, "公孫壯"), other = Who(w, "許息"); mine.Holder = "wei"; other.Holder = "qin";
             w.Declare("qin", "wei"); w.Peace("qin", "wei"); Assert.That((h.Holder, mine.Holder, other.Holder), Is.EqualTo(((string)null, (string)null, "qin")));
+            Assert.That(w.News.Select(n => n.Text), Does.Contain("秦放回了魏的公子卬").And.Contain("魏放回了秦的公孫壯"));
             h.Holder = "han"; other.Holder = "han"; other.Realm = "yan"; Hero left = Who(w, "韓明"), away = Who(w, "孔夜"); away.Holder = "wei"; First(w, "han").Hero = null;
             foreach (string n in Atlas.Start350["han"].Reverse()) w.Capture(At(w, n), "zhao", null);
             Assert.That(Of(w, "han").Dead); Assert.That((h.Holder, h.Realm, other.Holder, other.Realm), Is.EqualTo(((string)null, "wei", (string)null, "yan")), "關人的國家亡了");

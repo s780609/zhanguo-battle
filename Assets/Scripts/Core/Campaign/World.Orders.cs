@@ -61,6 +61,7 @@ namespace Zhanguo.Core.Campaign
         {
             Host h = Find(host);
             if (h.Troops.Count > 0) return "先把兵撥給別的軍隊或解散";
+            if (h.Hero != null && Sealed(h.Cell) && h.Cell != CellOf(Seat(h.Realm).Place)) return $"城被圍著，{h.General}出不去";
             Drop(h);
             return null;
         }
@@ -78,7 +79,7 @@ namespace Zhanguo.Core.Campaign
             return null;
         }
 
-        /// <summary>同一個地方的兩支軍隊之間換一隊。</summary>
+        /// <summary>同一個地方的兩支軍隊之間換一隊。帶多少糧過去就是多少，補給照人數平均。</summary>
         public string Shift(int from, int to, int troop)
         {
             Host a = Find(from), b = Find(to);
@@ -86,6 +87,8 @@ namespace Zhanguo.Core.Campaign
             if (b.Troops.Count >= Army.MaxUnits) return "軍隊已經滿十隊";
             Troop t = a.Troops.Find(x => x.Id == troop);
             if (t == null) return "沒有這一隊";
+            int here = b.Troops.Sum(x => x.N) + b.Guard;
+            b.Supply = (b.Supply * here + a.Supply * t.N) / Math.Max(1, here + t.N);
             a.Troops.Remove(t); b.Troops.Add(t);
             b.Points = Math.Min(a.Points, b.Points);      // 不能靠換隊多走一趟
             return null;
@@ -114,7 +117,12 @@ namespace Zhanguo.Core.Campaign
             Offers.Remove(a == Player ? b : a);
             foreach (Host h in Hosts) if (h.Siege >= 0 && !Hostile(h.Realm, Towns[h.Siege].Realm)) Lift(h);
             foreach (Host h in Hosts) if (h.Realm == a || h.Realm == b) h.Route.Clear();
-            foreach (Hero h in Heroes) if (h.Holder == a && h.Realm == b || h.Holder == b && h.Realm == a) Free(h);
+            foreach (string by in new[] { a, b })
+            {
+                Hero[] held = Heroes.Where(h => h.Holder == by && h.Realm == (by == a ? b : a)).ToArray();
+                if (held.Length > 0) Tell($"{Lords.Name(by)}放回了{Lords.Name(by == a ? b : a)}的{string.Join("、", held.Select(h => h.Name))}");
+                foreach (Hero h in held) Free(h);
+            }
             string giant = a == Player || b == Player ? null : Giant(Huge);
             Tell($"{Lords.Name(a)}和{Lords.Name(b)}停戰" + (giant == null || giant == a || giant == b ? "" : $"，聯手對付{Lords.Name(giant)}"));
         }

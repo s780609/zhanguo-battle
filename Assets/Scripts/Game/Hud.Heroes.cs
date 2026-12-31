@@ -49,7 +49,7 @@ namespace Zhanguo.Game
             if (h.Realm != Me) return "來求見";
             if (h.Due >= 0) return h.ToHost >= 0 ? "去接軍隊，下一季到" : $"去{Era.Towns[h.ToTown].Name}，下一季到";
             if (Era.HostOf(h) is Host a) return "帶兵，" + (Era.TownAt(a) is Town at ? $"在{at.Name}" : a.Siege >= 0 ? $"在圍{Era.Towns[a.Siege].Name}" : "在外面");
-            return Era.TownOf(h) is Town t ? $"守{t.Name}" : "閒著";
+            return Era.TownOf(h) is Town t ? $"守{t.Name}" : Era.Homeward(h) ? "回都城的路上" : "閒著";
         }
 
         /// <summary>一條橫條。</summary>
@@ -112,7 +112,7 @@ namespace Zhanguo.Game
             if (name != null) chosen = name;
             Hero[] mine = Era.HeroesOf(Me).OrderBy(h => Era.HostOf(h) != null ? 0 : Era.TownOf(h) != null ? 1 : 2).ThenByDescending(h => h.Skill.Sum()).ThenBy(h => h.Name, StringComparer.Ordinal).ToArray(), guests = Era.Guests(Me).ToArray();
             Hero[] lost = Era.Heroes.Where(h => h.Realm == Me && h.Holder != null).ToArray(), held = Era.Heroes.Where(h => h.Holder == Me).ToArray();
-            Hero on = mine.Concat(guests).Concat(lost).Concat(held).FirstOrDefault(h => h.Name == chosen) ?? mine.Concat(guests).Concat(held).FirstOrDefault();
+            Hero on = mine.Concat(guests).Concat(lost).Concat(held).FirstOrDefault(h => h.Name == chosen) ?? mine.Concat(guests).Concat(held).Concat(lost).FirstOrDefault();
             chosen = on?.Name;
             VisualElement two = Row(Form("武將", 930, ("關閉", CloseSheet)));
             VisualElement left = Quiet(two), right = Quiet(two);
@@ -184,10 +184,10 @@ namespace Zhanguo.Game
             {
                 bool busy = h.Due >= 0 || Era.HostOf(h) != null || Era.TownOf(h) != null;
                 Act(busy ? "換差事" : "派差事", true, () => ShowPosts(h));
-                if (busy) Act("召回", true, () => Order(Era.Appoint(h, -1, -1), $"{h.Name}回都城待命。"));
+                if (busy) Act("召回", true, () => Order(Era.Appoint(h, -1, -1), Era.Homeward(h) ? $"{h.Name}動身回都城，下一季到。" : $"{h.Name}在都城待命。"));
                 Act($"賞 {World.Prize} 金", h.Gift != Era.Season && Era.Of(Me).Gold >= World.Prize, () => Order(Era.Reward(h), $"{h.Name}領了賞，忠誠多 10。"));
                 Twice("罷歸", $"真的讓{h.Name}走", () => Era.Release(h), $"{h.Name}離開了。");
-                more = $"每季俸祿 {World.Wage} 金。人在別的地方，派了差事下一季才到。";
+                more = $"每季俸祿 {World.Wage} 金。派去別的地方，或從別的地方召回，都要下一季才到。";
             }
             else if (h.Visit == Me)
             {
@@ -325,7 +325,7 @@ namespace Zhanguo.Game
         private (string Text, bool Bad) Road(Host h)
         {
             (Town from, _, Host cut) = Era.Line(h);
-            return from == null ? ("離自己的城太遠，糧送不到", true) : cut != null ? ($"從{from.Name}來的糧道被{Lords.Name(cut.Realm)}的{cut.General ?? Clash.Nameless}截斷", true) : ($"糧從{from.Name}來", false);
+            return from == null ? (Era.NoRoad(h) + "，糧送不到", true) : cut != null ? ($"從{from.Name}來的糧道被{Lords.Name(cut.Realm)}的{cut.General ?? Clash.Nameless}截斷", true) : ($"糧從{from.Name}來", false);
         }
 
         /// <summary>交戰表單上這一方的主將，和餓著的人。</summary>

@@ -334,7 +334,7 @@ namespace Zhanguo.Game
             foreach (int s in new[] { me, 1 - me })
             {
                 Side side = c.Sides[s];
-                int had = side.Troops.Sum(t => t.N) + side.Guard, left = o.Left[s].Sum() + o.Guard[s];
+                int had = side.Out, left = o.Left[s].Sum() + o.Guard[s];
                 list.Add(($"{Lords.Name(side.Realm)}軍", $"出戰 {had} 人，剩 {left} 人"));
                 if (!o.LeadAlive[s] && side.General != null) words += $"{Lords.Name(side.Realm)}的{(Era.Find(side.Host)?.Hero == side.Hero ? "主將" : "郡守")}{side.General}戰死。";
             }

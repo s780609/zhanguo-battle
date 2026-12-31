@@ -464,7 +464,7 @@ namespace Zhanguo.Game
             Act(h.Hero == null ? "派主將" : "換主將", true, () => ShowPick(h, null));
             if (h.Hero != null) Act("看主將", true, () => ShowHeroes(h.General));
             if (h.Siege >= 0) Act("強攻", true, () => game.Did(Era.Storm(h.Id)));
-            if (h.Troops.Count == 0 && h.General == null) Act("撤掉這支軍隊", true, () => game.Did(Era.Disband(h.Id)));
+            if (h.Troops.Count == 0) Act("撤掉這支軍隊", true, () => game.Did(Era.Disband(h.Id)));
             if (h.Route.Count > 0) Act("停下", true, () => game.Did(Era.March(h.Id, h.Cell)));
             if (Era.TownAt(h) is Town home)
             {

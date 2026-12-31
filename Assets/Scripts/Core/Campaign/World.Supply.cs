@@ -39,6 +39,16 @@ namespace Zhanguo.Core.Campaign
         /// <summary>軍隊要是站在 cell，糧道通不通。</summary>
         public bool Fed(Host h, int cell) => Line(h, cell) is var l && l.From != null && l.Cut == null;
 
+        /// <summary>糧為什麼送不到這支軍隊；送得到、或只是被敵軍截斷，是 null。</summary>
+        public string NoRoad(Host h)
+        {
+            if (Line(h).From != null) return null;
+            int[] towns = TownsOf(h.Realm).Where(t => !Besieged(t)).Select(t => CellOf(t.Place)).ToArray();
+            if (towns.Length == 0) return "自己的城都被圍著";
+            (double[] cost, _) = Marching.Web(T, h.Cell, Haul, _ => Entry.Free);
+            return towns.Any(c => !double.IsInfinity(cost[c])) ? "路被別國的地界或敵城擋住" : "離自己的城太遠";
+        }
+
         /// <summary>這一季結束時補給會加減多少。</summary>
         public int Ration(Host h) => Of(h.Realm).Minor ? 0 : TownAt(h) is Town t ? Besieged(t) ? 0 : 100 - h.Supply : Ration(h, h.Cell, Season, Source(h) != null);
 
@@ -66,15 +76,20 @@ namespace Zhanguo.Core.Campaign
                 if (left >= 0 || Of(h.Realm).Broke || Of(h.Realm).Hungry || h.Troops.Count == 0) continue;
                 if (h.Realm == Player) Tell($"{Named(h)}斷糧，士兵逃亡");
                 Thinned(h);
-                if (h.Troops.Count > 0) continue;
-                Tell($"{Named(h)}斷糧，全軍散了");
-                Drop(h);
             }
         }
 
         private static string Named(Host h) => $"{Lords.Name(h.Realm)}的{h.General ?? Clash.Nameless}";
 
-        /// <summary>每隊逃掉一成，最少一個人。</summary>
-        private static void Thinned(Host h) { foreach (Troop t in h.Troops) t.N -= Math.Max(1, t.N / 10); h.Troops.RemoveAll(t => t.N <= 0); }
+        /// <summary>每隊逃掉一成，最少一個人。在外面的軍隊人都走光了，就散了；在城裡的留著番號等新兵。</summary>
+        private void Thinned(Host h)
+        {
+            if (h.Troops.Count == 0) return;
+            foreach (Troop t in h.Troops) t.N -= Math.Max(1, t.N / 10);
+            h.Troops.RemoveAll(t => t.N <= 0);
+            if (h.Troops.Count > 0 || TownAt(h) != null) return;
+            Tell($"{Named(h)}全軍散了");
+            Drop(h);
+        }
     }
 }

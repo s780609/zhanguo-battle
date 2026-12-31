@@ -126,6 +126,34 @@ namespace Zhanguo.Tests
         }
 
         [Test]
+        public void Men_who_change_armies_bring_their_own_food()
+        {
+            (World w, Host q) = Away(0); q.Guard = 32; q.Troops = new List<Troop> { new Troop { Id = 9001, Type = "ji", N = 80 }, new Troop { Id = 9002, Type = "ji", N = 60 } };
+            var one = new Host { Id = w.NextId++, Realm = "qin", Cell = q.Cell, Guard = 8, Supply = 100 }; one.Troops.Add(new Troop { Id = 9003, Type = "nu", N = 1 }); w.Hosts.Add(one);
+            Assert.That(w.Shift(q.Id, one.Id, 9001), Is.Null); Assert.That((one.Supply, q.Supply), Is.EqualTo((9 * 100 / 89, 0)), "一個吃飽的人養不活八十個餓的");
+            Assert.That(w.Shift(q.Id, one.Id, 9002), Is.Null); Assert.That(one.Supply, Is.InRange(5, 6));
+            one.Supply = 90; q.Supply = 10; Assert.That(w.Shift(one.Id, q.Id, 9001), Is.Null); Assert.That((q.Supply, one.Supply), Is.EqualTo(((32 * 10 + 80 * 90) / 112, 90)), "反過來，吃飽的人帶著糧過來");
+        }
+
+        [Test]
+        public void An_unpaid_army_whose_last_man_leaves_is_gone()
+        {
+            (World w, Host q) = Away(); Hero h = new Hero { Name = "甲", Home = "qin", Realm = "qin" }; w.Heroes.Add(h); q.Hero = h; q.Troops = new List<Troop> { new Troop { Id = 9004, Type = "nu", N = 1 } }; Of(w, "qin").Gold = -9000;
+            w.EndSeason(); Assert.That((w.Find(q.Id), w.HostOf(h), w.Heroes.Contains(h)), Is.EqualTo(((Host)null, (Host)null, true))); Assert.That(w.News.Any(n => n.Text.Contains("全軍散了")));
+            (w, q) = Away(); q.Cell = World.CellOf(At(w, "咸陽").Place); q.Troops = new List<Troop> { new Troop { Id = 9004, Type = "nu", N = 1 } }; Of(w, "qin").Gold = -9000;
+            w.EndSeason(); Assert.That(w.Find(q.Id)?.Troops.Count, Is.Zero, "在自己城裡的還留著番號，等補新兵");
+        }
+
+        [Test]
+        public void We_are_told_why_no_food_gets_there()
+        {
+            (World w, Host q) = Away(); Assert.That(w.NoRoad(q), Is.Null); int by(string town) => T.Around(World.CellOf(At(w, town).Place)).First(c => World.Close(World.CellOf(At(w, town).Place), c));
+            q.Cell = by("臨淄"); Assert.That(w.NoRoad(q), Does.Contain("太遠"));
+            w.Declare("qin", "han"); q.Cell = by("宜陽"); Assert.That(w.NoRoad(q), Is.Null); w.Peace("qin", "wei"); Assert.That(w.NoRoad(q), Does.Contain("擋住"), "去韓國要過魏的地界，停戰以後糧送不過去");
+            foreach (Town t in w.TownsOf("qin").ToArray()) if (t.Name != "狄道") t.Realm = "shu"; First(w, "yiqu").Siege = At(w, "狄道").Place; Assert.That(w.NoRoad(q), Does.Contain("圍"));
+        }
+
+        [Test]
         public void Nobody_deserts_twice_in_one_season()
         {
             (World w, Host q) = Away(5); q.Troops = new List<Troop> { new Troop { Id = 9001, Type = "ji", N = 80 } }; Of(w, "qin").Gold = -9000;
