@@ -1,6 +1,6 @@
 # 戰略大地圖第一階段施工計畫
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** 做出一版能玩完一局的大地圖：前 350 年開局、自由行軍、招兵、三種建設、圍城、兩軍相遇進戰場、電腦六國、存檔。
 
@@ -60,17 +60,17 @@
 ```csharp
 public enum PlaceKind { Capital, City, Pass }
 public sealed class Place { public int Id; public string Name; public PlaceKind Kind; public double X, Z; public bool Town => Kind != PlaceKind.Pass; }
-public static class Atlas { public static readonly Place[] Places; public static Place Of(string name); public static readonly (int A, int B, Way Way)[] Roads; public static readonly Dictionary<string, string[]> Start350; }  // 國代號 → 城名，第一座是都城；小國代號 zhou song wei2 lu zhongshan yue yiqu shu ba
+public static class Atlas { public static readonly Place[] Places; public static Place Of(string name); public static readonly (int A, int B, Way Way)[] Roads; public static readonly Dictionary<string, string[]> Start350; }  // 國代號 → 城名，第一座是都城；小國代號 zhou song wey lu zhongshan yue yiqu shu ba
 public enum Way { Flat, Mountain, Water }
 public enum Land : byte { Sea, Peak, River, Hill, Plain, Road, Trail, Ferry }
 public sealed class Terrain { public const double Cell = 10; public readonly int W, H; public readonly Land[] Lands; public readonly int[] Region; // 歸哪座城，-1 是荒野
   public static Terrain Shared; public int At(double x, double z); public (double X, double Z) Center(int cell); public double Cost(int cell); /* 每公里幾點，過不去是無限大 */ }
 ```
 
-- [ ] 測試：40 座城、9 個關津，`Start350` 每座城恰好出現一次；每個地點都在走得過的格子上；從咸陽走得到每一個地點；把函谷和石牛道的格子周圍 25 公里堵住後，咸陽到宜陽的最短花費至少變成 1.5 倍、雍到不了成都（除非繞江州）；`Region` 裡每座城自己那格歸自己。
-- [ ] 跑 `dotnet test Tests/Core.Tests --filter TerrainTests`，確認失敗。
-- [ ] 實作。河和路用「四方相連」的格子畫，斜走才穿不過河；路壓過山與河，山路是 `Trail`，水路和路過河的那格是 `Ferry`。`Region` 用每座城同時往外走的花費決定，超過 350 點是荒野。
-- [ ] 測試通過，提交。
+- [x] 測試：40 座城、9 個關津，`Start350` 每座城恰好出現一次；每個地點都在走得過的格子上；從咸陽走得到每一個地點；把函谷和石牛道的格子周圍 25 公里堵住後，咸陽到宜陽的最短花費至少變成 1.5 倍、雍到不了成都（除非繞江州）；`Region` 裡每座城自己那格歸自己。
+- [x] 跑 `dotnet test Tests/Core.Tests --filter TerrainTests`，確認失敗。
+- [x] 實作。河和路用「四方相連」的格子畫，斜走才穿不過河；路壓過山與河，山路是 `Trail`，水路和路過河的那格是 `Ferry`。`Region` 用每座城同時往外走的花費決定，超過 350 點是荒野。
+- [x] 測試通過，提交。
 
 ### Task 2: 自由行軍
 
@@ -83,13 +83,13 @@ public static class Marching {
   public const double Season = 100, Zone = 25;
   public static Dictionary<int, double> Reach(Terrain t, int from, double points, Func<int, Entry> rule);
   public static List<int> Path(Terrain t, int from, int to, Func<int, Entry> rule);   // 不含起點；到不了是 null
-  public static int Advance(Terrain t, List<int> path, double points, Func<int, Entry> rule, out double left);   // 走到第幾步
+  public static int Advance(Terrain t, int from, List<int> path, double points, Func<int, Entry> rule, out double left);   // 走到第幾步
   public static int Seasons(Terrain t, int from, List<int> path); }
 ```
 
-- [ ] 測試：範圍內每一格的花費不超過點數；高山、河、海不在範圍裡；`Stop` 的格子走得進但不能從它再往外；`Shut` 不能進；`Path` 分季走完的總花費等於 `Reach` 的花費（誤差 1e-6）；新鄭到大梁 1 季、大梁到邯鄲 3–5 季、咸陽到大梁 6–9 季、雍到成都 9–13 季；全圖尋路一次 50 毫秒內。
-- [ ] 確認失敗 → 實作（Dijkstra 加二元堆積；斜走要至少一側走得過）→ 通過。
-- [ ] `tools/campaign -- map 輸出.html` 畫出網格、領土和指定城出發的移動範圍，截圖給使用者看遠近合不合適。提交。
+- [x] 測試：範圍內每一格的花費不超過點數；高山、河、海不在範圍裡；`Stop` 的格子走得進但不能從它再往外；`Shut` 不能進；`Path` 分季走完的總花費等於 `Reach` 的花費（誤差 1e-6）；新鄭到大梁 1 季、大梁到邯鄲 3–5 季、咸陽到大梁 6–9 季、雍到成都 9–13 季；全圖尋路一次 50 毫秒內。
+- [x] 確認失敗 → 實作（Dijkstra 加二元堆積；斜走要至少一側走得過）→ 通過。
+- [x] `tools/campaign -- map 輸出.html` 畫出網格、領土和指定城出發的移動範圍，截圖給使用者看遠近合不合適。提交。
 
 ### Task 3: 狀態與一季的收支
 

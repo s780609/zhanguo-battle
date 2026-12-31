@@ -30,6 +30,8 @@
 | `Assets/Shaders` | 光線、霧、士兵動作（全在頂點著色器裡算） |
 | `Assets/Editor` | 產生場景與材質、輸出執行檔 |
 | `tools/arena` | 電腦互打很多場，看平衡、戰鬥時間、傷亡：`dotnet run -c Release --project tools/arena -- 1`；加 `ai 84` 是驗收敵將，讓它帶同樣的兵打舊版 AI |
+| `Assets/Scripts/Core/Campaign` | 戰略大地圖的規則（製作中，遊戲裡還看不到）：地圖資料 `Atlas`、細網格 `Terrain`、行軍 `Marching` |
+| `tools/campaign` | 畫出大地圖的規則地形和行軍範圍：`dotnet run --project tools/campaign -- map 輸出.html 咸陽 大梁` |
 | `Tests/Core.Tests` | 規則和模型的測試：`dotnet test Tests/Core.Tests`，不用裝 Unity |
 | `Assets/Scripts/Game/Transitions.cs` | 換頁淡出淡入、換場景時舊畫面淡掉、開戰的切換畫面、滑鼠游標；時間和進度的規則在 `Art/Curtain.cs` |
 | `tools/build_text.py` | 改了介面文字或旗上的字就要重跑，產生字型、旗字、游標、圖示 |
