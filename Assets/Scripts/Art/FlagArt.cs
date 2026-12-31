@@ -88,7 +88,7 @@ namespace Zhanguo.Art
 
         /// <summary>
         /// 旗杆，底在原點，x 往下風處、y 向上：髹漆的木杆纏著繩，一根橫木撐住旗面的上緣，杆頂是銅箍、兩圈纓，再裝矛頭或插 plumes 根羽毛。
-        /// wide、high 是旗面放大後的大小，big 是放大幾倍，thick 是杆子加粗幾倍（大地圖要遠遠地看）。
+        /// wide、high 是旗面放大後的大小，big 是杆頂和纓放大幾倍，thick 是杆子加粗幾倍（大地圖要遠遠地看）。
         /// </summary>
         public static MeshData Staff(Colours c, double length, double wide, double high, double big, int plumes, double thick = 1)
         {
@@ -120,14 +120,16 @@ namespace Zhanguo.Art
             }
             void Collar(Rgb color, double y0, double r0, double y1, double r1) => Tube(color, 8, (new V3(0, y0, 0), r0 * thick, r0 * thick, 0), (new V3(0, y1, 0), r1 * thick, r1 * thick, 0));
 
-            // 纓：一束往下垂的毛，被風吹得往外斜。每一根的長短、深淺都不一樣
+            // 纓：一束往下垂的毛，被風吹得往外斜。每一根的長短、深淺都不一樣，但法線幾乎都朝外，整束看起來才是蓬鬆的一團
             void Tassel(V3 at, double tall, double r, Rgb color, int n, double blow)
             {
                 for (int i = 0; i < n; i++)
                 {
-                    double a = i * 2.399, q = r * Math.Sqrt((i + .5) / n), l = tall * (.78 + .22 * (i * 7 % 5) / 4), x = Math.Cos(a) * q, z = Math.Sin(a) * q;
-                    V3 root = at + new V3(x * .4, 0, z * .4);
-                    Tube(color * (.8 + .2 * (i * 3 % 4) / 3), 3, (root, .011, .011, 0), (root + new V3(x + blow * l * .4, -l * .5, z), .016, .016, .07), (root + new V3(x * 1.1 + blow * l, -l, z * 1.1), 0, 0, .2));
+                    double a = i * 2.399, q = r * Math.Sqrt((i + .5) / n), l = tall * (.74 + .26 * (i * 7 % 10) / 9), x = Math.Cos(a) * q, z = Math.Sin(a) * q;
+                    V3 root = at + new V3(x * .4, 0, z * .4), puff = new V3(Math.Cos(a), .35, Math.Sin(a));
+                    int from = m.N.Count;
+                    Tube(color * (.66 + .34 * (i * 5 % 7) / 6), 3, (root, .008 * thick, .008 * thick, 0), (root + new V3(x + blow * l * .4, -l * .5, z), .011 * thick, .011 * thick, .07), (root + new V3(x * 1.1 + blow * l, -l, z * 1.1), 0, 0, .2));
+                    for (int k = from; k < m.N.Count; k++) m.N[k] = (puff + m.N[k] * .5).Normalized;
                 }
             }
 
@@ -160,13 +162,13 @@ namespace Zhanguo.Art
             Tube(wood, 6, (Yard(-.06 * big), .019 * thick, .019 * thick, 0), (Yard(wide + .10 * big), .015 * thick, .015 * thick, 0));
             V3 end = Yard(wide + .10 * big);
             Tube(bronze, 6, (end - new V3(.05, 0, 0), .024 * thick, .024 * thick, 0), (end + new V3(.03, 0, 0), .024 * thick, .024 * thick, 0), (end + new V3(.036, 0, 0), 0, 0, 0));
-            Tassel(end + new V3(.01, -.01, 0), .26 * big, .025 * thick, trim, 7, .5);
+            Tassel(end + new V3(.01, -.01, 0), .26 * big, .025 * thick, trim, 10, .5);
             Collar(bronze, yard - .03, .042, yard + .05, .042);
 
             // 杆頂
             Collar(new Rgb(OldBronze), top - .05, .040, top + .03, .050);
-            Tassel(new V3(0, top - .02, 0), .44 * big, .115 * big, trim, 30, .18);
-            Tassel(new V3(0, top + .03, 0), .22 * big, .085 * big, dark, 18, .18);
+            Tassel(new V3(0, top - .02, 0), .44 * big, .115 * big, trim, 48, .18);
+            Tassel(new V3(0, top + .03, 0), .22 * big, .085 * big, dark, 28, .18);
             Collar(bronze, top + .03, .052, top + .09, .034);
             Collar(bronze, top + .09, .030, top + .13, .044);
             if (plumes == 0) Tube(new Rgb(Gold), 4, (new V3(0, top + .13, 0), .012 * thick, .012 * thick, 0), (new V3(0, top + .22, 0), .055 * thick, .016 * thick, 0), (new V3(0, top + .46, 0), 0, 0, 0));
@@ -174,7 +176,7 @@ namespace Zhanguo.Art
             {
                 double a = plumes == 1 ? 0 : (i * 2 / (plumes - 1.0) - 1) * (plumes > 5 ? 1.0 : .85);
                 bool pale = i % 2 == 0;
-                Feather(new V3(0, top + .10, 0), a, pale ? .12 : -.12, (plumes > 5 ? .72 : .50) * (1 - .10 * Math.Abs(a)), .042 * big, pale ? new Rgb(White) : trim, pale ? new Rgb(Black) : dark);
+                Feather(new V3(0, top + .10, 0), a, pale ? .12 : -.12, (plumes > 5 ? .59 : .50) * big * (1 - .10 * Math.Abs(a)), .042 * big, pale ? new Rgb(White) : trim, pale ? new Rgb(Black) : dark);
             }
             return m;
         }

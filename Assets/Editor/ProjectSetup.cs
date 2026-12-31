@@ -37,7 +37,7 @@ namespace Zhanguo.EditorTools
     {
         private const string ScenePath = "Assets/Scenes/Main.unity", Generated = "Assets/Resources/Generated";
         /// <summary>產生的東西有變就加一，開專案時才會重做，不會留著舊材質。</summary>
-        private const int Edition = 8;
+        private const int Edition = 9;
         private const string Stamp = Generated + "/edition.txt";
         private const string DefaultOutputPath = "build/StandaloneWindows64/ZhanguoBattle.exe";
 
@@ -63,6 +63,7 @@ namespace Zhanguo.EditorTools
             grass.SetFloat("_Up", 1);
             grass.SetFloat("_Cull", (float)CullMode.Off);
             Material("Cloth", "Zhanguo/Cloth");
+            Material("Flag", "Zhanguo/Flag");
             const BlendMode one = BlendMode.One, zero = BlendMode.Zero, src = BlendMode.SrcAlpha, rest = BlendMode.OneMinusSrcAlpha;
             Plain("Sky", one, zero, 1000, write: false, fog: false, cull: CullMode.Off);
             Plain("Far", one, zero, 2000, fog: false);
@@ -79,7 +80,7 @@ namespace Zhanguo.EditorTools
             Material("RealmWater", "Zhanguo/RealmWater").renderQueue = 2910;
             Material("RealmTree", "Zhanguo/RealmTree");
             Material("RealmThing", "Zhanguo/RealmThing");
-            Material("RealmCloth", "Zhanguo/RealmThing").SetFloat("_Cull", (float)CullMode.Off);
+            Material("RealmFlag", "Zhanguo/RealmFlag");
             Plain("RealmMark", src, rest, 2920, write: false, fog: false, offset: -3, cull: CullMode.Off).SetFloat("_Shape", 1);
             MakePanel();
             AssetDatabase.SaveAssets();

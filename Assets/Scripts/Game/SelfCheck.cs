@@ -101,6 +101,11 @@ namespace Zhanguo.Game
             game.Look(post.X, post.Z, 5, Math.PI);
             yield return new WaitForSecondsRealtime(.6f);
             yield return Shot("14-idle");
+            // 軍旗：近看主將的旗和旁邊幾隊，字、旗徽、飄帶、羽毛都要看得清楚
+            Unit lead = game.Mine.First(u => u.General != null);
+            game.Look(lead.Cx, lead.Cz, 18, .35);
+            yield return new WaitForSecondsRealtime(.6f);
+            yield return Shot("16-flag");
             // 目的地的框和箭頭
             var some = game.Mine.Where(u => u.General == null).Take(4).ToList();
             game.Only(some);

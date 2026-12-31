@@ -50,6 +50,54 @@ namespace Zhanguo.Game
                 }
         }
 
+        private const int MarkSize = 256;
+        private static Texture2DArray glyphs, marks;
+        private static readonly int Mark = Shader.PropertyToID("_Mark"), Ground = Shader.PropertyToID("_Cloth"), Dark = Shader.PropertyToID("_Dark"), Trim = Shader.PropertyToID("_Trim"), Ink = Shader.PropertyToID("_Ink");
+
+        /// <summary>軍旗共用的兩疊圖：毛筆字，旗徽和雲紋。有旗子要畫之前叫一次。</summary>
+        public static void Flags()
+        {
+            if (glyphs == null) glyphs = Stack("glyphs", GlyphSize, TextureWrapMode.Clamp);
+            if (marks == null) marks = Stack("emblems", MarkSize, TextureWrapMode.Repeat);
+            Shader.SetGlobalTexture("_ZgGlyphs", glyphs);
+            Shader.SetGlobalTexture("_ZgMarks", marks);
+        }
+
+        private static Texture2DArray Stack(string file, int size, TextureWrapMode wrap)
+        {
+            byte[] b = Resources.Load<TextAsset>("Art/" + file).bytes, one = new byte[size * size];
+            var t = new Texture2DArray(size, size, b.Length / one.Length, TextureFormat.R8, true, true) { name = file, wrapMode = wrap, filterMode = FilterMode.Trilinear, anisoLevel = 4, mipMapBias = -.5f };
+            for (int i = 0; i < t.depth; i++)
+            {
+                System.Buffer.BlockCopy(b, i * one.Length, one, 0, one.Length);
+                t.SetPixelData(one, 0, i);
+            }
+            t.Apply(true, true);
+            return t;
+        }
+
+        /// <summary>旗布的格子。頂點位置由著色器依風算，這裡只給它是布上的哪一點，和飄到哪裡都包得住的範圍。</summary>
+        public static Mesh Cloth(ClothMesh c)
+        {
+            int n = c.V.Length;
+            var at = new Vector4[n];
+            var tail = new Vector2[n];
+            for (int i = 0; i < n; i++) { ClothVtx v = c.V[i]; at[i] = new Vector4(v.U, v.V, v.Tail, v.Root); tail[i] = new Vector2(v.Half, v.Long); }
+            var m = new Mesh { name = "Flag", vertices = new Vector3[n], normals = new Vector3[n] };
+            m.SetUVs(0, at);
+            m.SetUVs(1, tail);
+            m.SetTriangles(c.T, 0);
+            m.bounds = new Bounds(new Vector3(1.6f, -1.2f, 0), new Vector3(3.8f, 4, 3.4f));
+            return m;
+        }
+
+        /// <summary>一面旗的顏色、字和旗徽。em 是字級，down 是字的中心離上緣多遠（公尺）；沒有旗徽時 mark 填 null。</summary>
+        public static void Dress(MaterialPropertyBlock p, Colours c, char ch, Emblem? mark, float em, float down)
+        {
+            p.SetColor(Ground, Hex(c.Cloth)); p.SetColor(Dark, Hex(c.Dark)); p.SetColor(Trim, Hex(c.Trim)); p.SetColor(Ink, Hex(c.Ink));
+            p.SetVector(Mark, new Vector4(Mathf.Max(0, Glyphs.IndexOf(ch)), mark == null ? -1 : (int)mark, em, down));
+        }
+
         public static Texture2D Paint(int w, int h, Color32[] px)
         {
             var t = new Texture2D(w, h, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, anisoLevel = 4 };

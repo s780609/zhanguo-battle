@@ -74,8 +74,5 @@ namespace Zhanguo.Art
                 Piece.Box(2.8, .75, 1.1, 0, 2.25, 0, wood), Piece.Box(3.6, .16, 1.9, 0, 2.7, 0, roof), Piece.Box(2.8, .34, 1.1, 0, 2.92, 0, roof),
             });
         }
-
-        /// <summary>軍旗的杆，高 1。</summary>
-        public static MeshData Pole() => MeshData.Merge(new[] { Piece.Cyl(.013, .017, 1, 0, .5, 0, 0x5a3620, 0, 7), Piece.Cyl(.001, .03, .1, 0, 1.05, 0, 0xddb65a, 0, 6), Piece.Cyl(.03, .012, .03, 0, .99, 0, 0xc9a24e, 0, 6) });
     }
 }

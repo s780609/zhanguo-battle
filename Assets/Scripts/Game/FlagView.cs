@@ -6,30 +6,25 @@ using Zhanguo.Core;
 
 namespace Zhanguo.Game
 {
-    /// <summary>軍旗：旗杆在旗手手上（Standard），旗面隨風飄。風向大家一樣，扛旗的人走動時旗子會往後拖。</summary>
+    /// <summary>戰場上的軍旗。旗杆在哪裡、旗面往哪邊飄由 Standard 算，樣子在 FlagArt，布上的波浪和花樣由 Flag.shader 畫。</summary>
     internal sealed class FlagView
     {
-        private const float Wide = 1.35f, High = 1.95f, Tail = .5f;      // 旗面寬、高，旗尾再多出的長度（公尺）
-        private const int Across = 12, Down = 9;
-
-        private static readonly Dictionary<(string, char), Material> Cloths = new Dictionary<(string, char), Material>();
-        private static readonly int Wind = Shader.PropertyToID("_Flutter");
-        private static Mesh cloth;
-        private static readonly Dictionary<(string, int), Mesh> Poles = new Dictionary<(string, int), Mesh>();
+        private static readonly int Form = Shader.PropertyToID("_Form"), Air = Shader.PropertyToID("_Air");
+        private static readonly Dictionary<(string, int, int), Mesh> Staffs = new Dictionary<(string, int, int), Mesh>();
+        private static readonly Mesh[] Cloths = new Mesh[2];
 
         private sealed class Flag
         {
             public Standard S;
-            public Transform Pole, Cloth;
+            public Transform Staff;
             public MeshRenderer Face;
             public readonly MaterialPropertyBlock Props = new MaterialPropertyBlock();
-            public Vector3 Last;
-            public Vector2 Air;
-            public float Size, Phase;
+            /// <summary>每面旗不一樣的數字：波浪錯開、破得不一樣。</summary>
+            public float Seed;
         }
 
         private readonly Transform root;
-        private readonly Material wood = Kit.Load("Lit"), fabric = Kit.Load("Cloth");
+        private readonly Material wood = Kit.Load("Lit"), fabric = Kit.Load("Flag");
         private readonly List<Flag> flags = new List<Flag>();
 
         public IEnumerable<Standard> Standards { get { foreach (Flag f in flags) yield return f.S; } }
@@ -38,138 +33,67 @@ namespace Zhanguo.Game
         {
             root = new GameObject("Flags").transform;
             root.SetParent(parent, false);
-            if (cloth == null) cloth = Weave();
+            Kit.Flags();
         }
 
-        /// <summary>旗面的格子。uv.x 從旗杆往外，1 以後是三條旗尾；頂點位置由著色器算，這裡只放大概的樣子。</summary>
-        private static Mesh Weave()
+        private static Mesh Cloth(bool lead)
         {
-            var v = new List<Vector3>();
-            var uv = new List<Vector2>();
-            var t = new List<int>();
-            void Sheet(int nx, int ny, System.Func<float, float, Vector2> at)
-            {
-                int from = v.Count;
-                for (int j = 0; j <= ny; j++)
-                    for (int i = 0; i <= nx; i++)
-                    {
-                        Vector2 q = at(i / (float)nx, j / (float)ny);
-                        uv.Add(q);
-                        v.Add(new Vector3(q.x * Wide, (q.y - 1) * High, 0));
-                    }
-                for (int j = 0; j < ny; j++)
-                    for (int i = 0; i < nx; i++)
-                    {
-                        int a = from + j * (nx + 1) + i, b = a + nx + 1;
-                        t.AddRange(new[] { a, b, a + 1, a + 1, b, b + 1 });
-                    }
-            }
-            Sheet(Across, Down, (x, y) => new Vector2(x, y));
-            for (int k = 0; k < 3; k++)
-            {
-                int n = k;
-                Sheet(5, 1, (x, y) => new Vector2(1 + x * Tail / Wide, Mathf.Lerp(n / 3f, (n + 1) / 3f, .5f + (y - .5f) * (1 - x * .96f))));
-            }
-            var m = new Mesh { name = "Flag" };
-            m.SetVertices(v);
-            m.SetUVs(0, uv);
-            m.SetNormals(v.ConvertAll(_ => Vector3.back));
-            m.SetTriangles(t, 0);
-            m.bounds = new Bounds(new Vector3(0, -High / 2, 0), Vector3.one * 5);      // 飄到哪邊都算在內
-            return m;
+            int i = lead ? 1 : 0;
+            return Cloths[i] != null ? Cloths[i] : Cloths[i] = Kit.Cloth(FlagArt.Cloth(FlagArt.Tails(lead)));
         }
 
-        /// <summary>旗杆：木杆、掛旗的橫木、銅矛頭和底下的纓。</summary>
-        private static Mesh Pole(string state, float length)
+        /// <summary>同一國、一樣長、杆頂一樣的旗杆共用一個模型。主將的杆頂是七根羽毛，所以看羽毛就知道要不要放大。</summary>
+        private static Mesh Staff(string state, double length, Emblem mark)
         {
-            var key = (state, Mathf.RoundToInt(length * 100));
-            if (Poles.TryGetValue(key, out Mesh m)) return m;
-            int trim = Palette.Of[state].Trim;
-            return Poles[key] = Kit.Still(MeshData.Merge(new[]
-            {
-                Piece.Cyl(.026, .032, length, 0, length / 2, 0, 0x5a3620, 0, 7),
-                Piece.Cyl(.036, .036, .05, 0, length - .12, 0, 0xb08a3e, 0, 7),
-                Piece.Cyl(.036, .036, .05, 0, length - .12 - High, 0, 0xb08a3e, 0, 7),
-                Piece.Cyl(.045, .1, .2, 0, length - .02, 0, trim, 0, 8),
-                Piece.Cyl(.05, .034, .1, 0, length + .13, 0, 0xc9a24e, 0, 6),
-                Piece.Cyl(.004, .05, .26, 0, length + .31, 0, 0xddb65a, 0, 4),
-            }));
+            int plumes = FlagArt.PlumesOf(mark);
+            var key = (state, Mathf.RoundToInt((float)length * 100), plumes);
+            if (Staffs.TryGetValue(key, out Mesh m) && m != null) return m;
+            double big = mark == Emblem.Mask ? FlagArt.Grand : 1;
+            return Staffs[key] = Kit.Still(FlagArt.Staff(FlagArt.Of(state), length, FlagArt.Wide * big, FlagArt.High * big, big, plumes));
         }
 
         public void Muster(Battle w)
         {
-            foreach (Flag f in flags) { Object.Destroy(f.Pole.gameObject); Object.Destroy(f.Cloth.gameObject); }
+            foreach (Flag f in flags) Object.Destroy(f.Staff.gameObject);
             flags.Clear();
             foreach (Unit u in w.Units)
             {
-                var s = new Standard(u);
-                var f = new Flag { S = s, Size = u.General != null ? 1.28f : 1, Phase = flags.Count * 1.7f % 6.28f };
-                f.Pole = Kit.Show(root, "Pole", Pole(u.State, (float)s.Length), wood, true).transform;
-                GameObject c = Kit.Show(root, "Cloth", cloth, Cloth(u.State, (u.General ?? w.Sc.Names[u.Side])[0]), true);
-                f.Cloth = c.transform;
-                f.Face = c.GetComponent<MeshRenderer>();
+                bool lead = u.General != null;
+                Emblem mark = FlagArt.MarkOf(u.Type, lead);
+                var f = new Flag { S = new Standard(u) { Land = (x, z) => w.Map.Height(x, -z) }, Seed = flags.Count * 1.7f % 6.28f };
+                f.Staff = Kit.Show(root, "Staff", Staff(u.State, f.S.Length, mark), wood, true).transform;
+                GameObject cloth = Kit.Show(f.Staff, "Cloth", Cloth(lead), fabric, true);      // 布跟著旗杆走，杆上的橫木才會一直撐在布的上緣
+                cloth.transform.localPosition = new Vector3(0, (float)(f.S.Length - FlagArt.Hang), 0);
+                cloth.transform.localScale = Vector3.one * (float)(lead ? FlagArt.Grand : 1);
+                f.Face = cloth.GetComponent<MeshRenderer>();
                 f.Face.shadowCastingMode = ShadowCastingMode.TwoSided;
+                Kit.Dress(f.Props, FlagArt.Of(u.State), (u.General ?? w.Sc.Names[u.Side])[0], mark, .84f, .55f);
+                f.Props.SetVector(Form, new Vector4((float)FlagArt.Wide, (float)FlagArt.High, (float)FlagArt.Tail, f.Seed));
                 flags.Add(f);
             }
         }
 
-        private Material Cloth(string state, char ch)
-        {
-            if (Cloths.TryGetValue((state, ch), out Material m)) return m;
-            const int w = 256, h = 384;
-            Palette p = Palette.Of[state];
-            var px = new Color32[w * h];
-            Color ground = Kit.Hex(p.Cloth), trim = Kit.Hex(p.Trim), dark = Kit.Hex(p.Dark);
-            for (int y = 0; y < h; y++)
-                for (int x = 0; x < w; x++)
-                {
-                    int e = Mathf.Min(Mathf.Min(x, w - 1 - x), Mathf.Min(y, h - 1 - y));
-                    Color c = e >= 10 && e < 26 ? trim : e >= 31 && e < 35 ? Color.Lerp(ground, trim, .7f) : ground;
-                    // 染布的深淺不勻、經緯線、下緣沾的灰
-                    float n = Mathf.PerlinNoise(x * .022f + 3, y * .022f) * .6f + Mathf.PerlinNoise(x * .09f, y * .09f + 7) * .4f;
-                    c = Color.Lerp(c, dark, Mathf.Clamp01((n - .45f) * .7f + Mathf.Max(0, .16f - y / (float)h) * 1.4f));
-                    c *= 1 - ((x & 3) == 0 ? .05f : 0) - ((y & 3) == 0 ? .05f : 0);
-                    c.a = 1;
-                    px[y * w + x] = c;
-                }
-            Kit.DrawGlyph(px, w, h, ch, w / 2, h - 192, 168, state == "han" ? Kit.Hex(0x2a1c14) : Kit.Hex(0xfff6e0));
-            m = new Material(fabric) { mainTexture = Kit.Paint(w, h, px) };
-            m.SetColor("_Glow", Kit.Hex(0x2a1e1a));
-            m.SetVector("_Size", new Vector4(Wide, High, 0, 0));
-            return Cloths[(state, ch)] = m;
-        }
-
         /// <summary>要在士兵更新之後呼叫，旗杆才會剛好在手上。</summary>
-        public void Draw(System.Func<Man, Figure> figure, Map map, float dt, float time)
+        public void Draw(System.Func<Man, Figure> figure, float dt, float time)
         {
             // 風大致從西往東吹，慢慢偏、一陣一陣的
             float way = Mathf.Sin(time * .11f) * .35f + Mathf.Sin(time * .37f) * .15f, gust = 3.4f + Mathf.Sin(time * .7f) * .8f + Mathf.Sin(time * 1.9f) * .4f;
-            var wind = new Vector2(Mathf.Cos(way), Mathf.Sin(way)) * gust;
             foreach (Flag f in flags)
             {
                 Standard s = f.S;
-                s.Ground = map.Height(s.Foot.X, -s.Foot.Z);
                 s.Update(figure, dt, time);
                 bool on = s.Bearer != null;
-                if (f.Pole.gameObject.activeSelf != on) { f.Pole.gameObject.SetActive(on); f.Cloth.gameObject.SetActive(on); }
+                if (f.Staff.gameObject.activeSelf != on) f.Staff.gameObject.SetActive(on);
                 if (!on) continue;
-                var foot = new Vector3((float)s.Foot.X, (float)s.Foot.Y, (float)s.Foot.Z);
-                Vector3 up = new Vector3((float)s.Top.X, (float)s.Top.Y, (float)s.Top.Z) - foot;
-                float k = up.magnitude / (float)s.Length;
-                up.Normalize();
-                Quaternion lean = Quaternion.FromToRotation(Vector3.up, up);
-                f.Pole.SetPositionAndRotation(foot, lean);
-                f.Pole.localScale = Vector3.one * k;
-                Vector3 v = dt > 1e-4f && f.Last != Vector3.zero ? (foot - f.Last) / dt : Vector3.zero;
-                f.Last = foot;
-                if (v.magnitude > 15) v = Vector3.zero;
-                f.Air = Vector2.Lerp(f.Air, wind - new Vector2(v.x, v.z), Mathf.Min(1, dt * 2.2f));
-                float blow = Mathf.Clamp01(f.Air.magnitude / 6) * (1 - (float)s.Fallen);
-                f.Cloth.SetPositionAndRotation(foot + up * ((float)s.Length - .12f) * k, lean * Quaternion.Euler(0, -Mathf.Atan2(f.Air.y, f.Air.x) * Mathf.Rad2Deg, 0));
-                f.Cloth.localScale = Vector3.one * (k * f.Size);
-                f.Props.SetVector(Wind, new Vector4(blow, f.Phase, 1, (float)s.Torn));
+                s.Blow(Mathf.Cos(way) * gust, Mathf.Sin(way) * gust, dt);
+                Vector3 foot = At(s.Foot), up = At(s.Top) - foot, along = At(s.Out);
+                f.Staff.SetPositionAndRotation(foot, Quaternion.LookRotation(Vector3.Cross(along, up), up));      // 模型的 x 是下風處、y 是杆頂
+                f.Staff.localScale = Vector3.one * (up.magnitude / (float)s.Length);
+                f.Props.SetVector(Air, new Vector4((float)s.Gust, (float)((s.Beat + f.Seed * 2.6) % Standard.Round), (float)s.Fallen, (float)s.Torn));
                 f.Face.SetPropertyBlock(f.Props);
             }
         }
+
+        private static Vector3 At(V3 p) => new Vector3((float)p.X, (float)p.Y, (float)p.Z);
     }
 }

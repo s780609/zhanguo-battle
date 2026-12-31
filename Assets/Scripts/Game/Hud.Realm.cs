@@ -249,7 +249,7 @@ namespace Zhanguo.Game
             }
             // 軍旗底下寫人數
             var seen = new HashSet<int>();
-            foreach ((int id, Vector3 foot, float _) in game.View.Banners)
+            foreach ((int id, Vector3 foot, Vector3 _) in game.View.Banners)
             {
                 Host h = Era.Find(id);
                 if (h == null) continue;

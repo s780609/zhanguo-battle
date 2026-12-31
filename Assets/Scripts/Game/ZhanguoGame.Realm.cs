@@ -382,10 +382,10 @@ namespace Zhanguo.Game
         {
             Host best = null;
             float near = 1e9f;
-            foreach ((int id, Vector3 foot, float high) in View.Banners)
+            foreach ((int id, Vector3 foot, Vector3 top) in View.Banners)
             {
-                if (!OnScreen(foot, out Vector2 a) || !OnScreen(foot + Vector3.up * high, out Vector2 b)) continue;
-                float tall = Mathf.Max(24, a.y - b.y), wide = Mathf.Max(14, tall * .26f);
+                if (!OnScreen(foot, out Vector2 a) || !OnScreen(top, out Vector2 b)) continue;
+                float tall = Mathf.Max(24, a.y - b.y), wide = Mathf.Max(14, tall * .34f);
                 if (p.y < a.y - tall - 6 || p.y > a.y + 8 || p.x < a.x - wide * .7f || p.x > a.x + wide * 1.6f) continue;
                 float d = Mathf.Abs(p.x - a.x - wide * .4f);
                 if (d < near) { near = d; best = Era.Find(id); }
