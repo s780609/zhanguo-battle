@@ -6,7 +6,8 @@
 座標: Z 向上, 馬頭朝 -Y, 馬的左側 = +X, 原點在軀幹中段正下方的地面; 鬐甲高 1.42 公尺。
 骨頭 (25): root / body chest hind / neck1 neck2 head / tail1 tail2 /
            f_upper f_fore f_cannon f_pastern (.L .R 前肢: 肩-肘-腕-球節) / h_thigh h_gaskin h_cannon h_pastern (.L .R 後肢: 髖-膝-飛節-球節)
-部件: Horse (馬身) / Mane (鬃與額毛) / Tail (尾) / Harness (鞍轡, 可隱藏) / Reins (由銜到衡的轡繩, 可隱藏)
+部件: Horse (馬身) / Mane (鬃與額毛) / Tail (尾) / HarnessPad (鞍墊, 自成一件) / Harness (皮帶與銅飾, 可隱藏) / Reins (由銜到衡的轡繩, 可隱藏)
+      三匹騎兵的馬沒有 Harness, 布是 SaddlePad (鞍韉), 鞍是 Saddle。布底下完全蓋住的馬身是空的 (cut_under), 不能只把布拿掉
 動作: Idle / Walk (32 格循環) / Gallop (16 格循環)
 
 UNIT=armored python build_horse.py  ->  horse_armored.blend / horse_armored.gltf  (重騎兵的披甲戰馬; 馬甲與鞍具寫在 horse_barding.py)
@@ -121,6 +122,24 @@ def ring(c, e1, e2, a0, a1, n, lift=0.006):
     return surf(c, [e1 * cos(radians(a0 + (a1 - a0) * k / (n - 1))) + e2 * sin(radians(a0 + (a1 - a0) * k / (n - 1))) for k in range(n)], lift)
 
 
+def felt(P, G, hem):
+    """馬背上的氈布: 一整片的面, 四邊滾圓再折向馬身, 不做背面 —— 形狀單純, 減到兩百面以內還是完整的一塊。
+    G[排][點] = (位置, 朝外的方向); hem(位置, 朝外, 沿布面往外) = 滾邊由外到內每一圈的位置"""
+    ni, nj = len(G), len(G[0])
+    vs = [[P.bm.verts.new(q) for q, _ in r] for r in G]
+    fs = [P.bm.faces.new((vs[i][j], vs[i][j + 1], vs[i + 1][j + 1], vs[i + 1][j])) for i in range(ni - 1) for j in range(nj - 1)]
+    loop = [(0, j) for j in range(nj)] + [(i, nj - 1) for i in range(1, ni)] + [(ni - 1, j) for j in range(nj - 2, -1, -1)] + [(i, 0) for i in range(ni - 2, 0, -1)]
+    turn = []
+    for i, j in loop:
+        along = G[min(i + 1, ni - 1)][j][0] - G[max(i - 1, 0)][j][0]
+        side = G[i][min(j + 1, nj - 1)][0] - G[i][max(j - 1, 0)][0]
+        o = along.normalized() * ((i == ni - 1) - (i == 0)) + side.normalized() * ((j == nj - 1) - (j == 0))
+        turn.append([vs[i][j]] + [P.bm.verts.new(q) for q in hem(*G[i][j], o)])
+    for a, b in zip(turn, turn[1:] + turn[:1]):
+        fs += [P.bm.faces.new((a[k], a[k + 1], b[k + 1], b[k])) for k in range(len(a) - 1)]
+    _finish(P, fs, 'pad', True)
+
+
 def strap(P, pn, width, mat_name='h_leather', closed=False, thick=0.006):
     ribbon(P, pn[0], pn[1], width, thick, mat_name, closed=closed)
 
@@ -203,31 +222,31 @@ for k in range(150):
 # 鞍轡 (貼著馬身的皮帶, 用同一套權重蒙皮)
 # ----------------------------------------------------------------------------
 if not SADDLED:
+    # 鞍墊 (氈): 一整片的面, 四邊滾圓再往下折進馬身, 沒有背面。形狀單純, 減到兩百面以內還是完整的一塊
+    PAD_LIFT, PAD_A, PAD_C = 0.018, 66, Vector((0, 0, 1.08))        # 布面離馬身的高度 / 兩側垂到的角度 (0 = 背脊正上方) / 放射的中心
+    NY, NT_ = 24, 33
+    PAD = [ring(PAD_C + Y_ * (-0.335 + 0.55 * i / (NY - 1)), Z_, X_, -PAD_A, PAD_A, NT_, PAD_LIFT) for i in range(NY)]
+    P = part('HarnessPad', group='Gear', wfn=horse_w)
+    felt(P, [list(zip(*r)) for r in PAD], lambda q, n, o: [q + o * out + n * (h - PAD_LIFT) for out, h in ((0.003, 0.0215), (0.0075, 0.0210), (0.0105, 0.0160), (0.0115, 0.0060), (0.0115, -0.0080))])
+
+    def over_pad(c, e1, e2, a0, a1, n, low):
+        """繞過鞍墊的皮帶: 壓在布面上, 出了布緣降到離馬身 low"""
+        out = []
+        q, nr = ring(c, e1, e2, a0, a1, n, 0.0)
+        for p, m in zip(q, nr):
+            r = Vector((p.x, 0, p.z - PAD_C.z))
+            s_ = (math.degrees(math.atan2(abs(r.x), r.z)) - PAD_A) * pi / 180 * r.length      # 離布緣多遠 (沿馬身)
+            top = PAD_LIFT + 0.0075
+            out.append(p + m * (top + (low - top) * sstep(0.016, 0.070, s_)))
+        return out, nr
+
     P = part('Harness', group='Gear', wfn=horse_w)
-    # 鞍墊 (氈)
-    NY, NT_ = 15, 25
-    grid = []
-    for y in [-0.335 + 0.55 * i / (NY - 1) for i in range(NY)]:
-        q, n = surf((0, y, 1.08), [Vector((sin(radians(-66 + 132 * j / (NT_ - 1))), 0, cos(radians(-66 + 132 * j / (NT_ - 1))))) for j in range(NT_)], 0.013)
-        grid.append(q)
-
-
-    def S_pad(u, v):
-        fu, fv = min(max(u, 0.0), 1.0) * (NY - 1), min(max(v, 0.0), 1.0) * (NT_ - 1)
-        i, j = min(int(fu), NY - 2), min(int(fv), NT_ - 2)
-        a, b = fu - i, fv - j
-        return (grid[i][j] * (1 - a) * (1 - b) + grid[i + 1][j] * a * (1 - b) + grid[i][j + 1] * (1 - a) * b + grid[i + 1][j + 1] * a * b)
-
-
-    sheet(P, S_pad, (NY - 1) * 2, (NT_ - 1) * 2, 'pad')
-    rim = [S_pad(0, k / 24) for k in range(25)] + [S_pad(k / 14, 1) for k in range(1, 15)] + [S_pad(1, 1 - k / 24) for k in range(1, 25)] + [S_pad(1 - k / 14, 0) for k in range(1, 14)]
-    tube(P, rim, 0.0085, 'pad', seg=6, closed=True)
     # 肚帶 (壓在鞍墊前段繞腹一圈) 與鞍墊後段的帶子
-    g = ring((0, -0.235, 1.10), X_, Z_, 0, 360, 73, 0.019)
+    g = over_pad((0, -0.235, 1.10), X_, Z_, 0, 360, 97, 0.013)
     strap(P, (g[0][:-1], g[1][:-1]), 0.052, closed=True)
-    buckle(P, g[0][66] - g[1][66] * 0.004, g[1][66], Z_)
-    buckle(P, g[0][42] - g[1][42] * 0.004, g[1][42], Z_)
-    g2 = ring((0, 0.115, 1.10), X_, Z_, -14, 194, 49, 0.019)
+    buckle(P, g[0][88] - g[1][88] * 0.004, g[1][88], Z_)
+    buckle(P, g[0][56] - g[1][56] * 0.004, g[1][56], Z_)
+    g2 = over_pad((0, 0.115, 1.10), X_, Z_, -14, 194, 65, 0.010)
     strap(P, g2, 0.036)
     # 胸帶: 由兩肩的環繞過前胸, 中央略低
     BRC = Vector((0, -0.455, 1.055))
@@ -255,7 +274,7 @@ if not SADDLED:
     strap(P, hp_, 0.032)
     buckle(P, hp_[0][8], hp_[1][8], Z_)
     buckle(P, hp_[0][28], hp_[1][28], Z_)
-    sp = [surf((0, y, 1.10), [Z_], 0.006) for y in [0.215 + 0.47 * i / 9 for i in range(10)]]      # 脊上的帶子: 鞍墊 -> 尾根
+    sp = [surf((0, y, 1.10), [Z_], 0.006 + (PAD_LIFT - 0.0005) * sstep(0.262, 0.226, y)) for y in [0.180 + 0.505 * i / 21 for i in range(22)]]      # 脊上的帶子: 縫在鞍墊後緣上 -> 尾根
     strap(P, ([q[0][0] for q in sp], [q[1][0] for q in sp]), 0.028)
 
 else:
@@ -402,16 +421,53 @@ else:
     }, heads=False)
 
 
+def cut_under(top, margin=0.030, reach=0.035):
+    """布完全蓋住的馬身看不到, 減面後卻會從布裡穿出來: 挖掉, 布緣往內留 margin 公尺的重疊。top: 布面的格點 [排][點]。
+    在展 UV 之後才做, 馬身的 UV 不變, 幾匹馬才能繼續共用同一張貼圖。離布超過 reach 的 (布懸空垂下的地方) 不挖"""
+    from mathutils.bvhtree import BVHTree
+    from mathutils.kdtree import KDTree
+    ni, nj = len(top), len(top[0])
+    tree = BVHTree.FromPolygons([q for r in top for q in r], [(i * nj + j, i * nj + j + 1, (i + 1) * nj + j + 1, (i + 1) * nj + j) for i in range(ni - 1) for j in range(nj - 1)])
+    rim = [top[0][j].lerp(top[0][j + 1], t / 4) for j in range(nj - 1) for t in range(4)] + [top[-1][j].lerp(top[-1][j + 1], t / 4) for j in range(nj - 1) for t in range(5)] \
+        + [top[i][j].lerp(top[i + 1][j], t / 4) for i in range(ni - 1) for j in (0, nj - 1) for t in range(5)]
+    edge = KDTree(len(rim))
+    for k, q in enumerate(rim):
+        edge.insert(q, k)
+    edge.balance()
+    me = bpy.data.objects['Horse'].data
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    deep = set()
+    for v in bm.verts:
+        q = tree.find_nearest(v.co, reach)[0]
+        if q is not None and edge.find(q)[2] >= margin:
+            deep.add(v)
+    kill = [f for f in bm.faces if all(v in deep for v in f.verts)]
+    print('馬身挖掉', len(kill), '面, 剩', len(bm.faces) - len(kill), flush=True)
+    bmesh.ops.delete(bm, geom=kill, context='FACES')
+    bm.to_mesh(me)
+    bm.free()
+
+
+def before_save():
+    if SADDLED:
+        cut_under([[q for q, _ in r] for r in CLOTH], 0.045)
+    else:
+        cut_under([r[0] for r in PAD])
+    if ARMORED:
+        hide_mane()
+
+
 def hide_mane():
     bpy.data.objects['Mane'].hide_viewport = bpy.data.objects['Mane'].hide_render = True
 
 
 if __name__ == '__main__':
     if ARMORED:
-        finish('horse_armored', ('Mane',), [], export_heads=False, shade_extra=shade_horse, cached=('Horse',), pre_save=hide_mane)
+        finish('horse_armored', ('Mane',), [], export_heads=False, shade_extra=shade_horse, cached=('Horse',), pre_save=before_save)
     elif YAN:
-        finish('horse_yan', (), [], export_heads=False, shade_extra=shade_horse)
+        finish('horse_yan', (), [], export_heads=False, shade_extra=shade_horse, pre_save=before_save)
     elif RIDING:
-        finish('horse_riding', (), [], export_heads=False, shade_extra=shade_horse, cached=('Horse',))
+        finish('horse_riding', (), [], export_heads=False, shade_extra=shade_horse, cached=('Horse',), pre_save=before_save)
     else:
-        finish('horse', (), [], export_heads=False, shade_extra=shade_horse)
+        finish('horse', (), [], export_heads=False, shade_extra=shade_horse, pre_save=before_save)

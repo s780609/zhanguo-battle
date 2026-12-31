@@ -12,7 +12,7 @@ namespace Zhanguo.Tests
     public class UnitModelTests
     {
         private static readonly string[] AllStates = States.All.Keys.ToArray();
-        private static readonly string[] Files = { "ji", "dao", "dun", "nu", "ruishi", "xijia", "jiji", "jinnu", "qi", "beidi", "qishe", "che", "lead", "guard", "bearer", "bearerqi" };
+        private static readonly string[] Files = { "ji", "dao", "dun", "nu", "ruishi", "xijia", "jiji", "jinnu", "qi", "beidi", "qishe", "che", "lead", "guard", "bearer", "bearerqi", "nublade", "jinnublade" };
 
         private static byte[] OnDisk(string name)
         {
@@ -239,6 +239,32 @@ namespace Zhanguo.Tests
                 }
                 Assert.That(bad, Is.LessThan(m.P.Count / 3 * .02));
             }
+        }
+
+        /// <summary>弩兵拔劍後換成另一個模型：手上沒有弩，臉還是同一張。</summary>
+        [TestCase("nu")] [TestCase("jinnu")]
+        public void Drawing_the_sword_swaps_the_crossbow_but_not_the_face(string file)
+        {
+            string drawn = ModelFile.Drawn(file);
+            List<List<MeshData>> a = Real(file, "han"), b = Real(drawn, "han");
+            Assert.That(b.Count, Is.EqualTo(a.Count));
+            for (int l = 0; l < a.Count; l++)
+            {
+                Assert.That(b[l].Count, Is.EqualTo(a[l].Count));
+                for (int f = 0; f < a[l].Count; f++)
+                {
+                    Assert.That(b[l][f].Part, Does.Contain(Part.ArmChop));
+                    foreach (int p in new[] { Part.NuStock, Part.NuString, Part.NuBolt, Part.NuUpper, Part.NuFore, Part.ArmShoot }) Assert.That(b[l][f].Part, Does.Not.Contain(p));
+                    int n = a[l][f].P.Count, m = b[l][f].P.Count;
+                    for (int k = 1; k <= 90; k++) Assert.That((b[l][f].P[m - k] - a[l][f].P[n - k]).Length, Is.LessThan(.002));
+                }
+            }
+        }
+
+        [Test]
+        public void Only_the_crossbowmen_have_a_second_model()
+        {
+            foreach (string t in Units.Types.Keys) Assert.That(ModelFile.Drawn(t), Is.EqualTo(t == "nu" || t == "jinnu" ? t + "blade" : null), t);
         }
     }
 }

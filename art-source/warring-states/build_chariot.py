@@ -7,6 +7,7 @@
 骨頭: root / body (車輿, 可上下顛) / wheel.L wheel.R (繞車軸轉) / pole (輈與衡軛) /
       seat.L seat.C seat.R (車左弓手、御者、車右戟兵站的位置) / hitch.L hitch.R (兩匹服馬的位置, 在地面)
 部件各自獨立: Box (車輿) / Axle (軸) / Wheel.L / Wheel.R / Pole (輈、衡、軛) / Reins (轡繩, 可隱藏)
+Box_Near / Box_Far = 遊戲用的車輿, 近看 / 中遠距離, 和 Box 三選一 (在 .blend 裡是隱藏的; glTF 各自一個檔 parts/box_near.gltf、parts/box_far.gltf)
 """
 import soldier_core as core
 from soldier_core import *
@@ -38,6 +39,9 @@ mat('cw_r', (0.210, 0.130, 0.066), 0.70)         # 輪輻、輪牙
 mat('wicker', (0.300, 0.200, 0.100), 0.80)       # 編竹 / 藤的車廂壁
 mat('cfit', (0.060, 0.110, 0.080), 0.60, 0.6)    # 青銅飾件 (綠鏽)
 mat('rein', (0.060, 0.032, 0.018), 0.70)
+mat('far_wood', (0.099, 0.061, 0.032), 0.74)     # Box_Far、Box_Near 用的: 烘完的平均色調成和近看版 (連陰影、髒污在內) 一樣, 兩個版本切換時顏色才一致
+mat('far_wicker', (0.165, 0.111, 0.057), 0.80)
+mat('far_cfit', (0.152, 0.139, 0.071), 0.60, 0.4)
 
 
 def beam(P, a, b, w, h, mat_name, up=(0, 0, 1)):
@@ -122,6 +126,110 @@ for s in (1, -1):
     beam(P, (s * 0.24, Y1 - 0.03, FZ), (s * 0.24, Y1 + 0.02, 0.60), 0.035, 0.035, 'cw_z', up=(0, 1, 0))   # 車後的踏階
 beam(P, (-0.27, Y1 + 0.02, 0.60), (0.27, Y1 + 0.02, 0.60), 0.045, 0.035, 'cw_x')
 beam(P, (-0.27, Y1 - 0.01, 0.705), (0.27, Y1 - 0.01, 0.705), 0.035, 0.03, 'cw_x')
+
+# ----------------------------------------------------------------------------
+# 遊戲用的車輿: 外形和尺寸同 Box。Box 的藤條又細又多, 減面以後是一團斷掉的線; 這兩個的欄壁是連續的一整片, 直接就是低面數, 不必再減
+#   Box_Far   每面壁五根粗橫條, 不到六百個三角形
+#   Box_Near  外側做出一上一下繞過直樁的編織, 內側同 Box_Far, 約三千個三角形
+# ----------------------------------------------------------------------------
+def quads(P, faces, mat_name):
+    _finish(P, [P.bm.faces.new(f) for f in faces], mat_name, False)
+
+
+def plate(P, a, b, prof):
+    """欄壁的一段: 側面輪廓 prof = [(離牆心多遠, 高, 到下一點那一面的材質)], 沿 a -> b 拉出去 (站在外面看, a 在左)"""
+    a, b = Vector(a), Vector(b)
+    out = (b - a).normalized().cross(Vector((0, 0, 1)))
+    rows = [[P.bm.verts.new(q + out * d + Vector((0, 0, z))) for q in (a, b)] for d, z, _ in prof]
+    for r, t, (_, _, m) in zip(rows, rows[1:], prof):
+        if m:
+            quads(P, [(r[0], r[1], t[1], t[0])], m)
+
+
+def weave(P, a, b, z0, z1, rows=12, d=0.0115):
+    """編織面: 每條藤一整片, 在直樁前後一上一下; 上下兩條之間的落差也補成面, 沒有縫"""
+    a, b = Vector(a), Vector(b)
+    out = (b - a).normalized().cross(Vector((0, 0, 1)))
+    n, dz = max(2, round((b - a).length / 0.105)), (z1 - z0) / rows
+    last = None
+    for r in range(rows):
+        lo, hi = [[P.bm.verts.new(a.lerp(b, c / n) + out * (d * (-1) ** (r + c)) + Vector((0, 0, z0 + (r + t) * dz))) for c in range(n + 1)] for t in (0.06 if r else 0.0, 0.94 if r < rows - 1 else 1.0)]
+        fs = [(lo[c], lo[c + 1], hi[c + 1], hi[c]) for c in range(n)]
+        if last:
+            fs += [(last[c], last[c + 1], lo[c + 1], lo[c]) for c in range(n)]
+        quads(P, fs, 'wicker')
+        last = hi
+    for c in range(1, n):                                                                            # 直樁: 藤從它後面繞過的地方看得到
+        q = a.lerp(b, c / n)
+        u = (b - a).normalized() * 0.009
+        v = [[P.bm.verts.new(q + e + Vector((0, 0, z))) for e in (-u, out * 0.010, u)] for z in (z0, z1)]
+        quads(P, [(v[0][k], v[0][k + 1], v[1][k + 1], v[1][k]) for k in (0, 1)], 'wicker')
+
+
+def slab(P, lo, hi, mat_name, skip=''):
+    """方塊, 省掉看不到的面 (skip 例如 '-z+x')"""
+    v = [P.bm.verts.new((x, y, z)) for z in (lo[2], hi[2]) for x, y in ((lo[0], lo[1]), (hi[0], lo[1]), (hi[0], hi[1]), (lo[0], hi[1]))]
+    for name, f in (('-z', (3, 2, 1, 0)), ('+z', (4, 5, 6, 7)), ('-y', (0, 1, 5, 4)), ('+x', (1, 2, 6, 5)), ('+y', (2, 3, 7, 6)), ('-x', (3, 0, 4, 7))):
+        if name not in skip:
+            quads(P, [[v[i] for i in f]], mat_name)
+
+
+def low_box(name, near):
+    P = part(name, 'body')
+    P.wound = True
+    W, R0, R1, R2, R3 = 'far_wood', FLOOR_Z, ZB + 0.035, ZT - 0.035, RAIL_Z                          # 下橫木的底 / 頂, 上橫木的底 / 頂
+    step = (R2 - R1) / 5
+    foot, head = [(0.029, R0, W), (0.029, R1, W)], [(0.029, R2, W), (0.029, R3, W), (-0.029, R3, W), (-0.029, R2, W)]
+    bars = [q for k in range(5) for q in ((0.004, R1 + k * step, 'far_wicker'), (0.022, R1 + (k + 0.5) * step, 'far_wicker'))]
+    if near:                                                                                         # 外側換成編織, 內側才看得到粗橫條
+        woven = foot + [(-0.014, R1, None), (-0.014, R2, W)] + head + [(-0.0112 - 0.7 * d, R1 + R2 - z, m) for d, z, m in bars] + [(-0.014, R1, W), (-0.029, R1, W), (-0.029, R0, W)]
+        gap = (R2 - R1) / 5                                                                          # 前壁中段的五塊木板, 板縫是淺溝
+        plank = foot + [q for k in range(5) for q in ((0.010, R1 + k * gap, W), (0.017, R1 + k * gap + 0.007, W), (0.017, R1 + (k + 1) * gap - 0.007, W))] \
+            + [(0.010, R2, W)] + head + [(-0.014, R2, W), (-0.014, R0, W)]
+    else:
+        woven = foot + bars + [(0.004, R2, W)] + head + [(-0.010, R2, 'far_wicker'), (-0.010, R0, 'far_wicker')]
+        plank = foot + [(0.016, R1, W), (0.016, R2, W)] + head + [(-0.014, R2, W), (-0.014, R0, W)]
+    ym = (PY0 + PY1) / 2
+    # 每片欄壁都伸到柱子的中心: 遠看連柱子都減掉的時候, 片和片之間也不會露縫
+    for a, b, prof in (((PX, PY0), (PX, PY1), woven), ((-PX, PY1), (-PX, PY0), woven), ((-PX, PY0), (-0.27, PY0), woven), ((-0.27, PY0), (0.27, PY0), plank),
+                       ((0.27, PY0), (PX, PY0), woven), ((PX, PY1), (0.36, PY1), woven), ((-0.36, PY1), (-PX, PY1), woven)):
+        a, b = Vector((*a, 0)), Vector((*b, 0))
+        plate(P, a, b, prof)
+        if near and prof is woven:
+            u, mid = (b - a).normalized() * 0.034, [a.lerp(b, 0.5)] if a.x == b.x else []             # 編織在柱子之間才有
+            for p0, p1 in zip([a] + mid, mid + [b]):
+                weave(P, p0 + u, p1 - u, R1, R2)
+    for x, y in posts:
+        corner, gate = abs(x) > 0.5 and y != ym, y == PY1 and abs(x) < 0.5
+        slab(P, (x - 0.035, y - 0.035, FLOOR_Z - 0.02), (x + 0.035, y + 0.035, RAIL_Z - (0.06 if corner else -0.006)), W, '-z+z' if corner or gate else '-z')
+    slab(P, (-0.027, PY0 - 0.032, R1), (0.027, PY0 - 0.010, R2), W, '-z+z+y')                        # 前壁的壓條
+    slab(P, (-BX - 0.005, Y0, FZ - 0.045), (BX + 0.005, Y1, FLOOR_Z), W, '+z' if near else '')       # 底框和底板併成一塊
+    if near:
+        for k in range(nplank):                                                                      # 底板一條一條的木板
+            x0, x1 = [(BX + 0.005) * (2 * i / nplank - 1) for i in (k, k + 1)]
+            plate(P, (x0, 0, FLOOR_Z), (x1, 0, FLOOR_Z), [(-Y0, 0, W), (-Y1, 0, W)])
+    for s in (1, -1):
+        for y, sy in ((Y0, -1), (Y1, 1)):
+            for top, z0, z1, w0, w1 in ((True, RAIL_Z - 0.095, RAIL_Z + 0.03, RAIL_Z - 0.085, RAIL_Z - 0.015), (False, FLOOR_Z - 0.085, FLOOR_Z + 0.035, FLOOR_Z - 0.045, FLOOR_Z + 0.025)):
+                # 包角: 一個方塊往兩邊各伸出一片, 連成一體
+                X, Yy = (s * (BX + 0.009), s * (BX - 0.099)), (y + sy * 0.009, y - sy * 0.099)
+                v = {(i, j, k): P.bm.verts.new((X[i], Yy[j], (z0, z1)[k])) for i in (0, 1) for j in (0, 1) for k in (0, 1)}
+                wx = [P.bm.verts.new((s * (BX - 0.190), y + sy * 0.003, z)) for z in (w0, w1)]
+                wy = [P.bm.verts.new((s * (BX + 0.003), y - sy * 0.190, z)) for z in (w0, w1)]
+                ex, ey = [P.bm.verts.new((q.co.x, q.co.y, RAIL_Z - 0.004)) for q in (v[1, 0, 1], v[0, 1, 1])] if top else (v[1, 0, 1], v[0, 1, 1])   # 伸出去的兩片不高過橫木, 不然從車裡看得到背面
+                fs = [(v[0, 0, 0], v[1, 0, 0], v[1, 0, 1], v[0, 0, 1]), (v[1, 0, 0], wx[0], wx[1], ex), (v[0, 1, 0], v[0, 0, 0], v[0, 0, 1], v[0, 1, 1]),
+                      (wy[0], v[0, 1, 0], ey, wy[1]), (v[0, 0, 1], v[1, 0, 1], v[1, 1, 1], v[0, 1, 1])]
+                fs += [(v[1, 1, 0], v[0, 1, 0], v[0, 1, 1], v[1, 1, 1]), (v[1, 0, 0], v[1, 1, 0], v[1, 1, 1], v[1, 0, 1])] if top else [(v[0, 1, 0], v[1, 1, 0], v[1, 0, 0], v[0, 0, 0])]
+                quads(P, [f if s * sy > 0 else f[::-1] for f in fs], 'far_cfit')
+        slab(P, (s * 0.36 - 0.0425, PY1 - 0.0425, RAIL_Z - 0.07), (s * 0.36 + 0.0425, PY1 + 0.0425, RAIL_Z + 0.03), 'far_cfit', '-z')
+        slab(P, (s * 0.36 - 0.0425, PY1 - 0.0425, FLOOR_Z - 0.005), (s * 0.36 + 0.0425, PY1 + 0.0425, FLOOR_Z + 0.065), 'far_cfit', '-z+z')
+        slab(P, (s * 0.24 - 0.018, Y1 - 0.012, 0.60), (s * 0.24 + 0.018, Y1 + 0.024, FZ), W, '-z+z')
+    slab(P, (-0.27, Y1 - 0.0025, 0.583), (0.27, Y1 + 0.042, 0.617), W)                               # 踏階
+    slab(P, (-0.27, Y1 - 0.0275, 0.690), (0.27, Y1 + 0.0075, 0.720), W)
+
+
+low_box('Box_Far', False)
+low_box('Box_Near', True)
 
 # ----------------------------------------------------------------------------
 # 車軸 + 伏兔 + 軎轄
@@ -245,12 +353,24 @@ def shade_chariot():
     shade('cfit', var=0.32, nscale=38, bump=0.40, bscale=260, rvar=0.16, bevel=0.002, ao=0.7,
           second=((0.20, 0.12, 0.04), 0.42, 1.0, 0.60), edge=((0.50, 0.34, 0.12), 0.6))
     shade('rein', var=0.30, nscale=60, bump=0.4, bscale=500, rvar=0.15, ao=0.6)
+    for n in ('far_wood', 'far_wicker', 'far_cfit'):                                                 # 頂點很少, 陰影壓淡一點, 不然整面板都是接縫的暗色
+        shade(n, var=0.16, nscale=9, ao=0.20)
 
 
 set_atlas({
-    'ChariotBox': (4096, ('Box',)),
+    'ChariotBox': (4096, ('Box$',)),
     'ChariotRun': (2048, ('Axle', 'Wheel', 'Pole', 'Reins')),
+    'ChariotFar': (512, ('Box_Far',)),
+    'ChariotNear': (1024, ('Box_Near',)),
 }, heads=False)
+core.BAKE_ALT += ('Box_Far', 'Box_Near')         # 三個車輿疊在同一處, 烘的時候互相藏起來
+core.BAKE_HIDE['ChariotFar'] = core.BAKE_HIDE['ChariotNear'] = ('Box', 'Axle', 'Wheel', 'Pole', 'Reins')
+
+
+def hide_low():
+    for n in ('Box_Far', 'Box_Near'):
+        o = bpy.data.objects[n]
+        o.hide_viewport = o.hide_render = True
 
 if __name__ == '__main__':
-    finish('chariot', (), [], export_heads=False, shade_extra=shade_chariot)
+    finish('chariot', ('Box_Far', 'Box_Near'), [('Box_Far', 'parts/box_far', None), ('Box_Near', 'parts/box_near', None)], export_heads=False, shade_extra=shade_chariot, pre_save=hide_low)

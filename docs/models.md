@@ -42,6 +42,7 @@ python tools/models/build_arrows.py <烘好的資料夾> Assets/Resources/Art
 | `xijia` | 犀甲（楚） | 楚國犀甲兵整套（`chu_xijia`），鉞戟換成劍和加大的盾；黑漆、鎏金、朱漆是本色不染，衣褲照國家染；自己有鹿角和長羽，不記頭頂 | 7，盾 14 |
 | `jiji` | 技擊（齊） | 齊國技擊藍袍版整套（`qi_jiji_lan`），短戟換成劍和自製圓盾；袍、褲照國家染，紅袖、紅領、頭帶、小冠、雉尾是本色；不記頭頂。雉尾照原作的段落連成帶子，不用 Decimate | 7，盾 14 |
 | `jinnu` | 勁弩（韓） | 韓國勁弩整套（`han_jinnu`），用原作的強弩；自己有平頂皮弁 | 25–29 |
+| `nublade`、`jinnublade` | 弩兵、勁弩近身拔劍後的樣子 | 和 `nu`、`jinnu` 同一身，弩背在身後（`Crossbow_Back`、`Jin_Nu_Back`）、劍鞘空著（`Scabbard_Empty`）、短劍在右手（`Sword_Hand`）。臉要和拿弩的那個檔一樣 | 7 |
 | `qi` | 騎兵 | 重騎兵＋披甲馬，長戟 | 3 |
 | `beidi` | 北騎（燕） | 燕國北騎整套（`yan_beiqi`），弓換成矛（規則是衝鋒的重騎）；馬是 `horse_yan`，深褐毛色不照國家染，馬鐙轉到腳下 | 3 |
 | `qishe` | 騎射（趙） | 趙國胡服騎射與趙國戰馬整套（`zhao_qishe`、`horse_riding`）；自己戴毛邊皮帽，不記頭頂，遊戲就不加頭飾 | 9 |
@@ -50,6 +51,10 @@ python tools/models/build_arrows.py <烘好的資料夾> Assets/Resources/Art
 | `bearer` | 步兵的旗手 | 步卒＋披膊、冑，雙手握旗杆；旗杆和旗面由遊戲畫（`Standard.cs`、`FlagView.cs`） | 無，兩手都算身體 |
 | `bearerqi` | 騎馬的旗手 | 重騎兵＋披甲馬，右手握旗杆 | 無 |
 | `che` | 戰車 | 車、四匹馬（原作兩匹）、三個人，自製傘蓋 | 3、9，車輪 6 |
+
+馬背上的布是獨立零件（`HarnessPad`、`SaddlePad`），底下的馬身已經挖空，每一級都要放，漏掉馬背會有洞。車廂近看用 `Box_Near`、中遠用 `Box_Far`，都是簡化好的，不再減面；細藤編的 `Box` 有兩萬多面，減面後會碎，不用。
+
+近戰用的四個零件在分支 `claude/gifted-ramanujan-115eph` 的 `bu_zu.blend`（那個檔還帶著尚未採用的新臉）。目前兩個檔是把這四個零件烘好、併進現在這份 `bu_zu.blend` 再轉的；新臉採用後，原始檔換成那一份，直接轉就好。
 
 短兵原作沒有專屬模型，是用現有零件組的；之後有專屬零件，改 `build_units.py` 的 `make` 就好。
 
