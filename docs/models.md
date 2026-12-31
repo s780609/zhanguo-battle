@@ -4,7 +4,7 @@
 
 ## 更新模型
 
-原始檔在這個 repo 的 `art-source/warring-states/`（在 `claude/gifted-ramanujan-115eph` 分支，有三百多 MB，沒有併進 main）。需要 Python 3.13：`pip install bpy==5.3.1 numpy`。
+原始檔在這個 repo 的 `art-source/warring-states/`。需要 Python 3.13：`pip install bpy==5.3.1 numpy`。
 
 ```bash
 for f in bu_zu ji_bing horse horse_armored horse_riding chariot; do python tools/models/bake.py <原始檔資料夾>/$f.blend <烘好的資料夾>/$f.blend; done

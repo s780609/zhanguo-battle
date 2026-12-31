@@ -1,0 +1,7 @@
+*.bin binary
+*.blend binary
+*.jpg binary
+*.jpeg binary
+*.png binary
+*.glb binary
+*.npz binary
