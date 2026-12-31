@@ -353,36 +353,17 @@ namespace Zhanguo.Game
                 yield return new WaitForSecondsRealtime(wait);
                 yield return Shot(name);
             }
-            yield return Ready(Army.Field("qi", "qin", "plain:7", 1500, null));
-            Unit lead = game.W.Units.First(u => u.Side == 0 && u.General != null);
-            yield return At("40-qi", lead.Cx, lead.Cz, 26, .3);
-            Unit[] foot = game.W.Units.Where(u => u.Side == 0 && !u.T.Cav && !u.T.Big && u.General == null).ToArray();
-            Unit run = foot[0], gone = foot[1];
-            run.Rout = true;
-            foreach (Man m in gone.Men) { m.Hp = 0; m.Dead = game.W.T; }
-            for (int i = 0; i < 60; i++) { game.W.Step(); yield return null; }
-            Standard torn = game.Standards.First(s => s.U == run), down = game.Standards.First(s => s.U == gone);
-            note += $"\n破 {torn.Torn:F2}，倒 {down.Fallen:F2}";
-            yield return At("38-torn", torn.Foot.X, -torn.Foot.Z, 13, .4, .3f);
-            yield return At("39-down", down.Foot.X, -down.Foot.Z, 12, .4, .3f);
-            yield return At("39-down-low", down.Foot.X, -down.Foot.Z, 8, -.9, .3f);
-            game.NewEra("qin", Skill.Normal, 7);
-            while (!game.OnMap || game.Veil.Busy) yield return null;
-            Place home = Atlas.Places.First(q => q.Name == "咸陽"), liang = Atlas.Places.First(q => q.Name == "大梁");
-            note += $"\n立軍：{game.Era.Raise(home.Id) ?? "好"}、{game.Era.Raise(home.Id) ?? "好"}";
-            game.Era.Hosts[game.Era.Hosts.Count - 1].General = "白起";
-            foreach ((string name, double x, double z, double d) in new[] { ("45-realm", home.X + 60, home.Z, 330.0), ("46-near", liang.X - 20, liang.Z, 160.0), ("47-mid", 1000, 720, 620.0), ("48-far", 1000, 720, 1300.0), ("49-crowd", home.X - 20, home.Z, 120.0) })
+            yield return Ready(Army.Field("chu", "zhao", "plain:3", 1500, null));
+            Unit[] foot = game.W.Units.Where(u => u.Side == 0 && !u.T.Big && u.General == null).ToArray();
+            Unit[] run = { foot[0], foot[foot.Length - 1], game.W.Units.First(u => u.Side == 0 && u.General != null) };
+            foreach (Unit u in run) { u.Rout = true; u.Rallied = true; }      // 重整過的不會再重整
+            for (int i = 0; i < 45; i++) { game.W.Step(); yield return null; }
+            for (int i = 0; i < run.Length; i++)
             {
-                game.Bird.X = x; game.Bird.Z = z; game.Bird.D = d; game.Bird.Yaw = 0;
-                yield return new WaitForSecondsRealtime(.5f);
-                for (float t = 0; t < 40 && !game.View.Grown; t += Time.unscaledDeltaTime) yield return null;
-                yield return new WaitForSecondsRealtime(1);
-                yield return Shot(name);
-                if (name != "46-near") continue;
-                Host h = game.Era.Hosts.First(o => o.Cell == World.CellOf(liang.Id));
-                (int _, Vector3 pole, Vector3 top) = game.View.Banners.First(b => b.Host == h.Id);
-                game.OnScreen(pole, out Vector2 p); game.OnScreen(top, out Vector2 q);
-                note += $"\n大梁的軍隊是 {h.Id}：點旗面選到 {game.HostUnder(Vector2.Lerp(p, q, .7f) + new Vector2(8, 0))?.Id}，點人數選到 {game.HostUnder(p + new Vector2(0, 14))?.Id}，點旁邊選到 {game.HostUnder(p + new Vector2(0, 60))?.Id}";
+                Standard s = game.Standards.First(o => o.U == run[i]);
+                note += $"\n{run[i].T.Name} 破 {s.Torn:F2}，倒 {s.Fallen:F2}";
+                yield return At($"5{i}-torn", s.Foot.X, -s.Foot.Z, 13, .4, .2f);
+                yield return At($"5{i}-torn-front", s.Foot.X, -s.Foot.Z, 13, 2.7, .2f);
             }
         }
 
