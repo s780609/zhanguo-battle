@@ -196,6 +196,7 @@ namespace Zhanguo.Core
                 case Role.Shot:
                 case Role.Kite:
                     if (u.Ammo > 0) { Shoot(u, p); return; }
+                    u.Evade = false;      // 箭射完就上去打，不躲了
                     if (p.Role == Role.Shot && since < 60 && u.Busy < 3) return;      // 箭射完先待在後面，晚一點再上去補刀
                     break;
                 case Role.Reserve:
@@ -303,7 +304,7 @@ namespace Zhanguo.Core
                 double k = M.Clamp(((e.Cx - u.Cx) * dx + (e.Cz - u.Cz) * dz) / l, 0, 1);
                 if (k > .05 && k < .9 && M.Hyp(u.Cx + dx * k - e.Cx, u.Cz + dz * k - e.Cz) < 13) s -= cav ? e.T.Arm == Arm.Pole ? 1.6 : .7 : .6;
             }
-            if (v == p.Target) s += .5;
+            if (w.Full(u, v)) s -= 1.2; else if (v == p.Target) s += .5;      // 前面被自己人佔滿了，有別的好打就換
             return s;
         }
 

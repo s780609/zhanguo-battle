@@ -78,6 +78,24 @@ namespace Zhanguo.Core
         public int Told;
         /// <summary>在自家主將的能力圈裡，士氣有加成。</summary>
         public bool Inspired;
+        /// <summary>避敵的開關（Abilities.Evade）。騎射一開始就開著。</summary>
+        public bool Evade;
+        /// <summary>要打的敵隊前面被自己人佔了，在後面當後備。Stay 是還要維持幾秒，免得一格一格切換。</summary>
+        public bool Queued => Stay > 0;
+        public double Stay;
+        /// <summary>連續等了幾秒，和等不到位置、先不考慮的那一隊（到 ShutTill 為止）。</summary>
+        internal double Waited, ShutTill;
+        internal Unit Shut;
+        /// <summary>正繞去敵隊的哪一側：1 或 -1 是敵隊的右手邊、左手邊，0 沒有在繞。</summary>
+        public int Round;
+        /// <summary>上一次正面碰到敵人是什麼時候。</summary>
+        public double Met = -99;
+        /// <summary>正面被頂住時，側面和背後還有幾隊敵人在打。</summary>
+        public int Sides;
+        /// <summary>被夾擊的動搖，直接從士氣扣。</summary>
+        public double Pinch;
+        /// <summary>部隊長現在的打算，給畫面說明用。</summary>
+        public Aim Aim;
 
         public bool Live => !Rout && Men.Count > 0;
         public double Dist(Unit v) => M.Hyp(Cx - v.Cx, Cz - v.Cz);
@@ -161,7 +179,7 @@ namespace Zhanguo.Core
                         Side = army.Side, Id = s.Id, Type = s.Type, T = t, Name = s.Name, N0 = s.N, Files = s.Files, X = x, Z = z, A = a, Cx = x, Cz = z,
                         State = s.State ?? sc.States[army.Side], Hidden = !sc.Field && army.Side == 0, March = army.Column, Fire = sc.Field || army.Side == 1,
                         Ai = !sc.Field && army.Side == 1, Cmd = sc.Field && army.Side == 1, Slow = s.State != null ? States.All[s.State].Slow : 1,
-                        Ammo = t.Ammo * s.N, General = s.General, MarchZ = z,
+                        Ammo = t.Ammo * s.N, General = s.General, MarchZ = z, Evade = t.Kite,
                     };
                     for (int i = 0; i < s.N; i++)
                     {
@@ -298,7 +316,7 @@ namespace Zhanguo.Core
             u.Cx = sx / n; u.Cz = sz / n; u.Busy = busy;
             u.Stress *= M.Exp(-Dt * Pace.Calm);
             double firm = u.General != null && u.HasLead() ? Pace.Guard : 1;      // 主將還在，親衛不輕易退
-            u.Morale = M.Clamp(100 - ((1 - n / (double)u.N0) * Pace.Loss + Math.Min(u.Stress, Pace.Cap)) * firm - broken[u.Side] + Sway(u), 0, 100);
+            u.Morale = M.Clamp(100 - ((1 - n / (double)u.N0) * Pace.Loss + Math.Min(u.Stress, Pace.Cap) + u.Pinch) * firm - broken[u.Side] + Sway(u), 0, 100);
             u.Low = u.Morale < Pace.RoutAt ? u.Low + Dt : 0;      // 士氣見底要撐過幾秒才會真的潰逃
             if (!u.Rout && u.Low > Pace.RoutHold)
             {
@@ -377,6 +395,8 @@ namespace Zhanguo.Core
                 }
             }
             if (!Sprung) LookOut();
+            if (Tick % 30 == 0) foreach (Unit u in Units) if (u.Live) Squeeze(u);
+            Part();
             foreach (Unit u in Units) if (u.Men.Count > 0) StepMen(u);
             Separate();
 

@@ -42,13 +42,14 @@ namespace Zhanguo.Core
                 if (u.Front != null) Reachable(u, c, s);
                 if (u.Locked) Anchor(u, c, s);
             }
+            foreach (Unit u in Units) u.Sides = Flankers(u);
             foreach (Unit u in Units)
             {
                 if (u.Front == null || !u.Locked) continue;
                 Unit v = u.Front;
                 bool both = v.Front == u && v.Locked;
                 if (both && Units.IndexOf(v) < Units.IndexOf(u)) continue;      // 互相頂住的只算一次
-                double a = Weight(u), b = Weight(v) * (both ? 1 : .7), k = (a - b) / (a + b), rate = Math.Abs(k) < .06 ? 0 : (k - Math.Sign(k) * .06) * Pace.Shove;
+                double a = Weight(u), b = Weight(v) * (both ? 1 : .7), k = (a - b) / (a + b), rate = Math.Abs(k) < .06 ? 0 : (k - Math.Sign(k) * .06) * Pace.Shove * (v.Sides > 0 || both && u.Sides > 0 ? Pace.Pinned : 1);      // 被夾住的隊伍退不掉，不會整隊滑出包圍
                 u.Push += rate;
                 if (both) v.Push -= rate;
                 // 衝勁：撞上去的那一下把對方整隊往後頂

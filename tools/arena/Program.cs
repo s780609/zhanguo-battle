@@ -8,11 +8,12 @@ using Zhanguo.Core;
 /// 電腦對電腦打很多場，看平衡和節奏。用法：dotnet run -c Release --project tools/arena -- [每組場數，預設 2] [起始種子] [軍費]
 /// 驗收 AI：… -- ai [場數] [難度 easy|normal|hard] [起始種子]，新 AI 對舊 AI，兩邊同一國、同樣的兵，輪流當兩邊。
 /// 驗收部隊長：… -- wits [場數，預設 28]，玩家完全不下命令，比較有沒有部隊長的兵力差（同一場比兩次，附誤差）。
-/// 每一組兩邊都當過先手。輸出七國勝率、平均戰鬥時間、接戰後的傷亡，和「身後有敵人」的比例（陣線完整時應接近 0）。
+/// 每一組兩邊都當過先手。輸出七國勝率、平均戰鬥時間、接戰後的傷亡，和「身後有敵人」的比例。
+/// 被包抄的隊伍身後本來就會有敵人，所以另外列出沒被包抄的隊伍（陣線完整時應接近 0）。
 /// </summary>
 internal static class Arena
 {
-    private sealed class Row { public string A, B, Map; public bool? Won; public double Time, Contact = -1, Mixed; public int Samples, Loss0, Loss1; public double Left; public int[] Total; }
+    private sealed class Row { public string A, B, Map; public bool? Won; public double Time, Contact = -1, Mixed; public int Samples, Free, Loose, Loss0, Loss1; public double Left; public int[] Total; }
 
     private static int budget = 1500;
 
@@ -44,13 +45,14 @@ internal static class Arena
             foreach (Man m in u.Men)
             {
                 row.Samples++;
+                if (u.Sides == 0) row.Free++;
                 double c = M.Cos(u.A), s = M.Sin(u.A);
                 foreach (Man o in w.Men)
                 {
                     if (o.U.Side == u.Side || o.U.T.Cav || o.U.Rout) continue;
                     double dx = o.X - m.X, dz = o.Z - m.Z, d = dx * dx + dz * dz;
                     if (d > 36 || d < 2.25 || (dx * c + dz * s) / Math.Sqrt(d) > -.7) continue;
-                    row.Mixed++; break;
+                    row.Mixed++; if (u.Sides == 0) row.Loose++; break;
                 }
             }
         }
@@ -132,7 +134,7 @@ internal static class Arena
         Parallel.For(0, jobs.Count, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount - 1) }, i => rows[i] = Play(jobs[i].Item1, jobs[i].Item2, jobs[i].Item3, jobs[i].Item4));
         double Avg(Func<Row, double> f) => rows.Average(f);
         Console.WriteLine($"{rows.Length} 場：接戰 {Avg(r => r.Contact):0} 秒，結束 {Avg(r => r.Time):0} 秒（最長 {rows.Max(r => r.Time):0}），沒分勝負 {rows.Count(r => r.Won == null)}，先手勝率 {100.0 * rows.Count(r => r.Won == true) / rows.Length:0}%");
-        Console.WriteLine($"傷亡：勝方 {Avg(r => 100.0 * (r.Won == true ? r.Loss0 : r.Loss1) / r.Total[r.Won == true ? 0 : 1]):0}%，敗方 {Avg(r => 100.0 * (r.Won == true ? r.Loss1 : r.Loss0) / r.Total[r.Won == true ? 1 : 0]):0}%；身後有敵人 {100 * rows.Sum(r => r.Mixed) / Math.Max(1, rows.Sum(r => r.Samples)):0.0}%");
+        Console.WriteLine($"傷亡：勝方 {Avg(r => 100.0 * (r.Won == true ? r.Loss0 : r.Loss1) / r.Total[r.Won == true ? 0 : 1]):0}%，敗方 {Avg(r => 100.0 * (r.Won == true ? r.Loss1 : r.Loss0) / r.Total[r.Won == true ? 1 : 0]):0}%；身後有敵人 {100 * rows.Sum(r => r.Mixed) / Math.Max(1, rows.Sum(r => r.Samples)):0.0}%，沒被包抄的隊伍 {100.0 * rows.Sum(r => r.Loose) / Math.Max(1, rows.Sum(r => r.Free)):0.0}%");
         foreach (string id in ids)
         {
             List<Row> mine = rows.Where(r => r.A == id || r.B == id).ToList();

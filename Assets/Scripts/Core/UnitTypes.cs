@@ -57,6 +57,17 @@ namespace Zhanguo.Core
         public const double Shove = 1.6, Step = 1.4, SecondRank = 1.5, Wrap = 8;
         /// <summary>部隊長：敵人多近會轉過去看著、多近會主動迎上去，和離玩家放的位置多遠就不追了；做完玩家的命令先守幾秒。</summary>
         public const double Alert = 90, NoticeFoot = 55, NoticeCav = 85, LeashFoot = 80, LeashCav = 125, Settle = 8;
+        /// <summary>隊和隊之間：停著疊到了每秒讓開幾公尺；側面的集合點多遠以內才繞；框選攻擊時，點到的敵隊最多派幾隊，多遠以內的敵隊可以分給其他人。</summary>
+        public const double Part = 1.5, RoundFar = 70, ShareNear = 45;
+        /// <summary>在後面等了 Patience 秒還沒位置，部隊長和敵將就先看別的對手，Shut 秒內不回頭。</summary>
+        public const double Patience = 3, Shut = 20;
+        public const int ShareMost = 2;
+        /// <summary>夾擊：正面以外還有一隊、兩隊以上在打時，士氣最多再扣多少；每秒加深多少、解圍後每秒恢復多少。</summary>
+        public const double PinchOne = 10, PinchBoth = 16, PinchGrow = .5, PinchEase = .6;
+        /// <summary>被夾住的隊伍，推擠的速度剩幾成。</summary>
+        public const double Pinned = .2;
+        /// <summary>避敵：步兵、車騎多近就要躲（隊伍中心的距離），已經被我們的人頂住的敵隊多近才算；一次退多遠；躲騎兵時，多遠以內的友軍可以靠。</summary>
+        public const double ShyFoot = 36, ShyCav = 80, ShyTied = 14, ShyStep = 30, ShyWall = 45;
         /// <summary>部隊長要那附近的贏面有幾倍才主動出手（人數乘上兵種相剋）。落單的敵人放寬成 Lone；敵人被友軍纏住、可以打側背時不受這個限制。</summary>
         public const double Odds = 1.5, Lone = .8;
         /// <summary>武卒離敵隊多近就收弩換戈（隊伍中心的距離）。</summary>
@@ -73,7 +84,7 @@ namespace Zhanguo.Core
         /// <summary>主將的能力圈：幾公尺內的友軍加多少士氣。將軍隊潰逃或全滅時，全軍扣多少，重整回來就恢復。</summary>
         public const double Aura = 45, Inspire = 10, Forsaken = 12;
 
-        /// <summary>步幅：慢步也有兩成多，走路約 .5，全力跑約 1。著色器在 .65 以上改成跑步的姿勢。</summary>
+        /// <summary>步幅：慢步也有兩成多，走路約 .5，全力跑約 1。.65 以上是跑步的姿勢，見 Strides。</summary>
         public static double Gait(double v, double top)
         {
             const double walk = .5, least = .24;
@@ -112,8 +123,11 @@ namespace Zhanguo.Core
             return Math.PI * duty / (half * 1.12);
         }
 
+        /// <summary>步兵跑步每前進一公尺，腳步相位前進多少：一步（左右腳各一次）約 2.4 公尺。腳落在哪裡見 Strides。</summary>
+        public const double RunBeat = 2.6;
+
         /// <summary>每走一公尺，腳步相位前進多少。步子小就踏得密，腳才踩得住地。</summary>
-        public static double Beat(double v, UnitType t) => t.Cav ? Hoofbeat(HorseGait(v)) : v > t.Speed * .68 ? 2.6 : 1.7 / Math.Max(.24, Gait(v, t.Speed));
+        public static double Beat(double v, UnitType t) => t.Cav ? Hoofbeat(HorseGait(v)) : v > t.Speed * .68 ? RunBeat : 1.7 / Math.Max(.24, Gait(v, t.Speed));
     }
 
     /// <summary>
@@ -149,7 +163,7 @@ namespace Zhanguo.Core
             ["wuzu"] = new UnitType { Name = "武卒", Arm = Arm.Pole, Hp = 125, Atk = 38, Def = 43, Armor = .38, Dmg = 38, Reach = 2.6, Speed = 3.5, Gap = 1.1, Deep = 1, Body = .45, Block = .4, Steady = .7, Range = 45, Ammo = 2, Bolt = 60 },
             ["ruishi"] = new UnitType { Name = "銳士", Arm = Arm.Blade, Hp = 133, Atk = 47, Def = 36, Armor = .23, Dmg = 42, Reach = 2.1, Speed = 4.2, Gap = 1.1, Deep = 1, Body = .45, Steady = .8 },
             ["xijia"] = new UnitType { Name = "犀甲", Arm = Arm.Blade, Hp = 140, Atk = 35, Def = 47, Armor = .35, Dmg = 34, Reach = 2, Speed = 3.2, Gap = 1.1, Deep = 1, Body = .45, Block = .3 },
-            ["jinnu"] = new UnitType { Name = "勁弩", Arm = Arm.Bow, Hp = 100, Atk = 15, Def = 15, Armor = .18, Dmg = 23, Reach = 1.9, Speed = 3.4, Gap = 1.1, Deep = 1, Body = .45, Range = 86, Ammo = 10, Bolt = 58, Sharp = .85 },
+            ["jinnu"] = new UnitType { Name = "勁弩", Arm = Arm.Bow, Hp = 100, Atk = 15, Def = 15, Armor = .18, Dmg = 23, Reach = 1.9, Speed = 3.4, Gap = 1.1, Deep = 1, Body = .45, Range = 86, Ammo = 13, Bolt = 58, Sharp = .85 },
             ["beidi"] = new UnitType { Name = "北騎", Hp = 200, Atk = 43, Def = 38, Armor = .16, Dmg = 45, Reach = 2.7, Speed = 8.8, Gap = 1.65, Deep = 3.2, Body = .8, Cav = true, Charge = 2.9, Steady = .6 },
             ["qishe"] = new UnitType { Name = "騎射", Hp = 140, Atk = 29, Def = 26, Armor = .06, Dmg = 34, Reach = 2.4, Speed = 9.2, Gap = 1.65, Deep = 3.2, Body = .8, Cav = true, Charge = 2, Range = 48, Ammo = 22, Bolt = 72, Kite = true },
             ["che"] = new UnitType { Name = "戰車", Hp = 640, Atk = 42, Def = 34, Armor = .25, Dmg = 70, Reach = 4.2, Speed = 7.4, Gap = 5.1, Deep = 6.2, Body = 2.4, Cav = true, Charge = 2.4, Sweep = 3, Big = true },
@@ -163,7 +177,7 @@ namespace Zhanguo.Core
         public static readonly Dictionary<string, (int Hire, int Keep)> Cost = new Dictionary<string, (int, int)>
         {
             ["ji"] = (100, 20), ["nu"] = (120, 25), ["qi"] = (160, 50), ["che"] = (250, 70), ["jiji"] = (175, 32), ["wuzu"] = (240, 55), ["dao"] = (100, 20),
-            ["dun"] = (110, 22), ["ruishi"] = (170, 42), ["xijia"] = (205, 44), ["jinnu"] = (175, 40), ["beidi"] = (200, 75), ["qishe"] = (185, 68),
+            ["dun"] = (110, 22), ["ruishi"] = (170, 42), ["xijia"] = (200, 44), ["jinnu"] = (175, 40), ["beidi"] = (205, 75), ["qishe"] = (200, 68),
         };
 
         public static readonly Dictionary<string, string> About = new Dictionary<string, string>

@@ -103,6 +103,7 @@ namespace Zhanguo.Game
             cards.style.width = Length.Percent(100);
             cards.style.justifyContent = Justify.Center;
             cards.style.alignItems = Align.FlexEnd;
+            MakeSkills();
             VisualElement acts = Row(hud);
             acts.style.flexWrap = Wrap.Wrap;
             acts.style.justifyContent = Justify.Center;
@@ -377,10 +378,12 @@ namespace Zhanguo.Game
                 k.Choose(on);
                 k.Fade(u.Rout);
                 k.Fold(n == 0);
-                k.Foot.text = u.Rout ? "潰逃" : u.Hidden ? $"埋伏 {n}" : u.Morale < Pace.Waver ? $"動搖 {n}" : u.Break > 0 ? $"脫戰 {n}" : u.Busy > 2 ? $"交戰 {n}" : u.Own && u.Foe != null ? $"迎敵 {n}" : u.T.Range > 0 && u.Ammo <= 0 ? $"箭盡 {n}" : w.Map.Wood(u.Cx, u.Cz) > .5 ? $"林中 {n}" : n.ToString();
+                k.Foot.text = u.Rout ? "潰逃" : u.Hidden ? $"埋伏 {n}" : u.Morale < Pace.Waver ? $"動搖 {n}" : u.Break > 0 ? $"脫戰 {n}" : Officers.Say(u) is { } now ? $"{now.Short} {n}" : u.Busy > 2 ? $"交戰 {n}" : u.T.Range > 0 && u.Ammo <= 0 ? $"箭盡 {n}" : w.Map.Wood(u.Cx, u.Cz) > .5 ? $"林中 {n}" : n.ToString();
                 k.Foot.style.color = n > 0 && (u.Rout || u.Morale < Pace.Waver) ? Kit.Hex(0xff9a7a) : Pale;
                 k.Bars(n > 0 ? (float)u.Morale / 100 : 0, n / (float)Math.Max(1, u.N0));
+                k.Seals(u.Live ? string.Concat(Abilities.All.Where(a => a.Fits(u.T) && a.On(u)).Select(a => a.Seal)) : "");
             }
+            RefreshSkills();
             Info();
             Rect? r = game.Controls.Box;
             Visible(box, r != null);
@@ -412,7 +415,8 @@ namespace Zhanguo.Game
             rows.Add(("維護", $"{keep}"));
             string title = $"{game.Scen.Names[u.Side]} {u.Name}", count = $"{u.Men.Count} / {u.N0}", about = u.General != null ? $"親衛重甲耐打。主將在，圈內友軍士氣加 {Pace.Inspire}；主將隊潰逃，全軍士氣減 {Pace.Forsaken}。" : Units.About[u.Type];
             if (u.Inspired) about += $"\n在主將的能力圈內，士氣加 {Pace.Inspire}。";
-            string also = us.Count > 1 && u != game.Hover ? $"共選取 {us.Count} 隊" : "", all = title + count + also + string.Concat(rows.Select(r => r.Item1 + r.Item2));
+            if (u.Side == 0 && Officers.Say(u) is { } says) about += $"\n部隊長：{says.Long}";
+            string also = us.Count > 1 && u != game.Hover ? $"共選取 {us.Count} 隊" : "", all = title + count + also + string.Concat(rows.Select(r => r.Item1 + r.Item2)) + about;
             if (infoText == all) return;
             infoText = all;
             info.Clear();
@@ -444,6 +448,7 @@ namespace Zhanguo.Game
         /// <summary>每幀：把名牌移到部隊頭上，畫出框選範圍。</summary>
         public void Tags()
         {
+            PlaceSkills();
             Rect? r = game.Controls.Box;
             Visible(box, r != null);
             if (r != null)
@@ -486,7 +491,7 @@ namespace Zhanguo.Game
             Visible(t.Text, t.Big);
             Visible(t.Glow, chosen);
             if (chosen) t.Glow.style.opacity = .8f + .2f * Mathf.Sin(Time.unscaledTime * 3.4f);
-            if (t.Big) t.Text.text = u.Name + (u.Rout ? " 潰逃" : u.Morale < Pace.Waver ? $" 動搖 {u.Men.Count}" : $" {u.Men.Count}");
+            if (t.Big) t.Text.text = u.Name + (u.Rout ? " 潰逃" : u.Morale < Pace.Waver ? $" 動搖 {u.Men.Count}" : u.Side == 0 && Officers.Say(u) is { } says ? $" {says.Short} {u.Men.Count}" : $" {u.Men.Count}");
             Color dye = u.Rout ? Color.Lerp(Kit.Hex(Palette.Of[u.State].Ui), Gone, .55f) : Kit.Hex(Palette.Of[u.State].Ui);
             t.Cloth.style.backgroundColor = u.Rout ? Color.clear : dye;
             t.Rag.style.unityBackgroundImageTintColor = dye;
