@@ -10,10 +10,12 @@ import bpy, bmesh, sys, os, json, math, shutil, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LODS = {1: dict(ratio=0.17, small=0.012), 2: dict(ratio=0.045, small=0.040), 3: dict(ratio=0.012, small=0.060, flat=True, imin=2, thin=0.10, ofloor=120)}
-DEFAULT = ['wei_wuzu', 'ji_bing', 'che_bing', 'nu_bing', 'gong_bing', 'chang_ji', 'dun_bing', 'qin_ruishi', 'zhong_qibing', 'zhao_qishe', 'horse', 'horse_armored', 'horse_riding',
+# 戰車是幾百根獨立的木條和藤條拼成的, 用人物那套會減成碎片: 每根至少留一個盒子, 不做薄板化
+OVERRIDE = {'chariot': {1: dict(ratio=0.30, small=0.010), 2: dict(ratio=0.13, small=0.030), 3: dict(ratio=0.05, small=0.060, imin=10, ofloor=120)}}
+DEFAULT = ['wei_wuzu', 'ji_bing', 'che_bing', 'nu_bing', 'gong_bing', 'chang_ji', 'dun_bing', 'qin_ruishi', 'zhong_qibing', 'zhao_qishe', 'qi_jiji', 'horse', 'horse_armored', 'horse_riding', 'chariot',
            'heads/head_a', 'heads/head_b', 'heads/head_c', 'parts/hair_topknot', 'weapons/shield']
-KEEP_SMALL = ('Head_', 'Hand', 'Fingers', 'Thumb', 'Foot', 'Plume')     # 眼球、手指等小零件要留著的物件
-KEEP_THIN = ('Head_', 'Hair', 'Mane', 'Tail', 'Plume')                  # 一束束的毛髮不算細繩
+KEEP_SMALL = ('Head_', 'Hand', 'Fingers', 'Thumb', 'Foot', 'Plume', 'JijiPlume')     # 眼球、手指等小零件要留著的物件
+KEEP_THIN = ('Head_', 'Hair', 'Mane', 'Tail', 'Plume', 'JijiPlume', 'JijiBow', 'Pole', 'Axle', 'Wheel', 'Box')                  # 一束束的毛髮不算細繩
 
 
 def tris(o):
@@ -94,7 +96,7 @@ def make(src, level):
     for o in meshes:
         o.hide_viewport = o.hide_render = False
         bpy.context.view_layer.objects.active = o
-        simplify(o, **LODS[level])
+        simplify(o, **OVERRIDE.get(name, LODS)[level])
     after = sum(tris(o) for o in meshes)
     if os.environ.get('VERBOSE'):
         print(sorted(((tris(o), o.name) for o in meshes), reverse=True)[:14])

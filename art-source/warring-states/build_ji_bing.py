@@ -356,7 +356,7 @@ for z in (TOP - 0.135, TOP - 0.180):                                            
 # 骨架 / 動作 / 材質 / 匯出
 # ----------------------------------------------------------------------------
 build_rig(PREFIX)
-common_actions(READY)
+common_actions(READY, (20.0, 4.0))
 HIT = mirror_pose(pose_strike_hit())
 make_action('Strike_Ji', [(1, READY), (10, mirror_pose(pose_strike_windup())), (15, HIT), (20, HIT), (32, READY)])
 if CHE:

@@ -359,7 +359,7 @@ loft(P, [(0, 0.034, 0.50, 0.006, 0.006), (0, 0.034, 0.555, 0.001, 0.001)], 'bron
 
 
 build_rig('WeiWuzu')
-common_actions(READY)
+common_actions(READY, (4.0, 6.0))
 make_action('Strike_Ge', [(1, READY), (10, pose_strike_windup()), (15, pose_strike_hit()), (20, pose_strike_hit()), (32, READY)])
 core.arm.animation_data.action = bpy.data.actions['Stand_Ready']
 set_atlas({

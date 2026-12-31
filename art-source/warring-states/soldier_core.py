@@ -1148,8 +1148,87 @@ def mirror_pose(pose):
     return out
 
 
-def common_actions(ready):
-    """所有兵種共用的動作; ready = 該兵種持械站姿"""
+def _ground(p, lift=0.0):
+    """把 hips 上下移到最低的那隻腳 (腳踝或腳尖) 剛好踩在地上"""
+    p['hips_loc'] = Vector((p.get('hips_loc', Vector((0, 0, 0))).x, p.get('hips_loc', Vector((0, 0, 0))).y, 0.0))
+    F = fk(p)
+    low = min(min((F['foot' + sfx] @ BONES['foot' + sfx][0]).z - ANKLEZ, (F['foot' + sfx] @ BONES['foot' + sfx][1]).z - 0.02) for sfx in ('.L', '.R'))
+    p['hips_loc'] = p['hips_loc'] + Vector((0, 0, lift - low))
+    return p
+
+
+def pose_gait(ready, t, run=False, swing=(6.0, 6.0)):
+    """原地的走 / 跑循環: t = 0..1 一個循環 (左腳在 t = 0.25 邁到最前); 手臂沿用持械站姿, 只加小幅擺動
+    swing = (左, 右) 手臂前後擺的角度, 空著的那隻手可以給大一點"""
+    A, K0, K1, lean, tw = (38.0, 14.0, 92.0, 9.0, 7.0) if run else (23.0, 4.0, 52.0, 2.0, 4.0)
+    p = dict(ready)
+    for s, sfx, ph in ((1, '.L', t), (-1, '.R', t + 0.5)):
+        w = 2 * pi * ph
+        th = -A * sin(w) - (8.0 if run else 2.0)                       # 大腿: 負 = 往前
+        kn = K0 + K1 * max(0.0, cos(w)) ** 1.4 + (10.0 if run else 4.0) * max(0.0, sin(w)) ** 2      # 擺盪期屈膝, 著地時微屈
+        ft = max(-24.0, min(30.0, -0.75 * (th + kn))) + (16.0 if run else 9.0) * max(0.0, -sin(w)) ** 2 * max(0.0, -cos(w + 0.6))
+        p['thigh' + sfx] = Ry(-s * 3) @ Rx(th)
+        p['shin' + sfx] = Rx(kn)
+        p['foot' + sfx] = Rx(ft) @ Rz(s * 6)
+        p['tasset' + sfx] = Rx(-th * 0.45 if th < 0 else -th * 0.15)   # 甲裙垂著, 不跟大腿抬到底
+    wl = 2 * pi * t
+    p['flap_front'] = Rx(-abs(sin(wl)) * A * 0.45 - (6 if run else 0))
+    p['flap_back'] = Rx(abs(sin(wl)) * A * 0.30 + (4 if run else 0))
+    p['spine'] = Rx(lean) @ Rz(tw * 0.4 * sin(wl)) @ ready.get('spine', I3)
+    p['chest'] = Rx(lean * 0.4) @ Rz(tw * 0.6 * sin(wl)) @ ready.get('chest', I3)
+    p['head'] = Rx(-lean * 0.9) @ Rz(-tw * sin(wl)) @ ready.get('head', I3)
+    for s, sfx, ph, amp in ((1, '.L', t, swing[0]), (-1, '.R', t + 0.5, swing[1])):
+        p_world(p, 'upper_arm' + sfx, Rx(amp * (1.6 if run else 1.0) * sin(2 * pi * ph)))
+    p['hips_loc'] = Vector((0.012 * sin(wl), 0, 0))
+    return _ground(p, (0.05 if run else 0.0) * (0.5 - 0.5 * cos(2 * wl)))
+
+
+def pose_hit(ready):
+    """受擊: 上身後仰、屈膝退半步"""
+    p = dict(ready)
+    p['hips_loc'] = Vector((0, 0.07, 0))
+    p['spine'] = Rx(-9) @ Rz(7) @ ready.get('spine', I3)
+    p['chest'] = Rx(-11) @ Rz(9) @ ready.get('chest', I3)
+    p['neck'] = Rx(8)
+    p['head'] = Rx(12) @ Rz(-10) @ ready.get('head', I3)
+    p['thigh.L'] = Ry(-6) @ Rx(-16); p['shin.L'] = Rx(30); p['foot.L'] = Rx(-14) @ Rz(10)
+    p['thigh.R'] = Ry(7) @ Rx(6); p['shin.R'] = Rx(16); p['foot.R'] = Rx(-20) @ Rz(-12)
+    for s, sfx in ((1, '.L'), (-1, '.R')):
+        p_world(p, 'upper_arm' + sfx, Ry(-s * 10) @ Rx(-8))
+    return _ground(p)
+
+
+def pose_fall(ready, k):
+    """往後倒: k = 0 (站著) .. 1 (仰躺在地)。躺平時頭朝 +Y, 身體中線仍在 X = 0"""
+    p = dict(ready)
+    a = 93.0 * sstep(0.05, 0.92, k)
+    p['hips'] = Rx(-a)
+    bend = sin(pi * min(1.0, k * 1.15)) ** 0.8                                  # 中途膝蓋發軟, 落地後伸直
+    p['thigh.L'] = Ry(-7) @ Rx(-48 * bend - 4 * k); p['shin.L'] = Rx(78 * bend + 6 * k); p['foot.L'] = Rx(-10 * bend + 30 * k) @ Rz(14)
+    p['thigh.R'] = Ry(8) @ Rx(-36 * bend - 20 * k); p['shin.R'] = Rx(60 * bend + 34 * k); p['foot.R'] = Rx(-8 * bend + 22 * k) @ Rz(-16)
+    p['tasset.L'] = Rx(20 * bend); p['tasset.R'] = Rx(16 * bend + 8 * k)
+    p['flap_front'] = Rx(-30 * bend); p['flap_back'] = Rx(0)
+    p['spine'] = Rx(-10 * bend + 2 * k) @ ready.get('spine', I3)
+    p['chest'] = Rx(-12 * bend + 3 * k) @ Rz(6 * bend) @ ready.get('chest', I3)
+    p['neck'] = Rx(10 * bend)
+    p['head'] = Rx(14 * bend - 6 * k) @ Rz(24 * k)
+    if k > 0.3:                                                                 # 手臂甩開, 最後攤在身體兩側的地上
+        f = sstep(0.3, 1.0, k)
+        up = sin(pi * f) * 0.9
+        for s in (1, -1):
+            arm_pose(p, s, Vector((s * 0.80, -0.45 - 0.2 * f, 0.25 * (1 - f) + up * 0.4 - 0.10 * f)),
+                     Vector((s * (0.75 - 0.25 * f), -0.55, 0.35 * (1 - f) + up * 0.5 - 0.12 * f)),
+                     Vector((s * 0.25, 1.0, 0.15 * (1 - f) + 0.03)))
+    y, z = 0.50 * sstep(0.0, 0.9, k), 0.0
+    p['hips_loc'] = Vector((0, y, 0))
+    p = _ground(p)
+    lie = 0.155 - BONES['hips'][0].z                                            # 躺平時髖離地的高度 (背甲的厚度)
+    p['hips_loc'] = Vector((0, y, max(p['hips_loc'].z, lie) if k < 0.999 else lie))
+    return p
+
+
+def common_actions(ready, swing=(6.0, 6.0)):
+    """所有兵種共用的動作; ready = 該兵種持械站姿; swing = 走 / 跑時 (左, 右) 手臂擺動的角度"""
     IDLE, LEVEL, FRONT, UP, CROUCH = pose_idle(), pose_arms_level(), pose_arms_level(True), pose_arms_up(), pose_crouch()
     arm.animation_data_create()
     make_action('Arms_Raise', [(1, IDLE), (8, LEVEL), (16, UP), (24, UP)])           # 舉手
@@ -1160,6 +1239,11 @@ def common_actions(ready):
     make_action('Idle', [(1, IDLE)])
     make_action('TPose', [(1, {})])
     make_action('Stand_Ready', [(1, ready)])
+    make_action('Walk', [(1 + 2 * k, pose_gait(ready, k / 16, False, swing)) for k in range(17)])        # 原地走, 1–33 循環 (33 = 1)
+    make_action('Run', [(1 + k, pose_gait(ready, k / 20, True, swing)) for k in range(0, 21, 2)])        # 原地跑, 1–21 循環 (21 = 1)
+    HIT = pose_hit(ready)
+    make_action('Hit', [(1, ready), (5, HIT), (9, HIT), (18, ready)])                                   # 受擊
+    make_action('Death', [(1, ready), (5, HIT)] + [(5 + 3 * k, pose_fall(ready, k / 9)) for k in range(1, 10)] + [(40, pose_fall(ready, 1.0))])   # 往後倒地
     scene.frame_start, scene.frame_end = 1, 32
     scene.frame_set(1)
 
@@ -1512,6 +1596,25 @@ def _bake_setup(m, kind, img):
 
 BAKE_ALT = ('\0',)       # 可換零件的名稱開頭
 BAKE_HIDE = {}            # 圖集 -> 烘這組時要藏起來的零件名稱開頭 (被這組取代的零件)
+PALETTES = {}             # 換色版: 名稱 -> dict(remap={原材質: 換上的材質}, atlas={原圖集: 換色後的圖集})
+#                           網格和 UV 不變, 只把底色重烘一張; 粗糙度 / 法線沿用原圖集那兩張
+
+
+def swap_materials(obs, remap):
+    """把物件材質欄裡的材質照 remap 換掉 (名稱 -> 名稱)"""
+    for o in obs:
+        for i, m in enumerate(o.data.materials):
+            if m and m.name in remap:
+                o.data.materials[i] = bpy.data.materials[remap[m.name]]
+
+
+def _bake_vis(gname, obs):
+    for o in bpy.data.objects:               # 三張臉疊在同一處: 烘一張時把另外兩張藏起來
+        if o.name.startswith('Head_'):
+            o.hide_render = gname.startswith('Head_') and o not in obs or (not gname.startswith('Head_') and o.name != 'Head_A')
+        elif o.type == 'MESH':               # 可換零件 (BAKE_ALT) 只在烘自己那組時出現, 免得在別的零件上留下陰影
+            base = o.name.split('.')[0]
+            o.hide_render = (base.startswith(BAKE_ALT) and o not in obs) or base.startswith(BAKE_HIDE.get(gname, ('\0',)))
 
 
 def bake_textures(samples=24):
@@ -1542,12 +1645,7 @@ def bake_textures(samples=24):
             baked[gname] = imgs
             print('cached', gname, flush=True)
             continue
-        for o in bpy.data.objects:               # 三張臉疊在同一處: 烘一張時把另外兩張藏起來
-            if o.name.startswith('Head_'):
-                o.hide_render = gname.startswith('Head_') and o not in obs or (not gname.startswith('Head_') and o.name != 'Head_A')
-            elif o.type == 'MESH':               # 可換零件 (BAKE_ALT) 只在烘自己那組時出現, 免得在別的零件上留下陰影
-                base = o.name.split('.')[0]
-                o.hide_render = (base.startswith(BAKE_ALT) and o not in obs) or base.startswith(BAKE_HIDE.get(gname, ('\0',)))
+        _bake_vis(gname, obs)
         mats = {m for o in obs for m in o.data.materials}
         imgs = {}
         for kind in ('color', 'orm', 'normal'):
@@ -1578,31 +1676,76 @@ def bake_textures(samples=24):
         for m in mats:
             _bake_setup(m, 'normal', imgs['normal'])
         baked[gname] = imgs
+    for pal in PALETTES.values():                # 換色版: 同一組物件換上另一套材質, 只烘底色
+        for src, dst in pal['atlas'].items():
+            size, prefixes = ATLAS[src]
+            path = os.path.join(cache, f'{dst}_color.png')
+            if only and dst not in only and os.path.exists(path):
+                img = bpy.data.images.load(path)
+                img.name = f'{dst}_color'
+                img.pack()
+                print('cached', dst, flush=True)
+            else:
+                obs = atlas_objects(prefixes)
+                _bake_vis(src, obs)
+                swap_materials(obs, pal['remap'])
+                mats = {m for o in obs for m in o.data.materials}
+                img = bpy.data.images.new(f'{dst}_color', size, size, alpha=False)
+                for m in mats:
+                    _bake_setup(m, 'color', img)
+                scene.cycles.samples = samples
+                _select(obs)
+                bpy.ops.object.bake(type='EMIT')
+                img.filepath_raw = path
+                img.file_format = 'PNG'
+                img.save()
+                img.pack()
+                for m in mats:
+                    _bake_setup(m, 'normal', baked[src]['normal'])
+                swap_materials(obs, {v: k for k, v in pal['remap'].items()})
+                print('baked', dst, 'color', flush=True)
+            baked[dst] = {'color': img, 'orm': baked[src]['orm'], 'normal': baked[src]['normal']}
     arm_data.pose_position = 'POSE'
     show_face('A')
     return baked
 
 
+def _baked_mat(gname, imgs):
+    m = bpy.data.materials.new(gname)                 # 材質名 = 圖集名; 共用圖集的兵種 (臉、劍、灰綠袍系列) 材質同名, 進引擎可以合併
+    b = principled(m)
+    nt = m.node_tree
+    L = nt.links.new
+
+    def tex(kind):
+        t = nt.nodes.new('ShaderNodeTexImage')
+        t.image = imgs[kind]
+        return t
+    L(tex('color').outputs['Color'], b.inputs['Base Color'])
+    sep = nt.nodes.new('ShaderNodeSeparateColor')
+    L(tex('orm').outputs['Color'], sep.inputs[0])
+    L(sep.outputs[1], b.inputs['Roughness'])
+    L(sep.outputs[2], b.inputs['Metallic'])
+    nm = nt.nodes.new('ShaderNodeNormalMap')
+    L(tex('normal').outputs['Color'], nm.inputs['Color'])
+    L(nm.outputs[0], b.inputs['Normal'])
+    return m
+
+
+def use_palette(name, on=True):
+    """匯出換色版的兵種前後呼叫: 把用到原圖集材質的物件換成換色後的材質 (on=False 換回來)"""
+    amap = PALETTES[name]['atlas']
+    if not on:
+        amap = {v: k for k, v in amap.items()}
+    swap_materials([o for o in bpy.data.objects if o.type == 'MESH'], amap)
+
+
 def use_baked_materials(baked):
+    for pal in PALETTES.values():
+        for dst in pal['atlas'].values():
+            _baked_mat(dst, baked[dst]).use_fake_user = True
     for gname, (size, prefixes) in ATLAS.items():
         imgs = baked[gname]
-        m = bpy.data.materials.new(gname)                 # 材質名 = 圖集名; 共用圖集的兵種 (臉、劍、灰綠袍系列) 材質同名, 進引擎可以合併
-        b = principled(m)
-        nt = m.node_tree
-        L = nt.links.new
-
-        def tex(kind):
-            t = nt.nodes.new('ShaderNodeTexImage')
-            t.image = imgs[kind]
-            return t
-        L(tex('color').outputs['Color'], b.inputs['Base Color'])
-        sep = nt.nodes.new('ShaderNodeSeparateColor')
-        L(tex('orm').outputs['Color'], sep.inputs[0])
-        L(sep.outputs[1], b.inputs['Roughness'])
-        L(sep.outputs[2], b.inputs['Metallic'])
-        nm = nt.nodes.new('ShaderNodeNormalMap')
-        L(tex('normal').outputs['Color'], nm.inputs['Color'])
-        L(nm.outputs[0], b.inputs['Normal'])
+        m = _baked_mat(gname, imgs)
         for o in atlas_objects(prefixes):
             me = o.data
             me.materials.clear()
