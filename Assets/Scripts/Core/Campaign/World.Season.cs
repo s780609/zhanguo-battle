@@ -16,10 +16,10 @@ namespace Zhanguo.Core.Campaign
             foreach (Realm r in Realms) if (!r.Dead && !r.Broke && !r.Hungry) Refill(r);
             foreach (Town t in Towns) { Finish(t); Grow(t); Credit(t.Keeper, 5); }
             Stir();
+            Waver();
             Season++;
-            if (Season % 4 == 0) Wither();
-            Arrive();
             Report();
+            if (Season % 4 == 0) { Wither(); Desert(); Arrive(); Welcome(); }
             foreach (Host h in Hosts.ToArray()) Rest(h);
             Reign();
         }

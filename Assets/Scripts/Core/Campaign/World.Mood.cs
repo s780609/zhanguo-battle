@@ -91,6 +91,12 @@ namespace Zhanguo.Core.Campaign
                 foreach (string type in new[] { "ji", "ji", "nu" }) { h.Troops.Add(Fresh(type)); t.People = Math.Max(Stay, t.People - Army.UnitSize(type)); }
                 Hosts.Add(h);
             }
+            if (back && !r.Minor)      // 復國：還沒有人用的本國人回來兩個，最會帶兵的領軍
+            {
+                foreach (Hero x in Heroes.Where(x => x.Realm == "" && x.Home == to).OrderByDescending(x => x.Skill[Hero.Lead]).Take(2).ToList()) Join(x, to, 75);
+                Hero lead = HeroesOf(to).OrderByDescending(x => x.Skill[Hero.Lead]).FirstOrDefault();
+                if (lead != null) Seated(lead, HostsOf(to).First(), null);
+            }
             Tell($"{Lords.Name(old)}的{t.Name}叛變，" + (to == Lords.Rebels ? "百姓自立" : back ? $"{Lords.Name(to)}復國" : $"重新歸{Lords.Name(to)}"));
         }
 

@@ -123,6 +123,8 @@ namespace Zhanguo.Core.Campaign
         public bool Onward;
         public Skill Skill = Skill.Normal;
         public Dice Luck;
+        /// <summary>下一個虛構的人用第幾個名字。開局隨機起頭，每一局的人才不一樣。</summary>
+        public int Made;
         public List<Realm> Realms = new List<Realm>();
         public List<Host> Hosts = new List<Host>();
         /// <summary>位置和 Atlas.Places 裡的城相同，用 Place.Id 就能查。</summary>
@@ -144,7 +146,7 @@ namespace Zhanguo.Core.Campaign
 
         public static World Open(string player, ulong seed)
         {
-            var w = new World { Player = player, Luck = new Dice(seed) };
+            var w = new World { Player = player, Luck = new Dice(seed), Made = (int)(new Dice(seed ^ 0x5A5A).Next() * 690) };
             foreach (Place p in Atlas.Places) if (p.Town) w.Towns.Add(new Town { Place = p.Id, Stores = Food[0], People = p.Kind == PlaceKind.Capital ? 4000 : 1920 });
             foreach (KeyValuePair<string, string[]> s in Atlas.Start350)
             {

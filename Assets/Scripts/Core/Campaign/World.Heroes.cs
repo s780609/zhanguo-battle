@@ -35,6 +35,7 @@ namespace Zhanguo.Core.Campaign
                 else if (e.Post == Roster.Border) HostsOf(e.At).Last().Hero = h;
                 else if (e.Post != null) Towns[Atlas.Of(e.Post).Id].Keeper = h;
             }
+            Welcome();
         }
 
         /// <summary>第一、二階段的存檔只記主將的名字：還在帶兵的照舊，不在的就是戰死了；其他人照名冊補上，等著派差事。</summary>
@@ -81,8 +82,123 @@ namespace Zhanguo.Core.Campaign
         /// <summary>補給剩這麼多時，有多少人上得了場：三成以上沒有影響，見底時少 8%。</summary>
         private static double FitOf(Host h) => h.Supply >= 30 ? 1 : .92 + .08 * h.Supply / 30;
 
+        /* ---- 忠誠與出走 ---- */
+
+        /// <summary>忠誠會走向多少，一項一項怎麼來的。</summary>
+        public List<(string Why, int Points)> Bonds(Hero h)
+        {
+            var list = new List<(string, int)>();
+            void Add(string why, int points) { if (points != 0) list.Add((why, points)); }
+            bool busy = h.Due >= 0 || HostOf(h) != null || TownOf(h) != null;
+            Add("本來的", 60);
+            Add("本國人", h.Home == h.Realm ? 15 : 0);
+            Add("有差事", busy ? 10 : 0);
+            Add("閒著", !busy && Season - h.Since >= 4 ? -15 : 0);
+            Add("官階", 3 * h.Level);
+            Add("賞賜", Math.Max(0, 20 - 2 * (Season - h.Gift)));
+            Add("欠餉", Of(h.Realm).Broke ? -25 : 0);
+            Add("剛歸順", -Math.Max(0, 25 - 2 * (Season - h.Turned)));
+            Add("國勢衰弱", TownsOf(h.Realm).Skip(2).Any() ? 0 : -15);
+            return list;
+        }
+
+        public int Faith(Hero h) => (int)M.Clamp(Bonds(h).Sum(b => b.Points), 0, 100);
+
+        /// <summary>忠誠低於這個數，春天就可能出走。</summary>
+        public const int Leaves = 30;
+
+        /// <summary>賞賜：當場多 10 點忠誠，之後的目標也高一陣子。</summary>
+        public const int Prize = 100;
+        public string Reward(Hero h)
+        {
+            if (h.Realm == "" || h.Holder != null) return "他不在國裡";
+            if (h.Gift == Season) return "這一季已經賞過了";
+            if (Of(h.Realm).Gold < Prize) return "金不夠";
+            Of(h.Realm).Gold -= Prize;
+            h.Gift = Season; h.Loyal = Math.Min(100, h.Loyal + 10);
+            return null;
+        }
+
+        /// <summary>每季往目標走最多 4 點。被關著的人心不變。</summary>
+        private void Waver()
+        {
+            foreach (Hero h in Heroes) if (h.Realm != "" && h.Holder == null) h.Loyal += (int)M.Clamp(Faith(h) - h.Loyal, -4, 4);
+        }
+
+        /// <summary>春天，不滿的人有四成會走：外國人回本國，本國人去別的大國。</summary>
+        private void Desert()
+        {
+            foreach (Hero h in Heroes)
+            {
+                if (h.Realm == "" || h.Holder != null || h.Loyal >= Leaves || Luck.Next() >= .4) continue;
+                string[] open = Realms.Where(r => !r.Dead && !r.Minor && r.Id != h.Realm).Select(r => r.Id).ToArray();
+                string to = open.Length == 0 ? "" : open.Contains(h.Home) ? h.Home : open[(int)(Luck.Next() * open.Length)];
+                Tell($"{h.Name}離開{Lords.Name(h.Realm)}" + (to == "" ? "，不知去向" : $"，投奔{Lords.Name(to)}"));
+                Strip(h);
+                Join(h, to, 60);
+            }
+        }
+
+        /// <summary>替這一國做事，先待命。</summary>
+        private void Join(Hero h, string realm, int loyal) { Idle(h); h.Realm = realm; h.Loyal = loyal; h.Visit = null; h.Turned = h.Gift = -99; }
+
+        /* ---- 來投 ---- */
+
+        /// <summary>今年在這一國等著被用的人。</summary>
+        public IEnumerable<Hero> Guests(string realm) => Heroes.Where(h => h.Visit == realm);
+
+        /// <summary>用一個人要花多少金：越能幹越貴。</summary>
+        public static int Fee(Hero h) => 40 + 2 * h.Skill.Sum(n => Math.Max(0, n - 40));
+
+        /// <summary>用一個來求見的人。</summary>
+        public string Recruit(string realm, Hero h)
+        {
+            if (h.Visit != realm) return "他不在這裡";
+            if (Of(realm).Gold < Fee(h)) return "金不夠";
+            Of(realm).Gold -= Fee(h);
+            Join(h, realm, h.Home == realm ? 75 : 60);
+            return null;
+        }
+
         /// <summary>名冊裡這一季該出現的人。</summary>
-        private void Arrive() { foreach (Roster.Entry e in Roster.All) if (e.From == Season && Who(e.Name) == null) Heroes.Add(Make(e, Season)); }
+        private void Arrive() { foreach (Roster.Entry e in Roster.All) if (e.From == Season && Who(e.Name) == null) { Hero h = Make(e, Season); h.Since = Season; Heroes.Add(h); } }
+
+        /// <summary>
+        /// 每年春天各大國有一兩個人來求見，隔年換人。先是名冊寫明這一年到這一國的，再來是本國人，再來是在別處等了一年還沒有人用的；
+        /// 都不夠就有新的人出現。
+        /// </summary>
+        private void Welcome()
+        {
+            var last = Heroes.Where(h => h.Visit != null).ToDictionary(h => h, h => h.Visit);
+            foreach (Hero h in last.Keys) h.Visit = null;
+            string[] open = Realms.Where(r => !r.Dead && !r.Minor).Select(r => r.Id).ToArray();
+            int[] want = open.Select((r, i) => 1 + (Season / 4 + i) % 2).ToArray();
+            bool Fresh(Hero h) => Roster.Of(h.Name) is Roster.Entry e && e.From == Season && Season > 0;
+            void Take(int i, Func<Hero, bool> fits, int most)
+            {
+                foreach (Hero h in Heroes.Where(h => h.Realm == "" && h.Visit == null && !(last.TryGetValue(h, out string was) && was == open[i]) && fits(h)).OrderBy(h => h.Since).Take(most).ToList()) { h.Visit = open[i]; want[i]--; }
+            }
+            for (int i = 0; i < open.Length; i++) Take(i, h => Fresh(h) && Roster.Of(h.Name).At == open[i], 99);
+            for (int i = 0; i < open.Length; i++) Take(i, h => !Fresh(h) && h.Home == open[i], want[i]);
+            for (int i = 0; i < open.Length; i++) Take(i, h => Season - h.Since >= 4, want[i]);
+            for (int i = 0; i < open.Length; i++) for (; want[i] > 0; want[i]--) Invent(open[i]).Visit = open[i];
+            foreach (Hero h in Heroes) if (h.Visit != null) h.Since = Season;
+        }
+
+        /// <summary>名冊裡沒有的人：名字照順序配，能力和特性用骰的。</summary>
+        internal Hero Invent(string home)
+        {
+            string name;
+            do name = Roster.Name(home, Made++); while (name == null || Who(name) != null);
+            double kind = Luck.Next();
+            (double _, int best, int next, Trait[] traits) = Roster.Kinds.First(k => kind < k.Upto);
+            int Roll(int from, int to) => from + (int)(Luck.Next() * (to - from + 1));
+            var h = new Hero { Name = name, Home = home, Since = Season, Born = Season - 4 * Roll(22, 40) };
+            for (int i = 0; i < 4; i++) h.Skill[i] = i == best ? Roll(50, 75) : i == next ? Roll(40, 50) : Roll(25, 45);
+            if (Luck.Next() < .5) h.Trait = traits[(int)(Luck.Next() * traits.Length)];
+            Heroes.Add(h);
+            return h;
+        }
 
         /* ---- 派差事 ---- */
 

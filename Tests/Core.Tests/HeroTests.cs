@@ -428,5 +428,118 @@ namespace Zhanguo.Tests
             }
             Assert.That(Dead(59), Is.Zero); Assert.That(Dead(60), Is.InRange(4, 22)); Assert.That(Dead(70), Is.InRange(50, 95));
         }
+
+        /* ---- 忠誠、出走、來投 ---- */
+
+        [Test]
+        public void Every_reason_for_loyalty_is_listed_and_adds_up()
+        {
+            World w = Open(); Hero h = Who(w, "公孫壯"), jing = Who(w, "景監"), jiang = Who(w, "江乙");
+            void Has(Hero x, params (string, int)[] list) { Assert.That(w.Bonds(x), Is.EquivalentTo(list.Prepend(("本來的", 60)))); Assert.That(w.Faith(x), Is.EqualTo(Math.Max(0, Math.Min(100, 60 + list.Sum(l => l.Item2))))); }
+            Has(h, ("本國人", 15)); Has(jing, ("本國人", 15), ("有差事", 10)); Has(jiang);
+            w.Season = 3; Has(jiang); w.Season = 4; Has(jiang, ("閒著", -15)); w.Appoint(jiang, -1, At(w, "上庸").Place); Has(jiang, ("有差事", 10));
+            h.Level = 2; h.Gift = 1; Has(h, ("本國人", 15), ("閒著", -15), ("官階", 6), ("賞賜", 14)); w.Season = 11; Has(h, ("本國人", 15), ("閒著", -15), ("官階", 6));
+            h.Level = 0; h.Since = 11; h.Home = "wei"; h.Turned = 9; Has(h, ("剛歸順", -21)); w.Season = 22; h.Since = 22; Has(h);
+            Of(w, "qin").Broke = true; Has(h, ("欠餉", -25)); foreach (Town t in w.TownsOf("qin").Skip(2).ToArray()) t.Realm = "wei"; h.Turned = 22; h.Since = 0; Has(h, ("欠餉", -25), ("國勢衰弱", -15), ("剛歸順", -25), ("閒著", -15));
+        }
+
+        [Test]
+        public void Loyalty_drifts_four_points_a_season_at_most()
+        {
+            World w = Open(); Hero jing = Who(w, "景監"), k = Who(w, "申不害"); jing.Loyal = 40; k.Loyal = 100;
+            Peaceful(w, 1); Assert.That((jing.Loyal, k.Loyal), Is.EqualTo((44, 96))); Peaceful(w, 12); Assert.That((jing.Loyal, k.Loyal, w.Faith(k)), Is.EqualTo((85, 85, 85)));
+            Hero held = Who(w, "公子卬"); held.Holder = "qin"; held.Loyal = 12; Peaceful(w, 2); Assert.That(held.Loyal, Is.EqualTo(12), "被關著的人心不變");
+        }
+
+        [Test]
+        public void The_unhappy_may_leave_in_spring_and_their_post_stands_empty()
+        {
+            int gone = 0, home = 0, n = 300;
+            for (int i = 0; i < n; i++)
+            {
+                World w = Open(); w.Luck = new Core.Campaign.Dice((ulong)i * 4447); Hero jiang = Who(w, "江乙"), qu = Who(w, "子發"), calm = Who(w, "景舍"); Host border = w.HostsOf("chu").Last();
+                Peaceful(w, 2); jiang.Loyal = qu.Loyal = 20; calm.Loyal = 35; Of(w, "chu").Broke = true; Peaceful(w, 1);
+                Assert.That((jiang.Realm, qu.Realm), Is.EqualTo(("chu", "chu")), "只有春天會走");
+                jiang.Loyal = qu.Loyal = 20; calm.Loyal = 34; Peaceful(w, 1);
+                Assert.That(calm.Realm, Is.EqualTo("chu"), "三十以上不走");
+                if (jiang.Realm != "chu") { home++; Assert.That(jiang.Realm, Is.EqualTo("wei"), "外國人先回本國"); }
+                if (qu.Realm == "chu") { Assert.That(border.Hero, Is.SameAs(qu)); continue; }
+                gone++; Assert.That(States.Order, Does.Contain(qu.Realm)); Assert.That(border.Hero, Is.Null); Assert.That(border.Guard, Is.LessThanOrEqualTo(World.GuardFull)); Assert.That((qu.Loyal, w.Fits(qu)), Is.EqualTo((60, true)));
+                Assert.That(w.News.Any(x => x.Text.Contains("子發")));
+            }
+            Assert.That(gone / (double)n, Is.InRange(.31, .49)); Assert.That(home / (double)n, Is.InRange(.31, .49));
+        }
+
+        [Test]
+        public void A_gift_costs_gold_and_wears_off()
+        {
+            World w = Open(); Hero h = Who(w, "公孫壯"); h.Loyal = 50; Of(w, "qin").Gold = 150; int was = w.Faith(h);
+            Assert.That(w.Reward(h), Is.Null); Assert.That((Of(w, "qin").Gold, h.Loyal, w.Faith(h)), Is.EqualTo((50, 60, was + 20)), "當場高興，之後也記得一陣子");
+            Of(w, "qin").Gold = 500; Assert.That(w.Reward(h), Is.Not.Null, "同一季不能一直賞"); Assert.That(Of(w, "qin").Gold, Is.EqualTo(500));
+            w.Season++; Of(w, "qin").Gold = 99; Assert.That(w.Reward(h), Does.Contain("不夠")); Of(w, "qin").Gold = 100; Assert.That(w.Reward(h), Is.Null);
+            Hero held = Who(w, "公子卬"); held.Holder = "qin"; Of(w, "wei").Gold = 500; Assert.That(w.Reward(held), Is.Not.Null); Assert.That(w.Reward(Who(w, "甘龍")), Is.Not.Null, "還沒有人用他");
+        }
+
+        [Test]
+        public void People_come_looking_for_work_every_spring()
+        {
+            World w = Open();
+            Dictionary<string, string[]> Now() => States.Order.ToDictionary(s => s, s => w.Guests(s).Select(h => h.Name).ToArray());
+            var first = Now(); foreach (var g in first) Assert.That(g.Value.Length, Is.InRange(1, 2), g.Key);
+            Assert.That(first["qin"], Is.SubsetOf(new[] { "甘龍", "杜摯", "公孫賈" }), "本國人先"); Assert.That(first["qi"], Is.SubsetOf(new[] { "檀子", "黔夫", "種首", "段干朋", "淳于髡" }));
+            foreach (string s in new[] { "han", "zhao", "yan" }) foreach (Hero h in w.Guests(s)) Assert.That((h.Home, Roster.Fictional(h.Name)), Is.EqualTo((s, true)), "名冊裡沒有本國人可來，就有新的人");
+            Peaceful(w, 3); foreach (var g in Now()) Assert.That(g.Value, Is.EqualTo(first[g.Key]), "整年都在");
+            Peaceful(w, 1); foreach (var g in Now()) { Assert.That(g.Value.Length, Is.InRange(1, 2), g.Key); Assert.That(g.Value.Intersect(first[g.Key]), Is.Empty, g.Key + "：隔年換人"); }
+            w.Season = 27; w.EndSeason(); Assert.That(w.Season, Is.EqualTo(28)); Assert.That(w.Guests("wei").Select(h => h.Name), Does.Contain("太子申").And.Contain("惠施"), "名冊寫的人那一年先到寫的那一國"); Assert.That(w.Guests("qi").Select(h => h.Name), Does.Contain("田嬰"));
+            foreach (Hero h in w.Heroes) Assert.That(w.Fits(h), h.Name); Assert.That(SaveFile.Write(SaveFile.Read(SaveFile.Write(w), out string why)), Is.EqualTo(SaveFile.Write(w)), why);
+        }
+
+        [Test]
+        public void Hiring_a_guest_costs_more_for_better_people()
+        {
+            World w = Open(); Hero h = w.Guests("qin").First(); int fee = World.Fee(h);
+            Assert.That(World.Fee(Someone(30, 40, 41, 90)), Is.EqualTo(40 + 2 + 100)); Assert.That(fee, Is.InRange(40, 200));
+            Assert.That(w.Recruit("wei", h), Is.Not.Null, "他不在魏國"); Of(w, "qin").Gold = fee - 1; Assert.That(w.Recruit("qin", h), Does.Contain("不夠")); Of(w, "qin").Gold = fee + 5;
+            Assert.That(w.Recruit("qin", h), Is.Null); Assert.That((Of(w, "qin").Gold, h.Realm, h.Visit, h.Loyal), Is.EqualTo((5, "qin", (string)null, 75))); Assert.That(w.HeroesOf("qin"), Does.Contain(h)); Assert.That(w.Recruit("qin", h), Is.Not.Null);
+            Assert.That(w.Appoint(h, -1, At(w, "雍").Place), Is.Null);
+        }
+
+        [Test]
+        public void Made_up_people_have_names_of_their_own_and_reasonable_skills()
+        {
+            World w = Open(); var seen = new HashSet<string>(w.Heroes.Select(h => h.Name).Concat(Roster.All.Select(e => e.Name)));
+            var made = new List<Hero>(); for (int i = 0; i < 90; i++) foreach (string s in States.Order) { Hero h = w.Invent(s); made.Add(h); Assert.That(seen.Add(h.Name), h.Name); Assert.That((h.Home, h.Realm, Roster.Fictional(h.Name)), Is.EqualTo((s, "", true))); }
+            foreach (string real in new[] { "趙朔", "公孫遂", "東郭偃", "嚴遂", "韓遂", "沈恪", "牛犁" }) Assert.That(made.Select(h => h.Name), Does.Not.Contain(real));
+            foreach (Hero h in made) { Assert.That(h.Skill, Is.All.InRange(25, 75), h.Name); Assert.That(h.Skill.Max(), Is.GreaterThanOrEqualTo(50)); Assert.That(w.AgeOf(h), Is.InRange(22, 40)); Assert.That(h.Name.Length, Is.InRange(2, 3)); }
+            double Share(int skill) => made.Count(h => h.Skill[skill] == h.Skill.Max()) / (double)made.Count;
+            Assert.That(Share(Hero.Rule), Is.InRange(.3, .5)); Assert.That(Share(Hero.Wit), Is.InRange(.12, .3)); Assert.That(made.Count(h => h.Trait != Trait.None) / (double)made.Count, Is.InRange(.42, .58));
+            Assert.That(World.Open("qin", 1).Guests("yan").First().Name, Is.Not.EqualTo(World.Open("qin", 2).Guests("yan").First().Name), "每一局的人不一樣");
+        }
+
+        [Test]
+        public void A_realm_that_hires_someone_each_year_never_runs_out_of_people()
+        {
+            World w = Open();
+            for (int y = 0; y < 30; y++)
+            {
+                foreach (string s in States.Order) { Of(w, s).Gold = 5000; Assert.That(w.Recruit(s, w.Guests(s).OrderByDescending(h => h.Skill.Max()).First()), Is.Null, $"{s} 第 {y} 年"); }
+                Peaceful(w, 4);
+                foreach (string s in States.Order) Assert.That(w.HeroesOf(s).Count(), Is.GreaterThanOrEqualTo(3), $"{s} 第 {y} 年");
+                foreach (Hero h in w.Heroes) Assert.That(w.Fits(h), h.Name);
+            }
+            Assert.That(w.Heroes.Count, Is.LessThan(320)); Assert.That(w.Heroes.Select(h => h.Name).Distinct().Count(), Is.EqualTo(w.Heroes.Count));
+        }
+
+        [Test]
+        public void A_realm_that_rises_again_gets_its_people_back()
+        {
+            World w = Open("qi"); Hero shen = Who(w, "申不害"), ming = Who(w, "韓明");
+            foreach (string n in Atlas.Start350["han"].Reverse()) w.Capture(At(w, n), "wei", null);
+            Assert.That(Of(w, "han").Dead); foreach (Host h in w.HostsOf("wei").ToArray()) h.Cell = World.CellOf(At(w, "大梁").Place);
+            foreach (Hero h in w.Heroes.Where(h => h.Home == "han" && h.Holder != null)) { h.Holder = null; h.Realm = ""; }
+            At(w, "上黨").Mood = 3; w.EndSeason();
+            Assert.That(Of(w, "han").Dead, Is.False); Assert.That(w.HeroesOf("han").Count(), Is.EqualTo(2)); Assert.That(w.HostsOf("han").Single().Hero?.Home, Is.EqualTo("han")); foreach (Hero h in w.Heroes) Assert.That(w.Fits(h), h.Name);
+            Assert.That(SaveFile.Write(SaveFile.Read(SaveFile.Write(w), out string why)), Is.EqualTo(SaveFile.Write(w)), why);
+        }
     }
 }

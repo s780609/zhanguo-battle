@@ -101,6 +101,33 @@ namespace Zhanguo.Core.Campaign
             E("市被", "yan", "yan", 320, 36, 66, 68, 38, 36, Trait.None, null, "燕國的將軍，起兵攻打子之。《史記．燕召公世家》"),
         };
 
+        /// <summary>虛構的人用的姓，各國取史書上在那一國出現過的。</summary>
+        private static readonly Dictionary<string, string[]> Clans = new Dictionary<string, string[]>
+        {
+            ["qin"] = new[] { "孟", "西乞", "蹇", "白", "杜", "百里" }, ["chu"] = new[] { "屈", "景", "昭", "沈", "鬥", "莊" }, ["qi"] = new[] { "田", "國", "鮑", "晏", "東郭", "管" },
+            ["yan"] = new[] { "劇", "召", "栗", "鞠", "燕", "秦" }, ["zhao"] = new[] { "趙", "廉", "牛", "樓", "賈", "董" }, ["wei"] = new[] { "魏", "須", "段", "芒", "范", "公孫" }, ["han"] = new[] { "韓", "馮", "暴", "嚴", "申" },
+        };
+        /// <summary>虛構的人用的名。一共 23 個，和每一國的姓的數目互質，照順序配才會每一對都輪到一次。</summary>
+        private const string Given = "朔岑渠遂偃犁戎罕壬恪昆遼牟鈞彰懷啟貞騫邁瑕綽賀";
+        /// <summary>湊出來剛好是歷史上別的人，或念起來好笑的。</summary>
+        private static readonly HashSet<string> Taken = new HashSet<string> { "趙朔", "公孫遂", "東郭偃", "嚴遂", "韓遂", "沈恪", "沈遼", "段遼", "趙遂", "牛犁", "燕賀", "國賀" };
+
+        /// <summary>這一國的第 k 個虛構名字，不能用的是 null。</summary>
+        internal static string Name(string home, int k)
+        {
+            string name = Clans[home][k % Clans[home].Length] + Given[k % Given.Length];
+            return Taken.Contains(name) || Of(name) != null ? null : name;
+        }
+
+        /// <summary>虛構的人的三種長處：主項、次項、可能有的特性。照順序抽，文官和武將多，謀士少。</summary>
+        internal static readonly (double Upto, int Best, int Next, Trait[] Traits)[] Kinds =
+        {
+            (.25, Hero.Lead, Hero.Valor, new[] { Trait.Hold, Trait.Rush, Trait.Care, Trait.Swift, Trait.Breach, Trait.Thrift }),
+            (.4, Hero.Valor, Hero.Lead, new[] { Trait.Hold, Trait.Rush, Trait.Care, Trait.Swift, Trait.Breach }),
+            (.6, Hero.Wit, Hero.Rule, new[] { Trait.Ruse, Trait.Swift, Trait.Thrift, Trait.Build }),
+            (1, Hero.Rule, Hero.Wit, new[] { Trait.Till, Trait.Trade, Trait.Build, Trait.Heart }),
+        };
+
         private static readonly Dictionary<string, Entry> ByName = All.ToDictionary(e => e.Name);
         public static Entry Of(string name) => ByName.TryGetValue(name, out Entry e) ? e : null;
         /// <summary>名冊裡沒有的是遊戲裡產生的，也是虛構的。</summary>
