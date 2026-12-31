@@ -18,8 +18,6 @@ namespace Zhanguo.Game
 
         public Map Map { get; private set; }
         public Look Look { get; private set; }
-        /// <summary>箭插在地上時的顏色已經算進光線。</summary>
-        public Color32 StuckColor { get; private set; }
 
         private readonly Transform root;
         private readonly Light sun;
@@ -204,9 +202,6 @@ namespace Zhanguo.Game
             Shader.SetGlobalVector("_ZgFogRange", dusk ? new Vector4(130, 400) : new Vector4(230, 700));
             Shader.SetGlobalVector("_ZgFireColor", Kit.Hex(0xff8a35));
             SetFire(0);
-            Color stuck = Kit.Hex(0xb89b6c) * (up + sunColor * dir.y);
-            stuck.a = 1;
-            StuckColor = stuck;
         }
 
         /// <summary>白樹下的火把，0 是沒點。</summary>

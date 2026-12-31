@@ -113,6 +113,59 @@ namespace Zhanguo.Tests
             Assert.That(Pose(m, .5).Ready, Is.GreaterThan(1.2f), "擋下時把盾舉高");
         }
 
+        /// <summary>騎兵出手時馬會揚起前蹄：後蹄留在地上，揚完落回來。戰車的馬套著軛，不會。</summary>
+        [Test]
+        public void Horses_rear_when_the_rider_strikes()
+        {
+            Battle w = Drill.Quiet();
+            double Highest(string type, bool strike)
+            {
+                double top = 0;
+                foreach (Man m in Drill.Of(w, type).Men.Take(12))
+                {
+                    var f = new Figure(m);
+                    f.Update(1, .02, 1);
+                    double ground = f.Point(new V3(-.75, 0, 0)).Y;
+                    m.Swing = strike ? 1 : 0;
+                    for (int i = 0; i < 75; i++)
+                    {
+                        f.Update(1, .02, 1);
+                        m.Swing = Math.Max(0, m.Swing - .06);
+                        top = Math.Max(top, f.Point(new V3(.75, 0, 0)).Y - ground);
+                        Assert.That(f.Point(new V3(-.75, 0, 0)).Y, Is.EqualTo(ground).Within(.03), "後蹄");
+                    }
+                    Assert.That(f.Xy, Is.EqualTo(0).Within(.01), "落回來");
+                }
+                return top;
+            }
+            Assert.That(Highest("qi", true), Is.InRange(.3, .9));
+            Assert.That(Highest("qi", false), Is.LessThan(.05));
+            Assert.That(Highest("che", true), Is.LessThan(.05));
+        }
+
+        /// <summary>後排搆不到敵人的馬也不是木頭：前面打起來時會躁動，偶爾小小揚一下。</summary>
+        [Test]
+        public void Horses_waiting_behind_the_fight_are_restless()
+        {
+            Battle w = Drill.Quiet();
+            Unit u = Drill.Of(w, "qi");
+            int Moved()
+            {
+                int n = 0;
+                foreach (Man m in u.Men)
+                {
+                    var f = new Figure(m);
+                    bool up = false;
+                    for (int i = 0; i < 400; i++) { f.Update(1, .02, 1 + i * .02); up |= f.Xy > .04; Assert.That(f.Xy, Is.LessThan(.25)); }
+                    if (up) n++;
+                }
+                return n;
+            }
+            Assert.That(Moved(), Is.EqualTo(0), "沒接戰就安靜站著");
+            u.Touch = 5;
+            Assert.That(Moved(), Is.InRange(u.Men.Count / 3, u.Men.Count - 1), "八秒內有一些會動，不是全部一起");
+        }
+
         [Test]
         public void Noise_follows_the_fighting_and_the_distance()
         {

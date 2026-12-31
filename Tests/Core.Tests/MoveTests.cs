@@ -160,7 +160,7 @@ namespace Zhanguo.Tests
             if (help) Put(pal, 24, 8, -Math.PI / 2);
             w.OrderAttack(u, f); w.OrderAttack(f, u);
             if (help) w.OrderAttack(pal, f);
-            for (int i = 0; i < 30 * 14; i++) w.Step();
+            for (int i = 0; i < 30 * 14 || i < 30 * 25 && u.Busy <= 4; i++) w.Step();      // 有對手的人數一直在變，等到打得正熱才下令
             Assert.That(u.Busy, Is.GreaterThan(4), "沒打起來");
             int n = u.Men.Count;
             double x = u.Cx, z = u.Cz, t = w.T;

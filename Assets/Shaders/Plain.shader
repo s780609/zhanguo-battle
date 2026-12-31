@@ -1,4 +1,4 @@
-// 不受光的東西：天空、遠山、界線、車轍、腳下圓斑與選取圈、箭、火光。差別都在材質參數，見 ProjectSetup.cs。
+// 不受光的東西：天空、遠山、界線、車轍、腳下圓斑與選取圈、火光。差別都在材質參數，見 ProjectSetup.cs。
 Shader "Zhanguo/Plain"
 {
     Properties

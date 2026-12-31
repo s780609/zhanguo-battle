@@ -132,7 +132,7 @@ namespace Zhanguo.Game
         private Dictionary<string, int> Muster2(Action then)
         {
             Dictionary<string, int> mine = game.MyArmy();
-            Scenario sc = Army.Field(game.Pick.A, game.Pick.B, game.Pick.Map, game.Pick.Budget, mine, game.FoeArmy());
+            Scenario sc = Army.Field(game.Pick.A, game.Pick.B, game.Pick.Field, game.Pick.Budget, mine, game.FoeArmy());
             sc.Skill = game.Pick.Skill;
             game.Load(sc, then);
             game.Save();
@@ -160,8 +160,10 @@ namespace Zhanguo.Game
             return r;
         }
 
-        /// <summary>重新抽一支敵軍，再進選單。</summary>
-        internal void Fresh() { game.Pick.Draw = UnityEngine.Random.Range(1, int.MaxValue); Setup(); }
+        /// <summary>重新抽一支敵軍、一張地圖，再進選單。</summary>
+        internal void Fresh() { game.Pick.Draw = UnityEngine.Random.Range(1, int.MaxValue); Redraw(); }
+
+        private void Redraw() { game.Pick.Ground = UnityEngine.Random.Range(1, int.MaxValue); Setup(); }
 
         private static string Listing(string id, Dictionary<string, int> army) => string.Join("、", Army.Roster(id).Where(t => Army.Count(army, t) > 0).Select(t => $"{Units.Types[t].Name} {army[t]}"));
 
@@ -195,8 +197,18 @@ namespace Zhanguo.Game
             Nations("我方", true);
             Nations("敵方", false);
             VisualElement maps = Line(body, "地圖");
-            foreach (string id in Core.Map.Fields) Choice(maps, Core.Map.All[id].Name, id == c.Map, null, () => { c.Map = id; Setup(); });
-            Para(body, Core.Map.All[c.Map].Text + WoodText, 14, 9).style.marginTop = 4;
+            Choice(maps, "隨機", c.Map == Game.Choice.Any, null, () => { c.Map = Game.Choice.Any; Redraw(); });
+            foreach (string id in Core.Map.Fields) Choice(maps, Core.Map.All[id].Name, id == c.Map, null, () => { c.Map = id; Redraw(); });
+            Core.Map map = Core.Map.Of(c.Field);
+            VisualElement drawn = Row(body);
+            drawn.style.alignItems = Align.Center;
+            Label about = Para(drawn, $"{Tint(map.Name)}　{map.Text}{WoodText}", 14, 9);
+            about.style.marginTop = 4;
+            about.style.flexGrow = about.style.flexShrink = 1;
+            about.style.flexBasis = 0;
+            Button other = Btn(drawn, "換一張", Redraw);
+            other.style.marginLeft = 8;
+            other.style.flexShrink = 0;
             VisualElement money = Line(body, "軍費");
             foreach (int v in Army.Budgets)
                 Choice(money, $"{v:N0} 金", v == c.Budget, null, () =>
@@ -220,6 +232,61 @@ namespace Zhanguo.Game
             c.A = id;
         }
 
+        /// <summary>橫的寬頁：標題列右邊寫 note，按鈕排成一列。給卡片用。</summary>
+        private VisualElement Board(string title, string note, params (string Text, Action Do)[] buttons)
+        {
+            if (page != null && pageTitle == title) page.Clear(); else Turn(title, true);
+            page.style.maxWidth = 900;
+            VisualElement head = Row(page);
+            head.style.justifyContent = Justify.SpaceBetween;
+            head.style.alignItems = Align.FlexEnd;
+            head.style.marginBottom = 8;
+            Text(head, title, 32, serif);
+            Text(head, note, 17, bold).style.marginBottom = 5;
+            VisualElement body = Quiet(page);
+            body.style.flexShrink = 0;
+            VisualElement acts = Row(page);
+            acts.style.justifyContent = Justify.Center;
+            acts.style.marginTop = 10; acts.style.marginBottom = 4;
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                Button b = Btn(acts, buttons[i].Text, buttons[i].Do);
+                b.style.width = 190;
+                b.style.marginLeft = b.style.marginRight = 6;
+                if (i > 0) continue;
+                b.style.backgroundColor = Cinnabar;
+                Border(b, 1, Kit.Hex(0xf08a5c));
+            }
+            return body;
+        }
+
+        /// <summary>一條小標題，兩邊拉出金線。</summary>
+        private void Heading(VisualElement parent, string text)
+        {
+            VisualElement r = Row(parent);
+            r.style.alignItems = Align.Center;
+            r.style.marginTop = 6; r.style.marginBottom = 7;
+            void Line()
+            {
+                VisualElement l = Quiet(r);
+                l.style.flexGrow = 1; l.style.height = 1;
+                l.style.backgroundColor = Gilt;
+                l.style.opacity = .5f;
+            }
+            Line();
+            Label t = Text(r, text, 17, serif);
+            t.style.color = Gilt;
+            t.style.marginLeft = t.style.marginRight = 14;
+            Line();
+        }
+
+        private static string Stats(string type)
+        {
+            UnitType u = Units.Types[type];
+            return $"{Army.UnitSize(type)} {(u.Big ? "車" : u.Cav ? "騎" : "人")}　攻擊 {u.Atk}　防禦 {u.Def}　減傷 {Math.Round(u.Armor * 100)}%　速度 {u.Speed}{(u.Range > 0 ? $"　射程 {u.Range}" : "")}";
+        }
+
+        /// <summary>編制部隊：上排點一張招一隊，下排點一張退掉。</summary>
         private void Enlist()
         {
             Choice c = game.Pick;
@@ -227,47 +294,83 @@ namespace Zhanguo.Game
             Dictionary<string, int> mine = Muster2(() => game.Look(0, game.W.Men.Where(m => m.U.Side == 0).Min(m => m.Z) + 90, 100, 0));
             int left = c.Budget - Army.CostOf(mine), n = mine.Values.Sum();
             State s = States.All[c.A];
-
-            VisualElement body = Page("編制部隊", null, true, ("完成", Setup), ("預設編制", () => { game.SetArmy(null); lastPick = null; Enlist(); }));
-            Para(body, $"剩 {Tint($"{left:N0} 金")}，已編 {Tint($"{n}／{Army.MaxUnits}")} 隊。{s.General}的主將隊不花錢{(s.Extra ? "，另有一隊不花錢的後戟" : "")}。", 14, 8);
-            foreach (string t in Army.Roster(c.A))
+            void Change(string t, int d)
             {
-                UnitType u = Units.Types[t];
-                int have = Army.Count(mine, t);
-                VisualElement r = Row(body);
-                r.style.alignItems = Align.Center;
-                r.style.marginBottom = 3;
-                Label name = Text(r, u.Name, 17, bold);
-                name.style.width = 44;
-                if (t == s.Elite) name.style.color = Gilt;
-                Label about = Text(r, $"{Army.CostOf(t)} 金・{Army.UnitSize(t)} {(u.Big ? "車" : u.Cav ? "騎" : "人")}", 13, plain);
-                about.style.flexGrow = 1;
-                about.style.opacity = .8f;
-                void Step(string text, int d, bool on)
-                {
-                    Button b = Btn(r, text, () =>
-                    {
-                        Dictionary<string, int> next = game.MyArmy();
-                        next[t] = Math.Max(0, Army.Count(next, t) + d);
-                        game.SetArmy(next);
-                        lastPick = t;
-                        Enlist();
-                    });
-                    b.style.width = 44;
-                    b.style.minHeight = 34;
-                    b.style.fontSize = 20;
-                    Pad(b, 0, 0);
-                    Enable(b, on);
-                }
-                Step("−", -1, have > 0);
-                Label count = Text(r, have.ToString(), 18, bold);
-                count.style.width = 40;
-                count.style.unityTextAlign = TextAnchor.MiddleCenter;
-                Step("＋", 1, n < Army.MaxUnits && Army.CostOf(t) <= left);
+                Dictionary<string, int> next = game.MyArmy();
+                next[t] = Math.Max(0, Army.Count(next, t) + d);
+                game.SetArmy(next);
+                lastPick = t;
+                Enlist();
             }
-            Label tip = Para(body, lastPick != null && Army.Roster(c.A).Contains(lastPick) ? $"{Tint(Units.Types[lastPick].Name)}　{Units.About[lastPick]}" : "點加減號配兵。開戰後步兵排前、弓弩在後、車騎在兩翼，佈陣可以再調。", 14, 2);
-            tip.style.marginTop = 8;
-            tip.style.minHeight = 41;
+
+            VisualElement body = Board("編制部隊", $"剩 {Tint($"{left:N0} 金")}　已編 {Tint($"{n}／{Army.MaxUnits}")} 隊", ("完成", Setup), ("預設編制", () => { game.SetArmy(null); lastPick = null; Enlist(); }));
+            Heading(body, "招募");
+            VisualElement hire = Row(body);
+            hire.style.justifyContent = Justify.Center;
+            Label tip = null;
+            void Tell(string t) => tip.text = t == null ? "點上面的卡招一隊，點下面的卡退掉。開戰後步兵排前、弓弩在後、車騎在兩翼，佈陣可以再調。\n " : $"{Tint(Units.Types[t].Name)}　{Units.About[t]}\n{Stats(t)}";
+            foreach (string type in Army.Roster(c.A))
+            {
+                string t = type;
+                int have = Army.Count(mine, t);
+                Card k = MakeCard(hire, c.A, t, Units.Types[t].Name, 104);
+                k.Box.style.marginLeft = k.Box.style.marginRight = 6;
+                k.Foot.text = $"{Army.CostOf(t)} 金";
+                k.Foot.style.color = Gilt;
+                k.Bars(0, 0);
+                k.Corner.text = have > 0 ? $"×{have}" : "";
+                Visible(k.Corner, have > 0);
+                bool can = n < Army.MaxUnits && Army.CostOf(t) <= left;      // 錢不夠或滿了：變暗，但還看得清楚是什麼兵
+                k.Box.SetEnabled(can);
+                k.Box.style.opacity = can ? 1 : .72f;
+                if (!can) k.Foot.style.color = Kit.Hex(0xff9a7a);
+                k.Box.clicked += () => Change(t, 1);
+                k.Box.RegisterCallback<PointerEnterEvent>(_ => { k.Choose(true, false); Tell(t); });
+                k.Box.RegisterCallback<PointerLeaveEvent>(_ => k.Choose(false));
+            }
+            tip = Para(body, "", 14, 0);
+            tip.style.marginTop = 9;
+            tip.style.minHeight = 40;
+            tip.style.unityTextAlign = TextAnchor.MiddleCenter;
+            Tell(lastPick != null && Army.Roster(c.A).Contains(lastPick) ? lastPick : null);
+
+            Heading(body, "我的軍隊");
+            VisualElement own = Row(body);
+            own.style.justifyContent = Justify.Center;
+            Card Mine(string type, string name, string foot)
+            {
+                Card k = MakeCard(own, c.A, type, name, 66);
+                k.Box.style.marginLeft = k.Box.style.marginRight = 2;
+                k.Foot.text = foot;
+                Visible(k.Corner, false);
+                k.Bars(0, 0);
+                return k;
+            }
+            Card lead = Mine(CardSheet.General, s.General, "主將");      // 主將隊不花錢，也不能退
+            lead.Foot.style.color = Gilt;
+            if (s.Extra) Mine("ji", "後戟", "免費").Foot.style.color = Gilt;
+            foreach (string type in Army.Roster(c.A))
+            {
+                string t = type;
+                for (int i = 0; i < Army.Count(mine, t); i++)
+                {
+                    Card k = Mine(t, Units.Types[t].Name, $"{Army.UnitSize(t)} {(Units.Types[t].Big ? "車" : Units.Types[t].Cav ? "騎" : "人")}");
+                    k.Box.clicked += () => Change(t, -1);
+                    k.Box.RegisterCallback<PointerEnterEvent>(_ => { k.Choose(true, false); k.Foot.text = "退掉"; Tell(t); });
+                    k.Box.RegisterCallback<PointerLeaveEvent>(_ => { k.Choose(false); k.Foot.text = $"{Army.UnitSize(t)} {(Units.Types[t].Big ? "車" : Units.Types[t].Cav ? "騎" : "人")}"; });
+                }
+            }
+            for (int i = n; i < Army.MaxUnits; i++)      // 還能編幾隊
+            {
+                VisualElement e = Quiet(own);
+                e.style.width = 66; e.style.height = 99;
+                e.style.marginLeft = e.style.marginRight = 2;
+                e.style.backgroundColor = Kit.Hex(0x17100e, .45f);
+                Border(e, 1, Rim);
+            }
         }
+
+        /// <summary>自動檢查用：直接打開編制頁。</summary>
+        internal void ShowEnlist() => Enlist();
     }
 }

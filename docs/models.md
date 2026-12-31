@@ -16,6 +16,14 @@ python tools/models/build_units.py <烘好的資料夾> Assets/Resources/Art all
 
 第一步把底色烘到頂點，原始檔改了才要重跑（約 2 分鐘）。第二步組兵種、擺姿勢、減面、寫檔，可以只指定幾個兵種（每種約 10 秒）。武卒另外用 `tools/wuzu/build_wuzu.py`。
 
+箭和弩矢是另一支程式，只換格式和減面，不改形狀（`arrow` 給騎射的弓，`bolt` 給弩）：
+
+```bash
+python tools/models/build_arrows.py <烘好的資料夾> Assets/Resources/Art
+```
+
+原點在桿的正中央，+x 是飛行方向，三級精細度。擺法在 `Shaft.cs`：桿照實只有七公釐粗，近看是真的粗細，遠了才加粗到一個像素左右；落空的箭斜插進土裡。
+
 ## 風格
 
 - 精緻的低多邊形：平面著色、頂點色、沒有貼圖，不走寫實。遊戲沒有金屬反光，不染色的部分要比原始檔亮一些。
@@ -32,7 +40,7 @@ python tools/models/build_units.py <烘好的資料夾> Assets/Resources/Art all
 | `nu` | 弩兵 | 步卒＋髮髻、弩、箭箙 | 9 |
 | `ruishi` | 銳士（秦） | 秦銳士整套，長劍 | 8 |
 | `xijia` | 犀甲（楚） | 楚國犀甲兵整套（`chu_xijia`），鉞戟換成劍和加大的盾；黑漆、鎏金、朱漆是本色不染，衣褲照國家染；自己有鹿角和長羽，不記頭頂 | 7，盾 14 |
-| `jiji` | 技擊（齊） | 步卒＋自製圓盾 | 7，盾 14 |
+| `jiji` | 技擊（齊） | 齊國技擊藍袍版整套（`qi_jiji_lan`），短戟換成劍和自製圓盾；袍、褲照國家染，紅袖、紅領、頭帶、小冠、雉尾是本色；不記頭頂。雉尾照原作的段落連成帶子，不用 Decimate | 7，盾 14 |
 | `jinnu` | 勁弩（韓） | 步卒＋冑、披膊，弩放大 1.38 倍 | 9 |
 | `qi` | 騎兵 | 重騎兵＋披甲馬，長戟 | 3 |
 | `beidi` | 北騎（燕） | 重騎兵＋無甲馬，自製毛皮披肩、矛 | 3 |
@@ -42,9 +50,9 @@ python tools/models/build_units.py <烘好的資料夾> Assets/Resources/Art all
 | `bearerqi` | 騎馬的旗手 | 重騎兵＋披甲馬，右手握旗杆 | 無 |
 | `che` | 戰車 | 車、四匹馬（原作兩匹）、三個人，自製傘蓋 | 3、9，車輪 6 |
 
-短兵、技擊、勁弩、北騎、主將原作沒有專屬模型，是用現有零件組的；之後有專屬零件，改 `build_units.py` 的 `make` 就好。
+短兵、勁弩、北騎、主將原作沒有專屬模型，是用現有零件組的；之後有專屬零件，改 `build_units.py` 的 `make` 就好。
 
-`art-source/warring-states/` 現在已經有技擊（`qi_jiji`、`qi_jiji_lan`）、勁弩（`han_jinnu`）、北騎（`yan_beiqi`，馬是 `horse_yan.blend`）、主將（`zhu_jiang`）、主將騎兵（`jiang_qibing`）和秦銳士新版（`qin_ruishi_hei`）的專屬零件，都在 `bu_zu.blend` 裡；`make` 還沒有改用它們，目前轉出來的仍是用舊零件組的樣子。染色表（`DYE`、`PLATES`、`CORDS`）已經先補上這些零件的材質名稱。
+`art-source/warring-states/` 現在已經有勁弩（`han_jinnu`）、北騎（`yan_beiqi`，馬是 `horse_yan.blend`）、主將（`zhu_jiang`）、主將騎兵（`jiang_qibing`）和秦銳士新版（`qin_ruishi_hei`）的專屬零件，都在 `bu_zu.blend` 裡；`make` 還沒有改用它們，目前轉出來的仍是用舊零件組的樣子。染色表（`DYE`、`PLATES`、`CORDS`）已經先補上這些零件的材質名稱。
 
 ## 檔名
 
@@ -135,3 +143,5 @@ int32     精細度數量（3）
 ## 倒地的姿勢
 
 不用另外做倒地的模型。身體往哪邊倒由 `Packing.cs` 的 `Figure` 決定，手腳、兵器、馬腿、翻車由著色器 `Zhanguo.cginc` 的 `ZgFallen` 算；騎手和馬分開的部分在 `ZgUnseat`，裡面寫死了坐姿的髖、膝位置，改 `build_units.py` 的 `sit` 時要一起改（轉檔時會印出來）。
+
+換完士兵模型，最後重算部隊卡的肖像：`dotnet run -c Release --project tools/cards`。

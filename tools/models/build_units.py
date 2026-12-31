@@ -310,6 +310,7 @@ HEADS = ['Head_A', 'Head_B', 'Head_C']
 BUZU = TRUNK + ARMS + LEGS + HEADS
 ZHAO = ['ZhaoTorso', 'ZhaoCap', 'ZhaoSkirt.L', 'ZhaoSkirt.R', 'ZhaoFlap_Front', 'ZhaoFlap_Back', 'Hips_Belt', 'QinBracer.L', 'QinBracer.R', 'CavBoot.L', 'CavBoot.R',
         'Quiver', 'Scabbard', 'Sword', 'Bow'] + ARMS + LEGS + HEADS
+LAN = ['JijiLan' + n for n in ('Hair', 'Crown', 'Tails', 'Sash', 'Skirt.L', 'Skirt.R', 'Flap_Front', 'Flap_Back')]
 CHU = ['QinGreave.L', 'QinGreave.R', 'ChuCrest', 'ChuAntlers', 'ChuPlume', 'ChuCollar', 'ChuSpaulder.L', 'ChuSpaulder.R', 'ChuSash']
 RIDER = TRUNK + ARMS + LEGS + SKIRT + HEADS + ['CavBoot.L', 'CavBoot.R']
 
@@ -332,7 +333,7 @@ def human_part(name, right, left, seated):
         return LEG_L if side == 'L' else LEG_R
     if base in ('Shin', 'Foot', 'Wrap', 'QinGreave', 'CavBoot'):
         return SHIN_L if side == 'L' else SHIN_R
-    if base in ('Tasset', 'QinTasset'):
+    if base in ('Tasset', 'QinTasset', 'JijiLanSkirt'):
         return TASSET_L if side == 'L' else TASSET_R
     return BODY
 
@@ -546,9 +547,11 @@ def make(unit, folder):
         recolor([p for p in got if p.name != 'Shield'], CHU_COLOR)
         chu_cloud(next(p for p in got if p.name == 'Torso_Chest'))
         return got, []
-    if unit == 'jiji':
-        got, c, _ = person(folder, 'bu_zu', foot + ['Helmet', 'Scabbard', 'Long_Sword', 'Shield'], lambda b: shield(blade(stand(b))), CHOP, SHIELD, edit=sword, extra=[round_shield])
-        return got, [c]
+    if unit == 'jiji':      # 齊國專屬的模型（藍袍，bu_zu_units.json 的 qi_jiji_lan），短戟換成劍和圓盾。頭上有小冠和雉尾，不記頭頂
+        got, _, _ = person(folder, 'bu_zu', BUZU + FEET + ['Pauldron.L', 'QinBracer.L', 'QinBracer.R', 'Quiver', 'Quiver_Strap', 'Scabbard', 'Long_Sword', 'Shield'] + LAN, lambda b: shield(blade(stand(b))), CHOP, SHIELD, edit=sword, extra=[round_shield])
+        recolor(got, LAN_COLOR)
+        pheasant(got)
+        return got, []
     if unit == 'nu':
         got, c, _ = person(folder, 'bu_zu', foot + ['Hair', 'Scabbard', 'Quiver', 'Quiver_Strap', 'Crossbow'], lambda b: aim_nu(stand(b)), SHOOT, SHOOT)
         return got, [c]
@@ -583,6 +586,10 @@ def make(unit, folder):
 # 這些是漆和金屬的本色，不隨國家染；衣和褲照樣染成衣色。顏色是線性值
 CHU_COLOR = {'bz1': ('chu1', (.017, .015, .015)), 'bz2': ('chu2', (.013, .012, .013)), 'bz3': ('chu3', (.023, .018, .016)), 'bz_rim': ('chu_rim', (.330, .225, .080)),
              'helm_d': ('chu_helm', (.015, .013, .013)), 'bz_lace': ('chu_lace', (.150, .022, .016)), 'lacing': ('chu_back', (.019, .015, .014)), 'robe_hem': ('x_dark', None)}
+
+# 齊國技擊：右袖、領、下襬的緣是絳紅，不隨國家染；袍和褲照樣染成衣色（qi_lan_parts.py 的 QILAN_REMAP）
+LAN_RED = 'lan_red', (.205, .032, .032)
+LAN_COLOR = {'robe_alt': LAN_RED, 'robe_col': LAN_RED, 'robe_hem': LAN_RED, 'lacq_blk': ('lan_black', (.022, .017, .015))}      # 小冠是黑漆，也不染
 
 
 def recolor(got, table):
@@ -633,7 +640,44 @@ def chu_cloud(p):
     print('雲紋', int(plate.sum()), int((plate & red).sum()), flush=True)
 
 
-PAINT = {'chu_cloud': (.200, .018, .013)}      # 顏色直接給定的材質
+def pheasant(got):
+    """雉尾：原作一根是幾十段各自獨立的薄片，Decimate 會把每段打碎，所以照原本的段落取兩側的邊，連成一條帶子。近的每段都留（橫斑是一深一淺），遠的四段併一段。"""
+    p = next(p for p in got if p.name == 'JijiLanTails')
+    got.remove(p)
+    label = islands(p.t, len(p.v))
+    kind = {label[t[0]]: p.mats[m] for t, m in zip(p.t, p.m)}
+    for name, step in (('TailNear', 1), ('TailFar', 4)):
+        v, t, m = [], [], []
+        for side in (1, -1):
+            blocks = [np.flatnonzero(label == g) for g in sorted(kind) if kind[g] != 'quill']
+            blocks = [b for b in blocks if p.v[b].mean(0)[0] * side > 0]
+            cuts, dark = [], []
+            for b in blocks + [blocks[-1][::-1]]:      # 每段開頭的截面是六個點，取離最遠的兩點當兩側的邊；最後補上末端
+                q = p.v[b[:6]]
+                i, j = np.unravel_index(np.linalg.norm(q[:, None] - q[None], axis=2).argmax(), (6, 6))
+                e = [q[i], q[j]]
+                if cuts and np.linalg.norm(e[0] - cuts[-1][0]) > np.linalg.norm(e[1] - cuts[-1][0]):
+                    e.reverse()
+                cuts.append(e)
+            dark = [kind[label[b[0]]] == 'pheasant_d' for b in blocks]
+            keep = list(range(0, len(blocks), step)) + [len(blocks)]
+            for back in (0, 1):
+                o = len(v)
+                for a, b in [cuts[k] for k in keep]:
+                    n = np.array((0, .0015 * back, 0))      # 兩面分開一點，焊接頂點時才不會併在一起
+                    v += [a + n, b + n]
+                for k in range(len(keep) - 1):
+                    a, b, c, d = o + 2 * k, o + 2 * k + 1, o + 2 * k + 2, o + 2 * k + 3
+                    t += [(a, c, b), (b, c, d)] if back else [(a, b, c), (b, d, c)]
+                    m += [int(step == 1 and dark[k])] * 2
+        q = solid(name, v, t, 'pheasant', (.4, .275, .135), 'head')
+        q.mats, q.m, q.joint = ['pheasant', 'pheasant_d'], np.array(m), p.joint
+        got.append(q)
+        print(name, len(t), flush=True)
+
+
+WHOLE = {'TailNear', 'TailFar'}      # 已經簡化好的，不再減面
+PAINT = {'chu_cloud': (.200, .018, .013), 'pheasant': (.330, .220, .105), 'pheasant_d': (.060, .036, .022)}      # 顏色直接給定的材質
 CLOUD = (.062, 1.307, .046), (.050, 1.220, .036)      # 渦卷的 |x|、高度、半徑
 
 # ---------------------------------------------------------------- 減面
@@ -641,11 +685,11 @@ CLOUD = (.062, 1.307, .046), (.050, 1.220, .036)      # 渦卷的 |x|、高度�
 FOOT = [dict(tris=11000, face=4600, faces=3), dict(tris=3000, face=1300, faces=3), dict(tris=1180, face=70, faces=1)]
 MOUNT = [dict(tris=20000, face=4000, faces=3), dict(tris=5600, face=900, faces=3), dict(tris=2100, face=60, faces=1)]
 CAR = [dict(tris=29000, face=6000, faces=1), dict(tris=10000, face=1200, faces=1), dict(tris=3100, face=180, faces=1)]
-SKIP = [set(), {'Reins', 'Harness', 'ZhaoTuft'}, {'ZhaoTuft', 'Fingers', 'Thumb', 'Quiver_Strap', 'Sword', 'Reins', 'QinBrow', 'Tack', 'WrapTail', 'Harness'}]
+SKIP = [{'TailFar'}, {'TailFar', 'Reins', 'Harness', 'ZhaoTuft'}, {'TailNear', 'JijiLanFlap_Front', 'JijiLanFlap_Back', 'ZhaoTuft', 'Fingers', 'Thumb', 'Quiver_Strap', 'Sword', 'Reins', 'QinBrow', 'Tack', 'WrapTail', 'Harness'}]
 WEIGHT = [
-    dict(ChuPlume=1.6, ChuAntlers=2, ChuCrest=1.5, Fingers=1.6, Thumb=1.5, Hand=1.2, Helmet=2, ZhaoCap=2, Long_Sword=2, Crossbow=1.5, Horse=2.2, Tail=.6, Mane=.6, Foot=.7, Harness=1.6),
-    dict(ChuPlume=1.4, ChuAntlers=2, Fingers=.35, Thumb=.3, Hand=.5, Helmet=2, Torso_Chest=1.4, ZhaoTorso=1.4, ZhaoCap=2, Long_Sword=1.6, Crossbow=1.5, Horse=2.6, Tail=.5, Mane=.5, Foot=.5, Wrap=.6, Tack=.5, Hips_Belt=.5, RationBag=.4, Scabbard=.6, Wheel=3.4, Box=1.5),
-    dict(ChuPlume=1.6, ChuAntlers=1.6, Helmet=2.4, Hair=1.6, Torso_Chest=2.6, ZhaoTorso=2.6, ZhaoCap=2.2, UpperArm=1.4, Hand=.4, Horse=3.2, Tail=.5, Mane=.5, Foot=.9, Wrap=.6, Hips_Belt=.4, RationBag=.4, Scabbard=.4, Long_Sword=1.6, Box=1.3, Wheel=3),
+    dict(JijiLanHair=1.5, JijiLanCrown=1.4, ChuPlume=1.6, ChuAntlers=2, ChuCrest=1.5, Fingers=1.6, Thumb=1.5, Hand=1.2, Helmet=2, ZhaoCap=2, Long_Sword=2, Crossbow=1.5, Horse=2.2, Tail=.6, Mane=.6, Foot=.7, Harness=1.6),
+    dict(JijiLanHair=1.6, ChuPlume=1.4, ChuAntlers=2, Fingers=.35, Thumb=.3, Hand=.5, Helmet=2, Torso_Chest=1.4, ZhaoTorso=1.4, ZhaoCap=2, Long_Sword=1.6, Crossbow=1.5, Horse=2.6, Tail=.5, Mane=.5, Foot=.5, Wrap=.6, Tack=.5, Hips_Belt=.5, RationBag=.4, Scabbard=.6, Wheel=3.4, Box=1.5),
+    dict(JijiLanHair=2, JijiLanSkirt=2.5, ChuPlume=1.6, ChuAntlers=1.6, Helmet=2.4, Hair=1.6, Torso_Chest=2.6, ZhaoTorso=2.6, ZhaoCap=2.2, UpperArm=1.4, Hand=.4, Horse=3.2, Tail=.5, Mane=.5, Foot=.9, Wrap=.6, Hips_Belt=.4, RationBag=.4, Scabbard=.4, Long_Sword=1.6, Box=1.3, Wheel=3),
 ]
 
 
@@ -814,7 +858,7 @@ def convert(unit, folder, out):
             near = [p for p in rest if p.name in ('Helmet', 'Hair', 'Torso_Chest') and abs(p.v.mean(0)[0] - h.v.mean(0)[0]) < .2]
             seen([h], near)
     else:
-        seen(heads, [p for p in rest if p.name in ('Helmet', 'Hair', 'Torso_Chest', 'ZhaoCap', 'ZhaoTorso')])
+        seen(heads, [p for p in rest if p.name in ('Helmet', 'Hair', 'JijiLanHair', 'Torso_Chest', 'ZhaoCap', 'ZhaoTorso')])
     # 同一種材質的平均亮度，染色時當作 1
     total = {}
     for p in pieces:
@@ -835,10 +879,15 @@ def convert(unit, folder, out):
                 continue
             t, m = (p.t, p.m) if li else fronts(p)
             drop = {i for i, x in enumerate(p.mats) if (li and x in PLATES and ('lacing' in p.mats or 'chu_back' in p.mats)) or (x in CORDS and not (li == 0 and x.endswith('_lace')))
-                    or (li and b.startswith('Chu') and x in ('chu_rim', 'quill', 'leather_dark'))}      # 冑、領、腰帶上的鎏金細線，遠了看不到又減不下去
+                    or (li and b.startswith('Chu') and x in ('chu_rim', 'quill', 'leather_dark')) or (li and b == 'JijiLanCrown' and x != 'lan_black')}      # 冑、領、腰帶上的鎏金細線，遠了看不到又減不下去
             keep = ~np.isin(m, list(drop))
             t, m = t[keep], m[keep]
-            if li and len(t):
+            if li and b.startswith(('JijiLanSkirt', 'JijiLanFlap')):      # 薄布有裡外兩層，減到很少面時會互相吃掉，遠的只留朝外那層
+                a = p.v[t]
+                n, at = np.cross(a[:, 1] - a[:, 0], a[:, 2] - a[:, 0]), a.mean(1)
+                front = (n * at)[:, :2].sum(1) > 0      # 這裡還是 Blender 的座標，z 朝上
+                t, m = t[front], m[front]
+            if li and len(t) and b != 'JijiLanCrown':
                 t, m = big_only(p.v, t, m, .05 if li == 1 else .13)
             if len(t) < 2:
                 continue
@@ -857,7 +906,8 @@ def convert(unit, folder, out):
                 chunks.append((t[plate], m[plate], max(4, int(plate.sum() * squeeze))))
             for tt, mm, n in chunks:
                 if len(tt):
-                    v2, t2, m2, c2 = reduce(p.v, tt, mm, c, n)
+                    n = len(tt) if base_name(p.name) in WHOLE else n
+                    v2, t2, m2, c2 = reduce(p.v, tt, mm, c, n, .006 if li and p.name.startswith('JijiLanSkirt') else .0004)      # 袍襬不先併點，少於一百面時整片會被吃掉
                     body.append(pack(v2, t2, m2, c2, p.mats, mean, p.part, p.joint, joints, smooth=p.name in ('Horse',) and li < 2))
         body = np.concatenate(body)
         body['v']['c'] = np.clip(body['v']['c'] * (1, 1.1, 1.22)[li], 0, 255)      # 遠處只剩幾個像素，亮一點才分得出國家

@@ -16,11 +16,23 @@ env:
 jobs:
   test:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        part:      # 分四份同時跑；最後一份是前三份以外的全部，新的測試會自動算進去
+          - FullyQualifiedName~BigField|FullyQualifiedName~LineTests|FullyQualifiedName~Battles_come
+          - FullyQualifiedName~UnitModel
+          - FullyQualifiedName~RandomMap
+          - FullyQualifiedName!~BigField&FullyQualifiedName!~LineTests&FullyQualifiedName!~Battles_come&FullyQualifiedName!~UnitModel&FullyQualifiedName!~RandomMap
     steps:
       - uses: actions/checkout@v7
+        with:      # 模型原始檔有三百多 MB，打包用不到，不抓
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/art-source/
       - uses: actions/setup-dotnet@v6
         with: { dotnet-version: 8.0.x }
-      - run: dotnet test Tests/Core.Tests
+      - run: dotnet test Tests/Core.Tests --filter "${{ matrix.part }}"
       - name: Check fonts cover all text
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
@@ -31,6 +43,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:      # 模型原始檔有三百多 MB，打包用不到，不抓
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/art-source/
       - name: Check Unity secrets
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
@@ -100,7 +117,7 @@ jobs:
           if (Test-Path shots/result.txt) { Get-Content shots/result.txt }
           if (-not $done) { throw '五分鐘內沒有跑完' }
           if ($p.ExitCode -ne 0) { throw "遊戲檢查沒過，結束代碼 $($p.ExitCode)" }
-          if ((Get-ChildItem shots/*.png).Count -ne 7) { throw '截圖不齊' }
+          if ((Get-ChildItem shots/*.png).Count -ne 8) { throw '截圖不齊' }
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -117,7 +134,7 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v7
-        with: { fetch-depth: 0 }
+        with: { fetch-depth: 0, sparse-checkout: .github }      # 只要提交紀錄
       - uses: actions/download-artifact@v8
         with: { path: got }
       - name: Publish

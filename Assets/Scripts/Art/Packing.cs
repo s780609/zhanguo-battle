@@ -76,8 +76,10 @@ namespace Zhanguo.Art
         public float Xx, Xy, Xz, Yx, Yy, Yz, Zx, Zy, Zz, Px, Py, Pz;
         /// <summary>著色器的 _Anim：步伐、移動量、出手、戒備。</summary>
         public float Step, Move, Swing, Ready;
-        /// <summary>著色器 _Lie 的 x：腿往哪個方向擺，0 是正前方，正的是右邊（弧度）。</summary>
+        /// <summary>著色器 _Lie 的 x：腿往哪個方向擺，0 是正前方，正的是右邊（弧度）。戰車是輪子滾了多少。</summary>
         public float Way;
+        /// <summary>交給著色器的移動量。戰車再減 2，著色器才知道車身不跟著馬前後晃。</summary>
+        public float Gait => M.U.T.Big ? Move - 2 : Move;
         /// <summary>手腳鬆開多少：0 是站著的人，1 是完全倒地；負的是翻倒的戰車。大於 0 時 Swing 改放姿勢的亂數。</summary>
         public float Limp;
         /// <summary>地面的正上方在模型座標裡是哪個方向，倒下的人才用。戰車的 Ux 是往哪一邊翻。</summary>
@@ -93,6 +95,13 @@ namespace Zhanguo.Art
         private double back, turn, roll;
 
         private double ready;
+        // 馬揚蹄：剩多少（1 到 0）、這次揚多高；struck 是上一幀的出手，用來認出新的一擊
+        private double rear, high, struck;
+        private int blows, asked;
+        // 戰車輪子：上一幀在哪裡
+        private double lx, lz;
+        private bool rolled;
+        private const double Haunch = .75, RearTime = .85;      // 後蹄在馬身中心後面多遠；揚一次幾秒
 
         /// <summary>往力道的方向倒：1 是往後仰，-1 是往前撲。</summary>
         private double Back => M.PushX == 0 && M.PushZ == 0 ? off > .5 ? 1 : -1 : M.PushX * Math.Cos(M.A) + M.PushZ * Math.Sin(M.A) < .2 ? 1 : -1;
@@ -149,8 +158,9 @@ namespace Zhanguo.Art
             else
             {
                 Step = (float)(M.Walk + off * 6);
-                Move = (float)(Pace.Gait(M.V, M.U.T.Speed) * (cav ? -1 : 1));
-                Way += (float)((M.Way - Way) * Math.Min(1, dt * 12));
+                Move = (float)((cav ? -Pace.HorseGait(M.V) : Pace.Gait(M.V, M.U.T.Speed)));
+                if (big) { Way += rolled ? (float)(((x - lx) * Math.Cos(M.A) + (z - lz) * Math.Sin(M.A)) / (.685 * size)) : 0; lx = x; lz = z; rolled = true; }
+                else Way += (float)((M.Way - Way) * Math.Min(1, dt * 12));
                 Swing = (float)M.Swing;
                 if (M.Swing > .4 && !M.Aim) aimUntil = now + 3.5;
                 double want = M.Aim ? -1 : M.Foe != null || aimUntil > now ? 1 : 0;      // 戒備：眼前有敵人，或剛放過箭；負的是武卒端弩瞄準
@@ -166,10 +176,28 @@ namespace Zhanguo.Art
                 if (lean > 0) { Move *= (float)(1 - lean); Ready *= (float)(1 - k); }
                 else f = M.Flinch * M.Flinch * (cav ? .07 : .24) * Back;
             }
+            if (cav && !big) f += Rear(dt, k, now);
             Limp = (float)(big ? -k : k);
             if (k > 0) Swing = (float)off;
             Lay(x, h, z, big ? 0 : k, f, cav);
             if (big) { Ux = (float)back; Uy = 1; Uz = 0; }
+        }
+
+        /// <summary>騎手出手時馬揚起前蹄，每次高低不同；接戰時排在後面的馬也會躁動。回傳仰起的角度。</summary>
+        private double Rear(double dt, double fallen, double now)
+        {
+            if (rear <= 0 && fallen <= 0)
+            {
+                double r = (M.Id * 31 + blows * 17) % 10 / 10.0;
+                int beat = (int)(now * 2);      // 每半秒看一次，平均六秒輪到一次
+                if (M.Swing > struck + .3) { rear = 1; high = .16 + r * .26; blows++; }
+                else if (M.U.Touch > 0 && M.V < 1 && beat != asked && (M.Id * 7919L + beat * 104729L) % 1009 % 12 == 0) { rear = 1; high = .05 + r * .1; blows++; }
+                asked = beat;
+            }
+            struck = M.Swing;
+            rear = fallen > 0 ? 0 : Math.Max(0, rear - dt / RearTime);
+            double up = Math.Sin(rear * Math.PI);
+            return high * up * up;
         }
 
         private static double Smooth(double t) => t * t * (3 - 2 * t);
@@ -213,6 +241,10 @@ namespace Zhanguo.Art
             Yx = (float)ay.X; Yy = (float)ay.Y; Yz = (float)-ay.Z;
             Zx = (float)-az.X; Zy = (float)-az.Y; Zz = (float)az.Z;      // Unity 的 z 和模型相反
             Px = (float)x; Py = (float)(h + k * size * (cav ? LieHorse : LieMan)); Pz = (float)-z;
+            if (!cav || k > 0 || f == 0) return;
+            // 以後蹄為軸，後蹄才不會陷進地裡
+            double fore = (Math.Cos(f) - 1) * Haunch * size;
+            Px += (float)(fore * ca); Py += (float)(Math.Sin(f) * Haunch * size); Pz -= (float)(fore * sa);
         }
 
         /// <summary>跟著身體的一點（模型座標）現在在哪裡，Unity 的座標。身體的起伏和前傾要和著色器 ZgAnimate 的零件 0 一致。</summary>
@@ -220,10 +252,11 @@ namespace Zhanguo.Art
         {
             double ph = Step, mv = Math.Abs(Move), run = Math.Max(0, Math.Min(1, (mv - .6) / .3)), a, cy;
             double x = p.X, y = p.Y;
-            if (M.U.T.Cav) { y += Math.Abs(Math.Cos(ph)) * mv * .1; a = Math.Sin(ph) * .06 * run; cy = 1.1; }
+            if (M.U.T.Cav) { a = M.U.T.Big ? 0 : Hooves.Pitch(ph, mv); cy = 1.1; }
             else { a = -.2 * run; cy = .9; }
             double k = Math.Cos(a), s = Math.Sin(a), qx = k * x - s * (y - cy), qy = s * x + k * (y - cy) + cy;
-            if (!M.U.T.Cav) qy += -(1 - Math.Cos(Math.Sin(ph) * mv * .75)) * .9 * (1 - run) + (Math.Abs(Math.Cos(ph)) * .11 - .1) * run;
+            if (M.U.T.Cav) qy += Hooves.Bob(ph, mv) * (M.U.T.Big ? .35 : 1);
+            else qy += -(1 - Math.Cos(Math.Sin(ph) * mv * .75)) * .9 * (1 - run) + (Math.Abs(Math.Cos(ph)) * .11 - .1) * run;
             double z = -p.Z;
             return new V3(Xx * qx + Yx * qy + Zx * z + Px, Xy * qx + Yy * qy + Zy * z + Py, Xz * qx + Yz * qy + Zz * z + Pz);
         }

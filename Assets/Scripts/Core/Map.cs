@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 
 namespace Zhanguo.Core
@@ -28,25 +29,42 @@ namespace Zhanguo.Core
         // 林中：步兵和車騎的速度乘上 WoodFoot、WoodCav；衝鋒加成只剩 WoodChargeK 成，也不再必中；落進林中的箭有 WoodCover 的機會被樹擋掉
         public const double WoodFoot = .85, WoodCav = .5, WoodChargeK = .35, WoodCover = .45;
 
-        public static readonly double[] Fords = { -44, 44, -160, 160 };
-
-        public string Id, Name, Text;
+        /// <summary>Id 是哪一種地形；Key 是完整的名字，隨機的地圖後面還有種子，例如 river:1234。</summary>
+        public string Id, Name, Text, Key;
+        public int Seed;
         public Grove[] Woods;
         public bool HasRiver;
+        /// <summary>淺灘在哪裡，近的在前。</summary>
+        public double[] Fords;
+        /// <summary>狹道兩側遠處的缺口。</summary>
+        public double[] Gaps;
+        /// <summary>河道中線、山脊中線偏離 z = 0 多少。</summary>
+        public Func<double, double> Stream, Ridge = _ => 0;
+        /// <summary>地上畫的路。河中間沒有路的那一段回傳很大的數字。</summary>
+        public Func<double, double> Track;
         public Func<double, double> Road = _ => 0;
         public Func<double, double, double> Height;
 
         public static readonly Dictionary<string, Map> All = Make();
         public static readonly string[] Fields = { "plain", "pass", "river" };
 
+        private static readonly ConcurrentDictionary<string, Map> Drawn = new ConcurrentDictionary<string, Map>();
+
+        /// <summary>依名字找地圖：plain 是固定的平原，plain:12 是 12 號種子產生的平原，any:12 連地形也由種子決定。同名的永遠是同一個物件。</summary>
+        public static Map Of(string key)
+        {
+            int cut = key.IndexOf(':');
+            return cut < 0 ? All[key] : Drawn.GetOrAdd(key, k => MapMaker.Make(k.Substring(0, cut), int.Parse(k.Substring(cut + 1))));
+        }
+
         private static double Wave(double x, double z) => M.Sin(x * .07 + z * .05) + M.Sin(x * .13 - z * .09 + 2) * .6 + M.Sin(z * .21 + x * .03) * .3;
 
-        private static double Rim(double x, double z) => M.Smooth(4, 62, M.Hyp(Math.Max(0, Math.Abs(x) - FieldX), Math.Max(0, Math.Abs(z) - FieldZ)));
+        internal static double Rim(double x, double z) => M.Smooth(4, 62, M.Hyp(Math.Max(0, Math.Abs(x) - FieldX), Math.Max(0, Math.Abs(z) - FieldZ)));
 
-        public static double River(double x) => 7 * M.Sin(x / 34);
+        public double River(double x) => Stream(x);
 
         /// <summary>1 是淺灘正中，0 是深水。</summary>
-        public static double FordAt(double x)
+        public double FordAt(double x)
         {
             double near = 1e9;
             foreach (double f in Fords) near = Math.Min(near, Math.Abs(x - f));
@@ -63,7 +81,8 @@ namespace Zhanguo.Core
 
         private static Dictionary<string, Map> Make()
         {
-            var maling = new Map { Id = "maling", Name = "馬陵", Road = z => 8 * M.Sin(z / 36) + 3 * M.Sin(z / 17 + 1) };
+            var maling = new Map { Id = "maling", Key = "maling", Name = "馬陵", Road = z => 8 * M.Sin(z / 36) + 3 * M.Sin(z / 17 + 1) };
+            maling.Track = maling.Road;
             maling.Height = (x, z) =>
             {
                 double d = Math.Abs(x - maling.Road(z)), hw = HalfWidth(z), t = M.Smooth(hw, hw + 17, d), n = Wave(x, z);
@@ -71,7 +90,7 @@ namespace Zhanguo.Core
             };
             var plain = new Map
             {
-                Id = "plain", Name = "平原", Text = "中間左右各有一座小丘，佔高處有利；兩側遠處有樹林和高地。",
+                Id = "plain", Key = "plain", Track = z => 9 * M.Sin(z / 40), Name = "平原", Text = "中間左右各有一座小丘，佔高處有利；兩側遠處有樹林和高地。",
                 Woods = new[] { new Grove(-106, 12, 19, 58), new Grove(106, -12, 19, 58), new Grove(-24, 21, 15, 12), new Grove(24, -21, 15, 12),
                     new Grove(-215, 60, 24, 42), new Grove(215, -60, 24, 42), new Grove(-80, 215, 38, 18), new Grove(80, -215, 38, 18), new Grove(-200, -215, 28, 34), new Grove(200, 215, 28, 34) },
                 Height = (x, z) => Wave(x * .6, z * .6) * .8 + Bump(x, z, -60, -6) + Bump(x, z, 60, 6)
@@ -79,7 +98,7 @@ namespace Zhanguo.Core
             };
             var pass = new Map
             {
-                Id = "pass", Name = "狹道", Text = "中間兩山夾一口，人多也展不開；兩側遠處各有一個缺口，繞得過去但很遠。",
+                Id = "pass", Key = "pass", Track = z => 5 * M.Sin(z / 20), Gaps = new double[] { -190, 190 }, Name = "狹道", Text = "中間兩山夾一口，人多也展不開；兩側遠處各有一個缺口，繞得過去但很遠。",
                 Woods = new[] { new Grove(-102, 92, 20, 40), new Grove(102, -92, 20, 40), new Grove(102, 92, 20, 40), new Grove(-102, -92, 20, 40), new Grove(-84, 0, 36, 20), new Grove(84, 0, 36, 20),
                     new Grove(-215, 110, 24, 40), new Grove(215, -110, 24, 40), new Grove(215, 110, 24, 40), new Grove(-215, -110, 24, 40), new Grove(-70, 225, 36, 18), new Grove(70, -225, 36, 18) },
                 Height = (x, z) =>
@@ -88,15 +107,17 @@ namespace Zhanguo.Core
                     return Wave(x, z) * .25 + k * gap * M.Smooth(15, 34, d) * (13 + Wave(x, z) * 1.3) + Rim(x, z) * 20;
                 },
             };
-            var river = new Map
+            double[] fords = { -44, 44, -160, 160 };
+            Map river = null;
+            river = new Map
             {
-                Id = "river", Name = "渡河", Text = "中間有兩處淺灘，兩側遠處還有兩處；在深水裡很吃虧。", HasRiver = true,
+                Id = "river", Key = "river", Fords = fords, Stream = x => 7 * M.Sin(x / 34), Track = z => (z > 0 ? fords[1] : fords[0]) + M.Sin(z / 22) * 4, Name = "渡河", Text = "中間有兩處淺灘，兩側遠處還有兩處；在深水裡很吃虧。", HasRiver = true,
                 Woods = new[] { new Grove(-106, 72, 19, 48), new Grove(106, -72, 19, 48), new Grove(106, 72, 19, 48), new Grove(-106, -72, 19, 48), new Grove(2, 30, 13, 9), new Grove(-2, -30, 13, 9),
                     new Grove(-215, 90, 24, 38), new Grove(215, -90, 24, 38), new Grove(215, 90, 24, 38), new Grove(-215, -90, 24, 38), new Grove(-60, 220, 36, 18), new Grove(60, -220, 36, 18) },
                 Height = (x, z) =>
                 {
-                    double k = 1 - M.Smooth(6, 13, Math.Abs(z - River(x)));
-                    return (Wave(x * .7, z * .7) * .4 + .5) * (1 - k) - k * (2 - 1.2 * FordAt(x)) + Rim(x, z) * (14 + Wave(x, z) * 4);
+                    double k = 1 - M.Smooth(6, 13, Math.Abs(z - river.River(x)));
+                    return (Wave(x * .7, z * .7) * .4 + .5) * (1 - k) - k * (2 - 1.2 * river.FordAt(x)) + Rim(x, z) * (14 + Wave(x, z) * 4);
                 },
             };
             return new Dictionary<string, Map> { ["maling"] = maling, ["plain"] = plain, ["pass"] = pass, ["river"] = river };

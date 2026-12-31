@@ -58,6 +58,8 @@ namespace Zhanguo.Core
         // 士氣 = 100 − 折損比例 × Loss − min(壓力, Cap)，低於 RoutAt 並撐不過 RoutHold 秒就潰逃。
         // 壓力最大時約折損六成才會潰；完全沒壓力要折損九成。主將還在的將軍隊，折損與壓力都只算 Guard 成。
         public const double Loss = 95, Cap = 28, RoutAt = 14, RoutHold = 5, Waver = 42, RallyDist = 30, RallyWait = 7, Guard = .6;
+        /// <summary>主將的能力圈：幾公尺內的友軍加多少士氣。將軍隊潰逃或全滅時，全軍扣多少，重整回來就恢復。</summary>
+        public const double Aura = 45, Inspire = 10, Forsaken = 12;
 
         /// <summary>步幅：慢步也有兩成多，走路約 .5，全力跑約 1。著色器在 .65 以上改成跑步的姿勢。</summary>
         public static double Gait(double v, double top)
@@ -68,8 +70,38 @@ namespace Zhanguo.Core
             return k < walk ? Math.Max(least, k) : Math.Min(1.05, walk + (k - walk) / .4 * .5);
         }
 
+        /// <summary>馬的步伐：.35 以下是走步，.55 起是小跑，.95 起是奔跑，中間漸變。照實際的速度換，不管這種馬能跑多快。</summary>
+        public static double HorseGait(double v)
+        {
+            double[] at = { 0, 1.9, 2.4, 4.8, 5.8, 9 }, to = { 0, .35, .55, .65, .95, 1.05 };
+            for (int i = 1; i < at.Length; i++) if (v < at[i]) return to[i - 1] + (to[i] - to[i - 1]) * (v - at[i - 1]) / (at[i] - at[i - 1]);
+            return 1.05;
+        }
+
+        /// <summary>步伐裡小跑和奔跑各佔多少。</summary>
+        public static (double Trot, double Run) Blend(double gait)
+        {
+            double Ease(double a, double b) { double t = Math.Max(0, Math.Min(1, (gait - a) / (b - a))); return t * t * (3 - 2 * t); }
+            return (Ease(.35, .55), Ease(.65, .95));
+        }
+
+        /// <summary>一步裡蹄子著地佔幾分之幾，和著地時前後各掃多遠（模型的公尺）。</summary>
+        public static (double Duty, double Half) Stance(double gait)
+        {
+            (double trot, double run) = Blend(gait);
+            double duty = .62 + (.42 - .62) * trot, half = .33 * (.45 + .55 * Math.Min(1, gait / .35)) + .05 * trot;
+            return (duty + (.23 - duty) * run, half + (.4 - half) * run);
+        }
+
+        /// <summary>馬每走一公尺的相位：著地時蹄子往後掃的速度正好等於前進的速度，才不會在地上滑。1.12 是人馬放大的倍數。</summary>
+        private static double Hoofbeat(double gait)
+        {
+            (double duty, double half) = Stance(gait);
+            return Math.PI * duty / (half * 1.12);
+        }
+
         /// <summary>每走一公尺，腳步相位前進多少。步子小就踏得密，腳才踩得住地。</summary>
-        public static double Beat(double v, UnitType t) => t.Cav ? 1.5 : v > t.Speed * .68 ? 2.6 : 1.7 / Math.Max(.24, Gait(v, t.Speed));
+        public static double Beat(double v, UnitType t) => t.Cav ? Hoofbeat(HorseGait(v)) : v > t.Speed * .68 ? 2.6 : 1.7 / Math.Max(.24, Gait(v, t.Speed));
     }
 
     /// <summary>
@@ -119,7 +151,7 @@ namespace Zhanguo.Core
         public static readonly Dictionary<string, (int Hire, int Keep)> Cost = new Dictionary<string, (int, int)>
         {
             ["ji"] = (100, 20), ["nu"] = (120, 25), ["qi"] = (160, 50), ["che"] = (250, 70), ["jiji"] = (175, 32), ["wuzu"] = (300, 55), ["dao"] = (100, 20),
-            ["dun"] = (110, 22), ["ruishi"] = (190, 42), ["xijia"] = (195, 44), ["jinnu"] = (250, 46), ["beidi"] = (200, 75), ["qishe"] = (170, 68),
+            ["dun"] = (110, 22), ["ruishi"] = (190, 42), ["xijia"] = (205, 44), ["jinnu"] = (220, 46), ["beidi"] = (200, 75), ["qishe"] = (170, 68),
         };
 
         public static readonly Dictionary<string, string> About = new Dictionary<string, string>

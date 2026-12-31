@@ -15,10 +15,13 @@ internal static class Arena
 
     private static int budget = 1500;
 
+    /// <summary>和遊戲一樣每場隨機產生地圖；設了環境變數 FIXED 就用三張固定的。</summary>
+    private static string Ground(string map, int seed) => Environment.GetEnvironmentVariable("FIXED") != null ? map : $"{map}:{seed}";
+
     private static Row Play(string a, string b, string map, int seed)
     {
         var r = new Random(seed);
-        var w = new Battle(Army.Field(a, b, map, budget), r.NextDouble);
+        var w = new Battle(Army.Field(a, b, Ground(map, seed), budget), r.NextDouble);
         w.Appoint(0, new Commander(w, 0, Skill.Hard)); w.Appoint(1, new Commander(w, 1, Skill.Hard));
         var row = new Row { A = a, B = b, Map = map, Total = (int[])w.Total.Clone() };
         while (w.Won == null && w.T < 900)
@@ -64,7 +67,7 @@ internal static class Arena
         {
             string id = ids[i / 2 % 7], map = maps[i / 2 % 3];
             var r = new Random(seed + i / 2);
-            var w = new Battle(Army.Field(id, id, map, 1500), r.NextDouble);
+            var w = new Battle(Army.Field(id, id, Ground(map, seed + i / 2), 1500), r.NextDouble);
             int s = i % 2;
             var c = new Commander(w, s, skill);
             Style first = default;

@@ -68,7 +68,6 @@ namespace Zhanguo.EditorTools
             Plain("Far", one, zero, 2000, fog: false);
             Plain("Floor", one, zero, 2000);
             Plain("Line", one, zero, 2001, offset: -3);
-            Plain("Bolt", one, zero, 2002, cull: CullMode.Off);
             Plain("Ruts", src, rest, 2900, write: false, offset: -2).SetFloat("_Alpha", .17f);
             Material("Ground", "Zhanguo/Ground");
             Material("Water", "Zhanguo/Water").renderQueue = 2910;

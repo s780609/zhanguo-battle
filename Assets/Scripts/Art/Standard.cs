@@ -98,8 +98,8 @@ namespace Zhanguo.Art
     /// <summary>部隊頭上的旗號疊在一起時往上錯開。</summary>
     public static class Spread
     {
-        /// <summary>at 是每面旗想要的位置（y 向下），回傳各要往上移多少，讓寬 w、高 h 的格子互不重疊。</summary>
-        public static double[] Up((double X, double Y)[] at, double w, double h)
+        /// <summary>at 是每面旗想要的位置（y 向下），回傳各要往上移多少，讓寬 w、高 h 的格子互不重疊。最多移 most，再擠就讓它們疊著。</summary>
+        public static double[] Up((double X, double Y)[] at, double w, double h, double most = double.MaxValue)
         {
             var up = new double[at.Length];
             var order = new int[at.Length];
@@ -122,6 +122,7 @@ namespace Zhanguo.Art
                     if (!hit) break;
                 }
             }
+            for (int i = 0; i < up.Length; i++) up[i] = Math.Min(up[i], most);
             return up;
         }
     }

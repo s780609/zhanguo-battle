@@ -238,7 +238,7 @@ namespace Zhanguo.Core
 
         public static Scenario Field(string a, string b, string map, int budget = 1500, Dictionary<string, int> mine = null, Dictionary<string, int> theirs = null) => new Scenario
         {
-            Field = true, Map = Map.All[map], Budget = budget, Names = new[] { States.All[a].Name, States.All[b].Name }, States = new[] { a, b },
+            Field = true, Map = Map.Of(map), Budget = budget, Names = new[] { States.All[a].Name, States.All[b].Name }, States = new[] { a, b },
             Bounds = new Bounds2(-Map.FieldX, Map.FieldX, -Map.FieldZ, Map.FieldZ),
             Armies = new[] { Deploy(a, 0, mine ?? AutoPicks(a, budget)), Deploy(b, 1, theirs ?? AutoPicks(b, budget)) },
         };

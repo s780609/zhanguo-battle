@@ -225,5 +225,36 @@ namespace Zhanguo.Tests
             Assert.That(still / all, Is.GreaterThan(.45), "站著的時間");
             Assert.That(drift / all, Is.LessThan(.25), "慢慢漂的時間");
         }
+
+        /// <summary>馬身長兩公尺多：打起來時馬不能疊在一起，也不能踩在自己的步兵身上。</summary>
+        [Test]
+        public void Horses_do_not_overlap_in_a_melee([Values(1, 2)] int seed)
+        {
+            // 馬當成長 2.4、寬 .65 的長方形，看點在不在裡面
+            static bool Inside(Man m, double x, double z, double pad)
+            {
+                double c = Math.Cos(m.A), s = Math.Sin(m.A), dx = x - m.X, dz = z - m.Z;
+                return Math.Abs(dx * c + dz * s) < 1.2 + pad && Math.Abs(-dx * s + dz * c) < .33 + pad;
+            }
+            int horses = 0, piled = 0, trodden = 0;
+            var w = new Battle(Army.Field("qin", "chu", "plain", 1800, new Dictionary<string, int> { ["qi"] = 4, ["dun"] = 2, ["ji"] = 1 }, null), new Random(seed).NextDouble);
+            w.Appoint(0, new Commander(w, 0, Skill.Hard));
+            Drill.Run(w, 110, () =>
+            {
+                if (w.Tick % 45 != 0) return;
+                foreach (Man m in w.Men)
+                {
+                    if (!m.U.T.Cav || m.U.T.Big || m.U.Rout || m.U.Busy <= 3) continue;
+                    horses++;
+                    List<Man> near = w.Men.Where(o => o != m && o.Down <= 0 && Math.Abs(o.X - m.X) < 3 && Math.Abs(o.Z - m.Z) < 3).ToList();
+                    if (near.Any(o => o.U.T.Cav && !o.U.T.Big && new[] { -1, -.5, 0, .5, 1 }.Any(t => Inside(m, o.X + Math.Cos(o.A) * t, o.Z + Math.Sin(o.A) * t, .05)))) piled++;
+                    if (near.Any(o => !o.U.T.Cav && o.U.Side == m.U.Side && Inside(m, o.X, o.Z, .12))) trodden++;
+                }
+            });
+            TestContext.WriteLine($"接戰的馬 {horses}：疊在別的馬上 {piled / (double)horses:P1}，踩到自己人 {trodden / (double)horses:P1}");
+            Assert.That(horses, Is.GreaterThan(800));
+            Assert.That(piled / (double)horses, Is.LessThan(.08), "馬疊在一起");
+            Assert.That(trodden / (double)horses, Is.LessThan(.03), "踩到自己的步兵");
+        }
     }
 }

@@ -28,8 +28,8 @@ namespace Zhanguo.Game
         private Cue cue;
         private string infoText;
 
-        private sealed class Tag { public Unit U; public VisualElement Box, Cloth, Bar; public Label Text; public Rect At; public Vector2 Want; public float Up; public bool On; }
-        private sealed class CardView { public Unit U; public Button Box; public Label State; public VisualElement Bar; }
+        private sealed class Tag { public Unit U; public VisualElement Box, Cloth, Bar, Glow; public Label Text; public Rect At; public Vector2 Want; public float Up, Size = Small; public bool On, Big; }
+        private sealed class CardView { public Unit U; public Card Card; }
 
         public Hud(ZhanguoGame game, GameObject on)
         {
@@ -99,7 +99,9 @@ namespace Zhanguo.Game
             hud.style.backgroundImage = Fade(0, .8f, .24f);
             cards = Row(hud);
             cards.pickingMode = PickingMode.Position;
-            cards.style.width = Length.Percent(100); cards.style.maxWidth = 860;
+            cards.style.width = Length.Percent(100);
+            cards.style.justifyContent = Justify.Center;
+            cards.style.alignItems = Align.FlexEnd;
             VisualElement acts = Row(hud);
             acts.style.flexWrap = Wrap.Wrap;
             acts.style.justifyContent = Justify.Center;
@@ -255,15 +257,23 @@ namespace Zhanguo.Game
             tags.Clear();
             foreach (Unit u in game.W.Units)
             {
-                // 一面旗：左邊是杆，右邊是旗面（兵種的頭一個字、士氣），底下是名字和人數
+                // 一面旗：左邊是杆，右邊是旗面（兵種的頭一個字、士氣），底下是名字和人數。平常縮小，只有選到或指到的才放大發亮
                 VisualElement o = Quiet(tagLayer);
                 o.style.position = Position.Absolute;
                 o.style.left = o.style.top = 0;
                 o.style.width = TagWide; o.style.height = TagHigh;
                 o.style.alignItems = Align.Center;
+                o.style.justifyContent = Justify.FlexEnd;
+                o.style.transformOrigin = new TransformOrigin(Length.Percent(50), Length.Percent(100));
                 o.style.translate = new Translate(-9999, 0);
+                VisualElement glow = Quiet(o);
+                glow.style.position = Position.Absolute;
+                glow.style.left = (TagWide - 46) / 2 - 24; glow.style.top = -22;
+                glow.style.width = 94; glow.style.height = 82;
+                glow.style.backgroundImage = halo ??= Halo();
                 VisualElement cloth = Quiet(o);
                 cloth.style.width = 46; cloth.style.height = 36;
+                cloth.style.flexShrink = 0;
                 cloth.style.justifyContent = Justify.Center;
                 cloth.style.borderTopRightRadius = cloth.style.borderBottomRightRadius = 5;
                 Label big = Text(cloth, u.Name.Substring(0, 1), 21, bold);
@@ -275,9 +285,9 @@ namespace Zhanguo.Game
                 b.style.left = b.style.bottom = 0;
                 b.style.height = 4;
                 b.style.backgroundColor = Gilt;
-                VisualElement pole = Quiet(o);
+                VisualElement pole = Quiet(cloth);
                 pole.style.position = Position.Absolute;
-                pole.style.left = (TagWide - 46) / 2 - 3; pole.style.top = -4;
+                pole.style.left = -5; pole.style.top = -6;
                 pole.style.width = 3; pole.style.height = 44;
                 pole.style.backgroundColor = Kit.Hex(0xc9a24e);
                 Label l = Text(o, "", 12, bold);
@@ -285,7 +295,7 @@ namespace Zhanguo.Game
                 l.style.backgroundColor = Kit.Hex(0x140b0a, .72f);
                 l.style.paddingLeft = l.style.paddingRight = 4;
                 Round(l, 3);
-                tags.Add(new Tag { U = u, Box = o, Cloth = cloth, Text = l, Bar = b });
+                tags.Add(new Tag { U = u, Box = o, Cloth = cloth, Text = l, Bar = b, Glow = glow });
             }
             cards.Clear();
             cardViews.Clear();
@@ -296,32 +306,18 @@ namespace Zhanguo.Game
                 if (game.Picked.Count == live.Count) game.Selected.Clear(); else game.Only(live);
                 Refresh();
             });
-            all.style.paddingLeft = all.style.paddingRight = 7;
+            all.style.paddingLeft = all.style.paddingRight = 9;
+            all.style.height = CardWide * 1.5f;
+            Font(all, serif, 20);
+            Border(all, 2, Rim);
             for (int i = 0; i < mine.Count; i++)
             {
                 Unit u = mine[i];
-                Button c = Btn(cards, "", null);
-                c.RegisterCallback<ClickEvent>(e => { game.Controls.Card(u, e.shiftKey || e.ctrlKey); Refresh(); });
-                c.style.flexGrow = 1; c.style.flexBasis = 0; c.style.flexShrink = 1; c.style.minWidth = 0;
-                c.style.minHeight = 56;
-                c.style.marginLeft = 5;
-                c.style.justifyContent = Justify.Center;
-                c.style.overflow = Overflow.Hidden;
-                Pad(c, 3, 0);
-                Label name = Text(c, u.Name, 14, bold), state = Text(c, "", 13, plain);
-                name.style.color = state.style.color = Color.white;
-                name.style.unityTextAlign = state.style.unityTextAlign = TextAnchor.MiddleCenter;
-                Label number = Text(c, (i + 1).ToString(), 12, plain);
-                number.style.position = Position.Absolute;
-                number.style.left = 4; number.style.top = 1;
-                number.style.opacity = .8f;
-                number.style.color = Color.white;
-                VisualElement b = Quiet(c);
-                b.style.position = Position.Absolute;
-                b.style.left = b.style.bottom = 0;
-                b.style.height = 4;
-                b.style.backgroundColor = Gilt;
-                cardViews.Add(new CardView { U = u, Box = c, State = state, Bar = b });
+                Card c = MakeCard(cards, u.State, u.General != null ? CardSheet.General : u.Type, u.Name, CardWide);
+                c.Box.RegisterCallback<ClickEvent>(e => { game.Controls.Card(u, e.shiftKey || e.ctrlKey); Refresh(); });
+                c.Box.style.marginLeft = 4;
+                c.Corner.text = (i + 1).ToString();
+                cardViews.Add(new CardView { U = u, Card = c });
             }
         }
 
@@ -370,10 +366,12 @@ namespace Zhanguo.Game
                 Unit u = c.U;
                 int n = u.Men.Count;
                 bool on = game.Selected.Contains(u);
-                Border(c.Box, 2, on ? Color.white : Color.clear);
-                c.Box.style.backgroundColor = u.Rout || n == 0 ? Gone : Kit.Hex(Palette.Of[u.State].Ui);
-                c.State.text = n == 0 ? "離場" : u.Rout ? "潰逃" : u.Hidden ? $"埋伏 {n}" : u.Morale < Pace.Waver ? $"動搖 {n}" : u.Break > 0 ? $"脫戰 {n}" : u.Busy > 2 ? $"交戰 {n}" : u.T.Range > 0 && u.Ammo <= 0 ? $"箭盡 {n}" : w.Map.Wood(u.Cx, u.Cz) > .5 ? $"林中 {n}" : n.ToString();
-                c.Bar.style.width = Length.Percent(n > 0 ? (float)u.Morale : 0);
+                Card k = c.Card;
+                k.Choose(on);
+                k.Fade(u.Rout || n == 0);
+                k.Foot.text = n == 0 ? "離場" : u.Rout ? "潰逃" : u.Hidden ? $"埋伏 {n}" : u.Morale < Pace.Waver ? $"動搖 {n}" : u.Break > 0 ? $"脫戰 {n}" : u.Busy > 2 ? $"交戰 {n}" : u.T.Range > 0 && u.Ammo <= 0 ? $"箭盡 {n}" : w.Map.Wood(u.Cx, u.Cz) > .5 ? $"林中 {n}" : n.ToString();
+                k.Foot.style.color = n > 0 && (u.Rout || u.Morale < Pace.Waver) ? Kit.Hex(0xff9a7a) : Pale;
+                k.Bars(n > 0 ? (float)u.Morale / 100 : 0, n / (float)Math.Max(1, u.N0));
             }
             Info();
             Rect? r = game.Controls.Box;
@@ -404,7 +402,8 @@ namespace Zhanguo.Game
             rows.Add(("體力", u.Spent ? "力竭" : u.Tired < .3 ? "充沛" : u.Tired < .6 ? "微喘" : "疲憊"));
             rows.Add(("招募", $"{hire}"));
             rows.Add(("維護", $"{keep}"));
-            string title = $"{game.Scen.Names[u.Side]} {u.Name}", count = $"{u.Men.Count} / {u.N0}", about = u.General != null ? "親衛重甲耐打，主將還在就幾乎不退。主將陣亡，全軍士氣大跌。" : Units.About[u.Type];
+            string title = $"{game.Scen.Names[u.Side]} {u.Name}", count = $"{u.Men.Count} / {u.N0}", about = u.General != null ? $"親衛重甲耐打。主將在，圈內友軍士氣加 {Pace.Inspire}；主將隊潰逃，全軍士氣減 {Pace.Forsaken}。" : Units.About[u.Type];
+            if (u.Inspired) about += $"\n在主將的能力圈內，士氣加 {Pace.Inspire}。";
             string also = us.Count > 1 && u != game.Hover ? $"共選取 {us.Count} 隊" : "", all = title + count + also + string.Concat(rows.Select(r => r.Item1 + r.Item2));
             if (infoText == all) return;
             infoText = all;
@@ -451,31 +450,64 @@ namespace Zhanguo.Game
                 Unit u = t.U;
                 t.On = u.Men.Count > 0 && game.Phase == Phase.Play && game.ToScreen(u.Cx, game.W.Map.Height(u.Cx, u.Cz) + M.Mix(5, 7.4, game.Rig.Near), u.Cz, out t.Want) && t.Want.x > -30 && t.Want.x < w + 30 && t.Want.y > 76 && t.Want.y < h;
                 Visible(t.Box, t.On);
-                if (t.On) seen.Add(t); else t.Up = 0;
+                if (!t.On) { t.Up = 0; continue; }
+                seen.Add(t);
+                bool big = game.Selected.Contains(u) || u == game.Hover;
+                if (big && !t.Big) t.Box.BringToFront();
+                t.Big = big;
             }
-            double[] up = Spread.Up(seen.ConvertAll(t => ((double)t.Want.x, (double)t.Want.y)).ToArray(), TagWide, TagHigh + 3);
-            for (int i = 0; i < seen.Count; i++)
+            // 小旗之間錯開，但最多疊兩層；放大的旗畫在最上面，只和別的大旗錯開
+            foreach (bool big in new[] { false, true })
             {
-                Tag t = seen[i];
-                Unit u = t.U;
-                t.Up = Mathf.Lerp(t.Up, (float)up[i], .2f);      // 慢慢讓開，不要跳來跳去
-                t.At = new Rect(t.Want.x - TagWide / 2, t.Want.y - t.Up - TagHigh, TagWide, TagHigh);
-                t.Box.style.translate = new Translate(t.At.x, t.At.y);
-                t.Text.text = u.Name + (u.Rout ? " 潰逃" : u.Morale < Pace.Waver ? $" 動搖 {u.Men.Count}" : $" {u.Men.Count}");
-                t.Cloth.style.backgroundColor = u.Rout ? Gone : Kit.Hex(Palette.Of[u.State].Ui);
-                Border(t.Cloth, 2, game.Selected.Contains(u) ? Color.white : u == game.Hover ? Gilt : u.Side == 1 ? Kit.Hex(0xe8432a) : Kit.Hex(0x140b0a, .8f));
-                t.Bar.style.width = Length.Percent((float)u.Morale);
+                List<Tag> some = seen.FindAll(t => t.Big == big);
+                double[] up = big ? Spread.Up(some.ConvertAll(t => ((double)t.Want.x, (double)t.Want.y)).ToArray(), TagWide, TagHigh + 6) : Spread.Up(some.ConvertAll(t => ((double)t.Want.x, (double)t.Want.y)).ToArray(), 30, 24, 48);
+                for (int i = 0; i < some.Count; i++) Place(some[i], (float)up[i]);
             }
         }
 
-        private const float TagWide = 74, TagHigh = 56;
+        private void Place(Tag t, float up)
+        {
+            Unit u = t.U;
+            bool chosen = game.Selected.Contains(u);
+            t.Up = Mathf.Lerp(t.Up, up, .2f);      // 慢慢讓開，不要跳來跳去
+            t.Size = Mathf.Lerp(t.Size, t.Big ? 1.1f : Small, .25f);
+            float wide = Mathf.Max(30, 52 * t.Size), high = Mathf.Max(28, (t.Big ? TagHigh : 40) * t.Size);
+            t.At = new Rect(t.Want.x - wide / 2, t.Want.y - t.Up - high, wide, high);
+            t.Box.style.translate = new Translate(t.Want.x - TagWide / 2, t.Want.y - t.Up - TagHigh);
+            t.Box.style.scale = new Scale(new Vector3(t.Size, t.Size, 1));
+            Visible(t.Text, t.Big);
+            Visible(t.Glow, chosen);
+            if (chosen) t.Glow.style.opacity = .8f + .2f * Mathf.Sin(Time.unscaledTime * 3.4f);
+            if (t.Big) t.Text.text = u.Name + (u.Rout ? " 潰逃" : u.Morale < Pace.Waver ? $" 動搖 {u.Men.Count}" : $" {u.Men.Count}");
+            t.Cloth.style.backgroundColor = u.Rout ? Gone : Kit.Hex(Palette.Of[u.State].Ui);
+            Border(t.Cloth, 2, chosen ? Kit.Hex(0xffe9a8) : u == game.Hover ? Gilt : u.Side == 1 ? Kit.Hex(0xe8432a) : Kit.Hex(0x140b0a, .8f));
+            t.Bar.style.width = Length.Percent((float)u.Morale);
+        }
+
+        private const float TagWide = 74, TagHigh = 56, Small = .58f;
+        private Texture2D halo;
+
+        /// <summary>選到的旗後面一團金光。</summary>
+        private static Texture2D Halo()
+        {
+            const int n = 48;
+            var px = new Color32[n * n];
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    float dx = Mathf.Max(0, Mathf.Abs(x - 23.5f) / 23.5f - .4f) / .6f, dy = Mathf.Max(0, Mathf.Abs(y - 23.5f) / 23.5f - .36f) / .64f, k = Mathf.Clamp01(1 - Mathf.Sqrt(dx * dx + dy * dy));
+                    px[y * n + x] = new Color32(255, 214, 110, (byte)(k * k * 255));
+                }
+            return Kit.Paint(n, n, px);
+        }
 
         /// <summary>這一點落在哪一隊頭上的旗。旗子比人好點，所以優先。</summary>
         public Unit FlagAt(Vector2 p)
         {
             if (game.Phase != Phase.Play) return null;
-            foreach (Tag t in tags) if (t.On && !t.U.Rout && t.At.Contains(p)) return t.U;
-            return null;
+            Tag best = null;
+            foreach (Tag t in tags) if (t.On && !t.U.Rout && t.At.Contains(p) && (best == null || t.Big && !best.Big || t.Big == best.Big && (t.At.center - p).sqrMagnitude < (best.At.center - p).sqrMagnitude)) best = t;
+            return best?.U;
         }
     }
 }
