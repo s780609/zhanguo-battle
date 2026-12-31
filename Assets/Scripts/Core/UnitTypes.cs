@@ -57,6 +57,13 @@ namespace Zhanguo.Core
         public const double Shove = 1.6, Step = 1.4, SecondRank = 1.5, Wrap = 8;
         /// <summary>部隊長：敵人多近會轉過去看著、多近會主動迎上去，和離玩家放的位置多遠就不追了；做完玩家的命令先守幾秒。</summary>
         public const double Alert = 90, NoticeFoot = 55, NoticeCav = 85, LeashFoot = 80, LeashCav = 125, Settle = 8;
+        /// <summary>隊和隊之間：停著疊到了每秒讓開幾公尺；側面的集合點多遠以內才繞；框選攻擊時，點到的敵隊最多派幾隊，多遠以內的敵隊可以分給其他人。</summary>
+        public const double Part = 1.5, RoundFar = 70, ShareNear = 45;
+        public const int ShareMost = 2;
+        /// <summary>夾擊：正面以外還有一隊、兩隊以上在打時，士氣最多再扣多少；每秒加深多少、解圍後每秒恢復多少。</summary>
+        public const double PinchOne = 10, PinchBoth = 16, PinchGrow = .5, PinchEase = .6;
+        /// <summary>被夾住的隊伍，推擠的速度剩幾成。</summary>
+        public const double Pinned = .2;
         /// <summary>部隊長要那附近的贏面有幾倍才主動出手（人數乘上兵種相剋）。落單的敵人放寬成 Lone；敵人被友軍纏住、可以打側背時不受這個限制。</summary>
         public const double Odds = 1.5, Lone = .8;
         /// <summary>武卒離敵隊多近就收弩換戈（隊伍中心的距離）。</summary>

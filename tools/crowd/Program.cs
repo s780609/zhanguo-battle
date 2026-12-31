@@ -21,6 +21,7 @@ internal static class Crowd
     private sealed class Look
     {
         public double Mixed;      // 站在自己人別隊隊伍裡的人
+        public double Foot;       // 同上，但只算步兵混進步兵隊伍
         public double Astray;     // 離站位 3 公尺以上（車騎 6）的人
         public double Wide, Deep; // 近戰步兵合起來的陣線：橫向、縱向各涵蓋中間八成的人（公尺）
         public double Gang;       // 最多幾隊同時打同一隊
@@ -119,17 +120,18 @@ internal static class Crowd
         List<Unit> us = w.Units.Where(u => u.Side == side && u.Live && Math.Abs(u.Cz) < Away - 20).ToList(), melee = us.Where(u => !u.T.Archer && !u.T.Cav).ToList();      // 陣線只看近戰步兵
         if (us.Count == 0) return null;
         var box = us.Select(Around).ToList();
-        int n = 0, mixed = 0, astray = 0;
+        int n = 0, mixed = 0, foot = 0, astray = 0;
         for (int a = 0; a < us.Count; a++)
             for (int i = 0; i < us[a].Men.Count; i++)
             {
                 Unit u = us[a]; Man m = u.Men[i];
                 n++;
                 for (int b = 0; b < us.Count; b++) if (b != a && us[b].Men.Count > 5 && box[b].Has(m)) { mixed++; break; }
+                if (!u.T.Cav) for (int b = 0; b < us.Count; b++) if (b != a && !us[b].T.Cav && us[b].Men.Count > 5 && box[b].Has(m)) { foot++; break; }
                 Battle.SlotPos(i, u.Men.Count, u.X, u.Z, u.A, u.Files, u.T, out double x, out double z);
                 if (M.Hyp(x - m.X, z - m.Z) > (u.T.Cav ? 6 : 3)) astray++;
             }
-        k.Mixed = mixed / (double)n; k.Astray = astray / (double)n;
+        k.Mixed = mixed / (double)n; k.Foot = foot / (double)n; k.Astray = astray / (double)n;
         if (melee.Count > 0)
         {
             // 陣線的方向：近戰隊伍的中心朝敵軍的中心
@@ -188,19 +190,19 @@ internal static class Crowd
                     if (w.Tick % (Every * 30) == 0)
                     {
                         if (w.Won == null) looks[i][w.Tick / 30 / Every] = Measure(w, 0);
-                        if (folder != null && i == 0 && w.Tick / 30 % 20 == 0) File.WriteAllText(Path.Combine(folder, $"{"一二三四五六七八".IndexOf(c.Name[0]) + 1}-{w.Tick / 30:000}.svg"), Draw(w));
+                        if (folder != null && i == 0 && w.Tick / 30 % 10 == 0) File.WriteAllText(Path.Combine(folder, $"{"一二三四五六七八".IndexOf(c.Name[0]) + 1}-{w.Tick / 30:000}.svg"), Draw(w));
                     }
                     if (w.Won != null || c.Name[0] == '八' && !w.Units.Any(u => u.Side == 1 && u.Live && Math.Abs(u.Cz) < Away - 20)) break;      // 落單的那隊垮了就結束
                     w.Step(); w.Events.Clear();
                 }
             });
             Console.WriteLine($"\n{c.Name}，{n} 場平均");
-            Console.WriteLine("  秒 | 混進別隊 | 離站位遠 | 陣線寬×深(公尺) | 最多幾隊打一隊 | 到了卻打不到 | 有對手的人 | 剩下 | 領先 | 還在打的場數");
+            Console.WriteLine("  秒 | 混進別隊 | 離站位遠 | 陣線寬×深(公尺) | 最多幾隊打一隊 | 到了卻打不到 | 有對手的人 | 剩下 | 領先 | 還在打的場數 | 步兵混步兵");
             for (int t = 0; t <= End / Every; t++)
             {
                 List<Look> l = looks.Select(x => x[t]).Where(x => x != null).ToList();
                 if (l.Count == 0) continue;
-                Console.WriteLine($" {t * Every,3} | {l.Average(x => x.Mixed),8:P0} | {l.Average(x => x.Astray),8:P0} | {l.Average(x => x.Wide),7:0} × {l.Average(x => x.Deep),-5:0} | {l.Average(x => x.Gang),8:0.0} | {l.Average(x => x.Idle),10:P0} | {l.Average(x => x.Fight),8:P0} | {l.Average(x => x.Left),4:P0} | {l.Average(x => x.Lead),5:P0} | {l.Count}");
+                Console.WriteLine($" {t * Every,3} | {l.Average(x => x.Mixed),8:P0} | {l.Average(x => x.Astray),8:P0} | {l.Average(x => x.Wide),7:0} × {l.Average(x => x.Deep),-5:0} | {l.Average(x => x.Gang),8:0.0} | {l.Average(x => x.Idle),10:P0} | {l.Average(x => x.Fight),8:P0} | {l.Average(x => x.Left),4:P0} | {l.Average(x => x.Lead),5:P0} | {l.Count} | {l.Average(x => x.Foot):P0}");
             }
         }
     }

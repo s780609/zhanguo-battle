@@ -76,6 +76,18 @@ namespace Zhanguo.Core
         public int Told;
         /// <summary>在自家主將的能力圈裡，士氣有加成。</summary>
         public bool Inspired;
+        /// <summary>要打的敵隊前面被自己人佔了，在後面當後備。</summary>
+        public bool Queued;
+        /// <summary>正繞去敵隊的哪一側：1 或 -1 是敵隊的右手邊、左手邊，0 沒有在繞。</summary>
+        public int Round;
+        /// <summary>上一次正面碰到敵人是什麼時候。</summary>
+        public double Met = -99;
+        /// <summary>正面被頂住時，側面和背後還有幾隊敵人在打。</summary>
+        public int Sides;
+        /// <summary>被夾擊的動搖，直接從士氣扣。</summary>
+        public double Pinch;
+        /// <summary>部隊長現在的打算，給畫面說明用。</summary>
+        public Aim Aim;
 
         public bool Live => !Rout && Men.Count > 0;
         public double Dist(Unit v) => M.Hyp(Cx - v.Cx, Cz - v.Cz);
@@ -296,7 +308,7 @@ namespace Zhanguo.Core
             u.Cx = sx / n; u.Cz = sz / n; u.Busy = busy;
             u.Stress *= M.Exp(-Dt * Pace.Calm);
             double firm = u.General != null && u.HasLead() ? Pace.Guard : 1;      // 主將還在，親衛不輕易退
-            u.Morale = M.Clamp(100 - ((1 - n / (double)u.N0) * Pace.Loss + Math.Min(u.Stress, Pace.Cap)) * firm - broken[u.Side] + Sway(u), 0, 100);
+            u.Morale = M.Clamp(100 - ((1 - n / (double)u.N0) * Pace.Loss + Math.Min(u.Stress, Pace.Cap) + u.Pinch) * firm - broken[u.Side] + Sway(u), 0, 100);
             u.Low = u.Morale < Pace.RoutAt ? u.Low + Dt : 0;      // 士氣見底要撐過幾秒才會真的潰逃
             if (!u.Rout && u.Low > Pace.RoutHold)
             {
@@ -375,6 +387,8 @@ namespace Zhanguo.Core
                 }
             }
             if (!Sprung) LookOut();
+            if (Tick % 30 == 0) foreach (Unit u in Units) if (u.Live) Squeeze(u);
+            Part();
             foreach (Unit u in Units) if (u.Men.Count > 0) StepMen(u);
             Separate();
 

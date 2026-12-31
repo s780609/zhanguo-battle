@@ -59,6 +59,31 @@ namespace Zhanguo.Tests
             for (double end = w.T + seconds; w.T < end;) { w.Step(); w.Events.Clear(); each?.Invoke(); }
         }
 
+        /// <summary>站在自己人別隊隊伍裡的人的比例：每隊的範圍取中間八成的人。各隊分明時是 0。</summary>
+        public static double Tangled(List<Unit> us)
+        {
+            int n = 0, bad = 0;
+            var box = us.Where(u => u.Live).Select(u =>
+            {
+                double c = M.Cos(u.A), s = M.Sin(u.A);
+                double[] f = u.Men.Select(m => (m.X - u.Cx) * c + (m.Z - u.Cz) * s).OrderBy(v => v).ToArray(), r = u.Men.Select(m => -(m.X - u.Cx) * s + (m.Z - u.Cz) * c).OrderBy(v => v).ToArray();
+                int a = f.Length / 10, b = f.Length * 9 / 10;
+                return (U: u, C: c, S: s, F0: f[a], F1: f[b], R0: r[a], R1: r[b]);
+            }).ToList();
+            foreach (Unit u in us)
+                foreach (Man m in u.Men)
+                {
+                    n++;
+                    foreach (var b in box)
+                    {
+                        if (b.U == u) continue;
+                        double dx = m.X - b.U.Cx, dz = m.Z - b.U.Cz, f = dx * b.C + dz * b.S, r = -dx * b.S + dz * b.C;
+                        if (f > b.F0 && f < b.F1 && r > b.R0 && r < b.R1) { bad++; break; }
+                    }
+                }
+            return n == 0 ? 0 : bad / (double)n;
+        }
+
         /// <summary>步兵身後三排以內有敵人的比例。陣線完整時接近 0。</summary>
         public static double Mixed(IEnumerable<Unit> units, Battle w)
         {

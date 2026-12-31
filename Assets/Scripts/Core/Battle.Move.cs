@@ -117,7 +117,8 @@ namespace Zhanguo.Core
             int n = u.Men.Count;
             bool was = u.Running;
             if (u.Burst && (!Rushing(u) || u.Break > 0)) { u.Burst = false; u.Drive = 0; }
-            u.Running = false;
+            u.Running = u.Queued = false;
+            if (u.Foe == null) u.Round = 0;
             if (u.Wait > 0) { u.Wait -= Dt; if (busy == 0) return; }
             if (u.March)
             {
@@ -164,8 +165,9 @@ namespace Zhanguo.Core
             }
             else if (u.Goal != null) { gx = u.Goal.Value.X; gz = u.Goal.Value.Z; }
             else { Tire(u, busy, false); return; }
+            bool round = attack && GoRound(u, ref gx, ref gz);
             bool via = !u.Locked && Map.Detour(u.X, u.Z, gx, gz, out double vx, out double vz) && Set(ref gx, vx) && Set(ref gz, vz);
-            double dx = gx - u.X, dz = gz - u.Z, d = M.Hyp(dx, dz), lag = M.Hyp(u.X - u.Cx, u.Z - u.Cz), way = attack && !via ? M.Atan2(gz - u.Cz, gx - u.Cx) : M.Atan2(dz, dx);
+            double dx = gx - u.X, dz = gz - u.Z, d = M.Hyp(dx, dz), lag = M.Hyp(u.X - u.Cx, u.Z - u.Cz), way = attack && !via && !round ? M.Atan2(gz - u.Cz, gx - u.Cx) : M.Atan2(dz, dx);
             bool ahead = d < .5 || Off(way, u.A) < 1.2, rush = attack && u.Dist(u.Foe) < (t.Cav ? Pace.ChargeCav : Pace.ChargeFoot);
             u.Running = (u.Run || rush) && !u.Spent && !(u.Touch > 0 && ahead && !was);
             Tire(u, busy, true);
@@ -177,7 +179,8 @@ namespace Zhanguo.Core
                 u.Drive = Math.Max(0, u.Drive - Dt / (t.Big ? Pace.RushTimeBig : Pace.RushTime));
                 return;
             }
-            if (u.Touch > 0 && ahead)
+            if (u.Touch > 0) u.Met = T;
+            if (u.Touch > 0 && ahead && !round)
             {
                 // 正面碰上了：衝勁用完就停住，之後往前往後都看推擠。長矛架著的正面，衝勁一下就沒了
                 bool braced = u.Front != null && u.Front.T.Arm == Arm.Pole && t.Cav && Off(u.Front.A, u.A) > 2.2;
@@ -187,13 +190,23 @@ namespace Zhanguo.Core
                 double creep = !u.Locked ? .8 : thin && attack ? .3 : 0;
                 double go = Math.Min(d, Math.Max(creep, Stride(u) * u.Drive) * Dt);
                 if (thin && attack) Slow(u, way);
-                u.X += dx / Math.Max(d, .01) * go; u.Z += dz / Math.Max(d, .01) * go;
+                dx /= Math.Max(d, .01); dz /= Math.Max(d, .01);
+                if (attack && !t.Cav) Yield(u, ref dx, ref dz);
+                u.Queued = false;
+                u.X += dx * go; u.Z += dz * go;
                 return;
             }
             u.Drive = !u.Running ? 0 : t.Cav && busy > 2 && u.Drive < 1 ? u.Drive : 1;      // 騎兵要離開敵陣重新跑起來，才有下一次衝勁
             if (!u.Back && d > .5) { if (attack && busy > 2 && ahead) Slow(u, way); else Steer(u, way); }
             double step = Stride(u) * (u.Back ? Pace.BackStep : 1) * (lag > (t.Big ? 7 : t.Cav ? 5 : 3) ? .3 : 1) * u.Slow * Map.WoodSpeed(t, u.X, u.Z) * Dt;
-            if (d > step) { u.X += dx / d * step; u.Z += dz / d * step; return; }
+            if (d > step)
+            {
+                dx /= d; dz /= d;
+                if (attack) Yield(u, ref dx, ref dz);
+                if (u.Queued) u.Running = false;
+                u.X += dx * step; u.Z += dz * step;
+                return;
+            }
             u.X = gx; u.Z = gz;
             if (via || attack) return;
             double face = u.Goal.Value.A;
