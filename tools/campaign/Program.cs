@@ -11,6 +11,8 @@ using Zhanguo.Core.Campaign;
 /// 大地圖規則的檢查工具。
 /// dotnet run --project tools/campaign -- map 輸出.html [城名…]：畫出規則用的地形和領土，並標出從這些城出發，一季和兩季走得到的範圍。
 /// dotnet run -c Release --project tools/campaign -- odds 輸出.csv [對手組數，200] [每組場數，10] [種子]：真的打很多場，留下編制、勝負、剩餘兵力，給 Odds 的公式對照。
+/// dotnet run -c Release --project tools/campaign -- play [局數，50] [種子]：七國全由電腦玩完整局，看有沒有出錯、誰贏、會不會來回晃、一季算多久。加環境變數 LOG=1 印出第一局的大事。
+/// dotnet run -c Release --project tools/campaign -- relief Assets/Resources/Art/realm.bytes：重算大地圖的立體地形。改了 Atlas 的山、河、海、路或樹林就要重跑。
 /// </summary>
 internal static class Program
 {
@@ -23,6 +25,8 @@ internal static class Program
     private static int Main(string[] args)
     {
         if (args.Length > 0 && args[0] == "odds") return Measure(args);
+        if (args.Length > 0 && args[0] == "play") return Play(args);
+        if (args.Length > 1 && args[0] == "relief") { var r = new Relief(); r.Write(args[1]); Console.WriteLine($"{r.W} × {r.H}，最高 {r.High.Max():0.0}"); return 0; }
         if (args.Length < 2 || args[0] != "map") { Console.WriteLine("用法：map 輸出.html [城名…]"); return 1; }
         Terrain t = Terrain.Shared;
         var dye = new Dictionary<string, int> { ["qin"] = 0x3b3b4a, ["chu"] = 0x2f9a62, ["qi"] = 0x6a63dd, ["yan"] = 0x2f86cc, ["zhao"] = 0xdd9f1e, ["wei"] = 0xd2422a, ["han"] = 0xf4ecd8 };
@@ -105,6 +109,56 @@ internal static class Program
                 if (++done % 50 == 0) file.Flush();
             }
         });
+        return 0;
+    }
+
+    private sealed class Game { public string[] Rank; public int[] Towns, Fought; public int Sway, Dead, Hands, Wars; public double Slow; public string Where = "", Error; public World W; }
+
+    private static Game One(int seed)
+    {
+        var g = new Game();
+        World w = g.W = World.Open("", (ulong)seed);
+        var fought = new HashSet<string>(); var trail = new Dictionary<int, List<int>>();
+        int season = 0; var clock = System.Diagnostics.Stopwatch.StartNew();
+        string Near(int c) => Atlas.Places.OrderBy(p => World.Apart(Terrain.Shared.At(p.X, p.Z), c)).First().Name;
+        try
+        {
+            while (w.End == Ending.None)
+            {
+                Clash c = w.Next();
+                if (c != null && w.Season < 20) foreach (Side s in c.Sides) if (!Lords.IsMinor(s.Realm)) fought.Add(s.Realm);
+                Regent.Step(w);
+                if (w.Season == season) continue;
+                season = w.Season;
+                g.Slow = Math.Max(g.Slow, clock.Elapsed.TotalSeconds); clock.Restart();
+                foreach ((int when, string text) in w.News) if (when == season - 1) { if (text.Contains("攻下")) g.Hands++; if (text.Contains("宣戰")) g.Wars++; if (seed == 1 && Environment.GetEnvironmentVariable("LOG") != null) Console.WriteLine($"{when} {text}"); }
+                foreach (Host h in w.Hosts)
+                {
+                    if (!trail.TryGetValue(h.Id, out List<int> l)) trail[h.Id] = l = new List<int>();
+                    l.Add(h.Cell);
+                    int back = 0;
+                    for (int k = l.Count - 1; k >= 2 && l[k] == l[k - 2] && l[k] != l[k - 1]; k--) back++;
+                    if (back > g.Sway) { g.Sway = back; g.Where = $"第 {season} 季 {Lords.Name(h.Realm)} {Near(l[l.Count - 2])}（{World.Apart(l[l.Count - 1], l[l.Count - 2]):0} 公里外）{Near(l[l.Count - 1])} 目標 {(h.Aim < 0 ? "無" : w.Towns[h.Aim].Name)} {h.Troops.Count} 隊 {string.Join("、", w.Hosts.Where(e => w.Hostile(e.Realm, h.Realm) && World.Apart(e.Cell, h.Cell) < 200).Select(e => Lords.Name(e.Realm) + (int)World.Apart(e.Cell, h.Cell) + (e.Siege >= 0 ? "圍" + w.Towns[e.Siege].Name : "") + $" 勝算{Odds.Chance(World.SideOf(h), World.SideOf(e)):0.00}"))}"; }
+                }
+            }
+        }
+        catch (Exception e) { g.Error = e.ToString(); }
+        g.Rank = w.Ranking().ToArray(); g.Towns = g.Rank.Select(r => w.TownsOf(r).Count()).ToArray(); g.Fought = new[] { fought.Count };
+        return g;
+    }
+
+    private static int Play(string[] args)
+    {
+        int n = args.Length > 1 ? int.Parse(args[1]) : 50, seed = args.Length > 2 ? int.Parse(args[2]) : 1;
+        var all = new Game[n];
+        Terrain.Shared.At(0, 0);
+        Parallel.For(0, n, new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount }, i => all[i] = One(seed + i));
+        foreach (Game g in all.Where(g => g.Error != null).Take(3)) Console.WriteLine(g.Error);
+        Console.WriteLine($"{n} 局：出錯 {all.Count(g => g.Error != null)}，統一 {all.Count(g => g.W.End == Ending.Unified)}，最慢一季 {all.Max(g => g.Slow):0.00} 秒（同時跑多局），前 20 季打過仗的大國平均 {all.Average(g => g.Fought[0]):0.0}、最少 {all.Min(g => g.Fought[0])}");
+        Console.WriteLine($"每局：宣戰 {all.Average(g => g.Wars):0}、城易手 {all.Average(g => g.Hands):0}、剩下的大國 {all.Average(g => g.Rank.Length):0.0}、第一名平均 {all.Average(g => g.Towns.FirstOrDefault()):0.0} 城（最多 {all.Max(g => g.Towns.FirstOrDefault())}）");
+        foreach (string id in States.Order) Console.WriteLine($"{States.All[id].Name}：第一 {100.0 * all.Count(g => g.Rank.FirstOrDefault() == id) / n,3:0}%　亡國 {100.0 * all.Count(g => !g.Rank.Contains(id)) / n,3:0}%　平均 {all.Average(g => g.W.TownsOf(id).Count()):0.0} 城");
+        Console.WriteLine($"來回晃：最長 {all.Max(g => g.Sway)} 季，超過 6 季的有 {all.Count(g => g.Sway > 6)} 局");
+        foreach (Game g in all.Where(g => g.Sway > 6).Take(12)) Console.WriteLine($"  {g.Sway}：{g.Where}");
         return 0;
     }
 

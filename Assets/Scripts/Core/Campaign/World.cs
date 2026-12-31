@@ -17,6 +17,10 @@ namespace Zhanguo.Core.Campaign
     {
         /// <summary>Siege：正在圍哪座城，-1 是沒有。Leave：站在別國地界，到哪一季還沒走就送回去，-1 是沒有這回事。</summary>
         public int Id, Cell, Guard = World.GuardFull, Siege = -1, Leave = -1;
+        /// <summary>電腦打算攻哪座城，-1 是還沒想好。留著才不會每季改變主意。</summary>
+        public int Aim = -1;
+        /// <summary>電腦剛退回來，守到這一季才再出門。</summary>
+        public int Hold;
         public string Realm, General;
         public double Points = Marching.Season;
         /// <summary>這一季已經在開戰前退過一次。</summary>
@@ -49,6 +53,8 @@ namespace Zhanguo.Core.Campaign
     {
         public string A, B;
         public int War = -1, TruceUntil;
+        /// <summary>上一次有進展（宣戰或有城易手）是哪一季。</summary>
+        public int Since;
     }
 
     /// <summary>各國的名字與開局主將。</summary>
@@ -91,6 +97,8 @@ namespace Zhanguo.Core.Campaign
 
         /// <summary>Turn：輪到第幾國，0 是玩家，1 起照 Realms 的順序。Streak：玩家連續幾季握有霸業。</summary>
         public int Season, NextId = 1, Turn, Streak;
+        /// <summary>輪到的電腦國家做到哪：0 是還沒理國政，之後是下一支要動的軍隊的 Id 下限。</summary>
+        public int Stage;
         /// <summary>玩家的國；空字串是全部交給電腦。</summary>
         public string Player = "";
         /// <summary>稱霸之後選擇繼續打。</summary>
@@ -104,12 +112,17 @@ namespace Zhanguo.Core.Campaign
         public List<Pact> Pacts = new List<Pact>();
         /// <summary>等著打的仗，依序處理完才能繼續。</summary>
         public List<Clash> Pending = new List<Clash>();
+        /// <summary>向玩家提議停戰的國家。</summary>
+        public List<string> Offers = new List<string>();
         /// <summary>最近發生的大事。</summary>
         public List<(int Season, string Text)> News = new List<(int, string)>();
 
         private static Terrain T => Terrain.Shared;
 
         public string Date => $"前 {350 - Season / 4} 年 {"春夏秋冬"[Season % 4]}";
+
+        /// <summary>魏為了防秦，在河西築過長城，這幾座城開局就有牆。</summary>
+        private static readonly string[] Old = { "少梁", "雕陰", "安邑" };
 
         public static World Open(string player, ulong seed)
         {
@@ -124,6 +137,7 @@ namespace Zhanguo.Core.Campaign
                     Town t = w.Towns[Atlas.Of(s.Value[i]).Id];
                     t.Realm = s.Key;
                     if (i == 0 && !minor) t.Camp = 2;
+                    if (Old.Contains(s.Value[i])) { t.Wall = 2; t.Stores = Food[2]; }
                     for (int k = i == 0 ? 4 : 2; k > 0; k--) t.Watch.Add(w.Fresh(k % 2 == 0 ? "ji" : "nu"));
                 }
                 var h = new Host { Id = w.NextId++, Realm = s.Key, General = minor ? null : Lords.Generals[s.Key], Cell = CellOf(Atlas.Of(s.Value[0]).Id) };
@@ -131,6 +145,10 @@ namespace Zhanguo.Core.Campaign
                 foreach (string type in types) h.Troops.Add(w.Fresh(type));
                 w.Hosts.Add(h);
             }
+            // 魏這時最強，西邊另有一軍守河西
+            var west = new Host { Id = w.NextId++, Realm = "wei", Cell = CellOf(Atlas.Of("安邑").Id) };
+            foreach (string type in new[] { "wuzu", "ji", "nu", "dun" }) west.Troops.Add(w.Fresh(type));
+            w.Hosts.Add(west);
             return w;
         }
 

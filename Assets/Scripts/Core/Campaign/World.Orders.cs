@@ -96,7 +96,7 @@ namespace Zhanguo.Core.Campaign
             if (p?.War >= 0) return "已經在打了";
             if (p != null && Season < p.TruceUntil) return $"停戰還有 {p.TruceUntil - Season} 季";
             if (p == null) Pacts.Add(p = new Pact { A = by, B = on });
-            p.War = Season + 1;
+            p.War = Season + 1; p.Since = p.War;
             Tell($"{Lords.Name(by)}向{Lords.Name(on)}宣戰");
             return null;
         }
@@ -107,9 +107,20 @@ namespace Zhanguo.Core.Campaign
             Pact p = Between(a, b);
             if (p == null) Pacts.Add(p = new Pact { A = a, B = b });
             p.War = -1; p.TruceUntil = Season + 8;
+            Offers.Remove(a == Player ? b : a);
             foreach (Host h in Hosts) if (h.Siege >= 0 && !Hostile(h.Realm, Towns[h.Siege].Realm)) Lift(h);
             foreach (Host h in Hosts) if (h.Realm == a || h.Realm == b) h.Route.Clear();
             Tell($"{Lords.Name(a)}和{Lords.Name(b)}停戰");
+        }
+
+        /// <summary>提議停戰。對方是電腦就當場回答；對方是玩家就等玩家看到再答。</summary>
+        public string OfferTruce(string by, string to)
+        {
+            if (!AtWar(by, to)) return "沒有在打";
+            if (to == Player) { if (!Offers.Contains(by)) Offers.Add(by); return null; }
+            if (!Regent.WantsPeace(this, to, by)) return $"{Lords.Name(to)}不肯停戰";
+            Peace(by, to);
+            return null;
         }
 
         /* ---- 移動 ---- */
@@ -230,10 +241,10 @@ namespace Zhanguo.Core.Campaign
             return null;
         }
 
-        private static Side SideOf(Host h) => new Side { Realm = h.Realm, General = h.General, Host = h.Id, Guard = h.Guard, Troops = h.Troops.ToList() };
+        public static Side SideOf(Host h) => new Side { Realm = h.Realm, General = h.General, Host = h.Id, Guard = h.Guard, Troops = h.Troops.ToList() };
 
         /// <summary>城這一方：駐軍在前，守軍在後，最多十隊。沒有駐軍時由裨將帶一小隊親衛。</summary>
-        private Side SideOf(Town t)
+        public Side SideOf(Town t)
         {
             Host[] inside = Inside(t).OrderByDescending(h => h.General != null).ThenByDescending(h => h.Guard).ToArray();
             Host lead = inside.FirstOrDefault();
@@ -318,6 +329,7 @@ namespace Zhanguo.Core.Campaign
             string old = t.Realm;
             Host[] inside = Inside(t).ToArray();
             foreach (Host h in Hosts) if (h.Siege == t.Place) { h.Siege = -1; h.Route.Clear(); }
+            if (Between(old, realm) is Pact p) p.Since = Season;
             t.Realm = realm; t.Taken = Season; t.Building = 0; t.Hired = 0; t.Coming.Clear();
             t.Farm = Math.Max(0, t.Farm - 1); t.Camp = Math.Max(0, t.Camp - 1); t.Wall = Math.Max(0, t.Wall - 1);
             t.Stores = Food[t.Wall];

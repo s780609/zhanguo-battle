@@ -25,7 +25,8 @@ namespace Zhanguo.Core.Campaign
             void Line(params object[] a) => s.Append(string.Join(" ", a)).Append('\n');
             void Troops(string kind, List<Troop> list) { foreach (Troop t in list) Line(kind, t.Id, t.Type, t.N); }
             Line(Head + Version);
-            Line("game", w.Season, w.NextId, w.Turn, w.Streak, S(w.Player), B(w.Onward), (int)w.Skill);
+            Line("game", w.Season, w.NextId, w.Turn, w.Streak, S(w.Player), B(w.Onward), (int)w.Skill, w.Stage);
+            foreach (string o in w.Offers) Line("offer", o);
             Line("luck", w.Luck.State);
             foreach (Realm r in w.Realms) Line("realm", r.Id, r.Gold, B(r.Minor), B(r.Dead), B(r.Broke));
             foreach (Town t in w.Towns)
@@ -35,11 +36,11 @@ namespace Zhanguo.Core.Campaign
             }
             foreach (Host h in w.Hosts)
             {
-                Line("host", h.Id, h.Realm, S(h.General), h.Cell, h.Guard, h.Siege, h.Leave, N(h.Points), B(h.Withdrew));
+                Line("host", h.Id, h.Realm, S(h.General), h.Cell, h.Guard, h.Siege, h.Leave, N(h.Points), B(h.Withdrew), h.Aim, h.Hold);
                 if (h.Route.Count > 0) Line("route", string.Join(" ", h.Route));
                 Troops("troop", h.Troops);
             }
-            foreach (Pact p in w.Pacts) Line("pact", p.A, p.B, p.War, p.TruceUntil);
+            foreach (Pact p in w.Pacts) Line("pact", p.A, p.B, p.War, p.TruceUntil, p.Since);
             foreach (Clash c in w.Pending) Line("clash", (int)c.Kind, c.Host, c.Foe, c.Town, c.Cell);
             foreach ((int season, string text) in w.News) Line("news", season, text);
             Line("END");
@@ -74,8 +75,9 @@ namespace Zhanguo.Core.Campaign
                 switch (f[0])
                 {
                     case "game":
-                        w.Season = I(1, 0, 100000); w.NextId = I(2, 1); w.Turn = I(3, 0, 16); w.Streak = I(4, 0); w.Player = f[5] == "-" ? "" : Lord(5); w.Onward = Yes(6); w.Skill = (Skill)I(7, 0, 2);
+                        w.Season = I(1, 0, 100000); w.NextId = I(2, 1); w.Turn = I(3, 0, 16); w.Streak = I(4, 0); w.Player = f[5] == "-" ? "" : Lord(5); w.Onward = Yes(6); w.Skill = (Skill)I(7, 0, 2); w.Stage = I(8, 0);
                         break;
+                    case "offer": w.Offers.Add(Lord(1)); break;
                     case "luck": w.Luck = new Dice(ulong.Parse(f[1], CultureInfo.InvariantCulture)); break;
                     case "realm": w.Realms.Add(new Realm { Id = Lord(1), Gold = I(2, 0, 100000000), Minor = Yes(3), Dead = Yes(4), Broke = Yes(5) }); break;
                     case "town":
@@ -85,7 +87,7 @@ namespace Zhanguo.Core.Campaign
                     case "watch": town.Watch.Add(Soldiers()); break;
                     case "coming": town.Coming.Add(Soldiers()); break;
                     case "host":
-                        w.Hosts.Add(host = new Host { Id = I(1, 0), Realm = Lord(2), General = f[3] == "-" ? null : f[3], Cell = Ground(4), Guard = I(5, 0, World.GuardFull), Siege = I(6, -1, 39), Leave = I(7, -1, 200000), Points = double.Parse(f[8], NumberStyles.Float, CultureInfo.InvariantCulture), Withdrew = Yes(9) });
+                        w.Hosts.Add(host = new Host { Id = I(1, 0), Realm = Lord(2), General = f[3] == "-" ? null : f[3], Cell = Ground(4), Guard = I(5, 0, World.GuardFull), Siege = I(6, -1, 39), Leave = I(7, -1, 200000), Points = double.Parse(f[8], NumberStyles.Float, CultureInfo.InvariantCulture), Withdrew = Yes(9), Aim = I(10, -1, 39), Hold = I(11, 0, 200000) });
                         Must(host.Points >= 0 && host.Points <= 200);
                         break;
                     case "route":
@@ -97,7 +99,7 @@ namespace Zhanguo.Core.Campaign
                         }
                         break;
                     case "troop": host.Troops.Add(Soldiers()); break;
-                    case "pact": w.Pacts.Add(new Pact { A = Lord(1), B = Lord(2), War = I(3, -1, 200000), TruceUntil = I(4, 0, 200000) }); break;
+                    case "pact": w.Pacts.Add(new Pact { A = Lord(1), B = Lord(2), War = I(3, -1, 200000), TruceUntil = I(4, 0, 200000), Since = I(5, 0, 200000) }); break;
                     case "clash": w.Pending.Add(new Clash { Kind = (ClashKind)I(1, 0, 3), Host = I(2), Foe = I(3), Town = I(4, -1, 39), Cell = Ground(5) }); break;
                     case "news": w.News.Add((I(1, 0), line.Substring(6 + f[1].Length))); break;
                     default: throw new FormatException();

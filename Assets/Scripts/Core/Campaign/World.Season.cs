@@ -4,6 +4,8 @@ using System.Linq;
 
 namespace Zhanguo.Core.Campaign
 {
+    public enum Ending { None, Hegemon, Unified, Fallen, TimeUp }
+
     /// <summary>一季的結算：圍城減糧 → 收入與維護 → 補員 → 建設與招募完工 → 換季。</summary>
     public sealed partial class World
     {
@@ -82,7 +84,32 @@ namespace Zhanguo.Core.Campaign
             else if (Season > h.Leave) { h.Leave = -1; Flee(h); h.Points = Marching.Season; }
         }
 
+        /* ---- 輪流 ---- */
+
+        public bool PlayerTurn => Turn == 0 && Player != "";
+
+        /// <summary>玩家結束這一季，換電腦各國行動。之後一直呼叫 Regent.Step，直到它回傳 false。</summary>
+        public string EndTurn()
+        {
+            if (!PlayerTurn) return "還沒輪到你";
+            if (Next() != null) return "還有仗沒打完";
+            Continue(Player);
+            Offers.Clear();
+            Turn = 1; Stage = 0;
+            return null;
+        }
+
         /* ---- 勝負 ---- */
+
+        public Ending End
+        {
+            get
+            {
+                if (Player != "" && Of(Player).Dead) return Ending.Fallen;
+                if (Realms.Count(r => !r.Minor && !r.Dead) <= 1) return Ending.Unified;
+                return Onward ? Ending.None : Streak >= 4 ? Ending.Hegemon : Season >= Long ? Ending.TimeUp : Ending.None;
+            }
+        }
 
         private const int Reigning = 16, Long = 120;
 
