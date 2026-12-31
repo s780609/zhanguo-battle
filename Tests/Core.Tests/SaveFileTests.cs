@@ -30,6 +30,9 @@ namespace Zhanguo.Tests
             w.Sign("qin", "wei", Treaty.Trade); w.Sign("qi", "yan", Treaty.Ally); w.Submit("zhao", "wei"); w.Nudge("wei", "qin", -33); w.Of("chu").Trust = 28;
             // 使者在路上、質子、求援、周天子
             Assert.That(w.Dispatch(w.Who("田盼"), "chu"), Is.Null); Assert.That(w.Lodge(w.Who("許息"), "chu"), Is.Null); w.Declare("chu", "yan"); w.Son = "chu"; w.SonAt = 1;
+            // 別國提議還沒答、這一季收過禮
+            w.Seal(DealTests.D("qi", "han", null, new[] { DealTests.T(Good.Gold, 100) }));
+            w.Asks.Add(DealTests.D("chu", w.Player, new[] { DealTests.T(Good.Trade), DealTests.T(Good.Pass) }, new[] { DealTests.T(Good.Gold, 120), DealTests.T(Good.Hostage, 0, "江乙") }, new[] { DealTests.T(Good.War, 0, "yan") }));
             w.Who("江乙").Turned = 0; First(w, "qi").Supply = 41; q.Guard = World.GuardMost(q);
             return w;
         }
@@ -54,6 +57,8 @@ namespace Zhanguo.Tests
             Assert.That((r.Regard("wei", "qin"), r.Regard("qin", "wei"), r.Of("chu").Trust, r.Between("qi", "yan").Made), Is.EqualTo((w.Regard("wei", "qin"), w.Regard("qin", "wei"), 28, 1)));
             Assert.That((r.Who("田盼").Envoy, r.Who("田盼").Due, r.Who("許息").Holder, r.Who("許息").Pledge, r.Son, r.SonAt), Is.EqualTo(("chu", 2, "chu", true, "chu", 1)));
             Assert.That(r.Calls.Select(c => (c.Who, c.Foe, c.For, c.Until)), Is.EqualTo(new[] { ("qi", "chu", "yan", 3) }));
+            Assert.That((r.Asks.Single().From, r.Asks.Single().To, string.Join("；", new[] { r.Asks[0].Both, r.Asks[0].Give, r.Asks[0].Take }.Select(l => string.Join("、", l.Select(t => $"{t.Kind} {t.N} {t.Who}"))))), Is.EqualTo(("chu", "qin", "Trade 0 、Pass 0 ；Gold 120 、Hostage 0 江乙；War 0 yan")));
+            Assert.That(r.Between("qi", "han").Gifts.Sum(), Is.EqualTo(5));
             Assert.That(First(r, "chu").General, Is.Null); Assert.That(First(r, "wei").Route, Is.EqualTo(First(w, "wei").Route)); Assert.That(r.Skill, Is.EqualTo(Skill.Hard));
         }
 
@@ -161,6 +166,7 @@ namespace Zhanguo.Tests
             Assert.That(w.Realms.Select(r => r.Trust), Is.All.EqualTo(World.Fair));
             Assert.That(w.Pacts.Count(p => p.Signed.Any(x => x) || p.Vassal != null || p.Mind.Any(m => m != 0)), Is.Zero);
             Assert.That((w.AtWar("qin", "han"), w.AtWar("wei", "qin"), w.Breaks("zhao", "yan")), Is.EqualTo((true, false, "停戰（還有 3 季）")));
+            Deal offer = w.Asks.Single(); Assert.That((offer.From, offer.To, offer.Both.Single().Kind), Is.EqualTo(("han", "qin", Good.Truce))); Assert.That(w.Bars(offer), Is.Null);
             string text = SaveFile.Write(w);
             Assert.That(text, Does.StartWith("ZHANGUO 4\n")); Assert.That(SaveFile.Write(SaveFile.Read(text, out _)), Is.EqualTo(text));
             w.Player = "";
@@ -186,8 +192,9 @@ namespace Zhanguo.Tests
                 good.Replace("\nqueue ", "\nqueue 3 3 3 3 3 "), good.Replace("\nqueue ", "\nqueue 12 "), good.Replace("\nworks 0", "\nworks 4"), good.Replace("\nworks 0", "\nworks"),
                 Swap(@"^town 0 qin \d+", "town 0 qin -5"), Swap(@"^(town 0 qin \d+) \d+", "$1 101"), Swap("^hero 公子虔 qin qin", "hero 商鞅 qin qin"), Swap("^hero 景監 qin qin", "hero 景監 qin wei"), Swap("^hero 甘龍 qin -", "hero 甘龍 qin qqq"), Swap("^hero 孫臏 qi qi 60", "hero 孫臏 qi qi 160"),
                 Swap("^(host [0-9]+ qin) 商鞅", "$1 景監"), Swap("^(host [0-9]+ qin) 商鞅", "$1 沒有這人"), Swap("^(hero 公子虔 .* )2 -1 1 ", "${1}2 -1 39 "), Swap("^(host [0-9]+ qi 田忌 .* )41$", "${1}101"), Swap("^realm rebel 0 0 1 1 1", "realm rebel 0 0 1 1 0"), Swap("^realm rebel", "realm qin"), Swap("^(realm qin [0-9]+ [0-9]+) 2", "$1 3"),
-                Swap("^(realm chu .*) 28$", "$1 101"), Swap("^pact qi yan", "pact qi qi"), Swap("^pact qi yan", "pact yan qqq"), Swap("^(pact .*) zhao$", "$1 han"), Swap("^(pact wei zhao .*)$", "$1\n$1"), Swap(@"^(pact qi yan -1 0 0) \S+ \S+", "$1 0 101"), Swap("^(pact qi yan .*) -$", "$1 yan"), Swap(@"^pact (han qin \S+ \S+ \S+ \S+ \S+) 0", "pact $1 1"),
+                Swap("^(realm chu .*) 28$", "$1 101"), Swap("^pact qi yan", "pact qi qi"), Swap("^pact qi yan", "pact yan qqq"), Swap("^(pact .*) zhao 0 0$", "$1 han 0 0"), Swap("^(pact wei zhao .*)$", "$1\n$1"), Swap(@"^(pact qi yan -1 0 0) \S+ \S+", "$1 0 101"), Swap("^(pact qi yan .*) - 0 0$", "$1 yan 0 0"), Swap("^(pact qi yan .*) 0$", "$1 16"), Swap(@"^pact (han qin \S+ \S+ \S+ \S+ \S+) 0", "pact $1 1"),
                 Swap("^(hero 許息 .*) chu (.*) 1$", "$1 - $2 1"), Swap("^(hero 許息 .*) chu (.*) 1$", "$1 han $2 1"), Swap("^(hero 田盼 .*) chu 0$", "$1 qi 0"), Swap("^(hero 許息 .*) - 1$", "$1 qi 1"), Swap("^call qi chu yan", "call qi qi yan"), Swap("^call qi chu yan", "call qi - yan"),
+                Swap("^deal chu qin$", "deal chu chu"), Swap("^deal chu qin$", "deal qin qin"), Swap("^term 0 4 ", "term 3 4 "), Swap("^term 0 4 ", "term 0 11 "),
                 Swap("^(game .*) qin ", "$1 rebel "), Swap("^(game .*) qin ", "$1 song "), Overbuilt(World.Site, 0), Overbuilt(0, World.Site), Overbuilt(World.Farm, World.Camp) };
             for (int i = 1; i < 20; i++) bad.Add(good.Substring(0, good.Length * i / 20));
             var r = new Random(4);

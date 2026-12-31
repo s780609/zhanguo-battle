@@ -117,7 +117,7 @@ namespace Zhanguo.Core.Campaign
             if (!PlayerTurn) return "還沒輪到你";
             if (Next() != null) return "還有仗沒打完";
             Continue(Player);
-            Offers.Clear();
+            Asks.Clear();
             Turn = 1; Stage = 0;
             return null;
         }

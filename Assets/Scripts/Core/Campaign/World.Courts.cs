@@ -68,13 +68,16 @@ namespace Zhanguo.Core.Campaign
                 Add("向我們稱臣", p.Vassal == b ? 10 : 0);
                 Add("向他們稱臣", p.Vassal == a ? -10 : 0);
             }
-            Add("共同的敵人", Realms.Any(r => !r.Minor && !r.Dead && AtWar(a, r.Id) && AtWar(b, r.Id)) ? 15 : 0);
+            Add("共同的敵人", Common(a, b) ? 15 : 0);
             Add("他們的質子在我國", Heroes.Any(h => h.Pledge && h.Realm == b && h.Holder == a) ? 10 : 0);
             Add("他們的使者", EnvoyOf(b, a) is Hero envoy ? envoy.Skill[Hero.Wit] / 5 : 0);
             Add("天子之怒", Son == b ? -Math.Max(0, 30 - 2 * (Season - SonAt)) : 0);
             Add("信用", (Of(b).Trust - Fair) / 2);
             return list;
         }
+
+        /// <summary>兩國都在和同一個大國打。</summary>
+        public bool Common(string a, string b) => Realms.Any(r => !r.Minor && !r.Dead && AtWar(a, r.Id) && AtWar(b, r.Id));
 
         /// <summary>每季往目標走最多 3 點；信用每兩季回 1 點。</summary>
         private void Drift()
@@ -86,6 +89,7 @@ namespace Zhanguo.Core.Campaign
                     Pact p = Tie(great[i].Id, great[k].Id);
                     p.Mind[0] += (int)M.Clamp(Leaning(p.A, p.B) - p.Mind[0], -3, 3);
                     p.Mind[1] += (int)M.Clamp(Leaning(p.B, p.A) - p.Mind[1], -3, 3);
+                    p.Gifts[0] = p.Gifts[1] = 0;
                 }
             if (Season % 2 == 1) foreach (Realm r in great) r.Trust = Math.Min(100, r.Trust + 1);
         }
@@ -101,13 +105,13 @@ namespace Zhanguo.Core.Campaign
         /// <summary>自己人：同盟、主從。打了就是背約，被別人打了要幫忙。</summary>
         public bool Kin(string a, string b) => Between(a, b) is Pact p && p.War < 0 && (p.Signed[(int)Treaty.Ally] || p.Vassal != null);
 
-        /// <summary>這兩國為什麼不能簽這個約；null 是可以。</summary>
-        public string NoSign(string a, string b, Treaty t)
+        /// <summary>這兩國為什麼不能簽這個約；null 是可以。truce：正在談停戰，談成了就不算在打。</summary>
+        public string NoSign(string a, string b, Treaty t, bool truce = false)
         {
             if (a == b || Of(a).Dead || Of(b).Dead) return "沒有可以簽約的對象";
             if (Of(a).Minor || Of(b).Minor) return "小國不簽這種約";
             Pact p = Between(a, b);
-            if (p != null && p.War >= 0) return "還在打仗，要先停戰";
+            if (p != null && p.War >= 0 && !truce) return "還在打仗，要先停戰";
             if (p != null && p.Signed[(int)t]) return $"已經有{Treaties[(int)t]}的約";
             if (p != null && p.Vassal != null && t != Treaty.Trade) return "已經是宗主和臣國";
             return t == Treaty.Trade && !Borders(a, b) ? "兩國不接壤，貨運不過去" : null;
@@ -143,11 +147,11 @@ namespace Zhanguo.Core.Campaign
         public IEnumerable<string> VassalsOf(string lord) => Pacts.Where(p => p.Vassal != null && p.Vassal != lord && (p.A == lord || p.B == lord)).Select(p => p.Vassal);
 
         /// <summary>vassal 為什麼不能向 lord 稱臣；null 是可以。</summary>
-        public string NoSubmit(string vassal, string lord)
+        public string NoSubmit(string vassal, string lord, bool truce = false)
         {
             if (vassal == lord || Of(vassal).Dead || Of(lord).Dead) return "沒有可以稱臣的對象";
             if (Of(vassal).Minor || Of(lord).Minor) return "小國不簽這種約";
-            if (AtWar(vassal, lord)) return "還在打仗，要先停戰";
+            if (AtWar(vassal, lord) && !truce) return "還在打仗，要先停戰";
             if (LordOf(vassal) is string old) return $"{Lords.Name(vassal)}已經向{Lords.Name(old)}稱臣";
             if (VassalsOf(vassal).Any()) return $"{Lords.Name(vassal)}底下還有臣服的國家";
             return LordOf(lord) is string top ? $"{Lords.Name(lord)}自己也向{Lords.Name(top)}稱臣" : null;
@@ -266,13 +270,13 @@ namespace Zhanguo.Core.Campaign
         }
 
         /// <summary>這個人為什麼不能送去 at 當質子；null 是可以。</summary>
-        public string NoLodge(Hero h, string at)
+        public string NoLodge(Hero h, string at, bool truce = false)
         {
             if (h.Realm == "" || h.Holder != null) return "他不在國裡";
             if (at == h.Realm || Of(at).Dead || Of(at).Minor) return "不能送去那裡";
             if (HostOf(h) != null || TownOf(h) != null || h.Due >= 0 || h.Envoy != null) return "他身上有差事";
             if (Homeward(h)) return "他還沒回到都城";
-            return AtWar(h.Realm, at) ? "還在打仗，要先停戰" : null;
+            return AtWar(h.Realm, at) && !truce ? "還在打仗，要先停戰" : null;
         }
 
         /// <summary>送去當質子。</summary>

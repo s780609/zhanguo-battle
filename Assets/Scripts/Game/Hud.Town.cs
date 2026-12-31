@@ -408,7 +408,7 @@ namespace Zhanguo.Game
                 if (bare.Length > 0) left.Add(($"沒在蓋東西的城：{Some(bare.Select(t => t.Name))}", () => { hiring = false; LookAt(bare[0]); }));
             }
             left.AddRange(Staff());
-            if (Era.Offers.Count > 0) left.Add(($"{string.Join("、", Era.Offers.Select(Lords.Name))}提議停戰，還沒答覆", ShowRealms));
+            if (Era.Asks.Count > 0) left.Add(($"{string.Join("、", Era.Asks.Select(d => Lords.Name(d.From)))}有提議，還沒答覆", () => AskDeal(new string[0])));
             return left;
         }
     }

@@ -324,12 +324,13 @@ namespace Zhanguo.Game
             if (Others() == stood) Fail("過了一季，別國的軍隊沒有動也沒有招兵");
             if (w.Season != 1) Fail($"過了一季，季數卻是 {w.Season}");
             // 有國家提議停戰時，上一季的消息寫在同一張表單上，答完接著問下一國
-            w.Offers.Clear(); w.Offers.Add("han"); w.Offers.Add("zhao");
+            w.Asks.Clear();
+            foreach (string who in new[] { "han", "zhao" }) w.Asks.Add(new Core.Campaign.Deal { From = who, To = "qin", Both = { new Core.Campaign.Term { Kind = Core.Campaign.Good.Truce } } });
             game.Hud.SeasonNews(null);
             yield return new WaitForSecondsRealtime(.5f);
             yield return Shot("29-truce");
             for (int i = 0; i < 2; i++) { if (!game.Hud.Modal) Fail("還有國家提議停戰，卻沒有問"); else game.Hud.Acts.Last().Do(); }
-            if (game.Hud.Modal || w.Offers.Count > 0) Fail("兩國都答覆了，卻還在問");
+            if (game.Hud.Modal || w.Asks.Count > 0) Fail("兩國都答覆了，卻還在問");
             game.Hud.CloseSheet();
             // 秦軍深入魏境，魏軍站到糧道中間：地圖上的糧道變紅，面板說得出被誰截斷
             mine = w.HostsOf("qin").First();

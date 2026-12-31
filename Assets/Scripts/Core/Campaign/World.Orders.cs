@@ -120,7 +120,6 @@ namespace Zhanguo.Core.Campaign
             Pact p = Tie(a, b);
             p.War = -1; p.TruceUntil = Season + Armistice;
             Nudge(a, b, 10); Nudge(b, a, 10);
-            Offers.Remove(a == Player ? b : a);
             foreach (Host h in Hosts) if (h.Siege >= 0 && !Hostile(h.Realm, Towns[h.Siege].Realm)) Lift(h);
             foreach (Host h in Hosts) if (h.Realm == a || h.Realm == b) h.Route.Clear();
             foreach (string by in new[] { a, b })
@@ -132,16 +131,6 @@ namespace Zhanguo.Core.Campaign
             Calls.RemoveAll(c => !Stands(c));
             string giant = a == Player || b == Player ? null : Giant(Huge);
             Tell($"{Lords.Name(a)}和{Lords.Name(b)}停戰" + (giant == null || giant == a || giant == b ? "" : $"，聯手對付{Lords.Name(giant)}"));
-        }
-
-        /// <summary>提議停戰。對方是電腦就當場回答；對方是玩家就等玩家看到再答。</summary>
-        public string OfferTruce(string by, string to)
-        {
-            if (!AtWar(by, to)) return "沒有在打";
-            if (to == Player) { if (!Offers.Contains(by)) Offers.Add(by); return null; }
-            if (!Regent.WantsPeace(this, to, by)) return $"{Lords.Name(to)}不肯停戰";
-            Peace(by, to);
-            return null;
         }
 
         /* ---- 移動 ---- */

@@ -564,7 +564,7 @@ namespace Zhanguo.Game
                 Label about = Text(row, r.Dead ? "已亡" : $"{Era.TownsOf(id).Count()} 城　{Era.HostsOf(id).Sum(h => h.Troops.Sum(t => t.N) + h.Guard)} 人　{(id == Me ? "我國" : Standing(id))}", 15, plain);
                 about.style.flexGrow = 1;
                 if (r.Dead || id == Me) continue;
-                if (Era.Offers.Contains(id)) Mini(row, "接受停戰", MyTurn, () => { Era.Peace(Me, id); game.Did(null); ShowRealms(); });
+                if (Era.Asks.Any(d => d.From == id)) Mini(row, "答覆提議", MyTurn, () => AskDeal(new string[0]));
                 else if (Era.AtWar(Me, id)) Mini(row, "提議停戰", MyTurn, () => Truce(id));
                 else Mini(row, "宣戰", MyTurn, () => AskWar(id));
             }
@@ -631,16 +631,7 @@ namespace Zhanguo.Game
             string[] all = Era.News.Where(n => n.Season >= Era.Season - 1).Select(n => n.Text).Reverse().ToArray(), names = Era.TownsOf(Me).Select(t => t.Name).Concat(Era.HeroesOf(Me).Select(h => h.Name)).Append(Lords.Name(Me)).ToArray();
             string[] news = all.Where(Ours).Take(4).Concat(all.Where(n => !Ours(n)).Take(3)).Take(5).ToArray();
             bool Ours(string n) => n.StartsWith("秋收") || names.Any(n.Contains);
-            if (Era.Offers.Count > 0)
-            {
-                // 先看上一季出了什麼事，再決定要不要停戰；答完再問下一國
-                string one = Era.Offers[0];
-                void Answer(bool yes) { if (yes) Era.Peace(Me, one); else Era.Offers.Remove(one); CloseSheet(); game.Did(null); SeasonNews(null); }
-                VisualElement b = Form($"{Lords.Name(one)}提議停戰", 460, ("答應", () => Answer(true)), ("拒絕", () => Answer(false)));
-                foreach (string n in news) Para(b, n, 15, 3);
-                Para(b, "停戰後八季之內互不宣戰，在對方地界的軍隊要在三季內走回來。", 16, 0).style.marginTop = news.Length > 0 ? 10 : 0;
-                return;
-            }
+            if (Era.Asks.Count > 0) { AskDeal(news); return; }
             RealmSay(string.Join("\n", news.Prepend(Era.Date)));
         }
 

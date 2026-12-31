@@ -26,7 +26,6 @@ namespace Zhanguo.Core.Campaign
             void Troops(string kind, List<Troop> list) { foreach (Troop t in list) Line(kind, t.Id, t.Type, t.N); }
             Line(Head + Version);
             Line("game", w.Season, w.NextId, w.Turn, w.Streak, S(w.Player), B(w.Onward), (int)w.Skill, w.Stage, w.Made, S(w.Son), w.SonAt);
-            foreach (string o in w.Offers) Line("offer", o);
             Line("luck", w.Luck.State);
             foreach (Realm r in w.Realms) Line("realm", r.Id, r.Gold, r.Grain, r.Tax, B(r.Minor), B(r.Dead), B(r.Broke), B(r.Hungry), r.Trust);
             foreach (Hero h in w.Heroes)
@@ -44,8 +43,14 @@ namespace Zhanguo.Core.Campaign
                 if (h.Route.Count > 0) Line("route", string.Join(" ", h.Route));
                 Troops("troop", h.Troops);
             }
-            foreach (Pact p in w.Pacts) Line("pact", p.A, p.B, p.War, p.TruceUntil, p.Since, p.Mind[0], p.Mind[1], string.Join(" ", p.Signed.Select(B)), p.Made, S(p.Vassal));
+            foreach (Pact p in w.Pacts) Line("pact", p.A, p.B, p.War, p.TruceUntil, p.Since, p.Mind[0], p.Mind[1], string.Join(" ", p.Signed.Select(B)), p.Made, S(p.Vassal), p.Gifts[0], p.Gifts[1]);
             foreach (Call c in w.Calls) Line("call", c.Who, c.Foe, c.For, c.Until);
+            foreach (Deal d in w.Asks)
+            {
+                Line("deal", d.From, d.To);
+                void Terms(int column, List<Term> terms) { foreach (Term t in terms) Line("term", column, (int)t.Kind, t.N, S(t.Who)); }
+                Terms(0, d.Both); Terms(1, d.Give); Terms(2, d.Take);
+            }
             foreach (Clash c in w.Pending) Line("clash", (int)c.Kind, c.Host, c.Foe, c.Town, c.Cell);
             foreach ((int season, string text) in w.News) Line("news", season, text);
             Line("END");
@@ -56,7 +61,7 @@ namespace Zhanguo.Core.Campaign
         public static World Read(string text, out string why)
         {
             why = null;
-            if (string.IsNullOrEmpty(text) || !text.StartsWith(Head, StringComparison.Ordinal)) { why = "這不是戰國爭雄的存檔"; return null; }
+            if (string.IsNullOrEmpty(text) || !text.StartsWith(Head, StringComparison.Ordinal)) { why = "這不是戰國會戰的存檔"; return null; }
             string[] lines = text.Split('\n');
             if (!int.TryParse(lines[0].Substring(Head.Length), out int version) || version < 1 || version > Version) { why = "這是別的版本的存檔，這一版讀不了"; return null; }
             if (lines.Length < 2 || lines[lines.Length - 1] != "" || lines[lines.Length - 2] != "END") { why = "存檔不完整"; return null; }
@@ -68,7 +73,7 @@ namespace Zhanguo.Core.Campaign
         {
             var w = new World();
             Terrain map = Terrain.Shared;
-            Town town = null; Host host = null;
+            Town town = null; Host host = null; Deal deal = null;
             var led = new Dictionary<Host, string>();      // 舊檔只有主將的名字
             foreach (string line in lines.Skip(1).Take(lines.Length - 3))
             {
@@ -87,7 +92,9 @@ namespace Zhanguo.Core.Campaign
                         w.Streak = I(4, 0); w.Player = f[5] == "-" ? "" : Lord(5); w.Onward = Yes(6); w.Skill = (Skill)I(7, 0, 2); w.Stage = I(8, 0); w.Made = version > 2 ? I(9, 0) : w.Season * 7 + w.NextId % 97;
                         if (version > 3) { w.Son = Great(10); w.SonAt = I(11, 0, 200000); }
                         break;
-                    case "offer": w.Offers.Add(Lord(1)); break;
+                    case "offer": w.Asks.Add(new Deal { From = Lord(1), To = w.Player, Both = { new Term { Kind = Good.Truce } } }); break;      // 第三階段以前只有提議停戰
+                    case "deal": w.Asks.Add(deal = new Deal { From = Lord(1), To = Lord(2) }); Must(f[1] != f[2] && f[2] == w.Player); break;
+                    case "term": (I(1, 0, 2) == 0 ? deal.Both : f[1] == "1" ? deal.Give : deal.Take).Add(new Term { Kind = (Good)I(2, 0, (int)Good.Quit), N = I(3), Who = f[4] == "-" ? null : f[4] }); break;
                     case "luck": w.Luck = new Dice(ulong.Parse(f[1], CultureInfo.InvariantCulture)); break;
                     case "realm" when version == 1: w.Realms.Add(new Realm { Id = Lord(1), Gold = I(2, 0, 100000000), Grain = Lords.IsMinor(f[1]) ? 0 : 300, Minor = Yes(3), Dead = Yes(4), Broke = Yes(5) }); break;
                     case "realm": w.Realms.Add(new Realm { Id = Lord(1), Gold = I(2, 0, 100000000), Grain = I(3, 0, 1000000), Tax = I(4, 0, World.Taxes.Length - 1), Minor = Yes(5), Dead = Yes(6), Broke = Yes(7), Hungry = Yes(8), Trust = version > 3 ? I(9, 0, 100) : World.Fair }); break;
@@ -141,6 +148,7 @@ namespace Zhanguo.Core.Campaign
                         for (int i = 0; i < 2; i++) pact.Mind[i] = I(6 + i, -100, 100);
                         for (int i = 0; i < pact.Signed.Length; i++) pact.Signed[i] = Yes(8 + i);
                         pact.Made = I(11, -99, 200000); pact.Vassal = Great(12);
+                        for (int i = 0; i < 2; i++) pact.Gifts[i] = I(13 + i, 0, World.Warmest);
                         break;
                     case "call": w.Calls.Add(new Call { Who = Great(1), Foe = Great(2), For = Great(3), Until = I(4, 0, 200000) }); break;
                     case "clash": w.Pending.Add(new Clash { Kind = (ClashKind)I(1, 0, 3), Host = I(2), Foe = I(3), Town = I(4, -1, 39), Cell = Ground(5) }); break;

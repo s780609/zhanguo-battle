@@ -87,6 +87,8 @@ namespace Zhanguo.Core.Campaign
         public int Made = -99;
         /// <summary>兩國裡向對方稱臣的是哪一國，沒有是 null。</summary>
         public string Vassal;
+        /// <summary>這一季因為收禮，態度已經多了多少，順序和 Mind 一樣。</summary>
+        public readonly int[] Gifts = new int[2];
     }
 
     /// <summary>各國的名字。</summary>
@@ -146,8 +148,6 @@ namespace Zhanguo.Core.Campaign
         public List<Clash> Pending = new List<Clash>();
         /// <summary>還沒回應的求援。</summary>
         public List<Call> Calls = new List<Call>();
-        /// <summary>向玩家提議停戰的國家。</summary>
-        public List<string> Offers = new List<string>();
         /// <summary>最近發生的大事。</summary>
         public List<(int Season, string Text)> News = new List<(int, string)>();
 
