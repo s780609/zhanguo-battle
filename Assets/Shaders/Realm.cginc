@@ -10,6 +10,7 @@ sampler2D _RCover;           // 樹林、農田、乾旱、路
 sampler2D _RShade;           // 日照、凹處、高低
 sampler2D _RBorder;          // 國色，a 是離國界多近
 sampler2D _RNoise;           // 256 格亂數，靠 mip 變平滑，遠看不會閃
+sampler2D _RDetail;          // 空照的明暗：r 草、g 岩壁、b 土、a 碎石坡，.5 是不加不減
 float4 _RSize;               // 點數（寬、高）、一點幾公里、時間
 float4 _RSun;                // 太陽方向（z 向南）
 float4 _RHaze;               // x 霧多遠

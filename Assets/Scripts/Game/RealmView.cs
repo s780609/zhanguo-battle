@@ -127,6 +127,9 @@ namespace Zhanguo.Game
                 Texture2D trees = Picture(1024, 512, TextureFormat.RGBA32, Resources.Load<TextAsset>("Art/realmtree").bytes, true);
                 trees.mipMapBias = -.6f;      // 遠處的樹才不會糊成一團
                 tree.mainTexture = trees;
+                Texture2D detail = Picture(1024, 1024, TextureFormat.RGBA32, Resources.Load<TextAsset>("Art/realmdetail").bytes, true);
+                detail.wrapMode = TextureWrapMode.Repeat;
+                Shader.SetGlobalTexture("_RDetail", detail);
                 Shader.SetGlobalTexture("_RHigh", high); Shader.SetGlobalTexture("_RCover", cover); Shader.SetGlobalTexture("_RShade", shade); Shader.SetGlobalTexture("_RNoise", noise);
                 Shader.SetGlobalTexture("_RBorder", border = Picture(Ground.Shared.W * RealmBorder.Fine, Ground.Shared.H * RealmBorder.Fine, TextureFormat.RGBA32, new byte[Ground.Shared.W * Ground.Shared.H * RealmBorder.Fine * RealmBorder.Fine * 4], false));
                 Shader.SetGlobalTexture("_RReach", reach = Picture(border.width, border.height, TextureFormat.RG16, new byte[border.width * border.height * 2], false));

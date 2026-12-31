@@ -1,4 +1,4 @@
-// 大地圖的地面：草、土、田、樹林、岩壁、雪、沙灘、路和國界。顏色都算出來，只靠一張亂數貼圖。
+// 大地圖的地面：草、土、田、樹林、岩壁、雪、沙灘、路和國界。顏色算出來，近看的紋理是空照的明暗（tools/campaign/detail.py）。
 Shader "Zhanguo/RealmLand"
 {
     SubShader
@@ -74,18 +74,25 @@ Shader "Zhanguo/RealmLand"
                 float d = max(.12, px * .9), b0 = Bump(p, rock, px), bx = Bump(p + float2(d, 0), rock, px), bz = Bump(p + float2(0, d), rock, px);
                 float3 nn = normalize(n + float3(b0 - bx, 0, b0 - bz) * lerp(.4, 2.3, rock) * saturate(.55 / d) * 1.1);
 
+                // 真照片的明暗：兩種大小疊起來才看不出重複，遠了 mip 自己淡成不加不減。岩壁從三個方向貼，陡坡才不會拉長
+                float4 t1 = tex2D(_RDetail, p / 9) - .5, t2 = tex2D(_RDetail, float2(p.x * .8 - p.y * .6, p.x * .6 + p.y * .8) / 31) - .5, photo = 1 + t1 * 1.5 + t2 * 1.5;
+                float3 face = pow(abs(n), 3);
+                face /= face.x + face.y + face.z;
+                float stone = max(.15, 1 + 1.7 * ((tex2D(_RDetail, float2(p.y, -w.y) / 13).g - .5) * face.x + (tex2D(_RDetail, float2(p.x, -w.y) / 13).g - .5) * face.z + t1.a * face.y) + 1.2 * (tex2D(_RDetail, float2(p.x + p.y, -w.y * 1.4) / 41).g - .5));
+
                 float dry = saturate(m.b * 1.15 + (big - .5) * .7);
                 float3 grass = lerp(float3(.080, .112, .030), float3(.225, .185, .090), dry);
-                grass = lerp(grass, grass * float3(1.3, 1.17, .95), smoothstep(.45, .75, mid)) * (.78 + .5 * fine);
-                float3 soil = lerp(float3(.23, .165, .10), float3(.42, .325, .20), dry);
+                grass = lerp(grass, grass * float3(1.3, 1.17, .95), smoothstep(.45, .75, mid)) * (.78 + .5 * fine) * lerp(photo.r, photo.a, smoothstep(.02, .12, slope) * .7);
+                float3 soil = lerp(float3(.23, .165, .10), float3(.42, .325, .20), dry) * photo.b;
                 grass = lerp(grass, soil, smoothstep(.55, .72, RFbm(p * .11 + 40) * .75 + fine * .3 + slope * 2) * .5);
                 grass = lerp(grass, float3(.045, .068, .020), smoothstep(.56, .66, RFbm(p * .8 + 70)) * .55 * (1 - dry * .5));
+                grass = lerp(dot(grass, float3(.3, .6, .1)), grass, .84);
                 float3 col = grass;
 
                 float farm = smoothstep(.28, .62, m.g + (fine - .5) * .5) * (1 - rock) * .92;
                 float2 bend = float2(RN(p * .09), RN(p * .09 + 9));      // 查貼圖要放在分支外面
                 UNITY_BRANCH
-                if (farm > .01) col = lerp(col, Fields(p, bend, px, dry, fine), farm);
+                if (farm > .01) col = lerp(col, Fields(p, bend, px, dry, fine) * lerp(1, photo.b, .8), farm);
 
                 float3 wood = lerp(float3(.040, .066, .022), float3(.075, .085, .032), dry) * (.7 + .6 * fine);
                 col = lerp(col, wood, smoothstep(.2, .6, m.r + (fine - .5) * .4));
@@ -98,7 +105,7 @@ Shader "Zhanguo/RealmLand"
                 col *= 1 + near * ((RN(p * 3.1) - .5) * .35 + (RN(p * 9) - .5) * .35 + (RN(p * 27) - .5) * .3 * saturate(1 - px * 7));
 
                 float strata = RFbm(float2(w.y * 1.3 + mid * 3, p.x * .05 + p.y * .05));
-                float3 rk = lerp(float3(.115, .100, .082), float3(.25, .215, .17), strata) * (.65 + .7 * b0);
+                float3 rk = lerp(float3(.115, .100, .082), float3(.25, .215, .17), strata) * (.65 + .7 * b0) * stone;
                 rk = lerp(rk, rk * float3(1.15, .98, .76), dry);
                 float crack = 1 - abs(2 * RN(float2(p.x * .9 + p.y * .4, w.y * .35) * 1.3 + mid * 2) - 1);
                 rk *= .90 + .16 * smoothstep(0, .9, 1 - crack * crack);
@@ -106,7 +113,7 @@ Shader "Zhanguo/RealmLand"
                 col = lerp(col, rk, rock * (1 - .45 * m.r));
 
                 float snow = smoothstep(23, 30, w.y + (mid - .5) * 9 + (1 - slope * 3) * 2);
-                col = lerp(col, float3(.80, .84, .90) * (.86 + .2 * b0), snow * (1 - smoothstep(.25, .5, slope)));
+                col = lerp(col, float3(.80, .84, .90) * (.86 + .2 * b0) * lerp(1, stone, .18), snow * (1 - smoothstep(.25, .5, slope)));
                 float shore = smoothstep(.42, .02, w.y + (fine - .5) * .3) * step(-.2, w.y);
                 col = lerp(col, float3(.19, .158, .098) * (.7 + .6 * fine), shore * (1 - farm * .6) * .75);
                 col *= lerp(.74, 1.26, s.b) * (.82 + .34 * smoothstep(.3, .7, RFbm(p * .0065 + 2)));
