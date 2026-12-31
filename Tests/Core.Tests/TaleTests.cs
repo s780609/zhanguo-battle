@@ -111,7 +111,8 @@ namespace Zhanguo.Tests
         {
             World w = Open("qi"); w.Affair = "mirror"; foreach (Town t in w.TownsOf("qi").ToArray()) w.Capture(t, "yan", null);
             Assert.That(w.Of("qi").Dead); Assert.That(w.Affair, Is.Null); Assert.That(w.Answer(0), Is.Not.Null);
-            Pass(w, 8); Assert.That(w.Affair, Is.Null, "亡了國，不會再有事找上門");
+            foreach (Town t in w.Towns) t.Mood = 100;      // 沒有人造反，齊不會復國
+            Pass(w, 8); Assert.That((w.Of("qi").Dead, w.Affair), Is.EqualTo((true, (string)null)), "亡了國，不會再有事找上門");
         }
 
         [Test]
@@ -171,7 +172,7 @@ namespace Zhanguo.Tests
         [Test]
         public void Attitudes_trust_and_truces()
         {
-            (string say, World w) = Do("wei", Deed.Mind(-20, "qi", "chu", "wei"), x => { foreach (Town t in x.TownsOf("chu").ToArray()) x.Capture(t, "qin", null); x.Between("wei", "qi").Mind[0] = x.Between("wei", "qi").Mind[1] = 0; });
+            (string say, World w) = Do("wei", Deed.Mind(-20, "qi", "chu", "wei"), x => { foreach (Town t in x.TownsOf("chu").ToArray()) x.Capture(t, "qin", null); x.Nudge("qi", "wei", -x.Regard("qi", "wei")); });
             Assert.That((say, w.Regard("qi", "wei"), w.Regard("wei", "qi")), Is.EqualTo(("齊的態度 −20", -20, 0)), "楚亡了，自己不算");
             (say, w) = Do("wei", Deed.Both(15, "han", "zhao")); Assert.That((say, w.Regard("han", "wei"), w.Regard("wei", "han"), w.Regard("zhao", "wei")), Is.EqualTo(("和韓、趙的交情 +15", 15, 15, 15)));
             (say, w) = Do("qin", Deed.Trust(-20)); Assert.That((say, w.Of("qin").Trust), Is.EqualTo(("信用 −20", 50)));
@@ -195,8 +196,8 @@ namespace Zhanguo.Tests
             World o = Open("zhao"); (string say, World w) = Do("zhao", Deed.Walls(2)); Town[] up = w.TownsOf("zhao").Where(t => t.Wall > At(o, t.Name).Wall).ToArray();
             Assert.That(up.Length, Is.EqualTo(2)); foreach (Town t in up) { Assert.That(say, Does.Contain(t.Name)); Assert.That(t.Wall, Is.EqualTo(1)); Assert.That(t.Stores, Is.EqualTo(w.MostStores(t))); Assert.That(w.Borders("zhao", w.Towns[Atlas.Next[t.Place].First(n => w.Towns[n].Realm != "zhao")].Realm)); }
             (say, w) = Do("zhao", Deed.Walls(2), x => { foreach (Town t in x.TownsOf("zhao")) t.Wall = 3; }); Assert.That(say, Is.Null);
-            // 格子滿了、已經在蓋第三級的，都不能硬塞
-            (say, w) = Do("zhao", Deed.Walls(9), x => { foreach (Town t in x.TownsOf("zhao")) { if (World.Capital(t)) { t.Wall = 2; t.Building = World.Wall; t.Began = 0; t.Due = 3; t.Paid = 100; } else t.Level[World.Farm] = t.Level[World.Camp] = t.Level[World.Market] = 1; } }); Assert.That(say, Is.Null);
+            // 牆已經到頂、正在蓋第三級、被圍住的，都不能硬塞
+            (say, w) = Do("zhao", Deed.Walls(9), x => { foreach (Town t in x.TownsOf("zhao")) { if (World.Capital(t)) { t.Wall = 2; t.Building = World.Wall; t.Began = 0; t.Due = 3; t.Paid = 100; } else if (t.Name == "代") { x.Declare("yan", "zhao"); First(x, "yan").Siege = t.Place; } else t.Wall = 3; } }); Assert.That(say, Is.Null);
             int men = o.HostsOf("zhao").SelectMany(h => h.Troops).Sum(t => t.N); (say, w) = Do("zhao", Deed.Troops(-10)); Assert.That(say, Is.EqualTo("軍隊 −10%")); Assert.That(w.HostsOf("zhao").SelectMany(h => h.Troops).Sum(t => t.N), Is.InRange(men * .88, men * .92));
         }
     }

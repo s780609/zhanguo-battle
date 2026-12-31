@@ -71,6 +71,8 @@ namespace Zhanguo.Core.Campaign
         public int Trust = World.Fair;
         /// <summary>退出過合縱：到這一季才能再加入。</summary>
         public int Away;
+        /// <summary>上一次遇到史事或天災是哪一季。</summary>
+        public int Told = -99;
         /// <summary>電腦打算動手的那一國：先解除了約，等期限過了就打。沒有是 null。</summary>
         public string Prey;
         /// <summary>推行過的法令，一條一個位元，用 Has 查。Law 是正在推行的（0 是沒有），LawDue 是哪一季生效。</summary>

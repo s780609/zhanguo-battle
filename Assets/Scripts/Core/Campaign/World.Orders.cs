@@ -342,7 +342,7 @@ namespace Zhanguo.Core.Campaign
         }
 
         /// <summary>敗退：直接回到最近的己方城，回不去就沒了，主將被 by 抓走。by 是 null 就沒有人在追。</summary>
-        private void Flee(Host h, string by)
+        internal void Flee(Host h, string by)
         {
             Lift(h);
             h.Route.Clear(); h.Points = 0;

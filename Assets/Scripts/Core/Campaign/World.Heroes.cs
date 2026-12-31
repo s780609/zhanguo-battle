@@ -166,7 +166,7 @@ namespace Zhanguo.Core.Campaign
         }
 
         /// <summary>名冊裡這一季該出現的人。</summary>
-        private void Arrive() { foreach (Roster.Entry e in Roster.All) if (e.From == Season && Who(e.Name) == null) { Hero h = Make(e, Season); h.Since = Season; Heroes.Add(h); } }
+        private void Arrive() { foreach (Roster.Entry e in Roster.All) if (e.From == Season && Who(e.Name) == null && !Early.Contains(e.Name)) { Hero h = Make(e, Season); h.Since = Season; Heroes.Add(h); } }
 
         /// <summary>
         /// 每年春天各大國有一兩個人來求見，隔年換人。先是名冊寫明這一年到這一國的，再來是本國人，再來是在別處等了一年還沒有人用的；
@@ -318,7 +318,7 @@ namespace Zhanguo.Core.Campaign
         /* ---- 被俘 ---- */
 
         /// <summary>有 odds 的機會被 by 抓走。小國和叛民不關人。</summary>
-        private void Seize(Hero h, string by, double odds)
+        internal void Seize(Hero h, string by, double odds)
         {
             if (h == null || Of(by).Minor || Luck.Next() >= odds) return;
             Tell($"{Lords.Name(h.Realm)}的{h.Name}被{Lords.Name(by)}俘虜");
@@ -344,7 +344,8 @@ namespace Zhanguo.Core.Campaign
         }
 
         /// <summary>贖回來要多少金：越能幹越貴。</summary>
-        public static int Price(Hero h) => 100 + 4 * h.Skill.Sum(n => Math.Max(0, n - 40));
+        public static int Price(Hero h) => Price(h.Skill);
+        internal static int Price(int[] skill) => 100 + 4 * skill.Sum(n => Math.Max(0, n - 40));
 
         /// <summary>故國付錢把人贖回去。電腦國家要留 200 金才肯付。</summary>
         public string Ransom(Hero h)
@@ -414,6 +415,7 @@ namespace Zhanguo.Core.Campaign
         /// <summary>亡國：替它做事的人各奔東西，被它關著的人放回去，去求見的人也不等了。</summary>
         private void Fall(string realm)
         {
+            if (realm == Player) Affair = null;
             foreach (Hero h in Heroes)
             {
                 if (h.Visit == realm) h.Visit = null;
@@ -424,7 +426,7 @@ namespace Zhanguo.Core.Campaign
         }
 
         /// <summary>這個人從世上消失：戰死、處死、老死。</summary>
-        private void Bury(Hero h) { Strip(h); Heroes.Remove(h); }
+        internal void Bury(Hero h) { Strip(h); Heroes.Remove(h); }
 
         /// <summary>交出手上的軍隊和城。</summary>
         private void Strip(Hero h)
