@@ -47,7 +47,7 @@ namespace Zhanguo.Core
             if (idle) u.Own = false;
             if (!p.Set) { p.Set = true; p.X = u.Cx; p.Z = u.Cz; p.A = u.A; p.Quiet = w.T; }
             if (u.Break > 0) return;
-            bool shoots = u.T.Archer && u.Ammo > 0;
+            bool shoots = u.T.Archer && (u.Ammo > 0 || u.Evade);
             if (u.Busy > 2)
             {
                 // 已經打起來了：認準正在打的這一隊，不要只是站著擋
@@ -99,6 +99,7 @@ namespace Zhanguo.Core
             if (!u.Live || u.Hidden) return null;
             if (u.Pinch > 3) return ("被夾", "被夾擊，士氣一直掉。派人解圍，或把他們撤出來。");
             if (u.Busy > 2 || u.Break > 0) return null;
+            if (u.Kiting && u.Goal != null) return ("避敵", "敵人靠近，先退開，退開了再射。");
             if (u.Round != 0) return u.Round > 0 ? ("繞左", "正面有自己人了，從左邊繞過去打側面。") : ("繞右", "正面有自己人了，從右邊繞過去打側面。");
             if (u.Queued) return ("待命", "前面有自己人在打，在後面待命，有空位就補上。");
             switch (u.Aim)

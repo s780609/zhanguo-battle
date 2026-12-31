@@ -102,6 +102,7 @@ namespace Zhanguo.Game
             cards.style.width = Length.Percent(100);
             cards.style.justifyContent = Justify.Center;
             cards.style.alignItems = Align.FlexEnd;
+            MakeSkills();
             VisualElement acts = Row(hud);
             acts.style.flexWrap = Wrap.Wrap;
             acts.style.justifyContent = Justify.Center;
@@ -378,7 +379,9 @@ namespace Zhanguo.Game
                 k.Foot.text = u.Rout ? "潰逃" : u.Hidden ? $"埋伏 {n}" : u.Morale < Pace.Waver ? $"動搖 {n}" : u.Break > 0 ? $"脫戰 {n}" : Officers.Say(u) is { } now ? $"{now.Short} {n}" : u.Busy > 2 ? $"交戰 {n}" : u.T.Range > 0 && u.Ammo <= 0 ? $"箭盡 {n}" : w.Map.Wood(u.Cx, u.Cz) > .5 ? $"林中 {n}" : n.ToString();
                 k.Foot.style.color = n > 0 && (u.Rout || u.Morale < Pace.Waver) ? Kit.Hex(0xff9a7a) : Pale;
                 k.Bars(n > 0 ? (float)u.Morale / 100 : 0, n / (float)Math.Max(1, u.N0));
+                k.Seals(u.Live ? string.Concat(Abilities.All.Where(a => a.Fits(u.T) && a.On(u)).Select(a => a.Seal)) : "");
             }
+            RefreshSkills();
             Info();
             Rect? r = game.Controls.Box;
             Visible(box, r != null);
@@ -443,6 +446,7 @@ namespace Zhanguo.Game
         /// <summary>每幀：把名牌移到部隊頭上，畫出框選範圍。</summary>
         public void Tags()
         {
+            PlaceSkills();
             Rect? r = game.Controls.Box;
             Visible(box, r != null);
             if (r != null)

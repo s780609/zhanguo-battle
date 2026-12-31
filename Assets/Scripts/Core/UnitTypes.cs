@@ -64,6 +64,8 @@ namespace Zhanguo.Core
         public const double PinchOne = 10, PinchBoth = 16, PinchGrow = .5, PinchEase = .6;
         /// <summary>被夾住的隊伍，推擠的速度剩幾成。</summary>
         public const double Pinned = .2;
+        /// <summary>避敵：步兵、車騎多近就要躲（隊伍中心的距離），已經被我們的人頂住的敵隊多近才算；一次退多遠；躲騎兵時，多遠以內的友軍可以靠。</summary>
+        public const double ShyFoot = 36, ShyCav = 80, ShyTied = 14, ShyStep = 30, ShyWall = 45;
         /// <summary>部隊長要那附近的贏面有幾倍才主動出手（人數乘上兵種相剋）。落單的敵人放寬成 Lone；敵人被友軍纏住、可以打側背時不受這個限制。</summary>
         public const double Odds = 1.5, Lone = .8;
         /// <summary>武卒離敵隊多近就收弩換戈（隊伍中心的距離）。</summary>

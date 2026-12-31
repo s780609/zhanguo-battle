@@ -76,6 +76,8 @@ namespace Zhanguo.Core
         public int Told;
         /// <summary>在自家主將的能力圈裡，士氣有加成。</summary>
         public bool Inspired;
+        /// <summary>避敵的開關（Abilities.Evade）。騎射一開始就開著。</summary>
+        public bool Evade;
         /// <summary>要打的敵隊前面被自己人佔了，在後面當後備。Stay 是還要維持幾秒，免得一格一格切換。</summary>
         public bool Queued => Stay > 0;
         public double Stay;
@@ -172,7 +174,7 @@ namespace Zhanguo.Core
                         Side = army.Side, Type = s.Type, T = t, Name = s.Name, N0 = s.N, Files = s.Files, X = x, Z = z, A = a, Cx = x, Cz = z,
                         State = s.State ?? sc.States[army.Side], Hidden = !sc.Field && army.Side == 0, March = army.Column, Fire = sc.Field || army.Side == 1,
                         Ai = !sc.Field && army.Side == 1, Cmd = sc.Field && army.Side == 1, Slow = s.State != null ? States.All[s.State].Slow : 1,
-                        Ammo = t.Ammo * s.N, General = s.General, MarchZ = z,
+                        Ammo = t.Ammo * s.N, General = s.General, MarchZ = z, Evade = t.Kite,
                     };
                     for (int i = 0; i < s.N; i++)
                     {

@@ -101,6 +101,15 @@ namespace Zhanguo.Game
             game.Look(mx, mz + 14, 62, .3);
             yield return new WaitForSecondsRealtime(1);
             yield return Shot("9-orders");
+            // 射程圈和技能的印章：選弩兵，打開避敵
+            Unit bow = game.Mine.First(u => u.T.Archer);
+            game.Only(new[] { bow });
+            game.UseSkill(0);
+            if (!Abilities.Evade.On(bow)) Fail("按了避敵卻沒有打開");
+            game.Look(bow.Cx, bow.Cz - 20, 150, .3);
+            yield return new WaitForSecondsRealtime(1);
+            yield return Shot("12-skill");
+            game.UseSkill(0);
             game.Only(new Unit[0]);
             Orders.AllOut(game.W);
             yield return new WaitForSecondsRealtime(3);

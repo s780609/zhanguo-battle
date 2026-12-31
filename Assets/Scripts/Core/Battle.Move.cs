@@ -138,7 +138,7 @@ namespace Zhanguo.Core
                     OrderAttack(u, f);
                 }
             }
-            if (t.Kite && u.Ammo > 0 && Tick % 15 == 0 && !u.Stand && (u.Goal == null || u.Kiting)) Kite(u);
+            if (Tick % 15 == 0) Shy(u);
             if (u.Break > 0)
             {
                 u.Break -= Dt;
