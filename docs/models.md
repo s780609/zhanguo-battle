@@ -7,7 +7,7 @@
 原始檔在 `s780609/cover-shooter` 的 `art-source/warring-states/`。需要 Python 3.13：`pip install bpy==5.3.1 numpy`。
 
 ```bash
-for f in bu_zu ji_bing horse horse_armored chariot; do python tools/models/bake.py <原始檔資料夾>/$f.blend <烘好的資料夾>/$f.blend; done
+for f in bu_zu ji_bing horse horse_armored horse_riding chariot; do python tools/models/bake.py <原始檔資料夾>/$f.blend <烘好的資料夾>/$f.blend; done
 ```
 
 ```bash
@@ -36,13 +36,13 @@ python tools/models/build_units.py <烘好的資料夾> Assets/Resources/Art all
 | `jinnu` | 勁弩（韓） | 步卒＋冑、披膊，弩放大 1.38 倍 | 9 |
 | `qi` | 騎兵 | 重騎兵＋披甲馬，長戟 | 3 |
 | `beidi` | 北騎（燕） | 重騎兵＋無甲馬，自製毛皮披肩、矛 | 3 |
-| `qishe` | 騎射（趙） | 騎兵＋無甲馬、弓、箭箙 | 9 |
+| `qishe` | 騎射（趙） | 趙國胡服騎射與趙國戰馬整套（`zhao_qishe`、`horse_riding`）；自己戴毛邊皮帽，不記頭頂，遊戲就不加頭飾 | 9 |
 | `lead` | 主將 | 銳士甲＋披甲白馬，自製披風、劍 | 7 |
 | `bearer` | 步兵的旗手 | 步卒＋披膊、冑，雙手握旗杆；旗杆和旗面由遊戲畫（`Standard.cs`、`FlagView.cs`） | 無，兩手都算身體 |
 | `bearerqi` | 騎馬的旗手 | 重騎兵＋披甲馬，右手握旗杆 | 無 |
 | `che` | 戰車 | 車、四匹馬（原作兩匹）、三個人，自製傘蓋 | 3、9，車輪 6 |
 
-短兵、犀甲、技擊、勁弩、北騎、騎射、主將原作沒有專屬模型，是用現有零件組的；之後有專屬零件，改 `build_units.py` 的 `make` 就好。
+短兵、犀甲、技擊、勁弩、北騎、主將原作沒有專屬模型，是用現有零件組的；之後有專屬零件，改 `build_units.py` 的 `make` 就好。
 
 ## 檔名
 

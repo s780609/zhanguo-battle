@@ -307,6 +307,8 @@ QIN = ['QinTasset.L', 'QinTasset.R', 'QinFlap_Front', 'QinFlap_Back', 'QinCollar
 SHOULDER = ['Pauldron.L', 'Pauldron.R']
 HEADS = ['Head_A', 'Head_B', 'Head_C']
 BUZU = TRUNK + ARMS + LEGS + HEADS
+ZHAO = ['ZhaoTorso', 'ZhaoCap', 'ZhaoSkirt.L', 'ZhaoSkirt.R', 'ZhaoFlap_Front', 'ZhaoFlap_Back', 'Hips_Belt', 'QinBracer.L', 'QinBracer.R', 'CavBoot.L', 'CavBoot.R',
+        'Quiver', 'Scabbard', 'Sword', 'Bow'] + ARMS + LEGS + HEADS
 RIDER = TRUNK + ARMS + LEGS + SKIRT + HEADS + ['CavBoot.L', 'CavBoot.R']
 
 
@@ -356,6 +358,8 @@ def bigger(p, k):
 
 def person(folder, blend, names, pose, right=BODY, left=OFF, seated=False, move=None, edit=None, extra=()):
     bones, got = load(folder, blend, names)
+    if 'ZhaoCap' in names:
+        split_cap(got)
     for p in got:
         if edit and p.name in edit:
             edit[p.name](p)
@@ -467,6 +471,26 @@ def chariot(folder):
     return all_, crowns
 
 
+def split_cap(got):
+    """皮帽八成五的三角形是一千多撮短毛，和帽殼一起減面會把帽殼減光。拆成帽殼、毛邊、短毛三件各自減，短毛每五撮留一撮。"""
+    cap = next(p for p in got if p.name == 'ZhaoCap')
+    weld = np.unique(np.round(cap.v / .0004).astype(int), axis=0, return_inverse=True)[1].ravel()
+    block = islands(weld[cap.t], weld.max() + 1)[weld[cap.t[:, 0]]]
+    ids, at, size = np.unique(block, return_inverse=True, return_counts=True)
+    is_fur = np.array([m == 'fur' for m in cap.mats])[cap.m]
+    tuft = is_fur & (size[at] < 100)
+    for name, keep in (('ZhaoFur', is_fur & ~tuft), ('ZhaoTuft', tuft & (at % 5 == 0))):
+        got.append(Piece(name, cap.v, cap.t[keep], cap.m[keep], cap.mats, cap.c, cap.w))
+    cap.t, cap.m = cap.t[~is_fur], cap.m[~is_fur]
+
+
+def zhao_rider(folder, pose):
+    """趙國騎射：人和馬都是原作專屬的，零件照原作 bu_zu_units.json 的清單。皮帽是自己的，不記頭頂，遊戲就不加頭飾。"""
+    beast, bones = horse(folder, 'horse_riding', ['Horse', 'Mane', 'Tail', 'Saddle', 'Tack', 'WrapTail'])
+    man, _, _ = person(folder, 'bu_zu', ZHAO, pose, SHOOT, SHOOT, True, Matrix.Translation(bones['saddle']))
+    return beast + man, []
+
+
 def rider(folder, armored, names, pose, right, left, **more):
     """鞍具只有披甲馬的檔案裡有；輕騎拿掉馬甲，鬃毛從另一個檔案借（馬身相同）。"""
     beast, bones = horse(folder, 'horse_armored', ['Horse', 'Tail', 'Saddle', 'Tack'] + (['Chamfron', 'Crinet', 'Crupper', 'Peytral', 'WrapTail'] if armored else []))
@@ -524,7 +548,7 @@ def make(unit, folder):
     if unit == 'beidi':
         return rider(folder, False, RIDER + ['Helmet', 'Scabbard', 'CavBowcase', 'Spear'], lambda b: rein(pole(sit(b))), THRUST, BODY, edit={'Spear': lambda p: longer(p, .35)}, extra=furs)
     if unit == 'qishe':
-        return rider(folder, False, RIDER + ['Hair', 'Scabbard', 'Quiver', 'Bow'], lambda b: aim_bow(sit(b)), SHOOT, SHOOT)
+        return zhao_rider(folder, lambda b: aim_bow(sit(b)))
     if unit == 'lead':
         return rider(folder, True, [n for n in RIDER if n not in SKIRT] + SHOULDER + QIN + ['Helmet', 'Scabbard', 'Long_Sword'], lambda b: rein(blade(sit(b))), CHOP, BODY, extra=[cloak(True)])
     # 旗手：旗杆和旗由遊戲畫（Standard.cs 的 Grip 是旗杆的位置），兩隻手屬於身體，不跟著揮
@@ -543,11 +567,11 @@ def make(unit, folder):
 FOOT = [dict(tris=11000, face=4600, faces=3), dict(tris=3000, face=1300, faces=3), dict(tris=1180, face=70, faces=1)]
 MOUNT = [dict(tris=20000, face=4000, faces=3), dict(tris=5600, face=900, faces=3), dict(tris=2100, face=60, faces=1)]
 CAR = [dict(tris=29000, face=6000, faces=1), dict(tris=10000, face=1200, faces=1), dict(tris=3100, face=180, faces=1)]
-SKIP = [set(), {'Reins', 'Harness'}, {'Fingers', 'Thumb', 'Quiver_Strap', 'Sword', 'Reins', 'QinBrow', 'Tack', 'WrapTail', 'Harness'}]
+SKIP = [set(), {'Reins', 'Harness', 'ZhaoTuft'}, {'ZhaoTuft', 'Fingers', 'Thumb', 'Quiver_Strap', 'Sword', 'Reins', 'QinBrow', 'Tack', 'WrapTail', 'Harness'}]
 WEIGHT = [
-    dict(Fingers=1.6, Thumb=1.5, Hand=1.2, Helmet=2, Long_Sword=2, Crossbow=1.5, Horse=2.2, Tail=.6, Mane=.6, Foot=.7, Harness=1.6),
-    dict(Fingers=.35, Thumb=.3, Hand=.5, Helmet=2, Torso_Chest=1.4, Long_Sword=1.6, Crossbow=1.5, Horse=2.6, Tail=.5, Mane=.5, Foot=.5, Wrap=.6, Tack=.5, Hips_Belt=.5, RationBag=.4, Scabbard=.6, Wheel=3.4, Box=1.5),
-    dict(Helmet=2.4, Hair=1.6, Torso_Chest=2.6, UpperArm=1.4, Hand=.4, Horse=3.2, Tail=.5, Mane=.5, Foot=.9, Wrap=.6, Hips_Belt=.4, RationBag=.4, Scabbard=.4, Long_Sword=1.6, Box=1.3, Wheel=3),
+    dict(Fingers=1.6, Thumb=1.5, Hand=1.2, Helmet=2, ZhaoCap=2, Long_Sword=2, Crossbow=1.5, Horse=2.2, Tail=.6, Mane=.6, Foot=.7, Harness=1.6),
+    dict(Fingers=.35, Thumb=.3, Hand=.5, Helmet=2, Torso_Chest=1.4, ZhaoTorso=1.4, ZhaoCap=2, Long_Sword=1.6, Crossbow=1.5, Horse=2.6, Tail=.5, Mane=.5, Foot=.5, Wrap=.6, Tack=.5, Hips_Belt=.5, RationBag=.4, Scabbard=.6, Wheel=3.4, Box=1.5),
+    dict(Helmet=2.4, Hair=1.6, Torso_Chest=2.6, ZhaoTorso=2.6, ZhaoCap=2.2, UpperArm=1.4, Hand=.4, Horse=3.2, Tail=.5, Mane=.5, Foot=.9, Wrap=.6, Hips_Belt=.4, RationBag=.4, Scabbard=.4, Long_Sword=1.6, Box=1.3, Wheel=3),
 ]
 
 
@@ -713,7 +737,7 @@ def convert(unit, folder, out):
             near = [p for p in rest if p.name in ('Helmet', 'Hair', 'Torso_Chest') and abs(p.v.mean(0)[0] - h.v.mean(0)[0]) < .2]
             seen([h], near)
     else:
-        seen(heads, [p for p in rest if p.name in ('Helmet', 'Hair', 'Torso_Chest')])
+        seen(heads, [p for p in rest if p.name in ('Helmet', 'Hair', 'Torso_Chest', 'ZhaoCap', 'ZhaoTorso')])
     # 同一種材質的平均亮度，染色時當作 1
     total = {}
     for p in pieces:
