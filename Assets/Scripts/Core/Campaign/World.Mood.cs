@@ -29,8 +29,8 @@ namespace Zhanguo.Core.Campaign
             Add("都城", Capital(t) && Native(t) ? 5 : 0);
             Add(Taxes[r.Tax], r.Tax == 0 ? 12 : r.Tax == 2 ? -24 : 0);
             Add("官署", 6 * t.Level[Office]);
-            Add("駐軍", Inside(t).Any() ? 10 : 0);
-            Add("郡守", (t.Keeper?.Skill[Hero.Rule] ?? 0) / 10);
+            Add("駐軍", Held(t) ? 10 : 0);
+            Add("郡守", Hero.Favor(t.Keeper?.Skill[Hero.Rule] ?? 0));
             Add("得民", t.Keeper?.Trait == Trait.Heart ? 8 : 0);
             int since = Season - t.Taken;
             if (!Native(t) && since < Grudge)
@@ -62,7 +62,7 @@ namespace Zhanguo.Core.Campaign
         }
 
         /// <summary>民心掉到底就會叛變，沒有東西攔著：不是都城，沒有軍隊守著，也沒被圍；最後一座城不會叛。</summary>
-        private bool Loose(Town t) => !Of(t.Realm).Minor && !(Capital(t) && Native(t)) && !Besieged(t) && !Inside(t).Any() && TownsOf(t.Realm).Skip(1).Any();
+        private bool Loose(Town t) => !Of(t.Realm).Minor && !(Capital(t) && Native(t)) && !Besieged(t) && !Held(t) && TownsOf(t.Realm).Skip(1).Any();
         /// <summary>照現在這樣下去，再過幾季就會叛變。</summary>
         public bool Shaky(Town t) => t.Mood < Revolt + 20 && Loose(t) && Goal(t) < Revolt;
 
@@ -82,13 +82,15 @@ namespace Zhanguo.Core.Campaign
                 if (p == null) Pacts.Add(p = new Pact { A = to, B = old });
                 p.War = p.Since = Season + 1;
             }
+            Host[] inside = Inside(t).ToArray();      // 沒有兵的主將，只有親衛跟著，待不住
             Pass(t, to);
+            foreach (Host h in inside) Flee(h, to);
             t.Mood = 60;
             foreach (Troop x in t.Watch) x.N = x.Full;
             if (HostsOf(to).Count() < MostHosts(to))
             {
                 var h = new Host { Id = NextId++, Realm = to, Cell = CellOf(t.Place), Guard = GuardLeast };
-                foreach (string type in new[] { "ji", "ji", "nu" }) { h.Troops.Add(Fresh(type)); t.People = Math.Max(Stay, t.People - Army.UnitSize(type)); }
+                foreach (string type in new[] { "ji", "ji", "nu" }) { h.Troops.Add(Fresh(type)); t.People = Math.Min(t.People, Math.Max(Stay, t.People - Army.UnitSize(type))); }
                 Hosts.Add(h);
             }
             if (back && !r.Minor)      // 復國：還沒有人用的本國人回來兩個，最會帶兵的領軍

@@ -78,13 +78,15 @@ namespace Zhanguo.Tests
         [Test]
         public void A_first_rate_general_is_worth_ten_to_twenty_points_and_a_plain_one_nothing()
         {
-            Assert.That(World.GuardMost(Hero.Plain), Is.EqualTo(World.GuardFull)); Assert.That(World.GuardMost(90), Is.EqualTo(40));
+            Assert.That(World.GuardMost(Hero.Plain), Is.EqualTo(World.GuardFull)); Assert.That(World.GuardMost(90), Is.EqualTo(38));
             foreach (string id in States.Order)
                 foreach (int gold in new[] { 1000, 1500 })
                 {
                     Assert.That(Odds.Chance(Troops(id, gold, Someone(90, 90)), Troops(id, gold)), Is.InRange(.60, .70), $"{id} {gold}");
                     Assert.That(Odds.Chance(Troops(id, gold), Troops(id, gold, Someone(90, 90))), Is.InRange(.30, .40), $"{id} {gold}");
                     Assert.That(Odds.Chance(Troops(id, gold, Someone()), Troops(id, gold)), Is.EqualTo(.5).Within(1e-9), $"{id} {gold}");
+                    double lead = Odds.Chance(Troops(id, gold, Someone(90)), Troops(id, gold)), valor = Odds.Chance(Troops(id, gold, Someone(valor: 90)), Troops(id, gold));
+                    Assert.That(lead, Is.InRange(valor - .005, valor + .06), $"{id} {gold}：帶兵先看統，兵越多越要緊");
                 }
         }
 
@@ -118,7 +120,7 @@ namespace Zhanguo.Tests
         public void The_guard_follows_the_valor_of_whoever_leads()
         {
             World w = Open(); Host h = First(w, "qin"); h.Hero = Someone(valor: 90); h.Guard = 32;
-            Peaceful(w, 1); Assert.That(h.Guard, Is.GreaterThan(32)); Peaceful(w, 4); Assert.That(h.Guard, Is.EqualTo(40));
+            Peaceful(w, 1); Assert.That(h.Guard, Is.GreaterThan(32)); Peaceful(w, 4); Assert.That(h.Guard, Is.EqualTo(38));
             h.Hero = null; Peaceful(w, 1); Assert.That(h.Guard, Is.EqualTo(32), "換人以後，多出來的親衛跟著走了");
         }
 
@@ -173,9 +175,9 @@ namespace Zhanguo.Tests
             Assert.That(extra, Is.InRange(8, 20)); Assert.That(Meet(Someone(90, 90)).C.Extra(0), Is.LessThan(extra)); Assert.That(Meet().C.Extra(0), Is.Zero);
             var b = new Battle(c.Open("qin", Skill.Normal), new Random(3).NextDouble);
             Unit lead = b.Units.Single(u => u.Side == 0 && u.General != null);
-            Assert.That(lead.Men.Count, Is.EqualTo(40 + extra)); Assert.That(lead.General, Is.EqualTo("甲"));
-            b.Won = true; Assert.That(c.Read(b, "qin").Guard[0], Is.EqualTo(40), "打完還是 40 個，多的是臨時跟著的");
-            lead.Men.RemoveRange(2, (40 + extra) / 2); Assert.That(c.Read(b, "qin").Guard[0], Is.InRange(19, 21));
+            Assert.That(lead.Men.Count, Is.EqualTo(38 + extra)); Assert.That(lead.General, Is.EqualTo("甲"));
+            b.Won = true; Assert.That(c.Read(b, "qin").Guard[0], Is.EqualTo(38), "打完還是 38 個，多的是臨時跟著的");
+            lead.Men.RemoveRange(2, (38 + extra) / 2); Assert.That(c.Read(b, "qin").Guard[0], Is.InRange(19, 21));
         }
 
         [Test]
@@ -184,7 +186,7 @@ namespace Zhanguo.Tests
             World w = Open(); w.Declare("qin", "han"); w.EndSeason();
             Town y = At(w, "宜陽"); y.Keeper = Who(w, "韓明");
             Side s = w.SideOf(y);
-            Assert.That((s.General, s.Hero, s.Host, s.Guard), Is.EqualTo(("韓明", y.Keeper, -1, World.GuardLeast + 4)), "勇 60 比裨將多帶四個人");
+            Assert.That((s.General, s.Hero, s.Host, s.Guard), Is.EqualTo(("韓明", y.Keeper, -1, World.GuardLeast + 3)), "勇 60 比裨將多帶三個人");
             Host n = new Host { Id = w.NextId++, Realm = "han", Cell = World.CellOf(y.Place), Guard = 20 }; n.Troops.Add(new Troop { Id = w.NextId++, Type = "ji", N = 80 }); w.Hosts.Add(n);
             s = w.SideOf(y); Assert.That((s.General, s.Host, s.Guard), Is.EqualTo(("韓明", n.Id, 20)), "城裡的軍隊由裨將帶，就聽郡守的");
             First(w, "han").Cell = n.Cell; s = w.SideOf(y); Assert.That((s.General, s.Host), Is.EqualTo(("孔夜", First(w, "han").Id)));
@@ -540,6 +542,32 @@ namespace Zhanguo.Tests
             At(w, "上黨").Mood = 3; w.EndSeason();
             Assert.That(Of(w, "han").Dead, Is.False); Assert.That(w.HeroesOf("han").Count(), Is.EqualTo(2)); Assert.That(w.HostsOf("han").Single().Hero?.Home, Is.EqualTo("han")); foreach (Hero h in w.Heroes) Assert.That(w.Fits(h), h.Name);
             Assert.That(SaveFile.Write(SaveFile.Read(SaveFile.Write(w), out string why)), Is.EqualTo(SaveFile.Write(w)), why);
+        }
+
+        /* ---- 介面說的和規則做的一樣 ---- */
+
+        [Test]
+        public void What_a_skill_gives_is_said_in_plain_words()
+        {
+            Assert.That(Hero.Gives(Hero.Lead, 74), Is.EqualTo("帶兵戰力多 2.2%")); Assert.That(Hero.Gives(Hero.Lead, 18), Is.EqualTo("帶兵戰力少 0.6%")); Assert.That(Hero.Gives(Hero.Lead, 30), Is.EqualTo("帶兵和裨將一樣"));
+            Assert.That(Hero.Gives(Hero.Valor, 46), Is.EqualTo("親衛滿編 33 人"));
+            Assert.That(Hero.Gives(Hero.Wit, 86), Is.EqualTo("每季多走 11.2 公里，軍糧省 28%")); Assert.That(Hero.Gives(Hero.Wit, 20), Is.EqualTo("每季少走 2 公里，軍糧多吃 5%"));
+            Assert.That(Hero.Gives(Hero.Rule, 94), Is.EqualTo("守城收入多 18.8%，民心多 9"));
+        }
+
+        [Test]
+        public void Asking_what_someone_would_bring_changes_nothing_and_tells_the_truth()
+        {
+            World w = Open(); Host q = First(w, "qin"); Town xian = At(w, "咸陽"); Hero shang = Who(w, "商鞅"), jing = xian.Keeper;
+            string before = SaveFile.Write(w);
+            int with = w.IncomeOf(xian, shang), none = w.IncomeOf(xian, null); double better = Odds.Better(q, shang);
+            Assert.That(SaveFile.Write(w), Is.EqualTo(before)); Assert.That(w.IncomeOf(xian, jing), Is.EqualTo(w.IncomeOf(xian))); Assert.That(with, Is.GreaterThan(w.IncomeOf(xian))); Assert.That(none, Is.LessThan(w.IncomeOf(xian)));
+            xian.Keeper = null; Assert.That(w.IncomeOf(xian), Is.EqualTo(none)); xian.Keeper = shang; Assert.That(w.IncomeOf(xian), Is.EqualTo(with));
+            // 戰力：滿編的親衛、和裨將比
+            Side Led(Hero h) => new Side { Hero = h, Guard = World.GuardMost(h?.Skill[Hero.Valor] ?? Hero.Plain), Troops = q.Troops };
+            var plain = new Hero(); shang.Trait = Trait.None;
+            Assert.That(1 + better, Is.EqualTo(Odds.Might(Led(shang)) * Odds.Edge(Led(shang), 0, 1) / Odds.Might(Led(null))).Within(1e-9));
+            Assert.That(Odds.Better(q, plain), Is.Zero.Within(1e-9));
         }
     }
 }

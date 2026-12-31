@@ -80,7 +80,12 @@ namespace Zhanguo.Core.Campaign
             while (t.Queue.Count > 0)
             {
                 int kind = t.Queue[0], level = t.Level[kind];
-                if (Bars(t, kind, level, Works.All.Count(k => k.Slot && t.Level[k.Kind] > 0)) != null) { t.Queue.RemoveAt(0); continue; }
+                if (Bars(t, kind, level, Works.All.Count(k => k.Slot && t.Level[k.Kind] > 0)) != null)
+                {
+                    t.Queue.RemoveAt(0);
+                    if (t.Realm == Player) Tell($"{t.Name}的{(kind == Site ? Works.Sites[SiteOf(t)].Name : Works.Of(kind).Name)}現在蓋不了，不排了");
+                    continue;
+                }
                 (int gold, int seasons) = Price(t, kind, level);
                 if (r.Gold < gold) return;
                 t.Queue.RemoveAt(0);

@@ -72,12 +72,12 @@ namespace Zhanguo.Core.Campaign
         }
 
         /// <summary>親衛滿編幾人：看主將的勇，裨將 32 人。</summary>
-        public static int GuardMost(int valor) => 28 + valor / 7;
+        public static int GuardMost(int valor) => 29 + valor / 10;
         public static int GuardMost(Host h) => GuardMost(h.Hero?.Skill[Hero.Valor] ?? Hero.Plain);
 
         /// <summary>一季能走幾點：主將的智和疾行讓人走得遠，冬天走得慢。</summary>
         public double StepsOf(Host h, int season) =>
-            (Marching.Season + ((h.Hero?.Skill[Hero.Wit] ?? Hero.Plain) - Hero.Plain) / 5.0 + (h.Hero?.Trait == Trait.Swift ? 15 : 0)) * (season % 4 == Winter ? .75 : 1);
+            (Marching.Season + Hero.Stride(h.Hero?.Skill[Hero.Wit] ?? Hero.Plain) + (h.Hero?.Trait == Trait.Swift ? 15 : 0)) * (season % 4 == Winter ? .75 : 1);
 
         /// <summary>補給剩這麼多時，有多少人上得了場：三成以上沒有影響，見底時少 8%。</summary>
         private static double FitOf(Host h) => h.Supply >= Thin ? 1 : .92 + .08 * h.Supply / Thin;
@@ -257,8 +257,19 @@ namespace Zhanguo.Core.Campaign
         }
 
         /// <summary>一人一季的俸祿；全國一季付多少。被關著的不領。</summary>
-        public const int Wage = 8;
+        public const int Wage = 14;
         public int Salary(string realm) => Wage * HeroesOf(realm).Count();
+
+        /// <summary>不再用這個人，讓他走。沒有人用他以後，可能去別國求見。</summary>
+        public string Release(Hero h)
+        {
+            if (h.Realm == "" || h.Holder != null) return "他不在國裡";
+            if (Sealed(CellOf(h))) return "城被圍著，他出不來";
+            Strip(h);
+            Idle(h);
+            h.Realm = "";
+            return null;
+        }
 
         /* ---- 功勞 ---- */
 

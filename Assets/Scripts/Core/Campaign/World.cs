@@ -197,6 +197,8 @@ namespace Zhanguo.Core.Campaign
         /// <summary>軍隊站在自己的哪座城裡，不在城裡是 null。</summary>
         public Town TownAt(Host h) => Towns.Find(t => t.Realm == h.Realm && CellOf(t.Place) == h.Cell);
         public IEnumerable<Host> Inside(Town t) => Hosts.Where(h => h.Realm == t.Realm && h.Cell == CellOf(t.Place));
+        /// <summary>城裡有兵守著。只剩主將和親衛的空軍隊不算。</summary>
+        public bool Held(Town t) => Inside(t).Any(h => h.Troops.Count > 0);
         public bool Besieged(Town t) => Hosts.Any(h => h.Siege == t.Place);
         /// <summary>這一格歸哪一國，荒野是 null。</summary>
         public string Lord(int cell) => T.Region[cell] < 0 ? null : Towns[T.Region[cell]].Realm;
@@ -231,7 +233,9 @@ namespace Zhanguo.Core.Campaign
         public static bool Close(int target, int from) => ZoneOf(target).Contains(from);
 
         /// <summary>這支軍隊眼裡每一格進不進得去。先把敵人的控制範圍攤開，找路時才不用每格重算。</summary>
-        public Func<int, Entry> RuleFor(Host h)
+        public Func<int, Entry> RuleFor(Host h) => RuleFor(h, true);
+        /// <summary>armies：敵軍擋不擋路。糧道只看地形、地界和敵城，敵軍是另外算有沒有截斷。</summary>
+        private Func<int, Entry> RuleFor(Host h, bool armies)
         {
             var shut = new HashSet<int>(); var stop = new HashSet<int>();
             var centers = new List<int>();
@@ -240,7 +244,7 @@ namespace Zhanguo.Core.Campaign
                 if (Hostile(h.Realm, t.Realm)) { centers.Add(CellOf(t.Place)); shut.Add(CellOf(t.Place)); }
                 else if (t.Realm == h.Realm && Besieged(t)) shut.Add(CellOf(t.Place));
             }
-            foreach (Host e in Hosts) if (Hostile(h.Realm, e.Realm)) { centers.Add(e.Cell); shut.Add(e.Cell); }
+            if (armies) foreach (Host e in Hosts) if (Hostile(h.Realm, e.Realm)) { centers.Add(e.Cell); shut.Add(e.Cell); }
             foreach (int c in centers)
             {
                 HashSet<int> zone = ZoneOf(c);

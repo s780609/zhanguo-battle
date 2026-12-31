@@ -158,6 +158,22 @@ namespace Zhanguo.Core.Campaign
             if (shut || met) h.Route.Clear();
         }
 
+        /// <summary>照 path 走，每一步是第幾季走到的，0 是這一季。冬天、主將的智和疾行、路上剩的零頭都算進去；走不到的是 99。</summary>
+        public List<int> Pace(Host h, List<int> path, Func<int, Entry> rule)
+        {
+            var when = new List<int>(); var rest = new List<int>(path);
+            double points = h.Points;
+            for (int at = h.Cell, n = 0; rest.Count > 0 && n < 99; n++)
+            {
+                int steps = Marching.Advance(T, at, rest, points, rule, out double left);
+                when.AddRange(Enumerable.Repeat(n, steps));
+                if (steps > 0) { at = rest[steps - 1]; rest.RemoveRange(0, steps); }
+                points = StepsOf(h, Season + n + 1) + Math.Min(left, 50);
+            }
+            when.AddRange(Enumerable.Repeat(99, rest.Count));
+            return when;
+        }
+
         /// <summary>還有路沒走完的軍隊接著走。結束這一季前對自己的國叫一次。</summary>
         public void Continue(string realm)
         {
@@ -399,7 +415,7 @@ namespace Zhanguo.Core.Campaign
                 foreach (Host h in inside) Seize(h.Hero, realm, 1);
                 foreach (Host h in HostsOf(old).ToArray()) Drop(h);
                 Fall(old);
-                Tell($"{Lords.Name(old)}亡國");
+                Tell(old == Lords.Rebels ? "叛民平定了" : $"{Lords.Name(old)}亡國");
                 return;
             }
             foreach (Host h in inside) Flee(h, realm);

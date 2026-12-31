@@ -73,16 +73,20 @@ namespace Zhanguo.Core.Campaign
             if (near.Length > 0 && Odds.Chance(me, World.SideOf(near[near.Length - 1])) < .4 && home == null) { Retire(w, h); return; }
             if (h.Siege >= 0)
             {
-                Side wall = w.SideOf(w.Towns[h.Siege]);
-                if (Odds.Chance(me, wall, World.Rampart[w.Towns[h.Siege].Wall]) >= .85) w.Storm(h.Id);
-                else if (Odds.Chance(me, wall) < .45) Retire(w, h);
+                Town t = w.Towns[h.Siege];
+                Side wall = w.SideOf(t);
+                double storm = Odds.Chance(me, wall, World.Rampart[t.Wall]);
+                bool failing = Lasts(w, h, new List<int>(), t.Stores) < 0, starving = failing && h.Supply + w.Ration(h) < World.Thin;      // 等不到城裡先斷糧；趁還走得回去時決定
+                if (storm >= (starving ? .5 : .85)) w.Storm(h.Id);
+                else if (failing && Clear(w, h, me)) return;
+                else if (starving || Odds.Chance(me, wall) < .45) Retire(w, h);
                 return;
             }
             if (home == null && w.Season < h.Hold) { Retire(w, h); return; }      // 還在撤退的路上，走完再說
             if (minor) { if (home == null) Retire(w, h); return; }
             if (home != null && h.Hold > w.Season + 4) return;
-            if (Defend(w, h, me, home)) return;
-            if (rest) return;
+            if (Defend(w, h, me, home) || home == null && Clear(w, h, me)) return;
+            if (rest || home != null && h.Supply < 60) return;      // 糧還沒補滿，下一季再走
             if (Weary(h) || home != null && w.Of(h.Realm).Gold > 100 && Whole(h) < .95) { h.Aim = -1; if (home == null) Retire(w, h); return; }
             if (Invade(w, h, me)) return;
             bool turned = home == null && h.Aim >= 0;
@@ -136,8 +140,24 @@ namespace Zhanguo.Core.Campaign
             }
             if (foes.Count == 0) return false;
             foreach ((double _, Host foe) in foes.OrderBy(f => f.Far).ThenBy(f => f.Foe.Id)) if (Odds.Chance(me, Gang(w, h, foe.Cell, 60)) >= .5) return Approach(w, h, foe.Cell) || home != null;
+            foreach ((double _, Host foe) in foes.OrderBy(f => f.Far).ThenBy(f => f.Foe.Id)) if (foe.Siege >= 0 && Raid(w, h, me, foe)) return true;
             if (home == null) Retire(w, h);
             return true;
+        }
+
+        /// <summary>糧道被截斷，又打得過截的人，就回頭去趕走牠。</summary>
+        private static bool Clear(World w, Host h, Side me) => w.Line(h).Cut is Host foe && Odds.Chance(me, Gang(w, h, foe.Cell, 60)) >= .55 && Approach(w, h, foe.Cell);
+
+        /// <summary>打不過正在圍城的敵軍，就繞到背後，在離牠的大軍夠遠的地方站到糧道上，截住了就守著。別的軍隊截住了不用再去，自己快斷糧了也不去。</summary>
+        private static bool Raid(World w, Host h, Side me, Host foe)
+        {
+            (Town from, List<int> road, Host cut) = w.Line(foe);
+            if (from == null || cut != null && cut != h || h.Supply + w.Ration(h) < World.Thin) return false;
+            bool Safe(int c) => !w.Watched(foe.Realm, c) && Odds.Chance(me, Gang(w, h, c, 60)) >= .5;
+            if (cut == h && Safe(h.Cell)) return true;
+            Dictionary<int, double> reach = Marching.Reach(T, h.Cell, Math.Min(300, Marching.Season * w.Towns[foe.Siege].Stores), w.RuleFor(h));      // 城撐不到那時候就不用去
+            foreach (int c in road.Where(reach.ContainsKey).OrderBy(c => reach[c]).ThenBy(c => c)) if (Safe(c)) return w.March(h.Id, c) == null;
+            return false;
         }
 
         /// <summary>cell 附近的敵軍全部加起來。幾支軍隊聚在一起時，不能只看其中一支打不打得過。</summary>
@@ -149,6 +169,11 @@ namespace Zhanguo.Core.Campaign
             if (!w.Towns.Any(t => w.Hostile(h.Realm, t.Realm))) return false;
             Dictionary<int, double> reach = Marching.Reach(T, h.Cell, Far * 1.5, rule);      // 已經在路上的，繞點路也走完
             string giant = w.Giant(Big);
+            bool Fed(Town t, int cell)      // 走過去再圍到它斷糧，補給撐不撐得住；一到就打得下來的不用等
+            {
+                int wait = Odds.Chance(me, w.SideOf(t), World.Rampart[t.Wall]) >= .85 ? 1 : w.MostStores(t);
+                return Lasts(w, h, Marching.Path(T, h.Cell, cell, rule), wait) >= (h.Aim == t.Place ? 0 : 10);
+            }
             (int Cell, double Cost) Edge(Town t)
             {
                 (int Cell, double Cost) best = (-1, 1e9);
@@ -156,7 +181,7 @@ namespace Zhanguo.Core.Campaign
                 return best;
             }
             if (w.TownAt(h) != null && Odds.Chance(me, Gang(w, h, h.Cell, 150)) < .5) return false;      // 城外有惹不起的敵軍，先不出門
-            Town pick = null; int to = -1; double high = 0;
+            var list = new List<(Town Town, int Cell, double Score)>();
             foreach (Town t in w.Towns)
             {
                 if (!w.Hostile(h.Realm, t.Realm)) continue;
@@ -167,8 +192,9 @@ namespace Zhanguo.Core.Campaign
                 (int cell, double cost) = Edge(t);
                 if (cell < 0 || cost > (t.Realm == giant ? Far : Near) && !set) continue;
                 double score = (w.IncomeOf(t) + 40) * chance / (2 + cost / 100) * (set ? 1.6 : 1);
-                if (score > high) { high = score; pick = t; to = cell; }
+                list.Add((t, cell, score));
             }
+            (Town pick, int to, double _) = list.OrderByDescending(x => x.Score).ThenBy(x => x.Town.Place).FirstOrDefault(x => Fed(x.Town, x.Cell));
             if (pick == null) return false;
             h.Aim = pick.Place;
             if (World.Close(World.CellOf(pick.Place), h.Cell)) { w.Besiege(h.Id, pick.Place); return true; }

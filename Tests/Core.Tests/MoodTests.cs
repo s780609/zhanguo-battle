@@ -38,6 +38,7 @@ namespace Zhanguo.Tests
             w.Season = 45; Assert.That(Goal(w, "宜陽"), Is.EqualTo(40), "每季回 2");
             w.Capture(At(w, "少梁"), "qin", null); w.Capture(At(w, "平陽"), "qin", null);
             Assert.That(Goal(w, "宜陽"), Is.EqualTo(20)); Assert.That(Goal(w, "少梁"), Is.EqualTo(10));
+            w.Season = 52; Assert.That(Points(w, At(w, "宜陽"), "連年用兵"), Is.EqualTo(-20), "別的城攻下還不滿八季"); w.Season = 53; Assert.That(Points(w, At(w, "宜陽"), "連年用兵"), Is.Zero);
             w.Season = 55; Assert.That(Goal(w, "少梁"), Is.EqualTo(50)); Assert.That(Goal(w, "宜陽"), Is.EqualTo(60));
             w.Capture(At(w, "少梁"), "wei", null);
             Assert.That(At(w, "少梁").Mood, Is.EqualTo(50), "收復自己的故土"); Assert.That(Goal(w, "少梁"), Is.EqualTo(60));
@@ -75,7 +76,35 @@ namespace Zhanguo.Tests
             Assert.That(Lost(Blitz(w => w.SetTax("qin", 0))), Is.Zero, "三座：減稅就撐得過去"); Assert.That(Lost(Blitz(w => w.SetTax("qin", 0), 5)), Is.GreaterThan(0), "五座：光減稅不夠");
             Assert.That(Lost(Blitz(w => { foreach (Town t in w.TownsOf("qin")) t.Level[World.Office] = 2; })), Is.Zero, "官署也管用");
             Assert.That(Lost(Blitz(w => w.SetTax("qin", 2))), Is.GreaterThan(Lost(Blitz(w => { }))), "重稅更糟");
-            Assert.That(Lost(Blitz(w => { foreach (Town t in w.TownsOf("qin").ToArray()) w.Hosts.Add(new Host { Id = w.NextId++, Realm = "qin", Cell = World.CellOf(t.Place), Guard = 8 }); })), Is.Zero, "每座城都有駐軍");
+            Assert.That(Lost(Blitz(w => { foreach (Town t in w.TownsOf("qin").ToArray()) w.Hosts.Add(new Host { Id = w.NextId++, Realm = "qin", Cell = World.CellOf(t.Place), Guard = 8, Troops = { new Troop { Id = w.NextId++, Type = "ji", N = 80 } } }); })), Is.Zero, "每座城都有駐軍");
+        }
+
+        [Test]
+        public void An_army_without_soldiers_holds_nothing_down()
+        {
+            World w = Open(); Town y = At(w, "雍"); Host q = First(w, "qin"); q.Cell = World.CellOf(y.Place);
+            Assert.That(Points(w, y, "駐軍"), Is.EqualTo(10));
+            q.Troops.Clear(); Assert.That(Points(w, y, "駐軍"), Is.Zero, "只剩主將的親衛"); y.Mood = 2; w.SetTax("qin", 2);
+            Assert.That(w.Shaky(y), Is.False, "目標沒有低到會叛變"); w.EndSeason();
+            Assert.That(y.Realm, Is.EqualTo(Lords.Rebels));
+        }
+
+        [Test]
+        public void A_general_left_without_soldiers_gets_out_of_a_town_in_revolt()
+        {
+            World w = Open(); Town y = At(w, "雍"); Host q = First(w, "qin"); q.Cell = World.CellOf(y.Place); q.Troops.Clear(); y.Mood = 2;
+            w.EndSeason();
+            Assert.That(y.Realm, Is.EqualTo(Lords.Rebels));
+            Assert.That(w.Hosts, Does.Contain(q)); Assert.That(q.Cell, Is.Not.EqualTo(World.CellOf(y.Place)), "不能和叛民待在同一座城裡");
+            Assert.That(w.TownAt(q)?.Realm, Is.EqualTo("qin")); Assert.That(q.Guard, Is.Positive);
+        }
+
+        [Test]
+        public void A_small_town_does_not_gain_people_by_rebelling()
+        {
+            World w = Open(); Town y = At(w, "雍"); y.Mood = 2; y.People = 450; w.Season = 1; First(w, "qin").Cell = World.CellOf(Atlas.Of("咸陽").Id);
+            w.EndSeason();
+            Assert.That(y.Realm, Is.EqualTo(Lords.Rebels)); Assert.That(y.People, Is.EqualTo(450)); Assert.That(w.HostsOf(Lords.Rebels).Single().Troops.Count, Is.EqualTo(3));
         }
 
         [Test]
@@ -126,7 +155,7 @@ namespace Zhanguo.Tests
             w.EndTurn(); RegentTests.Run(w);
             Assert.That(y.Realm, Is.EqualTo(Lords.Rebels), "叛民守著，不會自己散掉");
             w.Capture(y, "qin", q);
-            Assert.That(rebels.Dead); Assert.That(y.Mood, Is.EqualTo(50)); Assert.That(w.HostsOf(Lords.Rebels), Is.Empty);
+            Assert.That(rebels.Dead); Assert.That(y.Mood, Is.EqualTo(50)); Assert.That(w.HostsOf(Lords.Rebels), Is.Empty); Assert.That(w.News.Last().Text, Is.EqualTo("叛民平定了"), "不說亡國");
         }
 
         [TestCase(false)] [TestCase(true)]

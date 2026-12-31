@@ -35,28 +35,66 @@ namespace Zhanguo.Tests
             foreach (int left in new[] { 85, 70, 45, 30 }) { w.EndSeason(); Assert.That(q.Supply, Is.EqualTo(left), $"第 {w.Season} 季，冬天多吃 10"); }
         }
 
-        /// <summary>放一支魏軍到糧道上切得斷的地方。平原上擋不住，會繞過去。</summary>
-        private static Host Cut(World w, Host q)
+        /// <summary>魏的一支軍隊，站在 cell。</summary>
+        private static Host Raider(World w, int cell)
         {
-            var e = new Host { Id = w.NextId++, Realm = "wei" }; e.Troops.Add(new Troop { Id = w.NextId++, Type = "ji", N = 80 }); w.Hosts.Add(e);
-            e.Cell = World.CellOf(At(w, "大梁").Place);
-            int[] road = w.Haulage(q).ToArray(), shut = road.Where(c => { e.Cell = c; return w.Source(q) == null; }).ToArray();
-            Assert.That(shut, Is.Not.Empty); Assert.That(shut.Length, Is.LessThan(road.Length), "平原上繞得過去"); e.Cell = shut[0];
+            var e = new Host { Id = w.NextId++, Realm = "wei", Cell = cell }; e.Troops.Add(new Troop { Id = w.NextId++, Type = "ji", N = 80 }); w.Hosts.Add(e);
             return e;
+        }
+        /// <summary>放一支魏軍到糧道中間。</summary>
+        private static Host Cut(World w, Host q) { List<int> road = w.Line(q).Path; return Raider(w, road[road.Count / 2]); }
+
+        [Test]
+        public void An_enemy_army_beside_the_road_cuts_the_line_and_we_know_who_did_it()
+        {
+            (World w, Host q) = Away(); (Town from, List<int> road, Host cut) = w.Line(q);
+            Assert.That((from.Name, cut), Is.EqualTo(("咸陽", (Host)null))); Assert.That(road.Last(), Is.EqualTo(World.CellOf(from.Place))); Assert.That(road.Count, Is.InRange(8, 25)); Assert.That(w.Ration(q), Is.EqualTo(-15));
+            Host e = Cut(w, q); (from, road, cut) = w.Line(q);
+            Assert.That(cut, Is.SameAs(e)); Assert.That((from.Name, road.Last()), Is.EqualTo(("咸陽", World.CellOf(from.Place))), "還是說得出原本從哪裡來"); Assert.That(w.Source(q), Is.Null); Assert.That(w.Ration(q), Is.EqualTo(-30));
+            w.EndSeason(); Assert.That(q.Supply, Is.EqualTo(70));
+            int beside = T.Around(e.Cell).First(c => !road.Contains(c) && w.Rule(q, c) != Entry.Shut); e.Cell = beside; Assert.That(w.Source(q), Is.Null, "站在路邊也算");
+            e.Realm = "zhao"; Assert.That(w.Source(q), Is.Not.Null, "沒有開戰的軍隊不擋路"); e.Realm = "wei";
+            List<Troop> men = e.Troops; e.Troops = new List<Troop>(); Assert.That(w.Source(q), Is.Not.Null, "沒有兵的不算"); e.Troops = men; Assert.That(w.Source(q), Is.Null);
+            e.Cell = World.CellOf(At(w, "大梁").Place); Assert.That(w.Source(q)?.Name, Is.EqualTo("咸陽"), "走開就通了"); Assert.That(w.Ration(q), Is.EqualTo(-15));
         }
 
         [Test]
-        public void An_enemy_army_across_the_road_cuts_the_line()
+        public void The_player_is_told_whose_road_was_cut_and_by_whom()
         {
-            (World w, Host q) = Away(); List<int> road = w.Haulage(q);
-            Assert.That(road.Last(), Is.EqualTo(World.CellOf(At(w, "咸陽").Place))); Assert.That(road.Count, Is.InRange(8, 25));
-            Host e = Cut(w, q); Assert.That(w.Haulage(q), Is.Null); Assert.That(w.Ration(q), Is.EqualTo(-30));
-            w.EndSeason(); Assert.That(q.Supply, Is.EqualTo(70));
-            e.Realm = "zhao"; Assert.That(w.Source(q), Is.Not.Null, "沒有開戰的軍隊不擋路"); e.Realm = "wei";
-            e.Cell = World.CellOf(At(w, "大梁").Place); Assert.That(w.Source(q)?.Name, Is.EqualTo("咸陽"), "走開就通了"); Assert.That(w.Ration(q), Is.EqualTo(-15));
-            Assert.That(w.Lord(road[road.Count - 3]), Is.EqualTo("qin")); q.Cell = road[road.Count - 3]; foreach (Town t in w.TownsOf("qin")) if (t.Name != "狄道") t.Realm = "shu";
-            q.Cell = T.Around(World.CellOf(At(w, "狄道").Place)).First(); At(w, "狄道").Realm = "qin"; First(w, "yiqu").Siege = At(w, "狄道").Place; Assert.That(w.Lord(q.Cell), Is.EqualTo("qin"));
-            Assert.That(w.Source(q), Is.Null, "只剩一座城，又被圍著"); Assert.That(w.Ration(q), Is.EqualTo(-10), "自己的地界還有得吃一點");
+            (World w, Host q) = Away(); Host e = Cut(w, q); void Name(Host h, string name) { h.Hero = new Hero { Name = name, Home = h.Realm, Realm = h.Realm }; w.Heroes.Add(h.Hero); }
+            Name(q, "甲"); Name(e, "乙"); w.EndSeason();
+            Assert.That(w.News.Where(n => n.Season == w.Season || n.Season == w.Season - 1).Select(n => n.Text), Does.Contain("魏的乙截斷了甲的糧道"));
+            (w, q) = Away(); e = Raider(w, World.CellOf(At(w, "商").Place)); int home = World.CellOf(At(w, "商").Place); Name(q, "甲"); Name(e, "乙");
+            e.Cell = Enumerable.Range(0, T.Lands.Length).Where(c => w.Lord(c) == "qin" && !double.IsInfinity(T.Cost(c)) && World.Apart(c, home) is > 60 and < 120).First(c => { e.Cell = c; return w.Line(e).From != null && w.Line(e).Path.Count > 8; });
+            q.Cell = w.Line(e).Path[w.Line(e).Path.Count / 2]; Assert.That(w.Line(e).Cut, Is.SameAs(q)); w.EndSeason();
+            Assert.That(w.News.Select(n => n.Text), Does.Contain("甲截斷了魏的乙的糧道")); Assert.That(w.News.Select(n => n.Text), Does.Not.Contain("魏的乙截斷了甲的糧道"));
+        }
+
+        [Test]
+        public void An_enemy_held_in_check_by_our_town_or_army_cuts_nothing()
+        {
+            (World w, Host q) = Away(); (Town from, List<int> road, _) = w.Line(q); int home = World.CellOf(from.Place);
+            foreach (int c in new[] { road[road.Count - 2], road[0] }) { Host e = Raider(w, c); Assert.That(World.Close(home, c) || World.Close(q.Cell, c)); Assert.That(w.Line(q).Cut, Is.Null, "貼著我方的城或這支軍隊"); w.Hosts.Remove(e); }
+            Host raid = Cut(w, q); Assert.That(w.Line(q).Cut, Is.SameAs(raid));
+            var help = new Host { Id = w.NextId++, Realm = "qin", Cell = T.Around(raid.Cell).First(c => World.Close(raid.Cell, c)) }; w.Hosts.Add(help); Assert.That(w.Line(q).Cut, Is.SameAs(raid), "沒有兵，牽制不了");
+            help.Troops.Add(new Troop { Id = w.NextId++, Type = "ji", N = 80 }); Assert.That(w.Line(q).Cut, Is.Null);
+        }
+
+        [Test]
+        public void Food_comes_from_the_nearest_town_that_is_not_under_siege_and_from_nowhere_else()
+        {
+            (World w, Host q) = Away(); At(w, "平陽").Realm = "qin"; Town near = w.Source(q);
+            Host g = First(w, "yiqu"); g.Siege = near.Place; Town next = w.Source(q); g.Siege = -1;
+            Assert.That(next, Is.Not.Null.And.Not.SameAs(near), "最近的被圍了，換下一座"); Assert.That(new[] { near.Name, next.Name }, Is.EquivalentTo(new[] { "咸陽", "平陽" }));
+            Host e = Cut(w, q); Assert.That(w.Line(q).From, Is.SameAs(near)); Assert.That(w.Line(q).Cut, Is.SameAs(e), "路斷了就是斷了，不會自己改道");
+        }
+
+        [Test]
+        public void Cut_off_in_our_own_land_there_is_still_a_little_to_eat()
+        {
+            (World w, Host q) = Away(); foreach (Town t in w.TownsOf("qin").ToArray()) if (t.Name != "狄道") t.Realm = "shu";
+            q.Cell = T.Around(World.CellOf(At(w, "狄道").Place)).First(c => w.Lord(c) == "qin"); First(w, "yiqu").Siege = At(w, "狄道").Place;
+            Assert.That(w.Source(q), Is.Null, "只剩一座城，又被圍著"); Assert.That(w.Ration(q), Is.EqualTo(-10));
         }
 
         [Test]
@@ -65,7 +103,7 @@ namespace Zhanguo.Tests
             (World w, Host q) = Away(); w.Declare("qin", "zhao"); w.EndSeason();
             q.Cell = T.Around(World.CellOf(At(w, "邯鄲").Place)).First(c => World.Close(World.CellOf(At(w, "邯鄲").Place), c)); Assert.That(w.Source(q), Is.Null, "太遠了");
             (w, q) = Away(); int at = q.Cell; var zones = w.TownsOf("wei").Select(t => World.CellOf(t.Place)).ToArray();
-            foreach (int c in w.Haulage(q)) foreach (int z in zones) if (World.ZoneOf(z).Contains(c)) Assert.That(World.Apart(z, c), Is.GreaterThan(World.Apart(z, at)), "離開圍著的城以外，不經過敵城旁邊");
+            foreach (int c in w.Line(q).Path) foreach (int z in zones) if (World.ZoneOf(z).Contains(c)) Assert.That(World.Apart(z, c), Is.GreaterThan(World.Apart(z, at)), "離開圍著的城以外，不經過敵城旁邊");
         }
 
         [Test]

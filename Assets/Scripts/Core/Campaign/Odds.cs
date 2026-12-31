@@ -29,7 +29,15 @@ namespace Zhanguo.Core.Campaign
             if (s.Hero == null) return 1;
             Trait t = s.Hero.Trait;
             bool on = t == Trait.Rush && i == 0 || t == Trait.Hold && i == 1 || t == Trait.Ruse && wall == 1;
-            return 1 + (s.Hero.Skill[Hero.Lead] - Hero.Plain) * .0003 + (on ? .02 : 0);
+            return 1 + Hero.Might(s.Hero.Skill[Hero.Lead]) + (on ? .02 : 0);
+        }
+
+        /// <summary>這支軍隊換這個人帶，戰力比裨將帶多幾成。親衛算滿編，特性不算。</summary>
+        public static double Better(Host a, Hero h)
+        {
+            double troops = a.Troops.Sum(t => Of[t.Type].Might * t.N / t.Full);
+            double With(int valor) => troops + World.GuardMost(valor) * GuardMight;
+            return With(h.Skill[Hero.Valor]) * (1 + Hero.Might(h.Skill[Hero.Lead])) / With(Hero.Plain) - 1;
         }
 
         /// <summary>a 打贏 b 的機會，0 到 1。wall 是城牆讓 b 的戰力變成幾倍。</summary>

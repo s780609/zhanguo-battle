@@ -76,15 +76,30 @@ namespace Zhanguo.Core.Campaign
                 while (t.Coming.Count > 0 && h.Troops.Count < Army.MaxUnits) { h.Troops.Add(t.Coming[0]); t.Coming.RemoveAt(0); }
         }
 
-        /// <summary>新的一季：體力補滿，路上剩的零頭留著；站在別國地界太久的送回去。</summary>
+        /// <summary>新的一季：體力補滿，路上剩的零頭留著；在別國地界待太久、或四面都不能借道的，三季後送回去。</summary>
         private void Rest(Host h)
         {
             h.Points = StepsOf(h, Season) + (h.Route.Count > 0 ? Math.Min(h.Points, 50) : 0);
             h.Withdrew = false;
             string lord = Lord(h.Cell);
-            if (Passable(h.Realm, lord) || AtWar(h.Realm, lord)) { h.Leave = -1; return; }
+            bool intrudes = !Passable(h.Realm, lord) && !AtWar(h.Realm, lord);
+            if (!intrudes && (lord == h.Realm || AtWar(h.Realm, lord) || Exit(h))) { h.Leave = -1; return; }
             if (h.Leave < 0) h.Leave = Season + 2;
-            else if (Season > h.Leave) { h.Leave = -1; Flee(h, null); h.Points = StepsOf(h, Season); }
+            else if (Season > h.Leave)
+            {
+                h.Leave = -1;
+                string who = $"{h.General ?? Clash.Nameless}的軍隊";
+                if (h.Realm == Player) Tell(intrudes ? $"沒有和{Lords.Name(lord)}開戰，{who}從{Lords.Name(lord)}的地界退回自己的城" : $"四面都是沒有開戰的國家，{who}借道回國");
+                Flee(h, null);
+                h.Points = StepsOf(h, Season);
+            }
+        }
+
+        /// <summary>照現在能走的地界，走不走得到自己的城或敵國的城。停戰以後可能四面都不通。</summary>
+        private bool Exit(Host h)
+        {
+            Dictionary<int, double> reach = Marching.Reach(T, h.Cell, 1e9, c => Passable(h.Realm, Lord(c)) ? Entry.Free : Entry.Shut);
+            return Towns.Any(t => (t.Realm == h.Realm || AtWar(h.Realm, t.Realm)) && reach.ContainsKey(CellOf(t.Place)));
         }
 
         /* ---- 輪流 ---- */

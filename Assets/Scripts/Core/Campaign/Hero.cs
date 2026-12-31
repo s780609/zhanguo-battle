@@ -1,3 +1,5 @@
+using System;
+
 namespace Zhanguo.Core.Campaign
 {
     /// <summary>特性。一個人最多一個，效果寫在 Traits。</summary>
@@ -14,6 +16,29 @@ namespace Zhanguo.Core.Campaign
         /// <summary>能力最高到多少；最多升幾級。</summary>
         public const int Best = 100, Top = 5;
         public static readonly string[] Skills = { "統", "勇", "智", "政" };
+
+        /* 一項能力有幾分，換成多少效果。規則和介面都用這幾條，說的才會和做的一樣。 */
+        /// <summary>帶兵時戰力多幾成，和裨將比。</summary>
+        public static double Might(int lead) => (lead - Plain) * .0005;
+        /// <summary>每季多走幾公里、軍糧省幾成，和裨將比。</summary>
+        public static double Stride(int wit) => (wit - Plain) / 5.0;
+        public static double Saves(int wit) => (wit - Plain) / 200.0;
+        /// <summary>守城時收入多幾成、民心多幾點，和沒有郡守比。</summary>
+        public static double Yields(int rule) => rule / 1000.0;
+        public static int Favor(int rule) => rule / 20;
+
+        /// <summary>這項能力有 n 分，做得到什麼。</summary>
+        public static string Gives(int skill, int n)
+        {
+            string By(double v, string more, string less) => (v < 0 ? less : more) + " " + Math.Round(Math.Abs(v), 1).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+            switch (skill)
+            {
+                case Lead: return n == Plain ? "帶兵和裨將一樣" : By(Might(n) * 100, "帶兵戰力多", "帶兵戰力少") + "%";
+                case Valor: return $"親衛滿編 {World.GuardMost(n)} 人";
+                case Wit: return n == Plain ? "行軍和裨將一樣" : By(Stride(n), "每季多走", "每季少走") + " 公里，" + By(Saves(n) * 100, "軍糧省", "軍糧多吃") + "%";
+                default: return By(Yields(n) * 100, "守城收入多", "") + $"%，民心多 {Favor(n)}";
+            }
+        }
 
         /// <summary>Home 是哪一國的人；Realm 是在替誰做事，空字串是還沒有人用他。</summary>
         public string Name, Home, Realm = "";

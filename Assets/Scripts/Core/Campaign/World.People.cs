@@ -37,7 +37,9 @@ namespace Zhanguo.Core.Campaign
         /// <summary>國太大，錢在路上就少了：超過六城，每多一座少 2%，最多三成。官署管得住自己那座城。</summary>
         public int Graft(string realm) => Math.Max(0, Math.Min(30, (TownsOf(realm).Count() - 6) * 2));
 
-        public int IncomeOf(Town t) => Tally(t, null);
+        public int IncomeOf(Town t) => Tally(t, null, t.Keeper);
+        /// <summary>換這個人來守，一季會有多少收入。只是問問看，不會真的換。</summary>
+        public int IncomeOf(Town t, Hero by) => Tally(t, null, by);
         public int Income(string realm) => TownsOf(realm).Sum(IncomeOf);
         /// <summary>如果改收這一檔的稅，一季會有多少收入。只是問問看，不會真的改。</summary>
         public int IncomeAt(string realm, int tax)
@@ -49,9 +51,9 @@ namespace Zhanguo.Core.Campaign
             return gold;
         }
         /// <summary>一座城一季的收入，一項一項怎麼來的，加起來就是 IncomeOf。被圍的城沒有收入。</summary>
-        public List<(string What, int Gold)> Earn(Town t) { var list = new List<(string, int)>(); Tally(t, list); return list; }
+        public List<(string What, int Gold)> Earn(Town t) { var list = new List<(string, int)>(); Tally(t, list, t.Keeper); return list; }
 
-        private int Tally(Town t, List<(string What, int Gold)> list)
+        private int Tally(Town t, List<(string What, int Gold)> list, Hero by)
         {
             if (Besieged(t)) return 0;
             Realm r = Of(t.Realm);
@@ -73,9 +75,9 @@ namespace Zhanguo.Core.Campaign
                 Yield site = SiteOf(t);
                 Add(Running(t, site) * (site == Yield.Salt ? 40 : site == Yield.Iron ? 20 : site == Yield.Horse || site == Yield.Wood ? 15 : 0), site == Yield.None ? null : Works.Sites[site].Name);
                 Add(sum * (t.Mood - 60) / 200, "民心");
-                if (t.Keeper is Hero by)
+                if (by != null)
                 {
-                    Add(sum * by.Skill[Hero.Rule] / 500, "郡守");
+                    Add(sum * Hero.Yields(by.Skill[Hero.Rule]), "郡守");
                     if (by.Trait == Trait.Trade) Add(sum * .1, "理財");
                 }
             }

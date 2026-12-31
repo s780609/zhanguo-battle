@@ -136,6 +136,7 @@ namespace Zhanguo.Tests
             Assert.That(yong.Building, Is.EqualTo(World.Wall), "跳過馬廄，不要卡住後面的");
             Assert.That(yong.Queue, Is.Empty);
             Assert.That(qin.Gold, Is.EqualTo(before - 150));
+            Assert.That(w.News.Any(n => n.Text.Contains("雍的馬廄")), "排好的東西不蓋了，要說一聲");
         }
 
         [Test]
