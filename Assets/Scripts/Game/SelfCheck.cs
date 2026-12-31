@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using UnityEngine;
@@ -10,7 +11,7 @@ namespace Zhanguo.Game
 {
     /// <summary>
     /// 發佈前的自動檢查：用 -check 資料夾 啟動時，自己打一小段自由會戰、存下截圖，再用結束代碼回報成敗。
-    /// 平常玩不會執行。由 .github/workflows/release.yml 使用。
+    /// 平常玩不會執行。由 .github/workflows/release.yml 使用，那裡分成 -battle 和 -realm 兩份同時跑；都沒寫就全部跑。
     /// </summary>
     internal sealed class SelfCheck : MonoBehaviour
     {
@@ -60,9 +61,17 @@ namespace Zhanguo.Game
 
         private IEnumerator Run()
         {
+            string[] args = Environment.GetCommandLineArgs();
             yield return new WaitForSecondsRealtime(3);
+            if (!args.Contains("-realm")) yield return Battle();
+            if (!args.Contains("-battle")) yield return Realm();
+            Finish();
+        }
+
+        /// <summary>自由會戰：選單、編制、換地圖、下令、打一小段。</summary>
+        private IEnumerator Battle()
+        {
             yield return Shot("1-menu");
-            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-realm") >= 0) { yield return Realm(); Finish(); yield break; }      // 只看大地圖，改畫面時用
             if (game.Sounds.Missing.Count > 0) Fail("音效沒有打包進去：" + string.Join("、", game.Sounds.Missing));
             game.Hud.Fresh();
             while (game.Loading || game.Hud.Dissolving) yield return null;
@@ -93,7 +102,7 @@ namespace Zhanguo.Game
                 }
                 speed += $"\n換成 {a}、{b}、{map}：按下 {click:F1} ms，之後最久一次 {game.Worst:F1} ms，共 {clock.Elapsed.TotalMilliseconds:F0} ms";
             }
-            note = speed + dissolve;
+            note += speed + dissolve;
             while (game.Veil.Busy) yield return null;      // 等切換畫面完全亮起來，截圖才看得清楚
             // 待命：從正面近看一隊還沒動的短兵，每個人的姿勢都要不一樣
             Unit rest = game.Mine.First(u => u.Type == "dao");
@@ -109,15 +118,42 @@ namespace Zhanguo.Game
             game.Look(mx, mz + 14, 62, .3);
             yield return new WaitForSecondsRealtime(1);
             yield return Shot("9-orders");
-            // 射程圈和技能的印章：選弩兵，打開避敵
+            // 射程圈和牌上方的小選項：選弩兵，打開避敵
             Unit bow = game.Mine.First(u => u.T.Archer);
             game.Only(new[] { bow });
-            game.UseSkill(0);
+            game.UseSkill(Abilities.Evade);
             if (!Abilities.Evade.On(bow)) Fail("按了避敵卻沒有打開");
             game.Look(bow.Cx, bow.Cz - 20, 150, .3);
             yield return new WaitForSecondsRealtime(1);
+            // 小選項淡入以後要一直亮著，不能每次重算介面就閃一下
+            for (float t = 0; t < 1; t += Time.unscaledDeltaTime)
+            {
+                if (game.Hud.SkillsShown < .999f) Fail($"牌上方的選項在閃：淡入一秒後透明度又變成 {game.Hud.SkillsShown:F2}");
+                yield return null;
+            }
             yield return Shot("12-skill");
-            game.UseSkill(0);
+            game.UseSkill(Abilities.Evade);
+            // 兵符：動搖裂開、快潰逃缺角、潰逃斷成兩截，士氣回來要補好。暫停著改數字，看完改回去
+            game.Paused = true;
+            List<Unit> hurt = game.Mine.Where(u => u.General == null).Skip(1).Take(3).ToList();
+            double[] spirit = hurt.Select(u => u.Morale).ToArray();
+            yield return new WaitForSecondsRealtime(.5f);
+            yield return new WaitForEndOfFrame();
+            Color32[] whole = Grab();
+            hurt[0].Morale = Pace.Waver - 4; hurt[1].Morale = Tally.Ruin - 4; hurt[2].Morale = 5; hurt[2].Rout = true;
+            game.Look(hurt[1].Cx, hurt[1].Cz - 10, 45, .3);
+            yield return new WaitForSecondsRealtime(.5f);
+            if (!hurt.Select(game.Hud.TallyOf).SequenceEqual(new[] { Tally.Cracked, Tally.Ruined, Tally.Snapped })) Fail("士氣掉了，牌沒有跟著破：" + string.Join("、", hurt.Select(game.Hud.TallyOf)));
+            yield return Shot("16-tally");
+            yield return new WaitForEndOfFrame();
+            Color32[] torn = Grab();
+            string change = string.Join("、", hurt.Select(u => Apart(whole, torn, game.Hud.CardFace(u)).ToString("F1")));
+            note += "\n裂開、快碎、斷掉的牌和完整的差 " + change + "（滿分 255）";
+            if (hurt.Any(u => Apart(whole, torn, game.Hud.CardFace(u)) < 3)) Fail("牌該破了，畫面上卻沒有變：" + change);
+            for (int i = 0; i < hurt.Count; i++) { hurt[i].Morale = spirit[i]; hurt[i].Rout = false; }
+            yield return new WaitForSecondsRealtime(.3f);
+            if (hurt.Any(u => game.Hud.TallyOf(u) != Tally.Whole)) Fail("士氣回來了，牌沒有補好");
+            game.Paused = false;
             // 跑步：從側面看一隊正在跑的短兵
             Unit runner = game.Mine.First(u => u.Type == "dao");
             game.Only(new[] { runner });
@@ -173,8 +209,6 @@ namespace Zhanguo.Game
             yield return Shot("5-woods");
             note += "\n放過的音樂：" + string.Join("、", game.Sounds.Played);
             if (game.Sounds.Missing.Count > 0) Fail("音樂沒有打包進去：" + string.Join("、", game.Sounds.Missing));
-            yield return Realm();
-            Finish();
         }
 
         /// <summary>大戰略：開新局、看近看遠、招兵、走一步、過一季、打一場、回地圖、存檔讀檔。</summary>
@@ -265,17 +299,23 @@ namespace Zhanguo.Game
                 if (!game.Hud.Dissolving) was = Grab();
                 if (!game.Loading && !game.Hud.Dissolving) { Fail("換地圖時沒有淡出舊畫面"); yield break; }
             }
-            Color32[] now = Grab();      // 這時還在換場的那一幀末尾
-            // 只比上面四成，那裡沒有選單
-            int from = Screen.width * (int)(Screen.height * .6f);
-            double off = 0;
-            for (int i = from; i < was.Length; i += 7) off += Math.Abs(was[i].r - now[i].r) + Math.Abs(was[i].g - now[i].g) + Math.Abs(was[i].b - now[i].b);
-            off /= (was.Length - from) / 7.0 * 3;
+            // 這時還在換場的那一幀末尾。只比上面四成，那裡沒有選單
+            int from = (int)(Screen.height * .6f);
+            double off = Apart(was, Grab(), new RectInt(0, from, Screen.width, Screen.height - from));
             dissolve = $"\n換場那一刻和前一幀差 {off:F1}（滿分 255）";
             if (off > 25) Fail($"換場時畫面跳掉了，差 {off:F1}");
         }
 
         private string dissolve = "";
+
+        /// <summary>兩張畫面的同一塊平均差多少，0 到 255。</summary>
+        private static double Apart(Color32[] a, Color32[] b, RectInt r)
+        {
+            double off = 0;
+            for (int y = r.yMin; y < r.yMax; y++)
+                for (int x = r.xMin, i = y * Screen.width + r.xMin; x < r.xMax; x++, i++) off += Math.Abs(a[i].r - b[i].r) + Math.Abs(a[i].g - b[i].g) + Math.Abs(a[i].b - b[i].b);
+            return off / (r.width * r.height * 3.0);
+        }
 
         private static Color32[] Grab()
         {

@@ -22,7 +22,7 @@ namespace Zhanguo.Game
             Fill(menus);
         }
 
-        private static readonly (string, string)[] How = { ("左鍵、拖框", "選取部隊，Shift 加選，Ctrl+A 全選"), ("點頭上的旗", "點敵人的旗進攻，點自己的旗選隊"), ("右鍵", "移動或進攻，Shift 排多個目的地"), ("連按兩下右鍵", "用跑的。R 鍵切換走和跑，跑步耗體力"), ("右鍵拖曳", "拉出陣線的寬度和朝向"), ("WASD、QE", "移動、旋轉視角，滾輪縮放，中鍵轉動"), ("1–9", "選隊伍，連按兩下飛過去"), ("空白鍵、H", "暫停，固守。固守的隊伍不會自己離開"), ("卡片上方的印章", "部隊的技能，按一下開，再按一下關。也可以按 F"), ("地上的虛線圈", "弓弩的射程。指著敵人的弓弩隊也看得到"), ("沒下命令時", "部隊長會自己迎敵、支援友軍，打完歸位"), ("F11", "全螢幕、視窗") };
+        private static readonly (string, string)[] How = { ("左鍵、拖框", "選取部隊，Shift 加選，Ctrl+A 全選"), ("點頭上的旗", "點敵人的旗進攻，點自己的旗選隊"), ("右鍵", "移動或進攻，Shift 排多個目的地"), ("連按兩下右鍵", "這一趟用跑的，跑步耗體力"), ("右鍵拖曳", "拉出陣線的寬度和朝向"), ("WASD、QE", "移動、旋轉視角，滾輪縮放，中鍵轉動"), ("1–9", "選隊伍，連按兩下飛過去"), ("空白鍵", "暫停，暫停時也能下令"), ("牌上方的小選項", "選到部隊才出現，按一下開，再按一下關：跑步 R、固守 H、弓弩避敵 F"), ("地上的虛線圈", "弓弩的射程。指著敵人的弓弩隊也看得到"), ("沒下命令時", "部隊長會自己迎敵、支援友軍，打完歸位"), ("F11", "全螢幕、視窗") };
 
         private void Rows(VisualElement parent, IEnumerable<(string, string)> rows)
         {
@@ -232,7 +232,7 @@ namespace Zhanguo.Game
             c.A = id;
         }
 
-        /// <summary>橫的寬頁：標題列右邊寫 note，按鈕排成一列。給卡片用。</summary>
+        /// <summary>橫的寬頁：標題列右邊寫 note，按鈕排成一列。給部隊牌用。</summary>
         private VisualElement Board(string title, string note, params (string Text, Action Do)[] buttons)
         {
             if (page != null && pageTitle == title) page.Clear(); else Turn(title, true);
@@ -308,7 +308,7 @@ namespace Zhanguo.Game
             VisualElement hire = Row(body);
             hire.style.justifyContent = Justify.Center;
             Label tip = null;
-            void Tell(string t) => tip.text = t == null ? "點上面的卡招一隊，點下面的卡退掉。開戰後步兵排前、弓弩在後、車騎在兩翼，佈陣可以再調。\n " : $"{Tint(Units.Types[t].Name)}　{Units.About[t]}\n{Stats(t)}";
+            void Tell(string t) => tip.text = t == null ? "點上面的牌招一隊，點下面的牌退掉。開戰後步兵排前、弓弩在後、車騎在兩翼，佈陣可以再調。\n " : $"{Tint(Units.Types[t].Name)}　{Units.About[t]}\n{Stats(t)}";
             foreach (string type in Army.Roster(c.A))
             {
                 string t = type;
@@ -316,9 +316,12 @@ namespace Zhanguo.Game
                 Card k = MakeCard(hire, c.A, t, Units.Types[t].Name, 104);
                 k.Box.style.marginLeft = k.Box.style.marginRight = 6;
                 k.Foot.text = $"{Army.CostOf(t)} 金";
-                k.Foot.style.color = Gilt;
-                k.Bars(0, 0);
                 k.Corner.text = have > 0 ? $"×{have}" : "";
+                Font(k.Corner, bold, 16);
+                k.Corner.style.backgroundColor = Cinnabar;
+                Pad(k.Corner, 0, 5);
+                Border(k.Corner, 1, Gilt);
+                Round(k.Corner, 9);
                 Visible(k.Corner, have > 0);
                 bool can = n < Army.MaxUnits && Army.CostOf(t) <= left;      // 錢不夠或滿了：變暗，但還看得清楚是什麼兵
                 k.Box.SetEnabled(can);
@@ -342,13 +345,10 @@ namespace Zhanguo.Game
                 Card k = MakeCard(own, c.A, type, name, 66);
                 k.Box.style.marginLeft = k.Box.style.marginRight = 2;
                 k.Foot.text = foot;
-                Visible(k.Corner, false);
-                k.Bars(0, 0);
                 return k;
             }
-            Card lead = Mine(CardSheet.General, s.General, "主將");      // 主將隊不花錢，也不能退
-            lead.Foot.style.color = Gilt;
-            if (s.Extra) Mine("ji", "後戟", "免費").Foot.style.color = Gilt;
+            Mine(CardSheet.General, s.General, "主將");      // 主將隊不花錢，也不能退
+            if (s.Extra) Mine("ji", "後戟", "免費");
             foreach (string type in Army.Roster(c.A))
             {
                 string t = type;
@@ -363,10 +363,12 @@ namespace Zhanguo.Game
             for (int i = n; i < Army.MaxUnits; i++)      // 還能編幾隊
             {
                 VisualElement e = Quiet(own);
-                e.style.width = 66; e.style.height = 99;
-                e.style.marginLeft = e.style.marginRight = 2;
-                e.style.backgroundColor = Kit.Hex(0x17100e, .45f);
+                e.style.width = 58; e.style.height = 66;      // 和牌身一樣大的空位
+                e.style.marginLeft = e.style.marginRight = 6;
+                e.style.marginTop = StyleKeyword.Auto; e.style.marginBottom = 2;
+                e.style.backgroundColor = Kit.Hex(0x0e0907, .5f);
                 Border(e, 1, Rim);
+                Round(e, 5);
             }
         }
 

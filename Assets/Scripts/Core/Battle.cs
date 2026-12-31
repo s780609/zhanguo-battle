@@ -80,6 +80,8 @@ namespace Zhanguo.Core
         public bool Inspired;
         /// <summary>避敵的開關（Abilities.Evade）。騎射一開始就開著。</summary>
         public bool Evade;
+        /// <summary>跑步的開關（Abilities.Rush）：玩家之後下的命令都用跑的。</summary>
+        public bool Haste;
         /// <summary>要打的敵隊前面被自己人佔了，在後面當後備。Stay 是還要維持幾秒，免得一格一格切換。</summary>
         public bool Queued => Stay > 0;
         public double Stay;

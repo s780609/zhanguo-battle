@@ -21,7 +21,7 @@ namespace Zhanguo.Game
         private readonly Font plain = Kit.Font("NotoSansTC-Regular"), bold = Kit.Font("NotoSansTC-Bold"), serif = Kit.Font("NotoSerifTC-Black");
         private readonly VisualElement root, tagLayer, box, info, keys, top, bar, barFill, hud, cards;
         private readonly Label left, right, say;
-        private readonly Button main, hold, run, pause, fast, help, quality, again, menu, screen;
+        private readonly Button main, pause, fast, help, quality, again, menu, screen;
         private readonly List<Tag> tags = new List<Tag>();
         private readonly List<CardView> cardViews = new List<CardView>();
         private readonly Texture2D sword, hand;
@@ -39,6 +39,7 @@ namespace Zhanguo.Game
             var doc = on.AddComponent<UIDocument>();
             doc.panelSettings = panel;
             root = doc.rootVisualElement;
+            WarmCards();
             root.style.position = Position.Absolute;
             Fill(root);
             Font(root, plain, 16);
@@ -119,8 +120,6 @@ namespace Zhanguo.Game
             Border(main, 1, Kit.Hex(0xf08a5c));
             main.style.fontSize = 18;
             main.style.paddingLeft = main.style.paddingRight = 22;
-            hold = Act("固守", game.Hold);
-            run = Act("跑步", game.Run);
             pause = Act("暫停", () => game.Paused = !game.Paused);
             fast = Act("1 倍速", () => game.Rate = game.Rate == 1 ? 2 : game.Rate == 2 ? .5 : 1);
             help = Act("操作說明", ShowKeys);
@@ -314,7 +313,8 @@ namespace Zhanguo.Game
                 Refresh();
             });
             all.style.paddingLeft = all.style.paddingRight = 9;
-            all.style.height = CardWide * 1.5f;
+            all.style.height = CardWide * 1.02f;      // 和牌身一樣高，不算上面的虎
+            all.style.marginBottom = 3;
             Font(all, serif, 20);
             Border(all, 2, Rim);
             for (int i = 0; i < mine.Count; i++)
@@ -342,11 +342,8 @@ namespace Zhanguo.Game
         public void Refresh()
         {
             Battle w = game.W;
-            bool sprung = w.Sprung, any = game.Picked.Count > 0;
+            bool sprung = w.Sprung;
             main.text = sprung ? "全軍出擊" : "放箭";
-            Enable(hold, any);
-            Enable(run, any);
-            Pressed(run, game.Picked.Any(u => u.Run && (u.Goal != null || u.Foe != null)));
             Pressed(pause, game.Paused);
             pause.text = game.Paused ? "繼續" : "暫停";
             Pressed(fast, game.Rate != 1);
@@ -376,10 +373,10 @@ namespace Zhanguo.Game
                 bool on = game.Selected.Contains(u);
                 Card k = c.Card;
                 k.Choose(on);
-                k.Fade(u.Rout);
-                k.Fold(n == 0);
-                k.Foot.text = u.Rout ? "潰逃" : u.Hidden ? $"埋伏 {n}" : u.Morale < Pace.Waver ? $"動搖 {n}" : u.Break > 0 ? $"脫戰 {n}" : Officers.Say(u) is { } now ? $"{now.Short} {n}" : u.Busy > 2 ? $"交戰 {n}" : u.T.Range > 0 && u.Ammo <= 0 ? $"箭盡 {n}" : w.Map.Wood(u.Cx, u.Cz) > .5 ? $"林中 {n}" : n.ToString();
-                k.Foot.style.color = n > 0 && (u.Rout || u.Morale < Pace.Waver) ? Kit.Hex(0xff9a7a) : Pale;
+                k.Break(Tally.Next(k.Look, u.Morale, u.Rout || n == 0), u.Rout, n == 0);
+                (string word, bool urgent) = Doing(u);
+                k.Say(word, urgent, Time.unscaledTimeAsDouble);
+                k.Foot.text = n > 0 ? n.ToString() : "";
                 k.Bars(n > 0 ? (float)u.Morale / 100 : 0, n / (float)Math.Max(1, u.N0));
                 k.Seals(u.Live ? string.Concat(Abilities.All.Where(a => a.Fits(u.T) && a.On(u)).Select(a => a.Seal)) : "");
             }
@@ -387,6 +384,20 @@ namespace Zhanguo.Game
             Info();
             Rect? r = game.Controls.Box;
             Visible(box, r != null);
+        }
+
+        /// <summary>這一隊現在怎麼了，兩個字；急的要馬上看到。</summary>
+        private (string, bool) Doing(Unit u)
+        {
+            if (u.Men.Count == 0) return ("", true);
+            if (u.Rout) return ("潰逃", true);
+            if (u.Hidden) return ("埋伏", false);
+            if (u.Morale < Pace.Waver) return ("動搖", true);
+            if (u.Break > 0) return ("脫戰", false);
+            if (Officers.Say(u) is { } now) return (now.Short, u.Pinch > 3);
+            if (u.Busy > 2) return ("交戰", false);
+            if (u.T.Range > 0 && u.Ammo <= 0) return ("箭盡", true);
+            return (game.W.Map.Wood(u.Cx, u.Cz) > .5 ? "林中" : "", false);
         }
 
         private string Hint(Battle w)
@@ -448,6 +459,7 @@ namespace Zhanguo.Game
         /// <summary>每幀：把名牌移到部隊頭上，畫出框選範圍。</summary>
         public void Tags()
         {
+            WarmSheet();
             PlaceSkills();
             Rect? r = game.Controls.Box;
             Visible(box, r != null);

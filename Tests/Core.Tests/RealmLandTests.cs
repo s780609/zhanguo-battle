@@ -85,6 +85,24 @@ namespace Zhanguo.Tests
         }
 
         [Test]
+        public void Slopes_say_how_much_higher_the_neighbours_are()
+        {
+            ushort[] s = L.Slopes();
+            double Read(int c) => (s[c] / 65535.0 - .5) * RealmLand.Lean;
+            double worst = 0, most = 0;
+            for (int j = 1; j < L.H - 1; j += 3)
+                for (int i = 1; i < L.W - 1; i += 3)
+                {
+                    int c = j * L.W + i;
+                    double dx = L.High[c - 1] - L.High[c + 1], dz = L.High[c - L.W] - L.High[c + L.W];
+                    worst = Math.Max(worst, Math.Max(Math.Abs(Read(c * 2) - dx), Math.Abs(Read(c * 2 + 1) - dz)));
+                    most = Math.Max(most, Math.Max(Math.Abs(dx), Math.Abs(dz)));
+                }
+            Assert.That(most, Is.InRange(4, RealmLand.Lean / 2), "最陡的地方要裝得下");
+            Assert.That(worst, Is.LessThan(.002));
+        }
+
+        [Test]
         public void Borders_are_painted_in_the_colour_of_the_owner()
         {
             var owner = new int[20 * 10];

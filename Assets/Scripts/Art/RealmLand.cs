@@ -49,6 +49,26 @@ namespace Zhanguo.Art
         /// <summary>站在上面的高度：水上是水面。</summary>
         public double Stand(double x, double z) => Math.Max(0, Height(x, z));
 
+        /// <summary>Slopes 裡整個範圍是多少高度，正中間是一樣高。</summary>
+        public const float Lean = 64;
+
+        /// <summary>每點兩個數字：西邊比東邊高多少、北邊比南邊高多少。顯示卡查一次就知道坡朝哪裡，不用自己查四次高度。</summary>
+        public ushort[] Slopes()
+        {
+            var o = new ushort[W * H * 2];
+            ushort Pack(float d) => (ushort)(M.Clamp(d / Lean + .5, 0, 1) * 65535 + .5);
+            Parallel.For(0, H, j =>
+            {
+                for (int i = 0; i < W; i++)
+                {
+                    int c = (j * W + i) * 2;
+                    o[c] = Pack(At(i - 1, j) - At(i + 1, j));
+                    o[c + 1] = Pack(At(i, j - 1) - At(i, j + 1));
+                }
+            });
+            return o;
+        }
+
         /// <summary>每點四個位元組：照不照得到太陽、凹處多暗、比四周高還是低、255。</summary>
         public byte[] Shade()
         {

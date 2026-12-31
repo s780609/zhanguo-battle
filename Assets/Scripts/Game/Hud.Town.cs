@@ -271,9 +271,7 @@ namespace Zhanguo.Game
                 Card c = MakeCard(hire, look, type, Units.Types[type].Name, 58);
                 Margin(c.Box, 2);
                 c.Foot.text = $"{Era.HireCost(Me, type)}";
-                c.Foot.style.color = no == null ? Gilt : Warn;
-                c.Bars(0, 0);
-                Visible(c.Corner, false);
+                if (no != null) c.Foot.style.color = Warn;
                 c.Box.SetEnabled(MyTurn);
                 c.Box.style.opacity = no == null ? 1 : .55f;
                 c.Box.clicked += () => game.Did(Era.Hire(t.Place, one));

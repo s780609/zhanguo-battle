@@ -389,8 +389,7 @@ namespace Zhanguo.Game
                 Card c = MakeCard(row, look, t.Type, Units.Types[t.Type].Name, 58);
                 Margin(c.Box, 2);
                 c.Foot.text = $"{t.N}";
-                c.Bars(0, t.N / (float)t.Full);
-                Visible(c.Corner, false);
+                c.Bars(-1, t.N / (float)t.Full);
                 c.Choose(sure == t.Id, false);
                 if (mine && MyTurn) c.Box.clicked += () => { sure = sure == one.Id ? -1 : one.Id; RealmRefresh(); };
             }
@@ -616,8 +615,7 @@ namespace Zhanguo.Game
                     Margin(k.Box, 2);
                     k.Box.pickingMode = PickingMode.Ignore;
                     k.Foot.text = $"{x.N}";
-                    k.Bars(0, x.N / (float)x.Full);
-                    Visible(k.Corner, false);
+                    k.Bars(-1, x.N / (float)x.Full);
                 }
             }
             double win = me == 0 ? Odds.Chance(c) : 1 - Odds.Chance(c);

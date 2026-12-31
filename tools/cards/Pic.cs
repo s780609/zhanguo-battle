@@ -4,7 +4,7 @@ using System.IO.Compression;
 using System.Text;
 using Zhanguo.Art;
 
-/// <summary>一張 RGBA 圖，會疊色、會存成 PNG。</summary>
+/// <summary>一張 RGBA 圖。</summary>
 internal sealed class Pic
 {
     public readonly int W, H;
@@ -14,22 +14,36 @@ internal sealed class Pic
 
     public void Set(int x, int y, Rgb c, double a) { int i = (y * W + x) * 4; v[i] = c.R; v[i + 1] = c.G; v[i + 2] = c.B; v[i + 3] = a; }
 
-    /// <summary>疊上一層半透明的顏色。</summary>
-    public void Over(int x, int y, Rgb c, double a)
+    /// <summary>每點四個位元組。透明的地方填上最近的邊緣顏色，縮小、內插時才不會混進黑邊。</summary>
+    public byte[] Rgba(int reach = 6)
     {
-        if (x < 0 || y < 0 || x >= W || y >= H || a <= 0) return;
-        a = Math.Min(1, a);
-        int i = (y * W + x) * 4;
-        double b = v[i + 3], o = a + b * (1 - a);
-        v[i] = (c.R * a + v[i] * b * (1 - a)) / o; v[i + 1] = (c.G * a + v[i + 1] * b * (1 - a)) / o; v[i + 2] = (c.B * a + v[i + 2] * b * (1 - a)) / o; v[i + 3] = o;
+        var o = new byte[W * H * 4];
+        for (int i = 0; i < o.Length; i++) o[i] = (byte)Math.Max(0, Math.Min(255, v[i] * 255 + .5));
+        var known = new bool[W * H];
+        for (int i = 0; i < known.Length; i++) known[i] = o[i * 4 + 3] > 0;
+        for (int step = 0; step < reach; step++)
+        {
+            var next = (bool[])known.Clone();
+            for (int y = 0; y < H; y++)
+                for (int x = 0; x < W; x++)
+                {
+                    int i = y * W + x, n = 0, r = 0, g = 0, b = 0;
+                    if (known[i]) continue;
+                    for (int j = 0; j < 9; j++)
+                    {
+                        int xx = x + j % 3 - 1, yy = y + j / 3 - 1, k = yy * W + xx;
+                        if (xx < 0 || yy < 0 || xx >= W || yy >= H || !known[k]) continue;
+                        r += o[k * 4]; g += o[k * 4 + 1]; b += o[k * 4 + 2]; n++;
+                    }
+                    if (n == 0) continue;
+                    o[i * 4] = (byte)(r / n); o[i * 4 + 1] = (byte)(g / n); o[i * 4 + 2] = (byte)(b / n); next[i] = true;
+                }
+            known = next;
+        }
+        return o;
     }
 
-    public void Paste(Pic p, (int X, int Y) at)
-    {
-        for (int y = 0; y < p.H; y++) Array.Copy(p.v, y * p.W * 4, v, ((at.Y + y) * W + at.X) * 4, p.W * 4);
-    }
-
-    public byte[] Png((string Key, string Text) note)
+    public byte[] Png()
     {
         var raw = new byte[(W * 4 + 1) * H];
         var prior = new byte[W * 4];
@@ -56,7 +70,6 @@ internal sealed class Pic
         var head = new byte[13];
         Be(W).CopyTo(head, 0); Be(H).CopyTo(head, 4); head[8] = 8; head[9] = 6;
         Chunk("IHDR", head);
-        Chunk("tEXt", Encoding.ASCII.GetBytes(note.Key + "\0" + note.Text));
         using var z = new MemoryStream();
         using (var d = new ZLibStream(z, CompressionLevel.SmallestSize, true)) d.Write(raw);
         Chunk("IDAT", z.ToArray());

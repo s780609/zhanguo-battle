@@ -15,28 +15,28 @@ namespace Zhanguo.Game
     {
         /* ---- 淡入淡出 ---- */
 
-        private sealed class Fading { public VisualElement E; public float Now, Seconds; public bool On, Drop; public float Rise; }
+        private sealed class Fading { public VisualElement E; public readonly Fade F; public bool Drop; public float Rise; public Fading(VisualElement e, bool shown) { E = e; F = new Fade(shown); } }
 
+        /// <summary>正在動的。動完就移出去，元件自己（userData）還記得它現在看不看得見。</summary>
         private readonly List<Fading> fadings = new List<Fading>();
 
-        /// <summary>慢慢出現或消失。drop 是消失以後整個拿掉；rise 是出現時從下面多少像素浮上來。</summary>
+        /// <summary>慢慢出現或消失，同一個方向可以一直喊。drop 是消失以後整個拿掉；rise 是出現時從下面多少像素浮上來。</summary>
         private void Show(VisualElement e, bool on, float seconds, bool drop = false, float rise = 0)
         {
-            Fading f = fadings.Find(x => x.E == e);
-            if (f == null)
-            {
-                bool hidden = e.style.display == DisplayStyle.None;
-                if (hidden && !on) return;
-                fadings.Add(f = new Fading { E = e, Now = on ? 0 : 1 });
-            }
-            f.On = on; f.Seconds = seconds; f.Drop = drop; f.Rise = rise;
+            bool hidden = e.style.display == DisplayStyle.None;
+            var f = e.userData as Fading;
+            if (f == null || hidden && f.F.Done && f.F.On) e.userData = f = new Fading(e, !on && !hidden);      // 第一次用，或是被別的地方直接藏起來了
+            f.F.Turn(on, seconds);
+            f.Drop = drop; f.Rise = rise;
+            if (f.F.Done && (on || hidden)) return;
+            if (!fadings.Contains(f)) fadings.Add(f);
             if (on) Visible(e, true);
             Set(f);
         }
 
         private static void Set(Fading f)
         {
-            float k = Mathf.SmoothStep(0, 1, f.Now);
+            float k = (float)f.F.Share;
             f.E.style.opacity = k;
             if (f.Rise > 0) f.E.style.translate = new Translate(0, (1 - k) * f.Rise);
         }
@@ -46,11 +46,11 @@ namespace Zhanguo.Game
             for (int i = fadings.Count - 1; i >= 0; i--)
             {
                 Fading f = fadings[i];
-                f.Now = Mathf.MoveTowards(f.Now, f.On ? 1 : 0, dt / f.Seconds);
+                f.F.Step(dt);
                 Set(f);
-                if (f.Now != (f.On ? 1 : 0)) continue;
+                if (!f.F.Done) continue;
                 fadings.RemoveAt(i);
-                if (f.On) continue;
+                if (f.F.On) continue;
                 if (f.Drop) f.E.RemoveFromHierarchy(); else Visible(f.E, false);
             }
         }
