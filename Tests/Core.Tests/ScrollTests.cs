@@ -65,8 +65,22 @@ namespace Zhanguo.Tests
                 for (int i = 1; i < f.Count; i++) Assert.That(f[i].Left, Is.EqualTo(f[i - 1].Right).Within(1e-9), "面和面之間有縫");
                 Assert.That(f.All(x => x.Right > x.Left && x.Left >= -Unroll.Radius - 1e-9 && x.Right <= Unroll.Radius + 1e-9));
                 Assert.That(f[0].Left, Is.LessThan(-Unroll.Radius * .8)); Assert.That(f[f.Count - 1].Right, Is.GreaterThan(Unroll.Radius * .8));
-                Assert.That(f.All(x => x.Light > .2 && x.Light <= 1.2));
-                Assert.That(f.First(x => x.Left <= -30 && x.Right >= -30).Light, Is.GreaterThan(f[f.Count - 1].Light));
+            }
+        }
+
+        /// <summary>看起來要是圓的：最亮的地方偏左，兩邊都暗下去，右邊最暗；相鄰兩面的明暗接得起來，又看得出一支一支。</summary>
+        [Test]
+        public void The_roll_looks_round()
+        {
+            for (double length = 0; length < 400; length += 3.7)
+            {
+                List<Unroll.Face> f = Unroll.Faces(length);
+                Assert.That(f.All(x => Math.Min(x.From, x.To) > .1 && Math.Max(x.From, x.To) < 1.2));
+                Unroll.Face top = f.OrderByDescending(x => x.From + x.To).First();
+                Assert.That((top.Left + top.Right) / 2, Is.InRange(-45, 5), "光從左邊來");
+                Assert.That(f[0].From, Is.LessThan(Math.Max(top.From, top.To) - .3), "左邊緣要暗下去");
+                Assert.That(f[f.Count - 1].To, Is.LessThan(.35), "右邊緣最暗");
+                for (int i = 1; i < f.Count; i++) Assert.That(Math.Abs(f[i].From - f[i - 1].To), Is.InRange(0, .32), "相鄰兩面差太多");
             }
         }
 
@@ -112,7 +126,7 @@ namespace Zhanguo.Tests
         public void Pieces_on_the_sheet_do_not_overlap()
         {
             var all = ScrollSheet.Cells.ToList();
-            Assert.That(all.Count, Is.EqualTo(ScrollSheet.Fronts + ScrollSheet.Backs + ScrollSheet.Strips.Length + 8));
+            Assert.That(all.Count, Is.EqualTo(ScrollSheet.Fronts + ScrollSheet.Backs + ScrollSheet.Strips.Length + 9));
             foreach (ScrollSheet.Cell c in all) Assert.That(c.X >= 4 && c.Y >= 4 && c.X + c.W <= ScrollSheet.SizeX - 4 && c.Y + c.H <= ScrollSheet.SizeY - 4, $"({c.X}, {c.Y}) 太靠邊");
             for (int i = 0; i < all.Count; i++)
                 for (int j = 0; j < i; j++)
@@ -157,16 +171,27 @@ namespace Zhanguo.Tests
             Assert.That(Full(ScrollSheet.Board), Is.GreaterThan(.97));
             Assert.That(Full(ScrollSheet.Cord), Is.InRange(.3, .8));
             for (int i = 0; i < 4; i++) Assert.That(Full(ScrollSheet.Tag(i / 2, i % 2 > 0)), Is.InRange(.6, .95));
-            foreach (ScrollSheet.Strip s in ScrollSheet.Strips)
+            void Written(ScrollSheet.Cell c, ScrollSheet.Column l)
             {
-                ScrollSheet.Cell c = ScrollSheet.Ink(s.Id);
-                foreach (ScrollSheet.Column l in ScrollSheet.Columns(s))
-                    for (int k = 0; k < l.Text.Length; k++)
-                    {
-                        double x = c.X + (ScrollSheet.SlipWide / 2 + l.X - l.Size / 2) * ScrollSheet.Scale, y = c.Y + (l.Top + l.Pitch * k + (l.Pitch - l.Size) / 2) * ScrollSheet.Scale, n = l.Size * ScrollSheet.Scale;
-                        Assert.That(Full(new ScrollSheet.Cell((int)x, (int)y, (int)n, (int)n)), Is.InRange(.12, .95), $"「{l.Text[k]}」沒寫上去，或糊成一團");
-                    }
+                for (int k = 0; k < l.Text.Length; k++)
+                {
+                    double n = l.Size * ScrollSheet.Scale, x = c.X + c.W / 2.0 + l.X * ScrollSheet.Scale - n / 2, y = c.Y + (l.Top + l.Pitch * k + (l.Pitch - l.Size) / 2) * ScrollSheet.Scale;
+                    Assert.That(Full(new ScrollSheet.Cell((int)x, (int)y, (int)n, (int)n)), Is.InRange(.12, .95), $"「{l.Text[k]}」沒寫上去，或糊成一團");
+                }
             }
+            foreach (ScrollSheet.Strip s in ScrollSheet.Strips) foreach (ScrollSheet.Column l in ScrollSheet.Columns(s)) Written(ScrollSheet.Ink(s.Id), l);
+            Written(ScrollSheet.Tree, ScrollSheet.Epitaph);
+        }
+
+        /// <summary>白樹上的字寫在樹幹中間，不會寫到圖外面去。</summary>
+        [Test]
+        public void The_words_for_the_tree_fit_their_piece()
+        {
+            ScrollSheet.Column e = ScrollSheet.Epitaph;
+            Assert.That(e.Text, Is.EqualTo("龐涓死于此樹之下"));
+            Assert.That(e.Top, Is.GreaterThan(4)); Assert.That((e.Top + e.Pitch * e.Text.Length) * ScrollSheet.Scale, Is.LessThan(ScrollSheet.Tree.H - 4));
+            Assert.That(e.Size * ScrollSheet.Scale, Is.InRange(ScrollSheet.Tree.W * .6, ScrollSheet.Tree.W * .85));
+            Assert.That(ScrollSheet.Tree.W / (double)ScrollSheet.Tree.H, Is.EqualTo(Scenery.WritingWide / Scenery.WritingHigh).Within(.003), "字會被拉寬或壓扁");
         }
     }
 }

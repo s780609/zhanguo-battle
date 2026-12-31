@@ -23,7 +23,8 @@ internal static class Scrolls
         var jobs = new List<Action>();
         for (int i = 0; i < ScrollSheet.Fronts; i++) { int k = i; jobs.Add(() => { ScrollSheet.Cell c = ScrollSheet.Front(k); Relief r = New(c); Bamboo.Slip(r, 4, 4, k + 1, false); Put(c, r, Bright); }); }
         for (int i = 0; i < ScrollSheet.Backs; i++) { int k = i; jobs.Add(() => { ScrollSheet.Cell c = ScrollSheet.Back(k); Relief r = New(c); Bamboo.Slip(r, 4, 4, k + 21, true); Put(c, r, Bright); }); }
-        for (int i = 0; i < ScrollSheet.Strips.Length; i++) { int k = i; jobs.Add(() => Brush.Write(o, W, ScrollSheet.Ink(ScrollSheet.Strips[k].Id), ScrollSheet.Strips[k], font, k)); }
+        for (int i = 0; i < ScrollSheet.Strips.Length; i++) { int k = i; jobs.Add(() => Brush.Write(o, W, ScrollSheet.Ink(ScrollSheet.Strips[k].Id), ScrollSheet.Columns(ScrollSheet.Strips[k]), font, k)); }
+        jobs.Add(() => { ScrollSheet.Cell c = ScrollSheet.Tree; Brush.Write(o, W, c, new[] { ScrollSheet.Epitaph }, font, 71, (x, y) => Brush.Cracks(x, y, c.W, c.H, 72)); });
         jobs.Add(() => { Relief r = New(ScrollSheet.Board); Board.Put(r, 4, 4, font); Tiger.Put(r, 57, 1292, 1.0, 8, true); Put(ScrollSheet.Board, r); });
         for (int i = 0; i < 4; i++) { int k = i; jobs.Add(() => { bool on = k % 2 > 0; ScrollSheet.Cell c = ScrollSheet.Tag(k / 2, on); Relief r = New(c); Bamboo.Tag(r, 4, 76, font, (k / 2 == 0 ? "音效" : "音樂") + (on ? "開" : "關"), on); Bamboo.String(r, 70, 4, 112); Put(c, r); }); }
         jobs.Add(() =>

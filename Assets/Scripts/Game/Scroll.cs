@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.UIElements;
 using Zhanguo.Art;
@@ -17,6 +18,36 @@ namespace Zhanguo.Game
         private const float Wide = 900, High = 860, Top = 40, BoardLeft = Wide - 26 - 156, Edge = BoardLeft - 5, Pitch = (float)Unroll.Pitch, SlipHigh = (float)ScrollSheet.SlipHigh, Radius = (float)Unroll.Radius;
         private const float Rise = 14;      // 指到的那支往上抽多少
         private static readonly Color Ink = Kit.Hex(0x1e130b, .93f), Red = Kit.Hex(0x961c0e, .96f), Rest = new Color(.87f, .87f, .87f), Lit = new Color(1, .985f, .93f), Night = new Color(0, 0, 0, 1);
+
+        /* ---- 圖 ---- */
+
+        private static Task<byte[]> opening;
+        private static Texture2D sheet;
+
+        /// <summary>開遊戲就在背景把圖解開。</summary>
+        public static void Warm()
+        {
+            if (sheet != null || opening != null) return;
+            byte[] file = Resources.Load<TextAsset>("Art/" + ScrollSheet.File).bytes;
+            opening = Task.Run(() => ScrollSheet.Open(file));
+        }
+
+        /// <summary>竹簡的圖，白樹上的字也在裡面。</summary>
+        public static Texture2D Art()
+        {
+            if (sheet != null) return sheet;
+            Warm();
+            sheet = new Texture2D(ScrollSheet.SizeX, ScrollSheet.SizeY, TextureFormat.DXT5, ScrollSheet.Levels, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, mipMapBias = -.6f };
+            sheet.LoadRawTextureData(opening.Result);
+            sheet.Apply(false, true);
+            opening = null;
+            return sheet;
+        }
+
+        /// <summary>圖上的一塊，換成貼圖座標。</summary>
+        public static Rect Uv(ScrollSheet.Cell c) => new Rect(c.X / (float)ScrollSheet.SizeX, 1 - (c.Y + c.H) / (float)ScrollSheet.SizeY, c.W / (float)ScrollSheet.SizeX, c.H / (float)ScrollSheet.SizeY);
+
+        /* ---- 一卷竹簡 ---- */
 
         /// <summary>一支簡。Do 是空的就只是文章，不能點。</summary>
         private sealed class Reed { public ScrollSheet.Strip Strip; public Action Do; public VisualElement Hit, Body; public Image Wood, Ink, Seal; public float Lift, Press = -1; }
@@ -37,10 +68,10 @@ namespace Zhanguo.Game
         private float middle, pace;
         private bool shut, begun;
 
-        /// <summary>art 是 ScrollSheet 那張圖；on、flip 是兩個開關現在的樣子和按下去做什麼（0 音效、1 音樂）。</summary>
-        public Scroll(Texture2D art, Func<int, bool> on, Action<int> flip, Action<string> sound)
+        /// <summary>on、flip 是兩個開關現在的樣子和按下去做什麼（0 音效、1 音樂）。</summary>
+        public Scroll(Func<int, bool> on, Action<int> flip, Action<string> sound)
         {
-            this.art = art; this.on = on; this.sound = sound;
+            art = Art(); this.on = on; this.sound = sound;
             pickingMode = PickingMode.Ignore;
             style.position = Position.Absolute;
             style.right = style.top = style.bottom = 0;
@@ -245,14 +276,15 @@ namespace Zhanguo.Game
             q.Plain(middle - Radius + 4, Top + 4, Radius * 2 - 8, SlipHigh - 8, new Color(.07f, .035f, .015f, 1), new Color(.03f, .015f, .005f, 1));
             foreach (Unroll.Face f in Unroll.Faces(length))
             {
-                float x = middle + (float)f.Left, w = (float)(f.Right - f.Left), light = Mathf.Min(1, (float)f.Light * .87f);
+                float x = middle + (float)f.Left, w = (float)(f.Right - f.Left);
                 if (w < 1.5f) continue;
                 int uneven = new[] { 0, 3, -2, 2, -3, 1, -1, 2, 0, -2 }[f.Stave % 10];      // 簡沒有對得很齊
                 ScrollSheet.Cell b = ScrollSheet.Back(f.Stave), c = ScrollSheet.Cord;
-                var tone = new Color(light, light, light, 1);
-                q.Put(b.X + 21, b.Y, b.X + b.W - 21, b.Y + b.H, x + .8f, Top + uneven, w - 1.6f, SlipHigh, tone, tone);
+                Color Shaded(double k) { float l = Mathf.Min(1, (float)k * .92f); return new Color(l, l, l, 1); }
+                Color from = Shaded(f.From), to = Shaded(f.To);
+                q.Put(b.X + 21, b.Y, b.X + b.W - 21, b.Y + b.H, x + .8f, Top + uneven, w - 1.6f, SlipHigh, from, to);
                 float k = c.W / (float)ScrollSheet.Knots, u = c.X + f.Stave % ScrollSheet.Knots * k, h = c.H / 2f;
-                foreach (double cord in Unroll.Cords) q.Put(u, c.Y, u + k, c.Y + c.H, x, Top + (float)cord - h / 2, w, h, tone, tone);
+                foreach (double cord in Unroll.Cords) q.Put(u, c.Y, u + k, c.Y + c.H, x, Top + (float)cord - h / 2, w, h, from, to);
             }
         }
 
@@ -293,8 +325,6 @@ namespace Zhanguo.Game
         /* ---- 小工具 ---- */
 
         private static Color Tone(float a) { Color c = Night; c.a = a; return c; }
-
-        private static Rect Uv(ScrollSheet.Cell c) => new Rect(c.X / (float)ScrollSheet.SizeX, 1 - (c.Y + c.H) / (float)ScrollSheet.SizeY, c.W / (float)ScrollSheet.SizeX, c.H / (float)ScrollSheet.SizeY);
 
         private Image Picture(ScrollSheet.Cell c) => new Image { image = art, uv = Uv(c), pickingMode = PickingMode.Ignore, scaleMode = ScaleMode.StretchToFill };
 

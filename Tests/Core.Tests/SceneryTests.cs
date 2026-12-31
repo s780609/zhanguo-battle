@@ -94,6 +94,31 @@ namespace Zhanguo.Tests
             }
         }
 
+        /// <summary>白樹上的字貼在樹幹表面：從正前方看過去，樹幹不會蓋住字，字也不會懸在半空。</summary>
+        [Test]
+        public void The_words_on_the_white_tree_lie_on_the_trunk([Values] bool south)
+        {
+            MeshData t = Scenery.White();
+            double Trunk(double x, double y)      // 從正前方射一條線，碰到樹幹的哪裡
+            {
+                double best = double.NegativeInfinity;
+                for (int i = 0; i < 9 * 4 * 6; i += 3)
+                {
+                    V3 a = t.P[i], b = t.P[i + 1], c = t.P[i + 2];
+                    double d = (b.Y - c.Y) * (a.X - c.X) + (c.X - b.X) * (a.Y - c.Y);
+                    if (Math.Abs(d) < 1e-9) continue;
+                    double u = ((b.Y - c.Y) * (x - c.X) + (c.X - b.X) * (y - c.Y)) / d, v = ((c.Y - a.Y) * (x - c.X) + (a.X - c.X) * (y - c.Y)) / d;
+                    if (u < -1e-9 || v < -1e-9 || u + v > 1 + 1e-9) continue;
+                    double z = u * a.Z + v * b.Z + (1 - u - v) * c.Z;
+                    best = Math.Max(best, south ? z : -z);
+                }
+                return best;
+            }
+            for (double x = -Scenery.WritingWide / 2; x <= Scenery.WritingWide / 2; x += .037)
+                for (double y = Scenery.WritingFoot; y <= Scenery.WritingFoot + Scenery.WritingHigh; y += .11)
+                    Assert.That(Scenery.Bole(x, y, south) - Trunk(x, y), Is.InRange(.004, .05), $"離地 {y:F2} 公尺、離中線 {x:F2} 公尺");
+        }
+
         [TestCase("plain"), TestCase("pass"), TestCase("river")]
         public void Undergrowth_keeps_to_the_woods(string id)
         {

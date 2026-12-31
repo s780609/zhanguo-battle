@@ -60,6 +60,9 @@ namespace Zhanguo.Art
             if (s.Next != "") yield return At(s.Next, -12, 469, 19, 23);      // 第二句低一個字
         }
 
+        /// <summary>白樹上的字，和主選單的字一起畫。</summary>
+        public static readonly Column Epitaph = new Column { Text = "龐涓死于此樹之下", Top = 9, Size = 86, Pitch = 95 };
+
         /* ---- 圖 ---- */
 
         public struct Cell
@@ -91,9 +94,11 @@ namespace Zhanguo.Art
         /// <summary>木楬連著上面的繩子：0 音效、1 音樂。</summary>
         public static Cell Tag(int which, bool on) => new Cell(3524 + (on ? 140 : 0), 4 + which * 356, 132, 348);
         public static readonly Cell Seal = new Cell(3804, 4, 108, 108), Shade = new Cell(3804, 120, 128, 128);
+        /// <summary>白樹上的字和木頭的裂紋，和 Ink 一樣只有透明度。</summary>
+        public static readonly Cell Tree = new Cell(2956, 4, 232, 1560);
 
         public static IEnumerable<Cell> Cells => Enumerable.Range(0, Fronts).Select(Front).Concat(Enumerable.Range(0, Backs).Select(Back)).Concat(Strips.Select(s => Ink(s.Id)))
-            .Concat(new[] { Cord, Board, Tag(0, false), Tag(0, true), Tag(1, false), Tag(1, true), Seal, Shade });
+            .Concat(new[] { Cord, Board, Tag(0, false), Tag(0, true), Tag(1, false), Tag(1, true), Seal, Shade, Tree });
 
         /// <summary>解開後多少位元組：DXT5 一點剛好一個。</summary>
         public static int Bytes => Enumerable.Range(0, Levels).Sum(l => (SizeX >> l) * (SizeY >> l));
@@ -104,9 +109,9 @@ namespace Zhanguo.Art
         public static string Stamp()
         {
             ulong h = 14695981039346656037;
-            foreach (Strip s in Strips)
-                foreach (Column c in Columns(s))
-                    foreach (byte b in Encoding.UTF8.GetBytes(FormattableString.Invariant($"{s.Id}|{c.Text}|{c.X:F1}|{c.Top:F1}|{c.Size:F1}|{c.Pitch:F1};"))) h = (h ^ b) * 1099511628211;
+            void Add(string id, Column c) { foreach (byte b in Encoding.UTF8.GetBytes(FormattableString.Invariant($"{id}|{c.Text}|{c.X:F1}|{c.Top:F1}|{c.Size:F1}|{c.Pitch:F1};"))) h = (h ^ b) * 1099511628211; }
+            foreach (Strip s in Strips) foreach (Column c in Columns(s)) Add(s.Id, c);
+            Add("tree", Epitaph);
             return h.ToString("x16");
         }
 

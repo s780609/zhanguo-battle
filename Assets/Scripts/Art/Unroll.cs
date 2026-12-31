@@ -16,8 +16,11 @@ namespace Zhanguo.Art
         /// <summary>三道編繩離竹簡頂端多遠。</summary>
         public static readonly double[] Cords = { 75, 410, 720 };
 
-        /// <summary>捲筒的一個面。左右從捲筒中心量，右邊是正的；Light 是多亮，光從左邊來。</summary>
-        public struct Face { public double Left, Right, Light; public int Stave; }
+        /// <summary>捲筒的一個面。左右從捲筒中心量，右邊是正的；From、To 是左右兩緣多亮。</summary>
+        public struct Face { public double Left, Right, From, To; public int Stave; }
+
+        /// <summary>筒面朝這個方向時多亮：0 是正對畫面，正的往右轉。光從左前方來。</summary>
+        private static double Lit(double angle) => .15 + Math.Pow(Math.Max(0, Math.Cos(angle + .26)), 1.25);
 
         /// <summary>攤平的部分多長。share 是 0（全捲著）到 1（全攤開）。</summary>
         public static double Length(int slips, double share) => slips * Pitch * share;
@@ -39,7 +42,9 @@ namespace Zhanguo.Art
                 double a = k * one - turned, b = a + one, middle = (a + b) / 2;
                 if (middle >= Math.PI / 2) return o;
                 if (middle <= -Math.PI / 2) continue;
-                o.Add(new Face { Left = Radius * Math.Sin(a), Right = Radius * Math.Sin(b), Stave = (k % Staves + Staves) % Staves, Light = .3 + .86 * Math.Max(0, Math.Cos(middle + .5)) });
+                o.Add(new Face { Left = Radius * Math.Sin(a), Right = Radius * Math.Sin(b), Stave = (k % Staves + Staves) % Staves, From = Shade(a), To = Shade(b) });
+                // 一半照整支簡的方向、一半照這個位置的方向：看得出一支一支，又是圓的
+                double Shade(double at) => (Lit(middle) + Lit(Math.Max(-Math.PI / 2, Math.Min(Math.PI / 2, at)))) / 2;
             }
         }
     }

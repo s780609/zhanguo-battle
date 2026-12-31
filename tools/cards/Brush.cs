@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Zhanguo.Art;
 
 /// <summary>寫在竹簡上的墨字。只算濃淡（透明度），顏色由遊戲染，指到的時候才能變成朱紅。</summary>
@@ -15,13 +16,29 @@ internal static class Brush
         return Math.Max(full * (.86 + .14 * pool) * (1 - .34 * thin), bleed);
     }
 
-    /// <summary>一支簡上所有的字，寫進 rgba 圖的 cell 那一格：全白，只有透明度。</summary>
-    public static void Write(byte[] rgba, int wide, ScrollSheet.Cell cell, ScrollSheet.Strip strip, Glyph font, int seed)
+    /// <summary>木頭的裂紋：幾條長短不一、歪歪扭扭的直線，加上細細的木紋。靠近邊緣淡掉，貼在樹幹上才看不出一塊。</summary>
+    public static double Cracks(double x, double y, int w, int h, int seed)
+    {
+        double most = 0;
+        for (int i = 0; i < 11; i++)
+        {
+            double at = (i + .5 + .7 * (N(i * 7.3, 1, seed) - .5)) * w / 11, from = N(i * 3.1, 5, seed + 1) * 1.3 - .3, long_ = .16 + .5 * N(i * 5.7, 9, seed + 2), v = (y / h - from) / long_;
+            if (v < 0 || v > 1) continue;
+            double line = at + 16 * (N(y * .006, i * 11, seed + 3) - .5) + 4 * (N(y * .04, i * 17, seed + 4) - .5), thick = (.7 + 2.2 * N(y * .02, i * 23, seed + 5)) * Math.Sin(v * Math.PI);
+            most = Math.Max(most, .5 * Relief.Smooth(-.8, .8, thick - Math.Abs(x - line)));
+        }
+        double grain = .17 * Relief.Smooth(.56, .9, N(x * .32, y * .007, seed + 6)) + .1 * Relief.Smooth(.5, .9, N(x * .05, y * .003, seed + 7));
+        return Math.Max(most, grain) * Relief.Smooth(0, w * .16, Math.Min(x, w - x)) * Relief.Smooth(0, h * .06, Math.Min(y, h - y));
+    }
+
+    /// <summary>幾行字寫進 rgba 圖的 cell 那一格：全白，只有透明度。under 是字底下本來就有的紋路。</summary>
+    public static void Write(byte[] rgba, int wide, ScrollSheet.Cell cell, IEnumerable<ScrollSheet.Column> columns, Glyph font, int seed, Func<double, double, double> under = null)
     {
         const int fine = 3;
         const double s = ScrollSheet.Scale;
         var a = new double[cell.W * cell.H];
-        foreach (ScrollSheet.Column c in ScrollSheet.Columns(strip))
+        if (under != null) for (int i = 0; i < a.Length; i++) a[i] = under(i % cell.W + .5, i / cell.W + .5);
+        foreach (ScrollSheet.Column c in columns)
         {
             double bold = c.Size < 25 ? .7 : 0;      // 小字的筆畫細，寫重一點才看得清楚
             int n = (int)(c.Size * s * 1.25), left = (int)(cell.W / 2.0 + c.X * s - n / 2.0);

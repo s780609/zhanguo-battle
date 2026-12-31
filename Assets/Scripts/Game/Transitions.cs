@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
@@ -84,7 +83,7 @@ namespace Zhanguo.Game
                 Leave();
                 sheet = Quiet(menus);
                 Fill(sheet);
-                scroll = Add(sheet, new Scroll(ScrollArt(), i => i == 0 ? game.Sounds.On : game.Sounds.Music, i =>
+                scroll = Add(sheet, new Scroll(i => i == 0 ? game.Sounds.On : game.Sounds.Music, i =>
                 {
                     if (i == 0) game.Sounds.On = !game.Sounds.On; else game.Sounds.Music = !game.Sounds.Music;
                     game.Save();
@@ -92,8 +91,8 @@ namespace Zhanguo.Game
                 Label n = Text(sheet, $"第 {Application.version} 版。兩軍人數是縮小後的遊戲設定，不是史料數字。\n音效和音樂改自 0 A.D.（Wildfire Games），授權 CC BY-SA 3.0。", 13, plain);
                 n.style.position = Position.Absolute;
                 n.style.left = 22; n.style.bottom = 16;
-                n.style.opacity = .72f;
-                n.style.textShadow = new TextShadow { color = new Color(0, 0, 0, .9f), offset = new Vector2(0, 1), blurRadius = 3 };
+                n.style.opacity = .9f;
+                n.style.textShadow = new TextShadow { color = Color.black, offset = new Vector2(.6f, 1), blurRadius = 2.5f };
                 Show(sheet, true, .3f);
                 NoOrders();
             }
@@ -106,28 +105,6 @@ namespace Zhanguo.Game
         /// <summary>自動檢查用：主選單的其他兩頁。</summary>
         internal void ShowStory() => Story();
         internal void ShowHowTo() => HowTo();
-
-        private static Task<byte[]> scrollOpening;
-        private static Texture2D scrollArt;
-
-        /// <summary>開遊戲就在背景把竹簡的圖解開。</summary>
-        private static void WarmScroll()
-        {
-            if (scrollArt != null || scrollOpening != null) return;
-            byte[] file = Resources.Load<TextAsset>("Art/" + ScrollSheet.File).bytes;
-            scrollOpening = Task.Run(() => ScrollSheet.Open(file));
-        }
-
-        private static Texture2D ScrollArt()
-        {
-            if (scrollArt != null) return scrollArt;
-            WarmScroll();
-            scrollArt = new Texture2D(ScrollSheet.SizeX, ScrollSheet.SizeY, TextureFormat.DXT5, ScrollSheet.Levels, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, mipMapBias = -.6f };
-            scrollArt.LoadRawTextureData(scrollOpening.Result);
-            scrollArt.Apply(false, true);
-            scrollOpening = null;
-            return scrollArt;
-        }
 
         /// <summary>主選單的鍵盤：左右換一支簡，Enter 選，Esc 回上一頁。</summary>
         private void MenuKeys()

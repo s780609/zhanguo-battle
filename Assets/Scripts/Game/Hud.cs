@@ -39,7 +39,7 @@ namespace Zhanguo.Game
             var doc = on.AddComponent<UIDocument>();
             doc.panelSettings = panel;
             root = doc.rootVisualElement;
-            WarmScroll();
+            Scroll.Warm();
             WarmCards();
             root.style.position = Position.Absolute;
             Fill(root);
