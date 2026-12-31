@@ -20,6 +20,8 @@ namespace Zhanguo.Game
         /// <summary>正在扛旗的人換成旗手的模型。</summary>
         private readonly Dictionary<Man, Batch[][]> bearers = new Dictionary<Man, Batch[][]>();
         private readonly Plane[] sides = new Plane[6];
+        private Lookout lookout;
+        private int frame;
 
         /// <summary>正在背景做的模型；做完等著上傳。</summary>
         private sealed class Making { public Task<JointVtx[][][]> Work; public Batch[][] Done; public int Level, Face; }
@@ -112,6 +114,7 @@ namespace Zhanguo.Game
             }
             figures.Clear();
             bearers.Clear();
+            lookout = new Lookout(w);
             foreach (Man m in w.Men)
             {
                 var f = new Figure(m, w.Map);
@@ -148,16 +151,22 @@ namespace Zhanguo.Game
         {
             GeometryUtility.CalculateFrustumPlanes(cam, sides);
             Vector3 eye = cam.transform.position;
+            lookout.Update();
+            frame++;
             foreach ((Figure f, Batch[][] own, Batch[][] drawn) in men)
             {
+                f.Calm = lookout.Calm(f.M.U);
                 f.Update(al, dt, now);
                 if (f.Hidden) continue;
                 var p = new Vector3(f.Px, f.Py + 1, f.Pz);
                 bool seen = true;
                 for (int i = 0; i < 4 && seen; i++) seen = sides[i].GetDistanceToPoint(p) > -8;      // 留八公尺，畫面外的人影子才不會突然消失
                 if (!seen) continue;
-                if (!bearers.TryGetValue(f.M, out Batch[][] model)) model = f.Drawn && drawn != null ? drawn : own;
-                Batch[] faces = model[Mathf.Min(model.Length - 1, Figure.Detail((p - eye).magnitude, high))];
+                bool bearer = f.Idle.Bearer = bearers.TryGetValue(f.M, out Batch[][] model);
+                if (!bearer) model = f.Drawn && drawn != null ? drawn : own;
+                float far = (p - eye).magnitude;
+                if (far < 45 || (frame + f.M.Id) % 4 == 0) f.Idle.Pose(now);      // 遠的人四幀算一次就夠
+                Batch[] faces = model[Mathf.Min(model.Length - 1, Figure.Detail(far, high))];
                 faces[f.M.Id % faces.Length].Add(f);
             }
             foreach (Batch[][] model in Models.Values) foreach (Batch[] faces in model) foreach (Batch b in faces) b.Draw(material, high);

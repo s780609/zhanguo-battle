@@ -52,11 +52,11 @@ namespace Zhanguo.Tests
             {
                 var f = new Figure(m);
                 f.Update(1, .03, 0);
-                double k = 1.12 * (m.Lead ? 1.12 : 1);
+                double k = f.Yy;      // 每個人高矮差一點
+                Assert.That(k / (m.Lead ? 1.12 * 1.12 : 1.12), Is.InRange(.969, 1.031));
                 Assert.That(f.Xx, Is.EqualTo(Math.Cos(m.A) * k).Within(1e-4));
                 Assert.That(f.Xz, Is.EqualTo(-Math.Sin(m.A) * k).Within(1e-4));      // 向前是 (cos a, sin a)，Unity 的 z 相反
                 Assert.That(f.Xx * f.Zx + f.Xz * f.Zz, Is.EqualTo(0).Within(1e-4));
-                Assert.That(f.Yy, Is.EqualTo(k).Within(1e-4));
                 Assert.That((f.Px, f.Py, f.Pz), Is.EqualTo(((float)m.X, (float)m.H, (float)-m.Z)));
             }
         }
