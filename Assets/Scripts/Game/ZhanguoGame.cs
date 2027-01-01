@@ -19,7 +19,13 @@ namespace Zhanguo.Game
         public string Map = Any;
         public int Ground;
         public const string Any = "any";
-        public string Field => $"{Map}:{Ground}";
+        /// <summary>field 野戰，storm 我方攻城，guard 我方守城；Wall 是城牆的等級。</summary>
+        public string Mode = "field";
+        public int Wall = 2;
+        public bool Siege => Mode != "field";
+        public string Field => Siege ? $"siege:{Ground}:{Wall}:{(Mode == "guard" ? 0 : 1)}" : $"{Map}:{Ground}";
+        /// <summary>這一方有多少軍費：守城的人少一些，城牆補上差距。</summary>
+        public int Purse(int side) => Siege && side == (Mode == "guard" ? 0 : 1) ? (int)(Budget / Storm.Worth[Wall] / 50) * 50 : Budget;
         public int Budget = 1500;
         public Skill Skill = Skill.Normal;
         /// <summary>敵軍編制的抽籤，換一次就是另一支敵軍。</summary>
@@ -127,9 +133,11 @@ namespace Zhanguo.Game
             try { c = JsonUtility.FromJson<Choice>(PlayerPrefs.GetString("zhanguo.pick", "")); }
             catch (ArgumentException) { /* 存檔壞了就用預設 */ }
             if (c == null || c.A == c.B || !States.All.ContainsKey(c.A ?? "") || !States.All.ContainsKey(c.B ?? "") || c.Map != Choice.Any && !Core.Map.Fields.Contains(c.Map) || !Army.Budgets.Contains(c.Budget)) return;
+            if (c.Mode != "storm" && c.Mode != "guard") c.Mode = "field";
+            c.Wall = Math.Max(1, Math.Min(3, c.Wall));
             if (c.Ground == 0) c.Map = Choice.Any;      // 舊版的存檔，那時地圖還是固定的
             Pick = c;
-            if (c.Army == null || c.Army.Count > Army.MaxUnits || c.Army.Any(t => !Army.Roster(c.A).Contains(t)) || c.Army.Sum(Army.CostOf) > c.Budget) SetArmy(null);
+            if (c.Army == null || c.Army.Count > Army.MaxUnits || c.Army.Any(t => !Army.Roster(c.A).Contains(t)) || c.Army.Sum(Army.CostOf) > c.Purse(0)) SetArmy(null);
         }
 
         internal void Save()
@@ -142,10 +150,18 @@ namespace Zhanguo.Game
         }
 
         /// <summary>敵軍編制：照 Draw 這個種子抽，換一場才會變。</summary>
-        internal Dictionary<string, int> FoeArmy() => Army.EnemyPicks(Pick.B, Pick.Budget, new System.Random(Pick.Draw).NextDouble);
+        internal Dictionary<string, int> FoeArmy() => Pick.Siege ? Army.SiegePicks(Pick.B, Pick.Purse(1), new System.Random(Pick.Draw).NextDouble) : Army.EnemyPicks(Pick.B, Pick.Budget, new System.Random(Pick.Draw).NextDouble);
 
         /// <summary>我方編制：自己配過就用自己的，否則用預設編制。</summary>
-        internal Dictionary<string, int> MyArmy() => Pick.Own ? Pick.Army.GroupBy(t => t).ToDictionary(g => g.Key, g => g.Count()) : Army.AutoPicks(Pick.A, Pick.Budget);
+        internal Dictionary<string, int> MyArmy() => Pick.Own ? Pick.Army.GroupBy(t => t).ToDictionary(g => g.Key, g => g.Count()) : Army.AutoPicks(Pick.A, Pick.Purse(0));
+
+        /// <summary>照目前的選擇排出兩軍。</summary>
+        internal Scenario Compose(Dictionary<string, int> mine)
+        {
+            Scenario sc = Pick.Siege ? Army.Siege(Pick.A, Pick.B, Pick.Field, Pick.Budget, mine, FoeArmy()) : Army.Field(Pick.A, Pick.B, Pick.Field, Pick.Budget, mine, FoeArmy());
+            sc.Skill = Pick.Skill;
+            return sc;
+        }
 
         internal void SetArmy(Dictionary<string, int> army)
         {
@@ -262,6 +278,15 @@ namespace Zhanguo.Game
             Phase = Phase.Play;
             Paused = false;
             hud.Fight();
+            if (Scen.Map.Fort is { } city)
+            {
+                // 攻城從陣後看城，守城從城裡看牆外
+                bool guard = city.Holder == 0;
+                FlyTo(city.Gate, city.ZOf(guard ? 12 : 74), guard ? 105 : 125, 0, 0, 2.4f);
+                Sounds.Horn(0); Sounds.Drums(2);
+                Tell(guard ? "敵軍推著雲梯和衝車來了。守住牆頭和城門，撐到他們退兵。" : "點城牆就爬，點城門就撞。按「全軍攻城」會自動分派雲梯和衝車。", 9);
+                return;
+            }
             FlyTo(0, Scen.Field ? 56 : 14, Scen.Field ? 130 : 108, 0, 0, 2);
             if (Scen.Field) { Sounds.Horn(0); Sounds.Drums(2); Tell($"{Scen.Names[1]}軍開始推進。先佈陣，或直接全軍出擊。", 7); }
             else Tell("魏軍正沿山道走來。先別動，他們還沒發現你。", 6);
@@ -280,6 +305,12 @@ namespace Zhanguo.Game
             if (f) text = win ? $"{b}軍潰敗，" + (theirsDead ? $"{foe}戰死。" : $"{foe}帶殘兵退走。") : $"{a}軍撐不住了。" + (mineDead ? "主將陣亡後，全軍士氣大跌。" : "試試先用弩兵消耗，再讓騎兵或戰車繞到側面。");
             else if (!win) text = trapped < 150 ? "魏軍還沒走深，埋伏就發動了。下次等更多人入伏再放箭。" : "入伏的人夠多，但防線被衝垮了。下次派近戰部隊擋在弩兵前面，或早點全軍出擊。";
             else text = theirsDead ? "龐涓戰死馬陵。《史記》記他臨死前說：「遂成豎子之名！」" : "魏軍潰散，但龐涓趁亂逃脫了。";
+            if (W.Fort != null)
+            {
+                bool guard = W.Fort.Holder == 0;
+                text = guard ? win ? "城守住了，" + (theirsDead ? $"{foe}死在城下。" : $"{foe}撤圍而去。") : "城破了，" + (mineDead ? "主將力戰而死。" : "殘兵從後門突圍。")
+                    : win ? "城破了，" + (theirsDead ? $"{foe}戰死城中。" : $"{foe}棄城而走。") : W.T >= Scen.Limit ? "攻了太久還沒拿下來，只好退兵。" : "攻城的兵力耗盡了，只好退兵。";
+            }
             int s = (int)Math.Round(W.T);
             var rows = new List<(string, string)>();
             if (!f) rows.Add(("放箭時入伏", $"{trapped} / {W.Total[1]} 人"));
@@ -332,6 +363,13 @@ namespace Zhanguo.Game
             Exposed();
         }
 
+        internal void BreachGate(List<Unit> us)
+        {
+            Fort f = W.Fort;
+            Orders.Move(W, us, f.Gate, f.ZOf(Fort.Block), false);
+            PingAt(f.Gate, f.ZOf(Fort.Block + 1.5), true);
+        }
+
         /// <summary>改成跑步時，再亮一次剛才的落點。</summary>
         internal void PingAgain()
         {
@@ -359,6 +397,7 @@ namespace Zhanguo.Game
             if (!W.Sprung) { W.Spring(true); return; }
             Attacked = true;
             Orders.AllOut(W);
+            if (W.Fort != null) Tell(W.Gate.Free ? "城門開了，全軍進城！" : "雲梯上牆，衝車撞門，弓弩掩護！", 5);
             Sounds.Horn(1);
             Sounds.Drums(2);
         }
@@ -512,6 +551,14 @@ namespace Zhanguo.Game
                     case EventKind.Parry:      // 兵器、盾牌碰出火星
                     case EventKind.Block:
                         if (sparks.Count < 80) sparks.Add(new Spark { P = new Vector3((float)e.X, (float)e.H + 1.4f, -(float)e.Z), Life = 1 });
+                        break;
+                    case EventKind.Ram:
+                    case EventKind.Breach:
+                        for (int i = 0; i < (e.Kind == EventKind.Breach ? 10 : 2); i++) dust.Burst(W.Map, e.X + (i % 5 - 2) * 1.2, e.Z);
+                        if (Rig.D < 90) shake = Mathf.Max(shake, (float)Hearing.Near(Rig.X, Rig.Z, Rig.D, e.X, e.Z) * (e.Kind == EventKind.Breach ? 1 : .5f));
+                        if (e.Kind == EventKind.Ram) break;
+                        Tell(W.Fort.Holder == 0 ? "城門失守！快派人堵住門口。" : W.Gate.Broken ? "城門撞破了，衝進去！" : "我軍從裡面打開了城門！", 6);
+                        Sounds.Drums(3);
                         break;
                     case EventKind.Stick:
                         arrows.Stick(e.Arrow);

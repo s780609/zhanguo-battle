@@ -17,6 +17,19 @@ namespace Zhanguo.Tests
             return w;
         }
 
+        [Test]
+        public void The_computer_brings_mostly_infantry_to_a_siege([Values(600, 800, 1000, 1800)] int budget)
+        {
+            foreach (string id in States.Order)
+                for (int seed = 1; seed < 25; seed++)
+                {
+                    Dictionary<string, int> p = Army.SiegePicks(id, budget, new Dice(seed).Next);
+                    Assert.That(Army.CostOf(p), Is.LessThanOrEqualTo(budget).And.GreaterThan(budget * .7), id);
+                    Assert.That(p.Values.Sum(), Is.LessThanOrEqualTo(Army.MaxUnits));
+                    Assert.That(p.Sum(e => Units.Types[e.Key].Cav ? Army.CostOf(e.Key) * e.Value : 0), Is.LessThanOrEqualTo(Army.CostOf(p) * .3), id);
+                }
+        }
+
         private static List<Unit> Ours(Battle w, Func<Unit, bool> which) => w.Units.Where(u => u.Side == 0 && which(u)).ToList();
 
         [Test]

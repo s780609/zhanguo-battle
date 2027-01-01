@@ -262,6 +262,32 @@ namespace Zhanguo.Core
             Armies = new[] { Deploy(a, 0, mine ?? AutoPicks(a, budget)), Deploy(b, 1, theirs ?? AutoPicks(b, budget)) },
         };
 
+        /// <summary>攻城時電腦帶什麼兵：馬爬不了牆，步兵和弓弩至少佔七成。</summary>
+        public static Dictionary<string, int> SiegePicks(string id, int budget, Func<double> random)
+        {
+            for (int i = 0; i < 12; i++)
+            {
+                Dictionary<string, int> p = EnemyPicks(id, budget, random);
+                if (p.Sum(e => Units.Types[e.Key].Cav ? CostOf(e.Key) * e.Value : 0) <= CostOf(p) * .3) return p;
+            }
+            return FootPicks(id, budget);
+        }
+
+        private static Dictionary<string, int> FootPicks(string id, int budget)
+        {
+            var p = new Dictionary<string, int>();
+            string[] order = { "dao", "nu", "dun", "ji" };
+            for (int i = 0; p.Values.Sum() < MaxUnits && CostOf(p) + CostOf(order[i % 4]) <= budget; i++) p[order[i % 4]] = Count(p, order[i % 4]) + 1;
+            // 滿隊了還有錢：步兵換成特色兵，特色兵是馬的國家就換兩隊戰車
+            string elite = States.All[id].Elite, up = Units.Types[elite].Cav ? "che" : elite;
+            foreach (string t in new[] { "ji", "dao", "ji", "dun" })
+            {
+                if (Count(p, t) == 0 || CostOf(p) + CostOf(up) - CostOf(t) > budget || up == "che" && (Count(p, up) + 1) * CostOf(up) > budget * .3) continue;
+                p[t]--; p[up] = Count(p, up) + 1;
+            }
+            return p;
+        }
+
         /// <summary>自由攻城。map 是 siege:種子:城牆等級，最後加 :0 就是我方守城。</summary>
         public static Scenario Siege(string a, string b, string map, int budget = 1500, Dictionary<string, int> mine = null, Dictionary<string, int> theirs = null, int rams = 1, int ladders = 4)
         {

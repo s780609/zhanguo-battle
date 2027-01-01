@@ -108,9 +108,10 @@ jobs:
     timeout-minutes: 20
     strategy:
       matrix:
-        include:      # 三份同時跑，shots 是至少要有幾張截圖
+        include:      # 四份同時跑，shots 是至少要有幾張截圖
           - { part: battle, shots: 22 }
           - { part: realm, shots: 28 }
+          - { part: siege, shots: 8 }
           - { part: tales, shots: 7 }
     steps:
       - uses: actions/download-artifact@v8

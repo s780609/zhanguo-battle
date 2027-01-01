@@ -11,6 +11,8 @@ namespace Zhanguo.Game
     /// <summary>主選單、選國家與地圖、編制部隊、戰果。</summary>
     internal sealed partial class Hud
     {
+        private const string SiegeText = "用雲梯上牆、衝車撞門，擊潰守軍，或佔住城裡的鼓臺四十五秒。十五分鐘打不下來就算輸。",
+            GuardText = "人比對方少，但有城牆可守。守住牆頭和城門，撐十五分鐘或打退敵軍就贏。";
         private const string WoodText = "樹林走得進去：車騎慢一半、衝鋒打折，步兵稍慢，射進去的箭擋掉四成多。";
 
         private static readonly Color Vermilion = Kit.Hex(0xa42e1a);
@@ -161,9 +163,7 @@ namespace Zhanguo.Game
         private Dictionary<string, int> Muster2(Action then)
         {
             Dictionary<string, int> mine = game.MyArmy();
-            Scenario sc = Army.Field(game.Pick.A, game.Pick.B, game.Pick.Field, game.Pick.Budget, mine, game.FoeArmy());
-            sc.Skill = game.Pick.Skill;
-            game.Load(sc, then);
+            game.Load(game.Compose(mine), then);
             game.Save();
             return mine;
         }
@@ -225,13 +225,21 @@ namespace Zhanguo.Game
             }
             Nations("我方", true);
             Nations("敵方", false);
-            VisualElement maps = Line(body, "地圖");
-            Choice(maps, "隨機", c.Map == Game.Choice.Any, null, () => { c.Map = Game.Choice.Any; Redraw(); });
-            foreach (string id in Core.Map.Fields) Choice(maps, Core.Map.All[id].Name, id == c.Map, null, () => { c.Map = id; Redraw(); });
+            void Fit() { if (c.Own && c.Army.Sum(Army.CostOf) > c.Purse(0)) game.SetArmy(null); }      // 錢變少了，裝不下就回到預設編制
+            VisualElement modes = Line(body, "打法");
+            foreach ((string id, string name) in new[] { ("field", "野戰"), ("storm", "攻城"), ("guard", "守城") }) Choice(modes, name, id == c.Mode, null, () => { c.Mode = id; Fit(); Redraw(); });
+            modes.style.marginBottom = 6;
+            VisualElement maps = Line(body, c.Siege ? "城牆" : "地圖");
+            if (c.Siege) foreach ((int v, string name) in new[] { (1, "小城"), (2, "大城"), (3, "國都") }) Choice(maps, name, v == c.Wall, null, () => { c.Wall = v; Fit(); Redraw(); });
+            else
+            {
+                Choice(maps, "隨機", c.Map == Game.Choice.Any, null, () => { c.Map = Game.Choice.Any; Redraw(); });
+                foreach (string id in Core.Map.Fields) Choice(maps, Core.Map.All[id].Name, id == c.Map, null, () => { c.Map = id; Redraw(); });
+            }
             Core.Map map = Core.Map.Of(c.Field);
             VisualElement drawn = Row(body);
             drawn.style.alignItems = Align.Center;
-            Label about = Para(drawn, $"{Tint(map.Name)}　{map.Text}{WoodText}", 14, 9);
+            Label about = Para(drawn, c.Siege ? $"{Tint($"牆高 {map.Fort.Top:0.#} 公尺")}　{(c.Mode == "storm" ? SiegeText : GuardText)}" : $"{Tint(map.Name)}　{map.Text}{WoodText}", 14, 9);
             about.style.marginTop = 4;
             about.style.flexGrow = about.style.flexShrink = 1;
             about.style.flexBasis = 0;
@@ -243,13 +251,13 @@ namespace Zhanguo.Game
                 Choice(money, $"{v:N0} 金", v == c.Budget, null, () =>
                 {
                     c.Budget = v;
-                    if (c.Own && c.Army.Sum(Army.CostOf) > v) game.SetArmy(null);
+                    Fit();
                     Setup();
                 });
             VisualElement hard = Line(body, "敵將");
             foreach ((Skill v, string name) in new[] { (Skill.Easy, "平庸"), (Skill.Normal, "老練"), (Skill.Hard, "名將") }) Choice(hard, name, v == c.Skill, null, () => { c.Skill = v; Setup(); });
             string list = Listing(c.A, mine);
-            Para(body, (list.Length > 0 ? list : "只帶主將隊") + $"。花了 {Army.CostOf(mine):N0} 金。\n敵軍用同樣的軍費：{Listing(c.B, game.FoeArmy())}。", 14, 2).style.marginTop = 4;
+            Para(body, (list.Length > 0 ? list : "只帶主將隊") + $"。花了 {Army.CostOf(mine):N0} 金。\n" + (c.Siege ? $"{(c.Mode == "guard" ? "攻城的敵軍" : "守城的敵軍")}軍費 {c.Purse(1):N0} 金" : "敵軍用同樣的軍費") + $"：{Listing(c.B, game.FoeArmy())}。", 14, 2).style.marginTop = 4;
         }
 
         private void ChooseNation(string id, bool own)
@@ -321,7 +329,7 @@ namespace Zhanguo.Game
             Choice c = game.Pick;
             // 鏡頭對著陣後，讓整支軍隊落在面板上方
             Dictionary<string, int> mine = Muster2(() => game.Look(0, game.W.Men.Where(m => m.U.Side == 0).Min(m => m.Z) + 90, 100, 0));
-            int left = c.Budget - Army.CostOf(mine), n = mine.Values.Sum();
+            int left = c.Purse(0) - Army.CostOf(mine), n = mine.Values.Sum();
             State s = States.All[c.A];
             void Change(string t, int d)
             {

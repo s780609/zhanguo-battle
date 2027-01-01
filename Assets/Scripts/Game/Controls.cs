@@ -116,6 +116,13 @@ namespace Zhanguo.Game
             }
             if (was.Kind == Kind.Turn) return;
             Unit at = game.UnitAt(p);
+            if (game.Hud.GateAt(p) && (at == null || game.FlagAt(p) == null))
+            {
+                // 點城門的牌子就是撞門
+                List<Unit> ours = game.Picked;
+                if (ours.Count > 0) game.BreachGate(ours); else game.Tell("先選步兵，再點城門去撞。", 3);
+                return;
+            }
             if (was.Kind == Kind.Order)
             {
                 List<Unit> us = game.Picked;

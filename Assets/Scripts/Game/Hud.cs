@@ -133,6 +133,7 @@ namespace Zhanguo.Game
             keys.style.position = Position.Absolute;
             keys.style.left = 12; keys.style.right = 12; keys.style.top = Length.Percent(24);
             keys.style.alignItems = Align.Center;
+            MakeSiege();
             MakeMenus();
             MakeVeil();
             Texture2D Icon(string name)
@@ -347,7 +348,10 @@ namespace Zhanguo.Game
         {
             Battle w = game.W;
             bool sprung = w.Sprung;
-            main.text = sprung ? "全軍出擊" : "放箭";
+            bool guard = w.Fort != null && w.Fort.Holder == 0;
+            main.text = w.Fort != null ? "全軍攻城" : sprung ? "全軍出擊" : "放箭";
+            Visible(main, !guard);      // 守城沒有出擊這回事，要出城自己點
+            RefreshSiege(w);
             Pressed(pause, game.Paused);
             pause.text = game.Paused ? "繼續" : "暫停";
             Pressed(fast, game.Rate != 1);
@@ -474,11 +478,12 @@ namespace Zhanguo.Game
                 box.style.width = r.Value.width; box.style.height = r.Value.height;
             }
             float w = Screen.width / Scale, h = Screen.height / Scale;
+            TagGate(w, h);
             var seen = new List<Tag>();
             foreach (Tag t in tags)
             {
                 Unit u = t.U;
-                t.On = u.Men.Count > 0 && game.Phase == Phase.Play && game.ToScreen(u.Cx, game.W.Map.Height(u.Cx, u.Cz) + M.Mix(5, 7.4, game.Rig.Near), u.Cz, out t.Want) && t.Want.x > -30 && t.Want.x < w + 30 && t.Want.y > 76 && t.Want.y < h;
+                t.On = u.Men.Count > 0 && game.Phase == Phase.Play && game.ToScreen(u.Cx, (u.Up ? game.W.Map.Surface(u.Cx, u.Cz) : game.W.Map.Height(u.Cx, u.Cz)) + M.Mix(5, 7.4, game.Rig.Near), u.Cz, out t.Want) && t.Want.x > -30 && t.Want.x < w + 30 && t.Want.y > 76 && t.Want.y < h;
                 Visible(t.Box, t.On);
                 if (!t.On) { t.Up = 0; continue; }
                 seen.Add(t);
