@@ -108,7 +108,7 @@ namespace Zhanguo.Core.Campaign
                 "秦軍年年來打河內。安邑是從前的都城，可是早就孤零零地伸在秦國旁邊。秦國派人來說：把安邑交出來，就讓魏國安靜幾年；城裡的百姓想走，可以帶走。",
                 Did("獻出安邑，百姓遷去大梁", "魏國把安邑獻給秦國，換幾年太平", Deed.FolkAt(Hold("大梁"), 500), Deed.Mood(-4), Ceded(Hold("安邑"), "qin")).Asked("qin", "魏國想把安邑獻給秦國，換幾年太平"),
                 Or("河東是祖宗的地，守住", "秦國來要安邑，魏國不給，加緊修城", Deed.Gold(-.3), Deed.Walls(1), Deed.Mood(5), Deed.Mind(-10, "qin"))),
-            T("fanju", "范雎受辱", "wei", 279, 271, "《史記．范雎蔡澤列傳》").If((w, r) => Serve(w, r, "須賈") && w.Unserved("范雎") && Alive(w, "qin")).Say(
+            T("fanju", "范雎受辱", "wei", 279, 271, "《史記．范雎蔡澤列傳》").If((w, r) => Serve(w, r, "須賈") && w.Living("魏齊") && w.Unserved("范雎") && Alive(w, "qin")).Say(
                 "須賈出使齊國，帶著門客范雎。齊王聽說范雎口才好，送他金子和酒，他不敢收。須賈以為他把魏國的機密賣給了齊國，回來告訴了魏齊。",
                 Did("打一頓，丟進廁所", "范雎被打得半死，改名換姓逃去秦國", Flees("范雎", "qin", 80), Deed.Faith("須賈", 10), Deed.Faith("魏齊", 10)),
                 Or("查清楚再說，留他做事", "魏國查明范雎沒有賣國，留他做事", Deed.Gold(-.1), Deed.Come("范雎", 60), Deed.Faith("須賈", -20), Deed.Faith("魏齊", -15))),
@@ -123,11 +123,11 @@ namespace Zhanguo.Core.Campaign
                 Or("不救，把兵符收好", "趙國向魏國求救，魏王不敢出兵", Deed.Faith("信陵君", -30), Deed.Mind(-25, "zhao"), Deed.Mind(10, "qin"))),
             /* ---- 韓 ---- */
             T("kaifeng", "暴鳶救魏", "han", 276, 274, "《史記．韓世家》").If((w, r) => Serve(w, r, "暴鳶") && w.Hostile("qin", "wei") && Free(w, r, "qin")).Say(
-                "秦軍一路打向大梁，魏國來求救。暴鳶說：魏國倒了，下一個就是我們。可是秦軍離新鄭也很近。",
+                "秦國攻打魏國，魏國來求救。暴鳶說：魏國倒了，下一個就是我們。可是秦國離新鄭也很近。",
                 Did("派暴鳶去救", "暴鳶領韓軍救魏，和秦國開戰", ToWar("qin"), Deed.Mind(30, "wei"), Deed.Others(4)),
                 Or("自己都顧不了，不去", "魏國向韓國求救，韓國沒有出兵", Deed.Mind(-15, "wei"), Deed.Mind(8, "qin"))),
             T("errand", "冠蓋相望", "han", 274, 268, "《史記．韓世家》").If((w, r) => Serve(w, r, "陳筮") && Calm(w, r, "qin") && Bully(w, r) != null).Say(
-                (w, r) => $"{(Bully(w, r) is string o ? Lords.Name(o) : "敵國")}的軍隊打進來了。去秦國求救的使者一個接一個，車蓋都連在一起，秦國就是不出兵。有人對陳筮說：事情太急了，先生雖然病著，還是請走一趟。",
+                (w, r) => $"{(Bully(w, r) is string o ? Lords.Name(o) : "敵國")}來攻打韓國。去秦國求救的使者一個接一個，車蓋都連在一起，秦國就是不出兵。有人對陳筮說：事情太急了，先生雖然病著，還是請走一趟。",
                 Did("請陳筮抱病去一趟", "陳筮抱病出使，說動秦國出兵救韓", Deed.Gold(-.15), Joins("qin", Bully), Deed.Faith("陳筮", 15)).Asked("qin", "陳筮抱病出使，向秦國求救"),
                 Or("求人不如求和", "韓國等不到秦國的救兵，派人求和", When((w, r) => Bully(w, r) is string o ? Deed.Truce(o) : null)),
                 Or("靠自己守", "秦國遲遲不救，韓國靠自己死守", Deed.Mood(5))),
@@ -199,7 +199,7 @@ namespace Zhanguo.Core.Campaign
                 Or("照穰侯的辦法，先打齊國", "范雎勸秦王遠交近攻，秦王沒有採用", Deed.Mind(-15, "qi"), Deed.Faith("魏冉", 10), Deed.Faith("范雎", -25))),
             T("four", "逐四貴", "qin", 266, 263, "《史記．范雎蔡澤列傳》").If((w, r) => Serve(w, r, "范雎") && Lords4.Count(n => w.Aide(r, n) != null) >= 2).Say(
                 "范雎對秦王說：我在東邊的時候，只聽說秦國有太后、穰侯、華陽君、涇陽君、高陵君，沒聽說有大王。樹上的果子太多，會壓斷樹枝；臣子的家太富，會壓倒君王。",
-                Did("把他們都趕出關去", "秦王把太后的四個親信趕出關，拜范雎為相", Deed.Gone("魏冉"), Deed.Gone("羋戎"), Deed.Gone("公子市"), Deed.Gone("公子悝"), Deed.Gold(.6), Deed.Faith("范雎", 25)),
+                Did("把他們都趕出關去", "秦王把太后的親信都趕出關，拜范雎為相", Deed.Gone("魏冉"), Deed.Gone("羋戎"), Deed.Gone("公子市"), Deed.Gone("公子悝"), Deed.Gold(.6), Deed.Faith("范雎", 25)),
                 Or("太后的人動不得", "范雎勸秦王收回大權，秦王不敢動太后的人", Deed.Faith("范雎", -30), Deed.Natives(6))),
             T("duyou", "杜郵賜劍", "qin", 258, 257, "《史記．白起王翦列傳》").If((w, r) => Serve(w, r, "白起", "范雎") && w.Hostile(r, "zhao")).Say(
                 "秦王要白起去攻邯鄲，白起說打不下來，推說有病不肯去。邯鄲一直沒有消息，他說：不聽我的話，現在怎麼樣？這話傳到秦王耳朵裡。范雎說：他心裡不服，還有怨言。",
