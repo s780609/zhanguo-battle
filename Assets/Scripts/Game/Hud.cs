@@ -428,8 +428,9 @@ namespace Zhanguo.Game
             rows.Add(("體力", u.Spent ? "力竭" : u.Tired < .3 ? "充沛" : u.Tired < .6 ? "微喘" : "疲憊"));
             rows.Add(("招募", $"{hire}"));
             rows.Add(("維護", $"{keep}"));
-            string title = $"{game.Scen.Names[u.Side]} {u.Name}", count = $"{u.Men.Count} / {u.N0}", about = u.General != null ? $"親衛重甲耐打。主將在，圈內友軍士氣加 {Pace.Inspire}；主將隊潰逃，全軍士氣減 {Pace.Forsaken}。" : Units.About[u.Type];
-            if (u.Inspired) about += $"\n在主將的能力圈內，士氣加 {Pace.Inspire}。";
+            string title = $"{game.Scen.Names[u.Side]} {u.Name}", count = $"{u.Men.Count} / {u.N0}", about = u.General != null ? $"親衛重甲耐打。主將在，圈內友軍士氣加 {u.Inspire:0}；主將隊潰逃，全軍士氣減 {Pace.Forsaken}。" : Units.About[u.Type];
+            if (u.Inspired) about += $"\n在主將的能力圈內，士氣加 {u.Cheer:0}。";
+            if (u.Gloom > 0) about += $"\n開戰前就軍心不振，士氣少 {u.Gloom:0}。";
             if (u.Side == 0 && Officers.Say(u) is { } says) about += $"\n部隊長：{says.Long}";
             string also = us.Count > 1 && u != game.Hover ? $"共選取 {us.Count} 隊" : "", all = title + count + also + string.Concat(rows.Select(r => r.Item1 + r.Item2)) + about;
             if (infoText == all) return;

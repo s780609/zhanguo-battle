@@ -99,6 +99,10 @@ namespace Zhanguo.Core
         public const double Loss = 95, Cap = 28, RoutAt = 14, RoutHold = 5, Waver = 42, RallyDist = 30, RallyWait = 7, Guard = .6;
         /// <summary>主將的能力圈：幾公尺內的友軍加多少士氣。將軍隊潰逃或全滅時，全軍扣多少，重整回來就恢復。</summary>
         public const double Aura = 45, Inspire = 10, Forsaken = 12;
+        /// <summary>主將的統（0 到 100，50 是一般）讓能力圈多大、加多少士氣；勇讓主將有多少生命。親衛的攻防見 Units.GuardOf。</summary>
+        public static double AuraOf(int command) => Aura * (1 + (command - 50) * .006);
+        public static double InspireOf(int command) => Inspire * (1 + (command - 50) * .014);
+        public static double LeadHp(int valor) => 420 * (1 + (valor - 50) * .01);
 
         /// <summary>步幅：慢步也有兩成多，走路約 .5，全力跑約 1。.65 以上是跑步的姿勢，見 Strides。</summary>
         public static double Gait(double v, double top)
@@ -212,6 +216,15 @@ namespace Zhanguo.Core
 
         /// <summary>將軍隊的親衛：騎兵的樣子，但生命、防、甲都高。</summary>
         public static readonly UnitType Guard = MakeGuard();
+
+        /// <summary>主將的勇（50 是一般）讓親衛命中、防禦更高或更低。</summary>
+        public static UnitType GuardOf(int valor)
+        {
+            if (valor == 50) return Guard;
+            UnitType g = Guard.Copy();
+            g.Atk += (valor - 50) * .25; g.Def += (valor - 50) * .25;
+            return g;
+        }
 
         /// <summary>招募價與每回合維護。</summary>
         public static readonly Dictionary<string, (int Hire, int Keep)> Cost = new Dictionary<string, (int, int)>

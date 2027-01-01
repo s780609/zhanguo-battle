@@ -11,6 +11,10 @@ namespace Zhanguo.Core
         /// <summary>大地圖上的隊伍編號，打完靠它認回來；其他仗都是 0。</summary>
         public int Id;
         public int N, Files;
+        /// <summary>開戰時的狀況：士氣先扣幾點（斷糧、久圍），疲勞 0 到 1（連夜趕路）。</summary>
+        public double Spirit, Tired;
+        /// <summary>主將的統和勇，0 到 100，50 是一般。只看主將那一隊的。統管能力圈，勇管親衛和主將自己多能打。</summary>
+        public int Command = 50, Valor = 50;
         /// <summary>自由會戰是絕對座標；馬陵是離山道中線的距離。</summary>
         public double Dx, Z, Face;
         internal double X, W, D;

@@ -607,8 +607,8 @@ namespace Zhanguo.Game
                 // 貼著地面的一圈線。鏡頭拉遠時加粗，才不會細到看不見
                 const int parts = 180;
                 double wide = Math.Max(on ? .55 : .4, Rig.D * (on ? .0055 : .004));
-                Vector3 In(int i) => Edge(i, Pace.Aura - wide);
-                Vector3 Out(int i) => Edge(i, Pace.Aura + wide);
+                Vector3 In(int i) => Edge(i, g.Aura - wide);
+                Vector3 Out(int i) => Edge(i, g.Aura + wide);
                 Vector3 Edge(int i, double r)
                 {
                     double a = i * Math.PI * 2 / parts, x = g.Cx + Math.Cos(a) * r, z = g.Cz + Math.Sin(a) * r;

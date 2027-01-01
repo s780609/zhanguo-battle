@@ -8,6 +8,7 @@ using Zhanguo.Core;
 /// 電腦對電腦打很多場，看平衡和節奏。用法：dotnet run -c Release --project tools/arena -- [每組場數，預設 2] [起始種子] [軍費]
 /// 驗收 AI：… -- ai [場數] [難度 easy|normal|hard] [起始種子]，新 AI 對舊 AI，兩邊同一國、同樣的兵，輪流當兩邊。
 /// 驗收部隊長：… -- wits [場數，預設 28]，玩家完全不下命令，比較有沒有部隊長的兵力差（同一場比兩次，附誤差）。
+/// 主將能力和開戰狀況：… -- edge [場數] [甲方] [乙方] [種子]，一方寫成 統/勇/士氣先扣/疲勞，例如 90/90 30/30，或 50/50/20 50/50。
 /// 每一組兩邊都當過先手。輸出七國勝率、平均戰鬥時間、接戰後的傷亡，和「身後有敵人」的比例。
 /// 被包抄的隊伍身後本來就會有敵人，所以另外列出沒被包抄的隊伍（陣線完整時應接近 0）。
 /// </summary>
@@ -105,6 +106,35 @@ internal static class Arena
         Console.WriteLine(string.Join(" ", rows.GroupBy(r => r.Id).Select(g => $"{g.Key} {Rate(g)}")));
     }
 
+    /// <summary>同一國、同樣的兵，只差主將的能力或開戰時的狀況，看勝率差多少。一邊寫成 統/勇/士氣先扣/疲勞，例如 90/90 或 50/50/20。</summary>
+    private static void Edge(string[] args)
+    {
+        int games = args.Length > 1 ? int.Parse(args[1]) : 84, seed = args.Length > 4 ? int.Parse(args[4]) : 700;
+        double[][] side = { Parse(args.Length > 2 ? args[2] : "90/90"), Parse(args.Length > 3 ? args[3] : "30/30") };
+        double[] Parse(string t) { var v = new double[] { 50, 50, 0, 0 }; string[] f = t.Split('/'); for (int i = 0; i < f.Length; i++) v[i] = double.Parse(f[i]); return v; }
+        string[] ids = { "qin", "chu", "qi", "yan", "zhao", "wei", "han" }, maps = { "plain", "pass", "river" };
+        var won = new double[games];
+        var left = new double[games];
+        Parallel.For(0, games, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount - 1) }, i =>
+        {
+            string id = ids[i / 2 % 7];
+            Scenario sc = Army.Field(id, id, Ground(maps[i / 2 % 3], seed + i / 2), budget);
+            int a = i % 2;      // 同一張圖各當一次南邊
+            for (int s = 0; s < 2; s++)
+            {
+                double[] v = side[s == a ? 0 : 1];
+                foreach (Squad q in sc.Armies[s].Units) { q.Command = (int)v[0]; q.Valor = (int)v[1]; q.Spirit = v[2]; q.Tired = v[3]; }
+            }
+            var w = new Battle(sc, new Random(seed + i / 2).NextDouble);
+            w.Appoint(0, new Commander(w, 0, Skill.Hard)); w.Appoint(1, new Commander(w, 1, Skill.Hard));
+            while (w.Won == null && w.T < 600) { w.Step(); w.Events.Clear(); }
+            left[i] = w.Alive[a] / (double)w.Total[a] - w.Alive[1 - a] / (double)w.Total[1 - a];
+            won[i] = w.Won == null ? left[i] > 0 ? 1 : 0 : w.Won == (a == 0) ? 1 : 0;
+        });
+        double p = won.Average();
+        Console.WriteLine($"{games} 場：{args.ElementAtOrDefault(2) ?? "90/90"} 對 {args.ElementAtOrDefault(3) ?? "30/30"} 勝率 {p:P0}（誤差 ±{Math.Sqrt(p * (1 - p) / games):P0}），剩餘兵力差 {100 * left.Average():+0.0;-0.0}");
+    }
+
     /// <summary>試數值：環境變數 TUNE="jinnu.Range=90,wuzu.Cost=240"，不必改程式就能比較。</summary>
     private static void Tune(string list)
     {
@@ -123,6 +153,7 @@ internal static class Arena
         Tune(Environment.GetEnvironmentVariable("TUNE"));
         if (args.Length > 0 && args[0] == "ai") { Duel(args); return; }
         if (args.Length > 0 && args[0] == "wits") { Wits(args); return; }
+        if (args.Length > 0 && args[0] == "edge") { Edge(args); return; }
         int games = args.Length > 0 ? int.Parse(args[0]) : 2, seed = args.Length > 1 ? int.Parse(args[1]) : 1000;
         if (args.Length > 2) budget = int.Parse(args[2]);
         string[] ids = { "qin", "chu", "qi", "yan", "zhao", "wei", "han" }, maps = { "plain", "pass", "river" };

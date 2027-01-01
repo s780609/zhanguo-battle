@@ -14,7 +14,7 @@ namespace Zhanguo.Core
             if (on == u.Form) { if (on && !habit) u.Habit = false; return; }
             u.Form = on; u.Habit = on && habit; u.Prey = null;
             if (!on || u.T.Knack == Knack.Brace) u.Poise = 0;
-            UnitType t = u.General != null ? Core.Units.Guard : Core.Units.Types[u.Type];
+            UnitType t = u.Base;
             double gap = u.T.Gap;
             u.T = !on ? t : t.Knack == Knack.Wall ? Core.Units.Walled[u.Type] : t.Knack == Knack.Fury ? Core.Units.Raging[u.Type] : t;
             if (u.T.Gap == gap) return;

@@ -49,6 +49,8 @@ namespace Zhanguo.Core
         public int Id, Saved = -1;
         public string Type, Name, State, General;
         public UnitType T;
+        /// <summary>特色收起來時的數值。主將越勇，親衛越能打，所以每一隊自己記。</summary>
+        internal UnitType Base;
         public double X, Z, A, Cx, Cz, Stress, Morale = 100, Wait, Slow = 1, Think, Low, RoutT, MarchZ;
         /// <summary>疲勞，0 是精神飽滿，1 是跑不動。</summary>
         public double Tired;
@@ -78,8 +80,13 @@ namespace Zhanguo.Core
         /// <summary>現在做的事是部隊長自己決定的，不是玩家的命令。Told：玩家下過幾次命令。</summary>
         public bool Own;
         public int Told;
-        /// <summary>在自家主將的能力圈裡，士氣有加成。</summary>
-        public bool Inspired;
+        /// <summary>將軍隊：能力圈多大、圈裡的友軍加多少士氣，看主將的統。</summary>
+        public double Aura, Inspire;
+        /// <summary>在自家主將的能力圈裡，現在加了多少士氣。</summary>
+        public double Cheer;
+        public bool Inspired => Cheer > 0;
+        /// <summary>開戰前就少的士氣（斷糧、久圍），整場都在。</summary>
+        public double Gloom;
         /// <summary>避敵的開關（Abilities.Evade）。騎射一開始就開著。</summary>
         public bool Evade;
         /// <summary>跑步的開關（Abilities.Rush）：玩家之後下的命令都用跑的。</summary>
@@ -183,23 +190,24 @@ namespace Zhanguo.Core
                 double z = army.Head;
                 foreach (Squad s in army.Units)
                 {
-                    UnitType t = s.General != null ? Core.Units.Guard : Core.Units.Types[s.Type];
+                    UnitType t = s.General != null ? Core.Units.GuardOf(s.Valor) : Core.Units.Types[s.Type];
                     double depth = Math.Ceiling(s.N / (double)s.Files) * t.Deep, x, a;
                     if (army.Column) { z -= depth / 2; x = Map.Road(z); a = Map.RoadAngle(z); }
                     else { z = s.Z; x = (sc.Field ? 0 : Map.Road(z)) + s.Dx; a = s.Face; }
                     var u = new Unit
                     {
-                        Side = army.Side, Id = s.Id, Type = s.Type, T = t, Name = s.Name, N0 = s.N, Files = s.Files, X = x, Z = z, A = a, Cx = x, Cz = z,
+                        Side = army.Side, Id = s.Id, Type = s.Type, T = t, Base = t, Name = s.Name, N0 = s.N, Files = s.Files, X = x, Z = z, A = a, Cx = x, Cz = z,
                         State = s.State ?? sc.States[army.Side], Hidden = !sc.Field && army.Side == 0, March = army.Column, Fire = sc.Field || army.Side == 1,
                         Ai = !sc.Field && army.Side == 1, Cmd = sc.Field && army.Side == 1, Slow = s.State != null ? States.All[s.State].Slow : 1,
-                        Ammo = t.Ammo * s.N, General = s.General, MarchZ = z, Evade = t.Kite,
+                        Ammo = t.Ammo * s.N, General = s.General, MarchZ = z, Evade = t.Kite, Tired = s.Tired, Gloom = s.Spirit, Morale = 100 - s.Spirit,
+                        Aura = s.General != null ? Pace.AuraOf(s.Command) : 0, Inspire = s.General != null ? Pace.InspireOf(s.Command) : 0,
                     };
                     for (int i = 0; i < s.N; i++)
                     {
                         SlotPos(i, s.N, x, z, a, s.Files, t, out double mx, out double mz);
                         double h = Map.Height(mx, mz);
                         var m = new Man { U = u, Id = Men.Count, X = mx, Z = mz, H = h, Px = mx, Pz = mz, Ph = h, A = a, Hp = t.Hp, Cd = random() * 1.5, Lead = s.General != null && i == 1 };
-                        if (m.Lead) m.Hp = 420;
+                        if (m.Lead) m.Hp = Pace.LeadHp(s.Valor);
                         u.Men.Add(m); Men.Add(m);
                     }
                     Units.Add(u);
@@ -309,14 +317,14 @@ namespace Zhanguo.Core
         private double Sway(Unit u)
         {
             double k = 0;
-            u.Inspired = false;
+            u.Cheer = 0;
             foreach (Unit g in Units)
             {
                 if (g.General == null || g.Side != u.Side || g == u) continue;
                 if (!g.Live) k = -Pace.Forsaken;
-                else if (!u.Inspired && u.Dist(g) < Pace.Aura && Leads(g)) u.Inspired = true;
+                else if (g.Inspire > u.Cheer && u.Dist(g) < g.Aura && Leads(g)) u.Cheer = g.Inspire;
             }
-            return k + (u.Inspired ? Pace.Inspire : 0);
+            return k + u.Cheer;
         }
 
         /* ---- 每一步 ---- */
@@ -329,7 +337,7 @@ namespace Zhanguo.Core
             u.Cx = sx / n; u.Cz = sz / n; u.Busy = busy;
             u.Stress *= M.Exp(-Dt * Pace.Calm);
             double firm = u.General != null && u.HasLead() ? Pace.Guard : 1;      // 主將還在，親衛不輕易退
-            u.Morale = M.Clamp(100 - ((1 - n / (double)u.N0) * Pace.Loss + Math.Min(u.Stress, Pace.Cap) + u.Pinch) * firm - broken[u.Side] + Sway(u), 0, 100);
+            u.Morale = M.Clamp(100 - ((1 - n / (double)u.N0) * Pace.Loss + Math.Min(u.Stress, Pace.Cap) + u.Pinch) * firm - broken[u.Side] - u.Gloom + Sway(u), 0, 100);
             u.Low = u.Morale < Pace.RoutAt ? u.Low + Dt : 0;      // 士氣見底要撐過幾秒才會真的潰逃
             if (!u.Rout && u.Low > Pace.RoutHold)
             {
