@@ -263,6 +263,7 @@ namespace Zhanguo.Tests
         /// <summary>擺出讓這件事發生的局面：走到那一年，人和條件都在。</summary>
         private static World Stage(Tale t)
         {
+            if (t.Base != 350) return Tale286Tests.Stage(t);
             if (t.Id == "maling" || t.Id == "chase") { World m = MalingTests.Siege(t.Realm); m.Of(m.Player).Gold = 5000; if (t.Id == "chase") { m.Ambush(false); m.Affair = null; } return m; }
             World w = Open(t.Realm ?? "wei"); void To(int season) { w.Season = season - 1; w.Pending.Clear(); w.EndSeason(); w.Affair = null; }
             int at = Enumerable.Range(4, 116).First(s => t.Dated(s)); w.Who("鄒忌").Born = 0;
@@ -291,19 +292,21 @@ namespace Zhanguo.Tests
             {
                 World w = Stage(t); Option o = t.Options[i]; w.Affair = id;
                 Assert.That(w.Bar(o), Is.Null, o.Text); string[] said = o.Deeds.Select(d => d.Say(w, me)).ToArray();
-                if (!(id == "zhangyi" && i == 1)) Assert.That(said, Has.None.Null, $"{o.Text}：有一筆沒有作用，名字寫錯了？");      // 張儀還沒替秦國做事，不用他也沒有影響
+                if (!(i == 1 && (id == "zhangyi" || id == "far"))) Assert.That(said, Has.None.Null, $"{o.Text}：有一筆沒有作用，名字寫錯了？");      // 張儀、范雎還沒替秦國做事，不用他們也沒有影響
                 World twin = SaveFile.Read(SaveFile.Write(w), out _); for (int k = 0; k < said.Length; k++) { Assert.That(o.Deeds[k].Say(twin, me), Is.EqualTo(said[k]), $"{o.Text}：前面幾筆做完，這一筆就和先前寫的不一樣了"); o.Deeds[k].Do(twin, me); }
                 Assert.That(w.Answer(i), Is.Null); if (t.Realm != null) Assert.That(w.Epic.Where(e => e.Season == w.Season).Select(e => e.Text), Does.Contain(o.News)); else Assert.That(w.News.Last().Text, Is.EqualTo(o.News));
                 string text = SaveFile.Write(w); World back = SaveFile.Read(text, out string why); Assert.That(why, Is.Null, o.Text); Assert.That(SaveFile.Write(back), Is.EqualTo(text));
                 w.Player = ""; for (int until = w.Season + 8; w.Season < until;) Regent.Step(w);
             }
         }
-        private static IEnumerable<string> Ids => Tales.All.Select(t => t.Id);
+        /// <summary>每個年代的史事，加上天災人事。</summary>
+        private static readonly Tale[] Everything = Tales.All.Concat(Epoch.All.Skip(1).SelectMany(e => e.Stories)).ToArray();
+        private static IEnumerable<string> Ids => Everything.Select(t => t.Id);
 
         [Test]
         public void There_is_always_a_choice_that_costs_nothing()
         {
-            foreach (Tale t in Tales.All) { World w = Stage(t); w.Of(w.Player).Gold = w.Of(w.Player).Grain = 0; Assert.That(t.Options.Count(o => w.Bar(o) == null), Is.GreaterThan(0), t.Title); Assert.That(Regent.Choose(w, w.Player, t), Is.GreaterThanOrEqualTo(0), t.Title); }
+            foreach (Tale t in Everything) { World w = Stage(t); w.Of(w.Player).Gold = w.Of(w.Player).Grain = 0; Assert.That(t.Options.Count(o => w.Bar(o) == null), Is.GreaterThan(0), t.Title); Assert.That(Regent.Choose(w, w.Player, t), Is.GreaterThanOrEqualTo(0), t.Title); }
         }
 
         [Test]
@@ -316,14 +319,14 @@ namespace Zhanguo.Tests
         [Test]
         public void Stories_name_their_sources_and_disasters_have_none()
         {
-            foreach (Tale t in Tales.All)
+            foreach (Tale t in Everything)
             {
                 Assert.That((t.Options.Length, t.Options.Count(o => o.Past)), Is.InRange((2, 0), (3, 1)), t.Title); foreach (Option o in t.Options) { Assert.That(o.Text.Length, Is.InRange(1, 30), o.Text); Assert.That(o.News.Length, Is.InRange(5, 30), o.News); }
                 if (t.Realm == null) { Assert.That((t.Source, t.From, t.Options.Any(o => o.Past)), Is.EqualTo(((string)null, 0, false)), t.Title); continue; }
-                Assert.That(t.Source, Does.Contain("《").And.Contain("》")); Assert.That((t.From >= t.Until, t.From <= 349, t.Until >= 321), Is.EqualTo((true, true, true)), t.Title); Assert.That(States.Order, Does.Contain(t.Realm));
+                Assert.That(t.Source, Does.Contain("《").And.Contain("》")); Assert.That((t.From >= t.Until, t.From < t.Base, t.Until > t.Base - 30), Is.EqualTo((true, true, true)), t.Title); Assert.That(States.Order, Does.Contain(t.Realm));
             }
-            Assert.That(Tales.All.Select(t => t.Id).Distinct().Count(), Is.EqualTo(Tales.All.Length)); Assert.That(Tales.All.SelectMany(t => t.Options).Select(o => o.News).Distinct().Count(), Is.EqualTo(Tales.All.Sum(t => t.Options.Length)), "年表上每一行都不一樣");
-            Assert.That(States.Order.Where(r => Tales.All.Count(t => t.Realm == r) < 2), Is.Empty, "每一國至少兩件");
+            Assert.That(Everything.Select(t => t.Id).Distinct().Count(), Is.EqualTo(Everything.Length)); Assert.That(Everything.SelectMany(t => t.Options).Select(o => o.News).Distinct().Count(), Is.EqualTo(Everything.Sum(t => t.Options.Length)), "年表上每一行都不一樣");
+            Assert.That(States.Order.Where(r => Epoch.All.Any(e => e.Stories.Count(t => t.Realm == r) < 2)), Is.Empty, "每一國至少兩件");
         }
 
         [Test]

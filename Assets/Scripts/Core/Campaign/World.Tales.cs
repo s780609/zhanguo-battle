@@ -94,7 +94,7 @@ namespace Zhanguo.Core.Campaign
         internal Action<Tale, string, int> Answered { get; set; }
 
         /// <summary>照這個選項做。史書上有的寫進大事年表，天災人事只告訴自己的玩家。</summary>
-        private void Resolve(Tale t, string realm, int option)
+        internal void Resolve(Tale t, string realm, int option)
         {
             if (option < 0) return;
             Answered?.Invoke(t, realm, option);

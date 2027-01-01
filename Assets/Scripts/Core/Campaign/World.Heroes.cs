@@ -255,6 +255,9 @@ namespace Zhanguo.Core.Campaign
             if (a != null) Give(a, h); else t.Keeper = h;
         }
 
+        /// <summary>當場換他去帶這支軍隊，原來的主將回都城。</summary>
+        internal void Relay(Hero h, Host a) { Strip(h); Seated(h, a, null); }
+
         /// <summary>這一季該回到都城、該到任的人都到了，用計的見分曉；要去的地方正被圍著就回來。</summary>
         private void Report()
         {
@@ -293,7 +296,7 @@ namespace Zhanguo.Core.Campaign
         /// <summary>從 level 級再升一級，功勞要累計到多少。</summary>
         public static int Need(int level) => Needs[level];
 
-        private void Credit(Hero h, int merit)
+        internal void Credit(Hero h, int merit)
         {
             if (h == null) return;
             h.Merit += merit;

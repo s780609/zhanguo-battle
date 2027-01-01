@@ -197,10 +197,14 @@ internal static class Program
     /// <summary>這一國的國力是其他大國裡最強的幾倍。</summary>
     private static double Lead(World w, string realm) => w.Power(realm) / Math.Max(1, States.Order.Where(r => r != realm && !w.Of(r).Dead).Select(w.Power).DefaultIfEmpty(1).Max());
 
+    /// <summary>量哪一個開局：play 局數 種子 年份。</summary>
+    private static int began = 350;
+    private static Tale[] Stories => Epoch.Of(began).Stories.Concat(Tales.Mishaps).ToArray();
+
     private static Game One(int seed)
     {
         var g = new Game();
-        World w = g.W = World.Open("", (ulong)seed);
+        World w = g.W = World.Open("", (ulong)seed, began);
         w.Answered = (t, _, i) => g.Add($"{t.Id}/{i}");
         w.Tried = (h, on, plot, done) => { g.Add($"計{plot}{(done == null ? "空" : done.Value ? "成" : "敗")}"); g.Add("用" + h.Realm); g.Add("被" + on); if (w.Season < 60) g.Add("早"); };
         var fought = new HashSet<string>(); var trail = new Dictionary<int, List<int>>();
@@ -219,7 +223,7 @@ internal static class Program
                 for (int i = 0; i < building.Length; i++) { int b = w.Towns[i].Building; if (b != building[i] && b != 0) g.Built[b]++; building[i] = b; }
                 if (w.Season == season) continue;
                 season = w.Season;
-                foreach (Tale t in Tales.All) if (t.Realm != null && (w.Told.ContainsKey(t.Id) || !w.Of(t.Realm).Dead && w.Ripe(t, t.Realm))) g.Could.Add(t.Id);
+                foreach (Tale t in Stories) if (t.Realm != null && (w.Told.ContainsKey(t.Id) || !w.Of(t.Realm).Dead && w.Ripe(t, t.Realm))) g.Could.Add(t.Id);
                 foreach (Realm r in w.Realms.Where(r => !r.Minor && !r.Dead))
                 {
                     bool war = w.Realms.Any(x => !x.Dead && w.AtWar(r.Id, x.Id)), bad = r.Broke || r.Hungry;
@@ -280,6 +284,7 @@ internal static class Program
     private static int Play(string[] args)
     {
         int n = args.Length > 1 ? int.Parse(args[1]) : 50, seed = args.Length > 2 ? int.Parse(args[2]) : 1;
+        if (args.Length > 3) began = int.Parse(args[3]);
         var all = new Game[n];
         Terrain.Shared.At(0, 0);
         Parallel.For(0, n, new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount }, i => all[i] = One(seed + i));
@@ -303,8 +308,8 @@ internal static class Program
         int[] kinds = { Plots.Divide, Plots.Court, Plots.Rumor, Plots.Discord }; string Rate(int won, int lost) => $"成 {100.0 * won / Math.Max(1, won + lost):0}%";
         Console.WriteLine($"用計：每局 {kinds.Sum(k => Plot(k, "成") + Plot(k, "敗") + Plot(k, "空")) / (double)n:0.0} 次（前十五年 {Each("早"):0.0}），{Rate(kinds.Sum(k => Plot(k, "成")), kinds.Sum(k => Plot(k, "敗")))}；" + string.Join("、", kinds.Select(k => $"{Plots.Name(k)} {(Plot(k, "成") + Plot(k, "敗") + Plot(k, "空")) / (double)n:0.0}（{Rate(Plot(k, "成"), Plot(k, "敗"))}，白跑 {Plot(k, "空") / (double)n:0.0}）"))
             + "；用的 " + string.Join(" ", States.Order.Select(r => $"{Lords.Name(r)}{Each("用" + r):0.0}")) + "；被用 " + string.Join(" ", States.Order.Select(r => $"{Lords.Name(r)}{Each("被" + r):0.0}")));
-        Console.WriteLine($"史事和天災：每局 {all.Average(g => Tales.All.Sum(t => t.Options.Select((_, i) => g.Of($"{t.Id}/{i}")).Sum())):0.0} 件");
-        foreach (Tale t in Tales.All)
+        Console.WriteLine($"史事和天災：每局 {all.Average(g => Stories.Sum(t => t.Options.Select((_, i) => g.Of($"{t.Id}/{i}")).Sum())):0.0} 件");
+        foreach (Tale t in Stories)
         {
             int[] picks = t.Options.Select((_, i) => all.Sum(g => g.Of($"{t.Id}/{i}"))).ToArray(); int could = all.Count(g => g.Could.Contains(t.Id)), told = all.Count(g => g.W.Told.ContainsKey(t.Id));
             Console.WriteLine($"  {t.Title}{(t.Realm == null ? $"：每局 {picks.Sum() / (double)n:0.0} 次" : $"（{Lords.Name(t.Realm)}）：條件成立 {could} 局，發生 {told}（{100.0 * told / Math.Max(1, could):0}%）")}；" + string.Join("、", t.Options.Select((o, i) => $"{(o.Past ? "◎" : "")}{(o.Text.Length > 8 ? o.Text.Substring(0, 8) : o.Text)} {100.0 * picks[i] / Math.Max(1, picks.Sum()):0}%")));

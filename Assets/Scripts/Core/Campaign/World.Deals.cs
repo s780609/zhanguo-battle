@@ -180,7 +180,7 @@ namespace Zhanguo.Core.Campaign
         }
 
         /// <summary>割讓：和和氣氣換主人，建設、人口和民心都留著，駐軍和郡守回自己國。兩國停戰八季，不能賣了馬上搶回來。</summary>
-        private void Cede(Town t, string to)
+        internal void Cede(Town t, string to)
         {
             string old = t.Realm;
             Host[] inside = Inside(t).ToArray();

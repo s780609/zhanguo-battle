@@ -86,19 +86,12 @@ namespace Zhanguo.Core.Campaign
             string old = t.Realm, to = Native(t) ? Lords.Rebels : Atlas.Natives[t.Place];
             Realm r = Of(to);
             bool back = r.Dead;
-            if (back) { r.Dead = r.Broke = r.Hungry = false; r.Gold = 300; r.Grain = r.Minor ? 0 : 300; r.Tax = 1; r.Done = 0; }
+            if (back) Revive(r);
             if ((back || to == Lords.Rebels) && !AtWar(old, to)) { Pact p = Tie(to, old); p.War = p.Since = Season + 1; }
             Host[] inside = Inside(t).ToArray();      // 沒有兵的主將，只有親衛跟著，待不住
             Pass(t, to);
             foreach (Host h in inside) Flee(h, to);
-            t.Mood = 60;
-            foreach (Troop x in t.Watch) x.N = x.Full;
-            if (HostsOf(to).Count() < MostHosts(to))
-            {
-                var h = new Host { Id = NextId++, Realm = to, Cell = CellOf(t.Place), Guard = GuardLeast };
-                foreach (string type in new[] { "ji", "ji", "nu" }) { h.Troops.Add(Fresh(type)); t.People = Math.Min(t.People, Math.Max(Stay, t.People - Army.UnitSize(type))); }
-                Hosts.Add(h);
-            }
+            Band(t);
             if (back && !r.Minor)      // 復國：還沒有人用的本國人回來兩個，最會帶兵的領軍
             {
                 foreach (Hero x in Heroes.Where(x => x.Realm == "" && x.Home == to).OrderByDescending(x => x.Skill[Hero.Lead]).Take(2).ToList()) Join(x, to, 75);
@@ -107,6 +100,37 @@ namespace Zhanguo.Core.Campaign
             }
             string news = $"{Lords.Name(old)}的{t.Name}叛變，" + (to == Lords.Rebels ? "百姓自立" : back ? $"{Lords.Name(to)}復國" : $"重新歸{Lords.Name(to)}");
             if (back && to != Lords.Rebels) Mark(news); else Tell(news);
+        }
+
+        /// <summary>亡了的國家又有了城：從頭來過。</summary>
+        private static void Revive(Realm r) { r.Dead = r.Broke = r.Hungry = false; r.Gold = 300; r.Grain = r.Minor ? 0 : 300; r.Tax = 1; r.Done = 0; }
+
+        /// <summary>起事的城：民心齊，守軍滿編，還拉起一支小軍隊。</summary>
+        private void Band(Town t)
+        {
+            t.Mood = 60;
+            foreach (Troop x in t.Watch) x.N = x.Full;
+            if (HostsOf(t.Realm).Count() >= MostHosts(t.Realm)) return;
+            var h = new Host { Id = NextId++, Realm = t.Realm, Cell = CellOf(t.Place), Guard = GuardLeast };
+            foreach (string type in new[] { "ji", "ji", "nu" }) { h.Troops.Add(Fresh(type)); t.People = Math.Min(t.People, Math.Max(Stay, t.People - Army.UnitSize(type))); }
+            Hosts.Add(h);
+        }
+
+        /// <summary>把城還給亡了的小國，那一國復國。好好商量的，不開戰，停戰八季。</summary>
+        internal void Restore(Town t, string to)
+        {
+            Revive(Of(to));
+            Cede(t, to);
+            Band(t);
+        }
+
+        /// <summary>小國併進來：軍隊散了，城都換主人，這一國就亡了。</summary>
+        internal void Absorb(string minor, string to)
+        {
+            foreach (Host h in HostsOf(minor).ToArray()) Drop(h);
+            foreach (Town t in TownsOf(minor).ToArray()) { foreach (Host h in Hosts) if (h.Siege == t.Place) { h.Siege = -1; h.Route.Clear(); } Pass(t, to); t.Mood = Math.Min(t.Mood, 40); }
+            Of(minor).Dead = true;
+            Fall(minor); Sever(minor);
         }
 
         /// <summary>城換主人時一定要做的：停工、新兵散掉、換守軍。</summary>

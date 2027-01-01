@@ -10,11 +10,11 @@ namespace Zhanguo.Core.Campaign
     /// </summary>
     public static class Tales
     {
-        private static Option Did(string text, string news, params Deed[] deeds) => new Option { Text = text, News = news, Past = true, Deeds = deeds };
-        private static Option Or(string text, string news, params Deed[] deeds) => new Option { Text = text, News = news, Deeds = deeds };
+        internal static Option Did(string text, string news, params Deed[] deeds) => new Option { Text = text, News = news, Past = true, Deeds = deeds };
+        internal static Option Or(string text, string news, params Deed[] deeds) => new Option { Text = text, News = news, Deeds = deeds };
 
-        private static bool Serve(World w, string realm, params string[] names) => names.All(n => w.Aide(realm, n) != null);
-        private static bool Alive(World w, params string[] realms) => realms.All(r => !w.Of(r).Dead);
+        internal static bool Serve(World w, string realm, params string[] names) => names.All(n => w.Aide(realm, n) != null);
+        internal static bool Alive(World w, params string[] realms) => realms.All(r => !w.Of(r).Dead);
 
         public static readonly Tale[] All =
         {
@@ -242,7 +242,7 @@ namespace Zhanguo.Core.Campaign
                 {
                     Did("決河", "趙國挖開河堤灌敵，敵軍退走",
                         Deed.MoodAt(Soaked, -25), Deed.ShareAt(Soaked, -12),      // 敵軍退走以後就不知道淹的是哪座城，這兩筆要先做
-                        new Deed((w, r) => Invaders(w, r).Length > 0 ? "境內的敵軍 −30%，退回自己的城" : null, (w, r) => { foreach (Host h in Invaders(w, r)) { w.Ruin(h, 30, "被大水淹了，退回自己的城"); h.Hold = w.Season + 4; w.Flee(h, null); } }, (w, r) => Invaders(w, r).Sum(h => World.Worth(h.Troops)) * .5)),
+                        Deeds.Repelled(Invaders, 30, "境內的敵軍", "被大水淹了，退回自己的城")),
                     Or("不能這樣對自己的百姓", "有人勸趙侯挖開河堤灌敵，趙侯不肯", Deed.Mood(5)),
                 },
             },
@@ -290,9 +290,9 @@ namespace Zhanguo.Core.Campaign
         /// <summary>天災人事。</summary>
         public static readonly Tale[] Mishaps = All.Where(t => t.Realm == null).ToArray();
 
-        private static readonly Dictionary<string, Tale> ById = All.ToDictionary(t => t.Id);
-        /// <summary>沒有這一件是 null。</summary>
-        public static Tale Of(string id) => ById.TryGetValue(id, out Tale t) ? t : null;
+        private static Dictionary<string, Tale> byId;      // 用到才建：別的年代的史事也在裡面
+        /// <summary>每個年代的都查得到，沒有這一件是 null。</summary>
+        public static Tale Of(string id) => (byId ?? (byId = All.Concat(Epoch.All.Skip(1).SelectMany(e => e.Stories)).ToDictionary(t => t.Id))).TryGetValue(id, out Tale t) ? t : null;
 
         /* ---- 只有一兩件事用得到的結果和條件 ---- */
 
@@ -305,7 +305,7 @@ namespace Zhanguo.Core.Campaign
         /// <summary>抓住那一國的這個人。</summary>
         private static Deed Caught(string realm, string who) => new Deed((w, r) => w.Aide(realm, who) == null ? null : $"{who}被俘", (w, r) => w.Seize(w.Aide(realm, who), r, 1), (w, r) => World.Price(w.Aide(realm, who)) * .6);
         /// <summary>向那一國開戰，已經在打就沒有作用。有誰會來幫他們、哪個質子會變成俘虜，也先說。</summary>
-        private static Deed ToWar(string on) => new Deed((w, r) => w.AtWar(r, on) ? null : $"和{Lords.Name(on)}開戰" + (w.Backers(on, r).ToArray() is var b && b.Length > 0 ? $"，{string.Join("、", b.Select(Lords.Name))}有義務幫他們" : "") + string.Concat(w.Heroes.Where(h => h.Pledge && h.Realm == r && h.Holder == on).Select(h => $"，{h.Name}在那裡會變成俘虜")), (w, r) => w.Declare(r, on), (w, r) => -150 * Math.Min(3, w.Power(on) / Math.Max(1, w.Power(r))));
+        internal static Deed ToWar(string on) => new Deed((w, r) => w.AtWar(r, on) ? null : $"和{Lords.Name(on)}開戰" + (w.Backers(on, r).ToArray() is var b && b.Length > 0 ? $"，{string.Join("、", b.Select(Lords.Name))}有義務幫他們" : "") + string.Concat(w.Heroes.Where(h => h.Pledge && h.Realm == r && h.Holder == on).Select(h => $"，{h.Name}在那裡會變成俘虜")), (w, r) => w.Declare(r, on), (w, r) => -150 * Math.Min(3, w.Power(on) / Math.Max(1, w.Power(r))));
         /// <summary>向齊國求救的那一國對我們的態度。</summary>
         private static Deed Thanks(int n) => new Deed((w, r) => w.Maling() is Trap t ? Deed.Mind(n, t.Prey).Say(w, r) : null, (w, r) => w.Nudge(w.Maling().Prey, r, n), (w, r) => n * 2);
         /// <summary>馬陵的伏擊。chased 是由魏國那一邊決定要追。</summary>
