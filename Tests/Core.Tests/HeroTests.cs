@@ -195,11 +195,11 @@ namespace Zhanguo.Tests
         [Test]
         public void Commanding_in_person_gets_the_same_help_as_letting_it_run()
         {
-            // 戰場上還沒有統率和特性，先用多帶的親衛代替：戰力多多少，就多幾個人
+            // 統率、武勇戰場自己算；特性和法令用多帶的親衛代替：戰力多多少，就多幾個人
             (World _, Clash c, Host q, Host _) = Meet(Someone(90, 90, trait: Trait.Rush));
             q.Troops.AddRange(Enumerable.Range(0, 8).Select(i => new Troop { Id = 9100 + i, Type = "ji", N = 80 })); c.Sides[0].Troops = q.Troops.ToList();
             int extra = c.Extra(0);
-            Assert.That(extra, Is.InRange(8, 20)); Assert.That(Meet(Someone(90, 90)).C.Extra(0), Is.LessThan(extra)); Assert.That(Meet().C.Extra(0), Is.Zero);
+            Assert.That(extra, Is.InRange(5, 10)); Assert.That(Meet(Someone(90, 90)).C.Extra(0), Is.Zero); Assert.That(Meet().C.Extra(0), Is.Zero);
             var b = new Battle(c.Open("qin", Skill.Normal), new Random(3).NextDouble);
             Unit lead = b.Units.Single(u => u.Side == 0 && u.General != null);
             Assert.That(lead.Men.Count, Is.EqualTo(38 + extra)); Assert.That(lead.General, Is.EqualTo("甲"));

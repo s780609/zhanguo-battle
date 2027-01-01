@@ -210,15 +210,6 @@ namespace Zhanguo.Tests
         }
 
         [Test]
-        public void Storming_walls_is_never_fought_by_hand()
-        {
-            World w = Ring(2, out Host q, out Town y);
-            Assert.That(w.Storm(q.Id), Is.Null);
-            Assert.That(w.Next().ByHand, Is.False, "戰場上還沒有城牆，親自打等於牆不見了");
-            Assert.That(new Clash { Kind = ClashKind.Field }.ByHand, Is.True);
-        }
-
-        [Test]
         public void A_dead_general_is_replaced_by_a_nameless_one()
         {
             World w = Ring(0, out Host q, out _);

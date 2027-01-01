@@ -272,7 +272,7 @@ namespace Zhanguo.Game
         internal void FightClash()
         {
             Clash c = Asked;
-            if (c == null || !c.ByHand || Veil.Busy || !Kept()) return;
+            if (c == null || Veil.Busy || !Kept()) return;
             Scenario sc = c.Open(Era.Player, Era.Skill);
             LeaveMap(() =>
             {

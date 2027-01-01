@@ -23,13 +23,21 @@ namespace Zhanguo.Core.Campaign
         /// <summary>這一方有多能打。和軍費不同：同樣的錢，各兵種的用處差很多。</summary>
         public static double Might(Side s) => s.Troops.Sum(t => Of[t.Type].Might * s.Up(t) / t.Full) + s.Guard * GuardMight;
 
+        internal static double Might(string type) => Of[type].Might;
+        /// <summary>開戰士氣少一點，戰力少幾成：少二十點，同樣的兵勝率三成三（戰鬥那邊量的）。</summary>
+        private const double Gloom = .0024;
+
         /// <summary>主將的統率和特性讓這一方的戰力變成幾倍，裨將是 1。i 是第幾方，0 是動手的；wall 不是 1 就是強攻。</summary>
         public static double Edge(Side s, int i, double wall)
         {
-            if (s.Hero == null) return 1 + s.Drill;
-            Trait t = s.Hero.Trait;
-            bool on = t == Trait.Rush && i == 0 || t == Trait.Hold && i == 1 || t == Trait.Ruse && wall == 1;
-            return 1 + Hero.Might(s.Hero.Skill[Hero.Lead]) + (on ? .02 : 0) + s.Drill;
+            return 1 + (s.Hero == null ? 0 : Hero.Might(s.Hero.Skill[Hero.Lead])) + Knack(s, i, wall) - s.Low * Gloom;
+        }
+
+        /// <summary>法令和主將的特性讓戰力多幾成。</summary>
+        internal static double Knack(Side s, int i, double wall)
+        {
+            Trait t = s.Hero?.Trait ?? Trait.None;
+            return (t == Trait.Rush && i == 0 || t == Trait.Hold && i == 1 || t == Trait.Ruse && wall == 1 ? .02 : 0) + s.Drill;
         }
 
         /// <summary>這支軍隊換這個人帶，戰力比裨將帶多幾成。親衛算滿編，特性不算。</summary>

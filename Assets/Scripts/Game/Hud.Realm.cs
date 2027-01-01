@@ -625,12 +625,11 @@ namespace Zhanguo.Game
             Town t = c.Town < 0 ? null : Era.Towns[c.Town];
             string where = t != null ? t.Name : ZhanguoGame.LandName(c.Cell);
             string title = c.Kind == ClashKind.Storm ? me == 0 ? $"強攻{where}" : $"敵軍強攻{where}" : c.Kind == ClashKind.Sally ? $"{where}守軍出城" : c.Kind == ClashKind.Last ? $"{where}糧盡，守軍出城決戰" : me == 0 ? "進攻敵軍" : "敵軍來襲";
-            var buttons = new List<(string, Action)> { ("自動結算", game.RollClash) };
-            if (c.ByHand) buttons.Insert(0, ("親自指揮", game.FightClash));
+            var buttons = new List<(string, Action)> { ("親自指揮", game.FightClash), ("自動結算", game.RollClash) };
             if (me == 1 && c.Kind != ClashKind.Storm) buttons.Add(("撤退", game.LeaveClash));
             VisualElement b = Form(title, 720, buttons.ToArray());
             game.See(c.Cell);
-            Para(b, $"{Tint("戰場")}　{Core.Map.Of(c.Field).Name}，{(t != null ? t.Name + "城外" : where)}{(c.ByHand ? "" : "。強攻目前只能自動結算")}{(c.Wall > 1 ? $"。守軍有城牆，戰力算 {c.Wall:0.0} 倍" : "")}", 15, 10);
+            Para(b, $"{Tint("戰場")}　{Core.Map.Of(c.FieldFor(Me)).Name}，{(t != null ? t.Name + "城外" : where)}{(c.Wall > 1 ? $"。守軍有城牆，戰力算 {c.Wall:0.0} 倍" : "")}", 15, 10);
             VisualElement two = Row(b);
             foreach (int s in new[] { me, 1 - me })
             {

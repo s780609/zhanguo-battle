@@ -281,6 +281,7 @@ namespace Zhanguo.Core.Campaign
                 if (!on) { Pending.RemoveAt(0); continue; }
                 Side field = SideOf(h), other = t != null ? SideOf(t) : SideOf(e);
                 c.Sides = c.Kind == ClashKind.Sally || c.Kind == ClashKind.Last ? new[] { other, field } : new[] { field, other };
+                c.Level = c.Kind == ClashKind.Storm ? t.Wall : 0;
                 c.Wall = c.Kind == ClashKind.Storm ? Rampart[t.Wall] : 1;
                 return c;
             }
@@ -289,7 +290,7 @@ namespace Zhanguo.Core.Campaign
 
         /// <summary>軍功爵讓一國的兵戰力多幾成。</summary>
         private double DrillOf(string realm) => (Of(realm)?.Has(Laws.Ranks) == true ? .03 : 0) + (InUnion(realm) && AtWar(realm, Union.Target) ? Fury : 0);
-        public Side SideOf(Host h) => new Side { Realm = h.Realm, Hero = h.Hero, General = h.General, Host = h.Id, Guard = h.Guard, Fit = FitOf(h), Drill = DrillOf(h.Realm), Troops = h.Troops.ToList() };
+        public Side SideOf(Host h) => new Side { Realm = h.Realm, Hero = h.Hero, General = h.General, Host = h.Id, Guard = h.Guard, Fit = FitOf(h), Low = Math.Max(0, Thin - h.Supply), Drill = DrillOf(h.Realm), Troops = h.Troops.ToList() };
 
         /// <summary>城這一方：駐軍在前，守軍在後，最多十隊。駐軍沒有主將就聽郡守的；沒有駐軍，由郡守或裨將帶一小隊親衛。</summary>
         public Side SideOf(Town t)
@@ -299,7 +300,7 @@ namespace Zhanguo.Core.Campaign
             Hero by = lead?.Hero ?? t.Keeper;
             return new Side
             {
-                Realm = t.Realm, Town = t.Place, Drill = DrillOf(t.Realm), Host = lead?.Id ?? -1, Hero = by, General = by?.Name, Guard = lead?.Guard ?? GuardLeast + GuardMost(by?.Skill[Hero.Valor] ?? Hero.Plain) - GuardFull,
+                Realm = t.Realm, Town = t.Place, Low = !Besieged(t) ? 0 : t.Stores <= 1 ? 20 : t.Stores * 2 < MostStores(t) ? 10 : 0, Drill = DrillOf(t.Realm), Host = lead?.Id ?? -1, Hero = by, General = by?.Name, Guard = lead?.Guard ?? GuardLeast + GuardMost(by?.Skill[Hero.Valor] ?? Hero.Plain) - GuardFull,
                 Troops = inside.SelectMany(h => h.Troops).Concat(t.Watch.Where(x => x.N > 0)).Take(Army.MaxUnits).ToList(),
             };
         }

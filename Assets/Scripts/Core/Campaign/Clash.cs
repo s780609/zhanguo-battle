@@ -18,6 +18,8 @@ namespace Zhanguo.Core.Campaign
         public double Fit = 1;
         /// <summary>法令讓戰力多幾成。</summary>
         public double Drill;
+        /// <summary>斷糧或被圍久了，開戰時士氣少幾點。</summary>
+        public double Low;
         public List<Troop> Troops = new List<Troop>();
         public double Worth => World.Worth(Troops, Guard);
         /// <summary>這一隊上得了場的人數。</summary>
@@ -39,9 +41,13 @@ namespace Zhanguo.Core.Campaign
         /// <summary>城牆讓 Sides[1] 的戰力變成幾倍，不是強攻就是 1。</summary>
         public double Wall = 1;
         public int Cell;
-        /// <summary>能不能親自指揮。戰場上還沒有城牆，強攻只能自動結算，不然牆就白蓋了。</summary>
-        public bool ByHand => Kind != ClashKind.Storm;
-        public string Field => FieldAt(Cell);
+        /// <summary>強攻的城，城牆幾級。</summary>
+        public int Level;
+        /// <summary>攻城帶幾輛衝車、幾架雲梯：擅長攻城的主將多帶一些。</summary>
+        public int Rams => Kind != ClashKind.Storm || Level == 0 ? 0 : Sides[0].Hero?.Trait == Trait.Breach ? 2 : 1;
+        public int Ladders => Rams == 0 ? 0 : Rams == 2 ? 6 : 4;
+        /// <summary>從 player 這一邊看的戰場：強攻有牆的城是那座城，其他看地點。</summary>
+        public string FieldFor(string player) => Kind == ClashKind.Storm && Level > 0 ? $"siege:{Town * 7919 % 99991 + 1}:{Level}{(Mine(player) == 1 ? ":0" : "")}" : FieldAt(Cell);
         public bool Has(string realm) => Sides[0].Realm == realm || Sides[1].Realm == realm;
 
         /// <summary>戰線附近有多少樹（平方公尺）。</summary>
