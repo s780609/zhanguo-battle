@@ -262,13 +262,13 @@ namespace Zhanguo.Core
             Armies = new[] { Deploy(a, 0, mine ?? AutoPicks(a, budget)), Deploy(b, 1, theirs ?? AutoPicks(b, budget)) },
         };
 
-        /// <summary>攻城時電腦帶什麼兵：馬爬不了牆，步兵和弓弩至少佔七成。</summary>
+        /// <summary>攻城時電腦帶什麼兵：馬爬不了牆，步兵和弓弩至少佔六成。</summary>
         public static Dictionary<string, int> SiegePicks(string id, int budget, Func<double> random)
         {
             for (int i = 0; i < 12; i++)
             {
                 Dictionary<string, int> p = EnemyPicks(id, budget, random);
-                if (p.Sum(e => Units.Types[e.Key].Cav ? CostOf(e.Key) * e.Value : 0) <= CostOf(p) * .3) return p;
+                if (p.Sum(e => Units.Types[e.Key].Cav ? CostOf(e.Key) * e.Value : 0) <= CostOf(p) * .4) return p;
             }
             return FootPicks(id, budget);
         }
@@ -282,7 +282,7 @@ namespace Zhanguo.Core
             string elite = States.All[id].Elite, up = Units.Types[elite].Cav ? "che" : elite;
             foreach (string t in new[] { "ji", "dao", "ji", "dun" })
             {
-                if (Count(p, t) == 0 || CostOf(p) + CostOf(up) - CostOf(t) > budget || up == "che" && (Count(p, up) + 1) * CostOf(up) > budget * .3) continue;
+                if (Count(p, t) == 0 || CostOf(p) + CostOf(up) - CostOf(t) > budget || up == "che" && Count(p, up) > 1) continue;
                 p[t]--; p[up] = Count(p, up) + 1;
             }
             return p;

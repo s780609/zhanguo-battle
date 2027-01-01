@@ -26,7 +26,7 @@ namespace Zhanguo.Tests
                     Dictionary<string, int> p = Army.SiegePicks(id, budget, new Dice(seed).Next);
                     Assert.That(Army.CostOf(p), Is.LessThanOrEqualTo(budget).And.GreaterThan(budget * .7), id);
                     Assert.That(p.Values.Sum(), Is.LessThanOrEqualTo(Army.MaxUnits));
-                    Assert.That(p.Sum(e => Units.Types[e.Key].Cav ? Army.CostOf(e.Key) * e.Value : 0), Is.LessThanOrEqualTo(Army.CostOf(p) * .3), id);
+                    Assert.That(p.Sum(e => Units.Types[e.Key].Cav ? Army.CostOf(e.Key) * e.Value : 0), Is.LessThanOrEqualTo(Army.CostOf(p) * .4), id);
                 }
         }
 
