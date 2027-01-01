@@ -51,15 +51,19 @@ namespace Zhanguo.Core.Campaign
             return list;
         }
 
+        private static int Next(int mood, int goal) => goal == mood ? mood : mood + Math.Sign(goal - mood) * Math.Max(1, Math.Min(6, Math.Abs(goal - mood) / 4));
+        /// <summary>這座城的民心現在少 by 點，下一季會不會就叛變。</summary>
+        internal bool Topples(Town t, int by) => Loose(t) && Next(Math.Max(0, t.Mood - by), Goal(t)) < Breaking(Of(t.Realm));
+
         /// <summary>每季往目標走四分之一，至少 1、最多 6；全部走完再看哪座城叛變。</summary>
         private void Stir()
         {
             int[] goals = Towns.Select(Goal).ToArray();
             foreach (Town t in Towns)
             {
-                int d = goals[t.Place] - t.Mood, was = t.Mood;
-                if (d == 0 || Of(t.Realm).Minor) continue;
-                t.Mood += Math.Sign(d) * Math.Max(1, Math.Min(6, Math.Abs(d) / 4));
+                int was = t.Mood;
+                if (Of(t.Realm).Minor) continue;
+                t.Mood = Next(was, goals[t.Place]);
                 if (t.Realm == Player && was >= Unrest && t.Mood < Unrest) Tell($"{t.Name}鬧盜賊");
             }
             foreach (Town t in Towns)

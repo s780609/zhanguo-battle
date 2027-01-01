@@ -202,6 +202,7 @@ internal static class Program
         var g = new Game();
         World w = g.W = World.Open("", (ulong)seed);
         w.Answered = (t, _, i) => g.Add($"{t.Id}/{i}");
+        w.Tried = (h, on, plot, done) => { g.Add($"計{plot}{(done == null ? "空" : done.Value ? "成" : "敗")}"); g.Add("用" + h.Realm); g.Add("被" + on); if (w.Season < 60) g.Add("早"); };
         var fought = new HashSet<string>(); var trail = new Dictionary<int, List<int>>();
         int season = 0; var clock = System.Diagnostics.Stopwatch.StartNew();
         var building = new int[w.Towns.Count]; var poor = new Dictionary<string, int>();
@@ -298,6 +299,10 @@ internal static class Program
         Console.WriteLine($"獨大：每局 {alone.Length / (double)n:0.00} 次、平均 {(alone.Length == 0 ? 0 : alone.Average(a => a.Seasons)):0.0} 季，超過四季的 {lasted.Length} 次裡遇到合縱的 {lasted.Count(a => a.Met)}；合縱成立每局 {Each("合縱，聯手"):0.00} 次、共 {Each("合縱的季數"):0.0} 季，加入 {Each("加入合縱"):0.0}、退出 {Each("退出合縱"):0.0}、沒出兵 {Each("沒有出兵打"):0.0}；成立時對第二名 {(bands.Length == 0 ? 0 : bands.Average(b => b.At)):0.00} 倍，十二季後 {(bands.Length == 0 ? 0 : bands.Average(b => b.Later)):0.00} 倍（{bands.Length} 次）");
         var rose = all.SelectMany(g => g.Rose).ToArray(); if (rose.Length > 0) Console.WriteLine($"獨大以後十二季：對第二名 {rose.Average(r => r.At):0.00} → {rose.Average(r => r.Later):0.00} 倍，城 {rose.Average(r => r.Had):0.0} → {rose.Average(r => r.Has):0.0}，倍數變小的 {100.0 * rose.Count(r => r.Later < r.At) / rose.Length:0}%、不到 1.2 倍的 {100.0 * rose.Count(r => r.Later < 1.2) / rose.Length:0}%（{rose.Length} 次）");
         Console.WriteLine($"變法：每國推行 {all.Average(g => Laws.All.Sum(l => g.Of(l.Name))) / 7:0.0} 條；每局 " + string.Join("、", Laws.All.Select(l => $"{l.Name} {Each(l.Name):0.0}")));
+        int Plot(int k, string how) => all.Sum(g => g.Of($"計{k}{how}"));
+        int[] kinds = { Plots.Divide, Plots.Court, Plots.Rumor, Plots.Discord }; string Rate(int won, int lost) => $"成 {100.0 * won / Math.Max(1, won + lost):0}%";
+        Console.WriteLine($"用計：每局 {kinds.Sum(k => Plot(k, "成") + Plot(k, "敗") + Plot(k, "空")) / (double)n:0.0} 次（前十五年 {Each("早"):0.0}），{Rate(kinds.Sum(k => Plot(k, "成")), kinds.Sum(k => Plot(k, "敗")))}；" + string.Join("、", kinds.Select(k => $"{Plots.Name(k)} {(Plot(k, "成") + Plot(k, "敗") + Plot(k, "空")) / (double)n:0.0}（{Rate(Plot(k, "成"), Plot(k, "敗"))}，白跑 {Plot(k, "空") / (double)n:0.0}）"))
+            + "；用的 " + string.Join(" ", States.Order.Select(r => $"{Lords.Name(r)}{Each("用" + r):0.0}")) + "；被用 " + string.Join(" ", States.Order.Select(r => $"{Lords.Name(r)}{Each("被" + r):0.0}")));
         Console.WriteLine($"史事和天災：每局 {all.Average(g => Tales.All.Sum(t => t.Options.Select((_, i) => g.Of($"{t.Id}/{i}")).Sum())):0.0} 件");
         foreach (Tale t in Tales.All)
         {

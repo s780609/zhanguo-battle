@@ -24,7 +24,7 @@ namespace Zhanguo.Core.Campaign
         internal static int Basis(int plot) => All[plot].Basis;
 
         /// <summary>成了，忠誠、民心或兩國的態度少多少。招攬的是人過來，不算這個。</summary>
-        public static int Bite(int plot, int wit) => plot == Rumor ? 10 + wit / 15 : plot == Court ? 0 : 15 + wit / 10;
+        public static int Bite(int plot, int wit) => plot == Rumor ? 12 + wit / 12 : plot == Court ? 0 : 20 + wit / 5;
     }
 
     /// <summary>用計：派人到別國離間、招攬、傳流言、挑撥。用計的人就是使者，計掛在他身上，下一季和到任的人一起見分曉。</summary>
@@ -73,7 +73,7 @@ namespace Zhanguo.Core.Campaign
         public string Deed(string at, int plot, string aim) => plot == Plots.Rumor ? $"在{AimName(plot, aim)}傳流言" : plot == Plots.Discord ? $"挑撥{Lords.Name(at)}和{AimName(plot, aim)}" : $"{Plots.Name(plot)}{Lords.Name(at)}的{aim}";
 
         /// <summary>為什麼不能對他用這一計；null 是可以。moved：人已經上路了，這時候他回心轉意，只是比較難，不算白跑。</summary>
-        private string NoAim(string by, string at, int plot, string aim, bool moved)
+        internal string NoAim(string by, string at, int plot, string aim, bool moved)
         {
             switch (plot)
             {
@@ -165,6 +165,9 @@ namespace Zhanguo.Core.Campaign
 
         /* ---- 見分曉 ---- */
 
+        /// <summary>誰、在哪一國、哪一種計、成了沒有（白跑一趟是 null），量平衡的工具在聽。</summary>
+        internal Action<Hero, string, int, bool?> Tried { get; set; }
+
         /// <summary>失手：那一國的態度、我們的信用各少多少，說客有幾成被關起來。成了記多少功勞，挖走人家的人態度少多少。</summary>
         public const int Offence = 15, Disgrace = 5, Poached = 10;
         private const double Jailed = .5;
@@ -181,13 +184,16 @@ namespace Zhanguo.Core.Campaign
             string lost = Kin(by, at) ? $"{Lords.Name(at)}成了自己人" : NoAim(by, at, plot, aim, true);
             if (lost != null)
             {
+                Tried?.Invoke(h, at, plot, null);
                 Abort(h); Settle();
                 if (Ours(h)) Tell($"{h.Name}要{deed}，白跑一趟：{lost}。金帶回來了");
                 return;
             }
             int odds = Likely(h, at, plot, aim);      // 還沒到任的時候算，才不會把「待熟了」算進去
             h.Plot = h.Purse = 0; h.Aim = null;
-            if (Luck.Next() * 100 < odds) { Settle(); Credit(h, Cunning); Work(h, at, plot, aim); return; }
+            bool done = Luck.Next() * 100 < odds;
+            Tried?.Invoke(h, at, plot, done);
+            if (done) { Settle(); Credit(h, Cunning); Work(h, at, plot, aim); return; }
             Nudge(at, by, -Offence); Shame(by, Disgrace); Of(at).Wary = Season + Watchful;
             Tell($"{Lords.Name(by)}派{h.Name}{deed}，被識破了");
             Seize(h, at, Jailed);
