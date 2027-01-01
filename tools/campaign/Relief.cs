@@ -57,13 +57,19 @@ internal sealed class Relief
         var roads = Atlas.Roads.Select(r => (A: Atlas.Places[r.A], B: Atlas.Places[r.B])).ToArray();
         (double X, double Z)[] sea = Atlas.Sea.Select(q => Atlas.Km(q.Lon, q.Lat)).ToArray(), shore = Atlas.Liaodong.Select(q => Atlas.Km(q.Lon, q.Lat)).ToArray();
 
+        // 座標先扭一扭，山脈和海岸才不會是直直的一條；海岸再加幾層小的，才有海灣和岬角
+        (double X, double Z) Warp(double x, double z) => (x + 15 * Noise(x * .017, z * .017, 1) + 6 * Noise(x * .06, z * .06, 2), z + 15 * Noise(x * .017, z * .017, 3) + 6 * Noise(x * .06, z * .06, 4));
+        double Coast(double x, double z)
+        {
+            (double wx, double wz) = Warp(x, z);
+            double d = Shore(sea, shore, wx * .5 + x * .5, wz * .5 + z * .5);
+            return Math.Abs(d) > 20 ? d : d + 5 * Noise(x * .055, z * .055, 81) + 3 * Noise(x * .13, z * .13, 82) + 1.2 * Noise(x * .31, z * .31, 83);
+        }
         // 每一點抬多快、坡多陡、土多軟、是不是水。三種粗細都要算，所以寫成函式
         (float Rise, float Steep, float Soft, float Weak, float Still) Site(double x, double z, double step)
         {
-            // 座標先扭一扭，山脈和海岸才不會是直直的一條
-            double wx = x + 15 * Noise(x * .017, z * .017, 1) + 6 * Noise(x * .06, z * .06, 2), wz = z + 15 * Noise(x * .017, z * .017, 3) + 6 * Noise(x * .06, z * .06, 4);
-            double coast = Shore(sea, shore, wx * .5 + x * .5, wz * .5 + z * .5);
-            if (coast <= 0) return (0, 1, 1, 1, 0);
+            if (Coast(x, z) <= 0) return (0, 1, 1, 1, 0);
+            (double wx, double wz) = Warp(x, z);
             double peak = 0, foot = 0;
             foreach (var r in ridges) { double d = Near(r.Line, wx, wz); foot = Math.Max(foot, Ease(1 - d / (r.Half * 4 + 24))); if (d < r.Half * 5) { double k = 1 - d / (r.Half * 5); peak = Math.Max(peak, (.35 * k * k + .65 * Ease(1 - d / (r.Half * 2.4))) * (.66 + r.Half / 44)); } }
             double hill = 0;
@@ -110,9 +116,8 @@ internal sealed class Relief
         }
         Parallel.For(0, High.Length, c =>
         {
-            double x = c % W * Step, z = c / W * Step;
-            double wx = x + 15 * Noise(x * .017, z * .017, 1) + 6 * Noise(x * .06, z * .06, 2), wz = z + 15 * Noise(x * .017, z * .017, 3) + 6 * Noise(x * .06, z * .06, 4), coast = Shore(sea, shore, wx * .5 + x * .5, wz * .5 + z * .5);
-            High[c] = coast > 0 ? up.High[c] + .15f : (float)M.Clamp(coast * .16, -4, -.12);
+            double coast = Coast(c % W * Step, c / W * Step);
+            High[c] = coast > 0 ? up.High[c] + .15f : (float)Math.Max(-4, coast * .34 - .12);
         });
         Parallel.For(0, H, j =>
         {
@@ -164,9 +169,10 @@ internal sealed class Relief
                 double x = i * Step, z = j * Step, slope = Slope(i, j), h = High[c];
                 (double lon, double lat) = (Atlas.West + x / 90.93, Atlas.North - z / 111);
                 double dry = M.Clamp((lat - 33.2) / 6 + (111 - lon) / 13 + .25 * Fbm(x * .012, z * .012, 3, 61), 0, 1);
-                double jag = Terrain.Cell * .9, wood = 0;
-                for (int k = 0; k < 6; k++) { double a = k * Math.PI / 3 + Noise(x * .2, z * .2, 50) * 3; int at = t.At(Math.Max(0, x + jag * Math.Cos(a)), Math.Max(0, z + jag * Math.Sin(a))); if (t.Wood[at]) wood += 1 / 6.0; }
-                wood = M.Clamp(wood * 1.45 + 1.25 * Fbm(x * .09, z * .09, 4, 53) - .3, 0, 1);
+                // 規則裡的樹林是一格一格的：邊緣扭一扭、往外散開，裡面有疏有密，還有幾塊空地
+                double jag = Terrain.Cell * .9, wood = 0, fx = x + 11 * Noise(x * .034, z * .034, 54) + 5 * Noise(x * .09, z * .09, 55), fz = z + 11 * Noise(x * .034, z * .034, 56) + 5 * Noise(x * .09, z * .09, 58);
+                for (int k = 0; k < 6; k++) { double a = k * Math.PI / 3 + Noise(x * .2, z * .2, 50) * 3; int at = t.At(Math.Max(0, fx + jag * Math.Cos(a)), Math.Max(0, fz + jag * Math.Sin(a))); if (t.Wood[at]) wood += 1 / 6.0; }
+                wood = M.Clamp(wood * 1.3 + 1.9 * Fbm(x * .075, z * .075, 5, 53) - .36, 0, 1);
                 wood = Math.Max(wood, M.Clamp((Fbm(x * .06, z * .06, 4, 57) - .27) * 2.2, 0, .55));      // 別處零星的小樹叢
                 // 山上：南方和谷裡整片都是，北方只長在背陽的坡和溝裡；太高太陡的地方長不住
                 double shade = M.Clamp(.5 - (High[Math.Min(H - 1, j + 2) * W + i] - High[Math.Max(0, j - 2) * W + i]) / (4 * Step) * -.6, 0, 1);

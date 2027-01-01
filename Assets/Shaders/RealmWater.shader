@@ -51,13 +51,13 @@ Shader "Zhanguo/RealmWater"
                 for (float k = 1.0; k < 4.5; k += 1.0) { float far = k * k * 1.3; hide = max(hide, saturate((RHigh(clamp(p + r.xz * far, 0, size)) - r.y * far) * .8)); }
                 float3 sky = lerp(lerp(float3(.50, .62, .78), float3(.95, .80, .58), pow(sun, 4) * .7), float3(.10, .13, .09), hide * .8);
                 float lit = RCloud(p);
-                float3 col = body * (R_SUN * .62 * lit * lerp(tex2D(_RShade, RUv(clamp(p, 0, size))).r, 1, .3) + float3(.30, .38, .50)) + sky * glance * 1.15 + (pow(sun, 24) * .16 + pow(sun, 300) * .45 * saturate(1 - px * 3)) * lit * (1 - hide) * float3(1, .86, .62);
+                float3 col = body * (R_SUN * .62 * lit * lerp(tex2D(_RShade, RUv(clamp(p, 0, size))).r, 1, .3) + float3(.30, .38, .50)) + sky * glance * 1.15 + (pow(sun, 10) * .09 + pow(sun, 90) * .16 * saturate(1 - px * 3)) * lit * (1 - hide) * float3(1, .86, .62);
                 col = lerp(col, float3(.085, .135, .165), smoothstep(.35, 1.1, px) * .55 * (1 - sea));      // 拉遠了河只剩一條線，帶一點藍才認得出是水
                 col += smoothstep(.16, 0, deep) * smoothstep(.50, .62, a.b) * .05 * lit;
                 float2 at = p / size;
                 float4 own = tex2D(_RBorder, at);
                 UNITY_BRANCH
-                if (own.a > .9) col = Realm(col, at, own, px, .12);      // 以河為界
+                if (own.a > .9 && deep < .95) col = Realm(col, at, own, px, .12);      // 以河為界；海上不畫
                 return fixed4(RTone(RHaze(col, w)), saturate(max(clamp(.35 + deep * 1.6, 0, .985) * smoothstep(-.02, .08, deep), smoothstep(0, -1, out1))));
             }
             ENDCG

@@ -44,6 +44,8 @@ namespace Zhanguo.Art
     {
         /// <summary>開始變疏、最疏、開始縮小、完全不見的距離（公里），和最疏時留下多少。</summary>
         public const float Near = 130, Thin = 330, Fade = 480, Gone = 600, Least = .36f;
+        /// <summary>畫質低的時候，上面的距離都乘上這個。</summary>
+        public const float Light = .55f;
         private const double Gap = .56, Lone = .7;
 
         public static float Order(float seed) { float v = seed * 17.77f; return v - (float)Math.Floor(v); }
@@ -56,8 +58,8 @@ namespace Zhanguo.Art
             for (int i = 0; i < t.Length; i++)
             {
                 int c = (int)Math.Round(t[i].Z / RealmLand.Step / 2) * land.CoverW + (int)Math.Round(t[i].X / RealmLand.Step / 2);
-                // 林子外面零星的樹，拉遠了只剩一粒黑點，排到最後面去
-                if (land.Cover[c * 4] < 90) { float at = (float)(Lone + (1 - Lone) * Order(t[i].Seed)); t[i].Seed = (float)((Math.Floor(t[i].Seed * 17) + at) / 17.77); }
+                // 林子外面、禿山坡上零星的樹，拉遠了只剩一粒黑點，排到最後面去
+                if (land.Cover[c * 4] < 130) { float at = (float)(Lone + (1 - Lone) * Order(t[i].Seed)); t[i].Seed = (float)((Math.Floor(t[i].Seed * 17) + at) / 17.77); }
                 order[i] = Order(t[i].Seed);
             }
             Array.Sort(order, t);

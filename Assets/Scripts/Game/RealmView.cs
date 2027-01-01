@@ -19,7 +19,7 @@ namespace Zhanguo.Game
     internal sealed class RealmView
     {
         public const int Layer = 8;
-        private const float Plot = 92;      // 樹一塊一塊種，一塊幾公里
+        private const float Plot = 92;      // 樹和村子一塊一塊做，一塊幾公里
 
         public RealmLand Land { get; private set; }
         /// <summary>滑鼠點得到的軍旗：軍隊編號、旗在地上的位置、旗有多高。</summary>
@@ -98,8 +98,8 @@ namespace Zhanguo.Game
         /// <summary>結束遊戲時把顯示卡上的東西還回去。</summary>
         private void Free()
         {
-            foreach (GraphicsBuffer b in woods.Values.Select(o => o.Leaves).Append(leafIndex).Concat(weaves ?? new GraphicsBuffer[0])) b?.Dispose();
-            woods.Clear();
+            foreach (GraphicsBuffer b in plots.Values.Select(o => o.Leaves).Append(leafIndex).Concat(weaves ?? new GraphicsBuffer[0])) b?.Dispose();
+            plots.Clear();
             weaves = null; leafIndex = null;
             Ready = false;
         }
@@ -134,7 +134,6 @@ namespace Zhanguo.Game
                     Shader.SetGlobalTexture("_RBorder", border = Picture(Ground.Shared.W * RealmBorder.Fine, Ground.Shared.H * RealmBorder.Fine, TextureFormat.RGBA32, new byte[Ground.Shared.W * Ground.Shared.H * RealmBorder.Fine * RealmBorder.Fine * 4], false));
                     Shader.SetGlobalTexture("_RReach", reach = Picture(border.width, border.height, TextureFormat.RG16, new byte[border.width * border.height * 2], false));
                     Shader.SetGlobalVector("_RSun", new Vector4((float)RealmLand.Sun.X, (float)RealmLand.Sun.Y, (float)RealmLand.Sun.Z));
-                    Shader.SetGlobalVector("_RTree", new Vector4(RealmWoods.Fade, RealmWoods.Gone, RealmWoods.Near, RealmWoods.Thin));
                 }
                 else if (step == 2)
                 {
@@ -181,13 +180,13 @@ namespace Zhanguo.Game
 
         private RenderParams Part(Material m, Bounds box) => new RenderParams(m) { layer = Layer, worldBounds = box, matProps = block, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false };
 
-        /// <summary>地面一塊一塊畫，越遠越粗。</summary>
-        private void Lay(Vector3 eye)
+        /// <summary>地面一塊一塊畫，越遠越粗；畫質低的時候早一點變粗。</summary>
+        private void Lay(Vector3 eye, float reach)
         {
             int nx = (Land.W - 1) / RealmMesh.Cols;
             for (int k = 0; k < boxes.Length; k++)
             {
-                GraphicsBuffer b = weaves[RealmMesh.Level(Mathf.Sqrt(boxes[k].SqrDistance(eye)))];
+                GraphicsBuffer b = weaves[RealmMesh.Level(Mathf.Sqrt(boxes[k].SqrDistance(eye)) / reach)];
                 block.SetVector(SlabId, new Vector4(k % nx * RealmMesh.Cols, k / nx * RealmMesh.Rows));
                 Graphics.RenderPrimitivesIndexed(Part(ground, boxes[k]), MeshTopology.Triangles, b, b.count);
             }
@@ -259,52 +258,67 @@ namespace Zhanguo.Game
             }
         }
 
-        /* ---- 樹 ---- */
+        /* ---- 樹和小村子 ---- */
 
-        private sealed class Wood { public Task<RealmLand.Tree[]> Work; public RealmLand.Tree[] Trees; public GraphicsBuffer Leaves; public Bounds Box; }
+        private sealed class Patch { public Task<(RealmLand.Tree[] Trees, Block Village)> Work; public RealmLand.Tree[] Trees; public GraphicsBuffer Leaves; public Bounds Box; public GameObject Village; }
 
-        private readonly Dictionary<(int, int), Wood> woods = new Dictionary<(int, int), Wood>();
+        private readonly Dictionary<(int, int), Patch> plots = new Dictionary<(int, int), Patch>();
         private GraphicsBuffer leafIndex;      // 一棵樹兩個三角形，四個角
+        private const float Hamlets = 300;     // 小村子再遠就只剩一粒點，不畫
 
-        /// <summary>只種看得到的樹，走遠了就收掉。一幀最多交兩塊給顯示卡；每塊照遠近只畫前面一部分。</summary>
-        private void Trees(Vector3 eye, float sight)
+        /// <summary>鏡頭附近的樹和村子都長好了沒，自動檢查截圖前等這個。</summary>
+        public bool Grown { get; private set; }
+
+        /// <summary>只做看得到的，走遠了就收掉。一幀最多交兩塊給顯示卡；樹每塊照遠近只畫前面一部分。reach 是畫質高低的距離倍數。</summary>
+        private void Plant(Vector3 eye, float sight, float reach)
         {
-            float ex = eye.x, ez = -eye.z, most = Mathf.Min(sight, Mathf.Sqrt(Mathf.Max(0, RealmWoods.Gone * RealmWoods.Gone - eye.y * eye.y)));
+            float ex = eye.x, ez = -eye.z, gone = RealmWoods.Gone * reach, most = Mathf.Min(sight, Mathf.Sqrt(Mathf.Max(0, gone * gone - eye.y * eye.y)));
             float Off(int i, int j) => new Vector2(Mathf.Max(0, Mathf.Max(i * Plot - ex, ex - (i + 1) * Plot)), Mathf.Max(0, Mathf.Max(j * Plot - ez, ez - (j + 1) * Plot))).magnitude;
-            int growing = woods.Values.Count(o => o.Work != null), sent = 0;
-            int nx = Mathf.CeilToInt((float)Land.Wide / Plot), nz = Mathf.CeilToInt((float)Land.Deep / Plot);
-            if (eye.y < RealmWoods.Gone && growing < 3)
-                foreach ((int i, int j) in from j in Enumerable.Range(0, nz) from i in Enumerable.Range(0, nx) let d = Off(i, j) where d < most && !woods.ContainsKey((i, j)) orderby d select (i, j))
-                {
-                    if (growing++ >= 3) break;
-                    double x = i * Plot, z = j * Plot;
-                    woods[(i, j)] = new Wood { Work = Task.Run(() => RealmWoods.Plant(Land, x, z, Plot)) };
-                }
-            foreach (KeyValuePair<(int, int), Wood> e in woods.ToArray())
+            int growing = plots.Values.Count(o => o.Work != null), sent = 0, nx = Mathf.CeilToInt((float)Land.Wide / Plot), nz = Mathf.CeilToInt((float)Land.Deep / Plot);
+            List<(int, int)> want = (from j in Enumerable.Range(0, nz) from i in Enumerable.Range(0, nx) let d = Off(i, j) where d < most && !plots.ContainsKey((i, j)) orderby d select (i, j)).ToList();
+            foreach ((int i, int j) in want.Take(3 - growing))
             {
-                Wood o = e.Value;
+                double x = i * Plot, z = j * Plot;
+                plots[(i, j)] = new Patch { Work = Task.Run(() => (RealmWoods.Plant(Land, x, z, Plot), new Block(RealmHamlets.Build(Land, x, z, Plot)))) };
+            }
+            foreach (KeyValuePair<(int, int), Patch> e in plots.ToArray())
+            {
+                Patch o = e.Value;
+                (int i, int j) = e.Key;
                 if (o.Work != null)
                 {
                     if (sent >= 2 || !o.Work.IsCompleted) continue;
-                    o.Trees = o.Work.Result;
+                    Block village = o.Work.Result.Village;
+                    o.Trees = o.Work.Result.Trees;
                     o.Work = null;
+                    if (o.Trees.Length + village.V.Length > 0) sent++;
+                    if (village.V.Length > 0) (o.Village = Put(root, "Village", Kit.Still(village), thing)).transform.position = new Vector3(i * Plot, 0, -j * Plot);
                     if (o.Trees.Length > 0)
                     {
                         o.Leaves = Buffer(GraphicsBuffer.Target.Structured, o.Trees);
                         o.Box.SetMinMax(new Vector3(o.Trees.Min(t => t.X) - 1, o.Trees.Min(t => t.Y) - 1, -o.Trees.Max(t => t.Z) - 1), new Vector3(o.Trees.Max(t => t.X) + 1, o.Trees.Max(t => t.Y) + 2, -o.Trees.Min(t => t.Z) + 1));
-                        sent++;
                     }
                 }
-                if (Off(e.Key.Item1, e.Key.Item2) > RealmWoods.Gone * 1.5f) { o.Leaves?.Dispose(); woods.Remove(e.Key); continue; }
+                float off = Off(i, j);
+                if (off > RealmWoods.Gone * 1.5f)
+                {
+                    o.Leaves?.Dispose();
+                    if (o.Village != null) { UnityEngine.Object.Destroy(o.Village.GetComponent<MeshFilter>().sharedMesh); UnityEngine.Object.Destroy(o.Village); }
+                    plots.Remove(e.Key);
+                    continue;
+                }
+                bool near = new Vector2(off, eye.y).magnitude < Hamlets * reach;
+                if (o.Village != null && o.Village.activeSelf != near) o.Village.SetActive(near);
                 if (o.Leaves == null) continue;
                 float far = Mathf.Sqrt(o.Box.SqrDistance(eye));
-                int n = RealmWoods.Upto(o.Trees, far) * 6;
+                int n = RealmWoods.Upto(o.Trees, far / reach) * 6;
                 if (n == 0) continue;
                 if (leafIndex == null || leafIndex.count < o.Trees.Length * 6) { leafIndex?.Dispose(); leafIndex = Corners(Mathf.Max(30000, o.Trees.Length)); }
                 block.SetBuffer(LeavesId, o.Leaves);
                 Graphics.RenderPrimitivesIndexed(Part(tree, o.Box), MeshTopology.Triangles, leafIndex, n);
-                if (far < 240) Graphics.RenderPrimitivesIndexed(Part(shade, o.Box), MeshTopology.Triangles, leafIndex, n);
+                if (reach == 1 && far < 240) Graphics.RenderPrimitivesIndexed(Part(shade, o.Box), MeshTopology.Triangles, leafIndex, n);      // 畫質低就不畫樹影
             }
+            Grown = want.Count == 0 && plots.Values.All(o => o.Work == null);
         }
 
         private static GraphicsBuffer Corners(int trees)
@@ -313,9 +327,6 @@ namespace Zhanguo.Game
             for (int k = 0; k < trees; k++) { uint q = (uint)(k * 4); int i = k * 6; o[i] = q; o[i + 1] = q + 1; o[i + 2] = q + 2; o[i + 3] = q; o[i + 4] = q + 2; o[i + 5] = q + 3; }
             return Buffer(GraphicsBuffer.Target.Index, o);
         }
-
-        /// <summary>附近的樹都種好了沒，自動檢查截圖前等這個。</summary>
-        public bool Grown => woods.Values.All(o => o.Work == null);
 
         /* ---- 國界 ---- */
 
@@ -341,7 +352,7 @@ namespace Zhanguo.Game
             painting = Task.Run(() =>
             {
                 int[] own = g.Region.Select(r => r < 0 ? -1 : town[r]).ToArray();
-                return RealmBorder.Paint(RealmBorder.Banks(own, g.Lands.Select(l => l == Core.Campaign.Land.River).ToArray(), g.W, g.H), g.W, g.H, dye, out int _, out int _);
+                return RealmBorder.Paint(RealmBorder.Banks(own, g.Lands.Select(l => l == Core.Campaign.Land.River || l == Core.Campaign.Land.Sea).ToArray(), g.W, g.H), g.W, g.H, dye, out int _, out int _);
             });
         }
 
@@ -520,8 +531,8 @@ namespace Zhanguo.Game
 
         public Vector2? Where(int host) => banners.TryGetValue(host, out Banner b) ? b.Pos : (Vector2?)null;
 
-        /// <summary>每幀一開始叫，之後才能畫點和線，最後叫 Flush。</summary>
-        public void Frame(World w, RealmRig rig, Vector3 eye, float fov, float aspect, float dt)
+        /// <summary>每幀一開始叫，之後才能畫點和線，最後叫 Flush。high 是畫質：低的時候地面早一點變粗，樹和村子近一點就收，沒有樹影。</summary>
+        public void Frame(World w, RealmRig rig, Vector3 eye, float fov, float aspect, bool high, float dt)
         {
             marks.Clear();
             if (fresh) year.Set(w.Season % 4); else year.Turn(w.Season % 4, dt);
@@ -529,8 +540,10 @@ namespace Zhanguo.Game
             Shader.SetGlobalVector("_RSeason", new Vector4((float)year.Share[0], (float)year.Share[1], (float)year.Share[2], (float)year.Share[3]));
             Towns(w);
             Borders(w);
-            Lay(eye);
-            Trees(eye, (float)rig.Sight(fov, aspect) + Plot * .2f);
+            float reach = high ? 1 : RealmWoods.Light;
+            Shader.SetGlobalVector("_RTree", new Vector4(RealmWoods.Fade, RealmWoods.Gone, RealmWoods.Near, RealmWoods.Thin) * reach);
+            Lay(eye, reach);
+            Plant(eye, (float)rig.Sight(fov, aspect) + Plot * .2f, reach);
             Flags(w, dt, Mathf.Clamp((float)rig.D / 420, .22f, 2.6f), eye);
             Shader.SetGlobalVector("_RSize", new Vector4(Land.W, Land.H, (float)RealmLand.Step, Time.unscaledTime));
             Shader.SetGlobalVector("_RHaze", new Vector4(Mathf.Max(900, (float)rig.D * 4.5f), 0));

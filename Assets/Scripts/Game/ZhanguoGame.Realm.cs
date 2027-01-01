@@ -173,7 +173,7 @@ namespace Zhanguo.Game
                 if (OnMap && !hud.Modal) MapKeys(dt);
                 if (OnMap) Think(dt);
                 Vector3 eye = PlaceBird();
-                View.Frame(Era, Bird, eye, cam.fieldOfView, cam.aspect, dt);
+                View.Frame(Era, Bird, eye, cam.fieldOfView, cam.aspect, High, dt);
                 Marks();
                 View.Flush();
                 hud.RealmFrame();

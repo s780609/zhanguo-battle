@@ -237,13 +237,13 @@ namespace Zhanguo.Art
             return o4;
         }
 
-        /// <summary>河的格子不歸任何城，照畫會變成夾在兩岸中間的空白帶：分給最近的那一岸（三格以內）。</summary>
-        public static int[] Banks(int[] owner, bool[] river, int w, int h)
+        /// <summary>河和海的格子不歸任何城：照畫的話河會變成夾在兩岸中間的空白帶，海岸會多一條國界。分給最近的那一岸（三格以內）。</summary>
+        public static int[] Banks(int[] owner, bool[] water, int w, int h)
         {
             var o = (int[])owner.Clone();
             for (int c = 0; c < o.Length; c++)
             {
-                if (owner[c] >= 0 || !river[c]) continue;
+                if (owner[c] >= 0 || !water[c]) continue;
                 int x = c % w, y = c / w, best = 10;
                 for (int j = Math.Max(0, y - 3); j <= Math.Min(h - 1, y + 3); j++)
                     for (int i = Math.Max(0, x - 3); i <= Math.Min(w - 1, x + 3); i++)

@@ -44,7 +44,7 @@ Shader "Zhanguo/RealmTreeShade"
             fixed4 frag(v2f i) : SV_Target
             {
                 clip(tex2D(_MainTex, i.uv.xy).a - .42 + i.uv.z * .14);
-                return RShadow(i.w, 240);
+                return 1 - (1 - RShadow(i.w, 240)) * .8;      // 枝葉透光，比房子的影子淡一點
             }
             ENDCG
         }
