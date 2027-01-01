@@ -74,10 +74,14 @@ namespace Zhanguo.Game
             if (!string.IsNullOrEmpty(text)) Para(page, text);
             VisualElement body = Quiet(page);
             body.style.flexShrink = 0;
+            VisualElement pair = null;
             for (int i = 0; i < buttons.Length; i++)
             {
-                Button b = Btn(page, buttons[i].Text, buttons[i].Do);
+                bool half = small && i > 0 && (i % 2 == 0 || i + 1 < buttons.Length);      // 小頁的次要按鈕兩個一排
+                if (half && i % 2 == 1) pair = Row(page);
+                Button b = Btn(half ? pair : page, buttons[i].Text, buttons[i].Do);
                 b.style.marginTop = 8;
+                if (half) { b.style.flexGrow = 1; b.style.flexBasis = 0; if (i % 2 == 0) b.style.marginLeft = 8; }
                 if (i > 0) continue;
                 b.style.backgroundColor = Cinnabar;
                 Border(b, 1, Kit.Hex(0xf08a5c));
