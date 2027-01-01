@@ -85,7 +85,7 @@ namespace Zhanguo.Tests
             World w = Open(); Town y = At(w, "雍"); Host q = First(w, "qin"); q.Cell = World.CellOf(y.Place);
             Assert.That(Points(w, y, "駐軍"), Is.EqualTo(10));
             q.Troops.Clear(); Assert.That(Points(w, y, "駐軍"), Is.Zero, "只剩主將的親衛"); y.Mood = 2; w.SetTax("qin", 2);
-            Assert.That(w.Shaky(y), Is.False, "目標沒有低到會叛變"); w.EndSeason();
+            Assert.That(w.Goal(y), Is.GreaterThan(World.Revolt), "目標沒有低到會叛變"); Assert.That(w.Shaky(y), "可是民心已經見底，這一季就會叛"); w.EndSeason();
             Assert.That(y.Realm, Is.EqualTo(Lords.Rebels));
         }
 
@@ -207,6 +207,17 @@ namespace Zhanguo.Tests
             Host h = First(w, "qin"); int was = h.Cell; h.Cell = World.CellOf(y.Place); Assert.That(w.Shaky(y), Is.False, "有軍隊守著"); h.Cell = was;
             w.SetTax("qin", 0); Assert.That(w.Goal(y), Is.GreaterThanOrEqualTo(World.Revolt)); Assert.That(w.Shaky(y), Is.False);
             x.Mood = 5; Assert.That(w.Shaky(x), Is.False, "都城不叛");
+        }
+
+        [Test]
+        public void A_town_that_will_revolt_at_the_end_of_this_season_is_pointed_out_even_while_its_mood_climbs()
+        {
+            World w = Open(); Town y = At(w, "雍"); Host q = First(w, "qin"); q.Cell = World.CellOf(Atlas.Of("咸陽").Id);
+            Assert.That(w.Goal(y), Is.GreaterThan(World.Unrest), "照理會慢慢好起來");
+            y.Mood = 14; Assert.That((w.Rises(y), w.Shaky(y)), Is.EqualTo((false, false)), "剛好撐得過去");
+            y.Mood = 13; Assert.That((w.Rises(y), w.Shaky(y)), Is.EqualTo((true, true)), "剛中了流言，等不到好起來");
+            q.Cell = World.CellOf(y.Place); Assert.That((w.Rises(y), w.Shaky(y)), Is.EqualTo((false, false)), "有軍隊守著"); q.Cell = World.CellOf(Atlas.Of("咸陽").Id);
+            w.EndSeason(); Assert.That(y.Realm, Is.EqualTo(Lords.Rebels));
         }
     }
 }
