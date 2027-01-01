@@ -20,12 +20,12 @@ namespace Zhanguo.Tests
         private static readonly (string Kind, int[] Most)[] Budget =
         {
             ("wallgap", new[] { 1500, 500, 120 }), ("wall", new[] { 1500, 500, 120 }), ("gatewreck", new[] { 800, 300, 80 }), ("gate", new[] { 6000, 2000, 400 }),
-            ("tower", new[] { 3500, 1200, 250 }), ("ramp", new[] { 900, 300, 80 }), ("laddercart", new[] { 2500, 800, 200 }), ("ladder", new[] { 800, 300, 80 }),
+            ("tower", new[] { 3500, 1200, 250 }), ("corner", new[] { 3500, 1200, 300 }), ("ramp", new[] { 900, 300, 80 }), ("laddercart", new[] { 2500, 800, 200 }), ("ladder", new[] { 800, 300, 80 }),
             ("ramlog", new[] { 800, 300, 80 }), ("ramrope", new[] { 200, 80, 30 }), ("ram", new[] { 2500, 800, 200 }), ("leaf", new[] { 800, 300, 80 }),
             ("house", new[] { 1200, 400, 100 }), ("granary", new[] { 1200, 400, 100 }), ("hall", new[] { 3000, 1000, 250 }), ("drum", new[] { 2500, 800, 200 }),
         };
 
-        private static IEnumerable<string> Files() => Levels.SelectMany(n => Joined.Concat(new[] { "ramp", "ladder" }).Select(k => k + n)).Concat(new[] { "leaf", "leafworn", "gatewreck", "laddercart", "ram", "ramlog", "ramrope" }).Concat(Town);
+        private static IEnumerable<string> Files() => Levels.SelectMany(n => Joined.Concat(new[] { "corner", "ramp", "ladder" }).Select(k => k + n)).Concat(new[] { "leaf", "leafworn", "gatewreck", "laddercart", "ram", "ramlog", "ramrope" }).Concat(Town);
 
         private static readonly Dictionary<string, List<MeshData>> Cache = new Dictionary<string, List<MeshData>>();
 
@@ -108,6 +108,19 @@ namespace Zhanguo.Tests
             return o;
         }
 
+        /// <summary>x 和 z 對調：城角接側面那道牆的時候用。對調會翻面，三角形的順序跟著反過來。</summary>
+        private static MeshData Crossed(MeshData m)
+        {
+            var o = new MeshData();
+            o.Add(m);
+            for (int i = 0; i < m.P.Count; i++)
+            {
+                int j = i - i % 3 + (3 - i % 3) % 3;
+                o.P[i] = new V3(m.P[j].Z, m.P[j].Y, m.P[j].X); o.N[i] = new V3(m.N[j].Z, m.N[j].Y, m.N[j].X); o.C[i] = m.C[j];
+            }
+            return o;
+        }
+
         [TestCaseSource(nameof(Files))]
         public void Every_part_has_three_levels_within_its_budget(string name)
         {
@@ -176,6 +189,36 @@ namespace Zhanguo.Tests
                 if (kind != "gate" && kind != "tower") continue;      // 屋簷也不能伸過接縫
                 Assert.That(lods[l].P.Max(p => Math.Abs(p.Z)), Is.LessThanOrEqualTo(half + 1e-4));
             }
+        }
+
+        /// <summary>城角：兩個接口（z = -5 朝 +x、x = -5 朝 +z）都和 wall 的斷面一模一樣，屋簷不伸過接縫，佔地是 -5 到 +7。</summary>
+        [TestCaseSource(nameof(Levels))]
+        public void The_corner_joins_two_walls(int level)
+        {
+            string Key(V3 p, Rgb c) => $"{p.X:0.000} {p.Y:0.000} {Math.Round(c.R * 255)} {Math.Round(c.G * 255)} {Math.Round(c.B * 255)}";
+            HashSet<string> Profile(MeshData m, double z) => Enumerable.Range(0, m.P.Count).Where(i => Math.Abs(m.P[i].Z - z) < 1e-4).Select(i => Key(m.P[i], m.C[i])).ToHashSet();
+            for (int l = 0; l < 3; l++)
+            {
+                MeshData m = Load("corner" + level)[l];
+                HashSet<string> want = Profile(Load("wall" + level)[l], -6);
+                Assert.That(Profile(m, -5), Is.EquivalentTo(want), $"第 {l} 級，正面");
+                Assert.That(Profile(Crossed(m), -5), Is.EquivalentTo(want), $"第 {l} 級，側面");
+                (V3 min, V3 max) = Box(m);
+                Assert.That(Math.Min(min.X, min.Z), Is.EqualTo(-5).Within(1e-4)); Assert.That(new[] { max.X, max.Z }, Is.EqualTo(new[] { 7.0, 7.0 }).Within(.3));
+            }
+        }
+
+        /// <summary>城角的走道：從正面的牆走進來，在樓下面轉彎，走到側面的牆，一路平的，沒有東西擋著。</summary>
+        [TestCaseSource(nameof(Levels))]
+        public void The_walkway_turns_the_corner(int level)
+        {
+            double h = Height(level);
+            Clear("corner" + level, new V3(-2.66, h + .03, -5), new V3(2.46, h + 2.3, 2.46), "走道上有東西");
+            Clear("corner" + level, new V3(-5, h + .03, -2.66), new V3(2.46, h + 2.3, 2.46), "走道上有東西");
+            foreach (MeshData m in Load("corner" + level))
+                for (double x = -4.9; x < 2.5; x += .45)
+                    for (double z = -4.9; z < 2.5; z += .45)
+                        if (x > -2.6 || z > -2.6) Assert.That(h + 2 - Hit(new[] { m }, new V3(x, h + 2, z), new V3(0, -1, 0)).At, Is.EqualTo(h).Within(.03), $"({x},{z})");
         }
 
         /// <summary>斷面：地面半寬 4、走道半寬 3，女牆 1.4 高，矮欄 0.5 高。</summary>
@@ -337,6 +380,12 @@ namespace Zhanguo.Tests
                 at.Add((new V3(-25, .1, max.Z + .3), new V3(25, 20, 25)));
                 at.Add((new V3(-25, .1, -25), new V3(25, 20, min.Z - .3)));
             }
+            if (kind == "corner")      // 城外兩面、城內（兩道牆夾著的那一角）、走道
+            {
+                at.Add((new V3(7.7, .3, -25), new V3(30, 25, 30))); at.Add((new V3(-25, .3, 7.7), new V3(30, 25, 30)));
+                at.Add((new V3(-25, .3, -25), new V3(-5, 25, -5)));
+                at.Add((new V3(-2.4, h + .4, -5), new V3(2.3, h + 2.1, 2.3))); at.Add((new V3(-5, h + .4, -2.4), new V3(2.3, h + 2.1, 2.3)));
+            }
             if (!Joined.Contains(kind)) return at;
             at.Add((new V3(kind == "gate" ? 6.4 : kind == "tower" ? 7.7 : 4.4, .3, -25), new V3(30, 25, 25)));
             at.Add((new V3(-30, .3, -25), new V3(kind == "gate" ? -6.4 : -5, 25, 25)));
@@ -358,6 +407,8 @@ namespace Zhanguo.Tests
                 MeshData m = Load(name)[l];
                 var all = new List<MeshData> { m };
                 if (kind == "ramp") all.AddRange(new[] { -18, -6, 6, 18, 30, 42 }.Select(o => Moved(Load((o == 6 ? "wallgap" : "wall") + level)[l], 2 * h - 4.5 + o)));
+                if (kind == "corner")
+                    foreach (double z in new[] { -11.0, -23, -35 }) { MeshData w = Moved(Load("wall" + level)[l], z); all.Add(w); all.Add(Crossed(w)); }
                 if (Joined.Contains(kind)) all.AddRange(Enumerable.Range(0, 4).SelectMany(i => new[] { -1, 1 }.Select(s => Moved(Load("wall" + level)[l], s * (Half(kind) + 6 + 12 * i)))));
                 MeshData[] scene = all.ToArray();
                 (V3 min, V3 max) = Box(m);

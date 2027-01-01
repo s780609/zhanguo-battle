@@ -271,8 +271,8 @@ def column(m, x, z, y0, y1, lod, r=.17, c=POST, base=True, sides=(8, 6, 3)):
     m.rod((x, y0, z), (x, y1, z), r * (1, 1, 1.15)[lod], c, sides[lod], r2=r * (.93, .93, 1.1)[lod], caps='', turn=math.pi / 8, round_=lod == 0, ao=.75)
 
 
-def frame(m, xs, zs, y0, y1, lod, r=.17, trim='bh', bare=(), few=(), rise=.6, sides=(8, 6, 3)):
-    """一圈柱子和上面的樑。柱子在 xs × zs，x 在 bare 裡的不放石礎，few 裡的遠看時省掉。頂在 y1；遠看不做樑，柱子再高 rise，直接頂到屋頂。
+def frame(m, xs, zs, y0, y1, lod, r=.17, trim='bh', bare=(), few=(), rise=.6, sides=(8, 6, 3), sparse=()):
+    """一圈柱子和上面的樑。柱子在 xs × zs，x 在 bare 裡的不放石礎，few 裡的遠看時省掉，sparse 裡的中距離省掉。頂在 y1；遠看不做樑，柱子再高 rise，直接頂到屋頂。
     trim 是近看的細節：b 柱頭兩邊的短栱，h 樑柱相接處的銅箍。"""
     deep = .3
     for x in xs:
@@ -280,6 +280,8 @@ def frame(m, xs, zs, y0, y1, lod, r=.17, trim='bh', bare=(), few=(), rise=.6, si
             if lod == 2:
                 if (x, z) not in few:
                     column(m, x, z, y0, y1 + rise, lod, r, sides=sides)
+                continue
+            if lod == 1 and (x, z) in sparse:
                 continue
             column(m, x, z, y0, y1 - .3, lod, r, base=x not in bare, sides=sides)
             if lod == 0:                      # 柱頭：倒梯形的斗，兩邊各伸一段短栱
