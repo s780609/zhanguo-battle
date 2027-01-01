@@ -221,7 +221,7 @@ namespace Zhanguo.Core.Campaign
             Pacts.RemoveAll(p => p.A == realm || p.B == realm);
             Calls.RemoveAll(c => c.Who == realm || c.Foe == realm || c.For == realm);
             Realm r = Of(realm);
-            r.Trust = Fair; r.Away = r.Done = r.Law = r.LawDue = 0;
+            r.Trust = Fair; r.Away = r.Law = r.LawDue = 0;      // 推行過的法令留著給結局看，復國時才歸零
             if (Feared == realm) Feared = null;
             if (Union?.Target == realm) Disband($"{Lords.Name(realm)}亡了，合縱散了");
             else if (InUnion(realm)) Depart(realm);
@@ -300,6 +300,7 @@ namespace Zhanguo.Core.Campaign
         {
             if (h.Realm == "" || h.Holder != null) return "他不在國裡";
             if (at == h.Realm || Of(at).Dead || Of(at).Minor) return "不能送去那裡";
+            if (h.Realm == Player && Matter != null) return "還有事等著決定，先別把人送走";      // 不然送走「商君之死」的商鞅，就什麼代價都不用付
             if (HostOf(h) != null || TownOf(h) != null || h.Due >= 0 || h.Envoy != null) return "他身上有差事";
             if (Homeward(h)) return "他還沒回到都城";
             if (Heroes.Find(x => x.Pledge && x.Realm == h.Realm && x.Holder == at) is Hero there) return $"{there.Name}已經在那裡當質子了";

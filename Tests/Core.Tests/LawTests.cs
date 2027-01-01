@@ -42,7 +42,8 @@ namespace Zhanguo.Tests
             foreach (Law l in Laws.All) Assert.That(new[] { l.Name, l.Gives, l.Costs, l.Note }, Is.All.Not.Empty);
             // 亡了再復國，從頭來過
             w.Of("han").Law = Laws.Till; w.Of("han").LawDue = 3; foreach (Town t in w.TownsOf("han").ToArray()) w.Capture(t, "qin", null);
-            Assert.That((w.Of("han").Dead, w.Of("han").Done, w.Of("han").Law), Is.EqualTo((true, 0, 0)));
+            Assert.That((w.Of("han").Dead, World.LawsOf(w.Of("han")).Count(), w.Of("han").Law), Is.EqualTo((true, 1, 0)), "亡了還查得到推行過幾條，結局要寫");
+            At(w, "上黨").Mood = 3; w.EndSeason(); Assert.That((w.Of("han").Dead, w.Of("han").Done, w.Of("han").Law), Is.EqualTo((false, 0, 0)));
         }
 
         /* ---- 農 ---- */

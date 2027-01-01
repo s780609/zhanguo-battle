@@ -19,8 +19,8 @@ namespace Zhanguo.Core.Campaign
         public Func<World, string, bool> When;
         /// <summary>條件隨時會消失：一成立就很快發生，不慢慢分散到剩下的年份。</summary>
         public bool Fleeting;
-        /// <summary>找上門以後，條件沒了也還要回答：缺了什麼，做法自己會說。其他的事條件一沒了就不用答。</summary>
-        internal bool Stays;
+        /// <summary>找上門以後，什麼情況還要回答。null 是和 When 一樣：條件一沒了就不用答。</summary>
+        internal Func<World, string, bool> Still;
         /// <summary>經過，二到四句。只在條件還在的時候說。</summary>
         public Func<World, string, string> Story;
         public Option[] Options;
@@ -86,14 +86,21 @@ namespace Zhanguo.Core.Campaign
         /// <summary>一座城的民心。at 找不到城就沒有作用。</summary>
         public static Deed MoodAt(Func<World, string, Town> at, int n) => new Deed((w, r) => at(w, r) is Town t ? $"{t.Name}的民心 {Signed(n)}" : null, (w, r) => { Town t = at(w, r); t.Mood = Within(t.Mood + n); }, (w, r) => Regent.Heart(w, at(w, r), n));
 
-        /// <summary>全國人口多或少百分之 percent。少到剩 World.Stay 為止，多到住滿為止。</summary>
-        public static Deed Folk(int percent) => new Deed((w, r) => $"人口 {Signed(percent)}%", (w, r) => { foreach (Town t in w.TownsOf(r)) Move(w, t, Part(t, percent)); }, (w, r) => w.TownsOf(r).Sum(t => Part(t, percent)) * Regent.Hand);
+        /// <summary>全國每座城的人口多或少百分之 percent。</summary>
+        public static Deed Folk(int percent) => Move("", (w, r) => w.TownsOf(r), t => t.People * percent / 100);
         /// <summary>一座城多或少幾戶。</summary>
-        public static Deed FolkAt(Func<World, string, Town> at, int homes) => new Deed((w, r) => at(w, r) is Town t ? $"{t.Name}的人口 {Signed(homes)} 戶" : null, (w, r) => Move(w, at(w, r), homes), (w, r) => homes * Regent.Hand);
+        public static Deed FolkAt(Func<World, string, Town> at, int homes) => Move(null, (w, r) => One(at(w, r)), t => homes);
         /// <summary>一座城多或少百分之幾。</summary>
-        internal static Deed ShareAt(Func<World, string, Town> at, int percent) => new Deed((w, r) => at(w, r) is Town t ? $"{t.Name}的人口 {Signed(percent)}%" : null, (w, r) => { Town t = at(w, r); Move(w, t, Part(t, percent)); }, (w, r) => Part(at(w, r), percent) * Regent.Hand);
-        private static int Part(Town t, int percent) => t.People * percent / 100;
-        private static void Move(World w, Town t, int homes) => t.People = homes < 0 ? Math.Min(t.People, Math.Max(World.Stay, t.People + homes)) : Math.Max(t.People, Math.Min(w.MostPeople(t), t.People + homes));
+        internal static Deed ShareAt(Func<World, string, Town> at, int percent) => Move(null, (w, r) => One(at(w, r)), t => t.People * percent / 100);
+        private static Town[] One(Town t) => t == null ? new Town[0] : new[] { t };
+
+        /// <summary>這些城的人口各多或少幾戶。寫的是實際會動幾戶：少到剩 World.Stay 為止，多到住滿為止；一戶都不動就沒有作用。whole 是 null 就寫城名。</summary>
+        private static Deed Move(string whole, Func<World, string, IEnumerable<Town>> at, Func<Town, int> homes)
+        {
+            int By(World w, Town t) => homes(t) is int n && n < 0 ? Math.Min(0, Math.Max(n, World.Stay - t.People)) : Math.Max(0, Math.Min(n, w.MostPeople(t) - t.People));
+            int All(World w, string r) => at(w, r).Sum(t => By(w, t));
+            return new Deed((w, r) => All(w, r) is int n && n != 0 ? $"{whole ?? at(w, r).First().Name + "的"}人口 {Signed(n)} 戶" : null, (w, r) => { foreach (Town t in at(w, r)) t.People += By(w, t); }, (w, r) => All(w, r) * Regent.Hand);
+        }
 
         /// <summary>n 座邊城的城牆各多一級。</summary>
         public static Deed Walls(int n) => new Deed(
@@ -144,10 +151,18 @@ namespace Zhanguo.Core.Campaign
         internal static Deed Between(string a, string b, int n) => new Deed((w, r) => w.Of(a).Dead || w.Of(b).Dead ? null : $"{Lords.Name(a)}對{Lords.Name(b)}的態度 {Signed(n)}", (w, r) => w.Nudge(a, b, n), (w, r) => -n);
         /// <summary>我們的信用。</summary>
         public static Deed Trust(int n) => new Deed((w, r) => $"信用 {Signed(n)}", (w, r) => w.Of(r).Trust = Within(w.Of(r).Trust + n), (w, r) => n * 12);
-        /// <summary>和那一國停戰；沒在打的話，四季內互不宣戰。</summary>
-        public static Deed Truce(string other) => new Deed(
-            (w, r) => other == r || w.Of(other).Dead ? null : w.AtWar(r, other) ? $"和{Lords.Name(other)}停戰" : $"和{Lords.Name(other)}四季內互不宣戰",
-            (w, r) => w.Calm(r, other), (w, r) => !w.AtWar(r, other) ? 30 : Regent.WantsPeace(w, r, other) ? 400 : -200);
+        /// <summary>和那一國停戰，照平常的談判，要他也肯：玩家就去問他，電腦看它的秤。沒在打的話四季內互不宣戰，這個不能替玩家答應。</summary>
+        public static Deed Truce(string other)
+        {
+            string No(World w, string r) => World.Truce(r, other) is var d && w.Bars(d) is string no ? no : other != w.Player && Regent.Balance(w, d, other) < 0 ? "他們不肯" : null;
+            string name = Lords.Name(other);
+            return new Deed(
+                (w, r) => other == r || w.Of(other).Dead ? null
+                    : !w.AtWar(r, other) ? other == w.Player ? null : $"和{name}四季內互不宣戰"
+                    : No(w, r) is string no ? $"和{name}停不了戰：{no}" : other == w.Player ? $"向{name}提議停戰" : $"和{name}停戰",
+                (w, r) => w.Calm(r, other),
+                (w, r) => !w.AtWar(r, other) ? 30 : No(w, r) != null ? 0 : (Regent.WantsPeace(w, r, other) ? 400 : -200) * (other == w.Player ? .5 : 1));      // 玩家不一定答應，算一半
+        }
         /// <summary>全國軍隊的人數多或少百分之幾。</summary>
         public static Deed Troops(int percent) => new Deed(
             (w, r) => w.HostsOf(r).Any(h => h.Troops.Count > 0) ? $"軍隊 {Signed(percent)}%" : null,

@@ -41,7 +41,7 @@ namespace Zhanguo.Core.Campaign
             },
             new Tale
             {
-                Id = "maling", Title = "減灶誘敵", Realm = "qi", From = 343, Until = 338, Source = "《史記．孫子吳起列傳》", Fleeting = true, Stays = true,
+                Id = "maling", Title = "減灶誘敵", Realm = "qi", From = 343, Until = 338, Source = "《史記．孫子吳起列傳》", Fleeting = true, Still = (w, r) => true,      // 缺了什麼，做法自己會說；不去救沒有代價
                 When = (w, r) => w.Maling() != null && (w.Player != "wei" || w.Affair == null),      // 玩家是魏的話要留給他回答「追不追」，那一季不能已經有別的事
                 Story = (w, r) => $"魏國派龐涓攻打{(w.Maling() is Trap t ? Lords.Name(t.Prey) : "別國")}，{(w.Maling() is Trap p ? Lords.Name(p.Prey) : "那一國")}派人來求救。孫臏說：魏軍一向看不起齊軍。我們直奔大梁，龐涓一定回頭來追；再把每天的灶一路減少，讓他以為士兵都逃了，然後在馬陵設伏。",
                 Options = new[]
@@ -126,7 +126,7 @@ namespace Zhanguo.Core.Campaign
             },
             new Tale
             {
-                Id = "chase", Title = "減灶", Realm = "wei", From = 343, Until = 338, Source = "《史記．孫子吳起列傳》", Stays = true, When = (w, r) => false,      // 只有齊國設了伏才會問
+                Id = "chase", Title = "減灶", Realm = "wei", From = 343, Until = 338, Source = "《史記．孫子吳起列傳》", When = (w, r) => false, Still = (w, r) => w.Lured(),      // 只有齊國設了伏才會問
                 Story = (w, r) => "齊軍直奔大梁，龐涓趕回來追。齊軍第一天留下十萬人的灶，第二天剩五萬，第三天剩三萬。龐涓高興地說：我早就知道齊軍膽小，才三天，士兵就逃了一半。不過，替齊軍出主意的是孫臏。",
                 Options = new[]
                 {
@@ -242,7 +242,7 @@ namespace Zhanguo.Core.Campaign
                 {
                     Did("決河", "趙國挖開河堤灌敵，敵軍退走",
                         Deed.MoodAt(Soaked, -25), Deed.ShareAt(Soaked, -12),      // 敵軍退走以後就不知道淹的是哪座城，這兩筆要先做
-                        new Deed((w, r) => Invaders(w, r).Length > 0 ? "境內的敵軍 −30%，退回自己的城" : null, (w, r) => { foreach (Host h in Invaders(w, r)) { World.Cull(h, 30); h.Hold = w.Season + 4; w.Flee(h, null); } }, (w, r) => Invaders(w, r).Sum(h => World.Worth(h.Troops)) * .5)),
+                        new Deed((w, r) => Invaders(w, r).Length > 0 ? "境內的敵軍 −30%，退回自己的城" : null, (w, r) => { foreach (Host h in Invaders(w, r)) { w.Ruin(h, 30, "被大水淹了，退回自己的城"); h.Hold = w.Season + 4; w.Flee(h, null); } }, (w, r) => Invaders(w, r).Sum(h => World.Worth(h.Troops)) * .5)),
                     Or("不能這樣對自己的百姓", "有人勸趙侯挖開河堤灌敵，趙侯不肯", Deed.Mood(5)),
                 },
             },
@@ -300,12 +300,12 @@ namespace Zhanguo.Core.Campaign
         private static Deed Rout(string realm, string who, int percent)
         {
             Host Led(World w) => w.Aide(realm, who) is Hero h ? w.HostOf(h) : null;
-            return new Deed((w, r) => Led(w) == null ? null : $"{who}的軍隊 −{percent}%", (w, r) => World.Cull(Led(w), percent), (w, r) => World.Worth(Led(w).Troops) * percent / 200.0);
+            return new Deed((w, r) => Led(w) == null ? null : $"{who}的軍隊 −{percent}%", (w, r) => w.Ruin(Led(w), percent, "沒了主將"), (w, r) => World.Worth(Led(w).Troops) * percent / 200.0);
         }
         /// <summary>抓住那一國的這個人。</summary>
         private static Deed Caught(string realm, string who) => new Deed((w, r) => w.Aide(realm, who) == null ? null : $"{who}被俘", (w, r) => w.Seize(w.Aide(realm, who), r, 1), (w, r) => World.Price(w.Aide(realm, who)) * .6);
-        /// <summary>向那一國開戰，已經在打就沒有作用。</summary>
-        private static Deed ToWar(string on) => new Deed((w, r) => w.AtWar(r, on) ? null : $"和{Lords.Name(on)}開戰", (w, r) => w.Declare(r, on), (w, r) => -150 * Math.Min(3, w.Power(on) / Math.Max(1, w.Power(r))));
+        /// <summary>向那一國開戰，已經在打就沒有作用。有誰會來幫他們、哪個質子會變成俘虜，也先說。</summary>
+        private static Deed ToWar(string on) => new Deed((w, r) => w.AtWar(r, on) ? null : $"和{Lords.Name(on)}開戰" + (w.Backers(on, r).ToArray() is var b && b.Length > 0 ? $"，{string.Join("、", b.Select(Lords.Name))}有義務幫他們" : "") + string.Concat(w.Heroes.Where(h => h.Pledge && h.Realm == r && h.Holder == on).Select(h => $"，{h.Name}在那裡會變成俘虜")), (w, r) => w.Declare(r, on), (w, r) => -150 * Math.Min(3, w.Power(on) / Math.Max(1, w.Power(r))));
         /// <summary>向齊國求救的那一國對我們的態度。</summary>
         private static Deed Thanks(int n) => new Deed((w, r) => w.Maling() is Trap t ? Deed.Mind(n, t.Prey).Say(w, r) : null, (w, r) => w.Nudge(w.Maling().Prey, r, n), (w, r) => n * 2);
         /// <summary>馬陵的伏擊。chased 是由魏國那一邊決定要追。</summary>
@@ -321,12 +321,9 @@ namespace Zhanguo.Core.Campaign
                 return (chased ? -1 : 1) * (t.Odds * prize - (1 - t.Odds) * loss);
             },
             (w, r) => { w.Maling(out string why); return why; });
-        /// <summary>龐涓帶兵退回自己的城，正在圍的城就不圍了。</summary>
-        private static Deed Homeward()
-        {
-            Host Led(World w, string r) => w.Aide(r, "龐涓") is Hero h && w.HostOf(h) is Host a && w.TownAt(a) == null ? a : null;
-            return new Deed((w, r) => Led(w, r) is Host a ? a.Siege < 0 ? "龐涓退回自己的城" : $"龐涓撤圍，退回自己的城" : null, (w, r) => w.Flee(Led(w, r), null), (w, r) => Led(w, r).Siege < 0 ? -20 : -80);
-        }
+        /// <summary>問「減灶」的時候龐涓帶的那支軍隊退回自己的城，正在圍的城就不圍了。</summary>
+        private static Deed Homeward() => new Deed(
+            (w, r) => w.Find(w.Chase) is Host h ? $"{h.General ?? "龐涓留下的軍隊"}{(h.Siege < 0 ? "" : "撤圍，")}退回自己的城" : null, (w, r) => w.Flee(w.Find(w.Chase), null), (w, r) => w.Find(w.Chase).Siege < 0 ? -20 : -80);
 
         /// <summary>打進 realm 地界的敵軍。</summary>
         private static Host[] Invaders(World w, string realm) => w.Hosts.Where(h => w.Hostile(h.Realm, realm) && w.Lord(h.Cell) == realm).ToArray();
@@ -339,11 +336,13 @@ namespace Zhanguo.Core.Campaign
         /// <summary>決口那座城旁邊的大國，沒有是 null。</summary>
         private static string Beside(World w, string realm) => River(w, realm) is Town t ? Atlas.Next[t.Place].Select(n => w.Towns[n].Realm).FirstOrDefault(o => o != realm && !w.Of(o).Minor) : null;
 
-        /// <summary>逃難的人會到哪座邊城、從哪一國來：旁邊那座別國的城，主人正在和人打仗。</summary>
+        /// <summary>至少住得下這麼多戶，流民才會來。</summary>
+        private const int Few = 100;
+        /// <summary>逃難的人會到哪座邊城、從哪一國來：還住得下人，旁邊那座別國的城，主人正在和人打仗。</summary>
         private static (Town At, string From) Shelter(World w, string realm)
         {
             foreach (Town t in w.TownsOf(realm))
-                if (!w.Besieged(t)) foreach (int n in Atlas.Next[t.Place]) if (w.Towns[n].Realm is string o && o != realm && o != Lords.Rebels && w.Realms.Any(x => !x.Dead && w.Hostile(o, x.Id))) return (t, o);
+                if (!w.Besieged(t) && w.MostPeople(t) - t.People >= Few) foreach (int n in Atlas.Next[t.Place]) if (w.Towns[n].Realm is string o && o != realm && o != Lords.Rebels && w.Realms.Any(x => !x.Dead && w.Hostile(o, x.Id))) return (t, o);
             return (null, null);
         }
     }

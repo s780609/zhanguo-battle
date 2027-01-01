@@ -58,7 +58,7 @@ namespace Zhanguo.Tests
             w.Affair = "maling"; Roll(w, w.Maling().Odds, true); Assert.That(w.Answer(0), Is.Null);
             Assert.That((w.Affair, w.Who("龐涓"), h.Hero, h.Siege), Is.EqualTo(((string)null, (Hero)null, (Hero)null, -1))); Assert.That(w.Lord(h.Cell), Is.EqualTo("wei"), "退回自己的城"); Assert.That(Men(h), Is.InRange(men * .28, men * .32)); Assert.That(Men(qi), Is.EqualTo(ours));
             Assert.That((w.Who("太子申").Holder, w.AtWar("qi", "wei"), w.Regard("han", "qi")), Is.EqualTo(("qi", true, mind + 25))); Assert.That((w.Who("田忌").Merit > merit, w.Who("孫臏").Merit > sage, w.Won), Is.EqualTo((true, true, 1)));
-            Assert.That(w.Besieged(At(w, "新鄭")), Is.False); string[] epic = w.Epic.Where(e => e.Season == w.Season).Select(e => e.Text).ToArray(); Assert.That(epic, Does.Contain(Tales.Of("maling").Options[0].News)); Assert.That(epic.Last(), Does.Contain("馬陵").And.Contain("龐涓"));
+            Assert.That(w.Epic.Last().Text, Does.Contain("太子申被俘").And.Contain("齊"), "表單和換季的消息都看這一行"); Assert.That(w.Besieged(At(w, "新鄭")), Is.False); string[] epic = w.Epic.Where(e => e.Season == w.Season).Select(e => e.Text).ToArray(); Assert.That(epic, Does.Contain(Tales.Of("maling").Options[0].News)); Assert.That(epic.Last(), Does.Contain("馬陵").And.Contain("龐涓"));
             string text = SaveFile.Write(w); World back = SaveFile.Read(text, out string why); Assert.That(why, Is.Null); Assert.That(SaveFile.Write(back), Is.EqualTo(text)); w.Player = ""; for (int i = 0; i < 6000 && w.Season < 40; i++) Regent.Step(w);
         }
 
@@ -98,7 +98,8 @@ namespace Zhanguo.Tests
         [Test]
         public void Changing_the_board_before_answering_is_no_way_to_cheat()
         {
-            World w = Siege("wei"); w.Affair = "chase"; Host h = Led(w, "龐涓"); h.Hero = null; Assert.That(w.Bar(w.Matter.Options[0]), Does.Contain("龐涓")); Assert.That(w.Matter.Story(w, "wei"), Is.Not.Empty); Assert.That(w.Answer(0), Is.Not.Null); Assert.That(w.Answer(1), Is.Null);
+            World w = Siege("wei"); w.Ambush(false); Host h = Led(w, "龐涓"); int loyal = w.Who("龐涓").Loyal; h.Cell = World.ZoneOf(h.Cell).First(c => c != h.Cell); Assert.That(w.Appoint(w.Who("龐涓"), -1, -1), Is.Null); Assert.That(w.Bar(w.Matter.Options[0]), Does.Contain("龐涓")); Assert.That(w.Matter.Story(w, "wei"), Is.Not.Empty); Assert.That(w.Answer(0), Is.Not.Null);
+            World back = SaveFile.Read(SaveFile.Write(w), out string why); Assert.That(why, Is.Null); foreach (World x in new[] { w, back }) { Host left = x.Find(h.Id); Assert.That(left.Siege, Is.EqualTo(At(x, "新鄭").Place)); Assert.That(x.Answer(1), Is.Null); Assert.That((left.Siege, x.Lord(left.Cell), x.Who("龐涓").Loyal), Is.EqualTo((-1, "wei", loyal - 15)), "先把龐涓調走，那支軍隊還是要撤圍"); }
             w = Siege("qi"); w.Affair = "maling"; w.LetGo(w.Who("孫臏")); Assert.That(w.Answer(0), Does.Contain("孫臏")); Assert.That(w.Affair, Is.EqualTo("maling")); Assert.That(w.Spring(true, true, false), Is.Null, "湊不成就打不了"); Assert.That(w.Who("龐涓"), Is.Not.Null);
         }
 
@@ -110,6 +111,7 @@ namespace Zhanguo.Tests
             World w = Fought(true, true, false, out text); Assert.That((w.Who("龐涓"), w.Who("太子申").Holder, w.Won), Is.EqualTo(((Hero)null, "qi", 1))); Assert.That(text, Does.Contain("龐涓").And.Contain("太子申"));
             w = Fought(true, false, false, out text); Assert.That(Men(Led(w, "龐涓")), Is.InRange(men * .48, men * .52)); Assert.That((Led(w, "龐涓").Siege, w.Who("太子申").Holder, w.Won), Is.EqualTo((-1, (string)null, 1)));
             w = Fought(false, false, false, out text); Assert.That(Men(Led(w, "田忌")), Is.InRange(ours * .58, ours * .62)); Assert.That((Men(Led(w, "龐涓")), w.Lost), Is.EqualTo((men, 1)));
+            w = Fought(false, true, false, out text); Assert.That((w.Who("龐涓"), w.Who("太子申").Holder, w.Lost, Men(Led(w, "田忌")) < ours * .62), Is.EqualTo(((Hero)null, (string)null, 1, true)), "仗打輸了，可是戰場上看到龐涓死了，他就真的死了"); Assert.That(text, Does.Contain("龐涓").And.Contain("戰死")); Assert.That(w.Epic.Last().Text, Does.Contain("龐涓"));
             w = Fought(false, false, true, out text); Assert.That(w.Who("田忌"), Is.Null, "主將戰死就真的戰死"); Assert.That(text, Does.Contain("田忌")); w = Fought(true, true, true, out text); Assert.That((w.Who("田忌"), w.Who("龐涓")), Is.EqualTo(((Hero)null, (Hero)null)), "同歸於盡");
         }
 

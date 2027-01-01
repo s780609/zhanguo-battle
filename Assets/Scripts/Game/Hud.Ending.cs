@@ -57,8 +57,7 @@ namespace Zhanguo.Game
         private void Ages(VisualElement parent, float wide, float tall)
         {
             string[] order = Stack.Where(r => r != Me).Prepend(Me).Append(Lords.Rebels).ToArray();      // 最上面是小國，叛民也算在裡面
-            List<Year> years = Era.Years.ToList();
-            if (years.Count == 0 || years[years.Count - 1].Season != Era.Season) years.Add(Era.Census());
+            List<Year> years = Era.Annals();
             int first = years[0].Season, span = Math.Max(124, years[years.Count - 1].Season + 4 - first), all = Era.Towns.Count, look = -1;
             float unit = tall / all, each = 4f * wide / span;
             int Of(Year y, string r) => y.Towns[r == Lords.Rebels ? States.Order.Length : Array.IndexOf(States.Order, r)];
