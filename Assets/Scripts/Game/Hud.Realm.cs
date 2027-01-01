@@ -487,6 +487,7 @@ namespace Zhanguo.Game
                 b.style.backgroundColor = Cinnabar;
                 Border(b, 1, Kit.Hex(0xf08a5c));
             }
+            if (!Modal) sheetBack.BringToFront();      // 開著之前還沒說完的消息，留在表單後面，才不會蓋住標題
             Visible(sheetBack, true);
             return body.contentContainer;
         }

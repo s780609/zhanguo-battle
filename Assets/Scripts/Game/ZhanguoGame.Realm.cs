@@ -312,7 +312,7 @@ namespace Zhanguo.Game
             bool Dead(int side) => W.Result(side).Any(u => u.General != null && !u.GeneralAlive);
             bool win = W.Won == true;
             string said = Era.Spring(win, Dead(1), Dead(0));
-            GoHome(win, win ? "得勝" : "敗退", said == null ? text : $"{text}\n{said}。", rows);
+            GoHome(win, win ? "得勝" : "敗退", said == null ? text : win && !Dead(1) ? said + "。" : $"{text}\n{said}。", rows);      // 讓他逃了的話，兩句講的是同一件事
             arrived = hud.Later;
         }
 
