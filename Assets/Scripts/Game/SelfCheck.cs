@@ -269,14 +269,51 @@ namespace Zhanguo.Game
             yield return Shot("21-pass");
             yield return Settle(1000, 720, 1300, 0);
             yield return Shot("22-states");
+            // 治理：招兵、蓋農田、改稅，看城的面板和國庫
             Core.Campaign.Town home = w.TownAt(mine);
             game.PickTown(home.Place);
+            game.Hud.ShowHire();
             int gold = w.Of("qin").Gold;
             if (!game.Did(w.Hire(home.Place, "ji")) || w.Of("qin").Gold >= gold) Fail("招不了兵");
             yield return Settle(game.Bird.X, game.Bird.Z, 330, 0);
             game.See(mine.Cell);
             yield return new WaitForSecondsRealtime(1.5f);
-            yield return Shot("23-town");
+            yield return Shot("23-hire");
+            gold = w.Of("qin").Gold;
+            if (!game.Did(w.Build(home.Place, Core.Campaign.World.Farm)) || w.Of("qin").Gold >= gold || home.Building != Core.Campaign.World.Farm) Fail("蓋不了農田");
+            game.Hud.ShowYield();
+            yield return new WaitForSecondsRealtime(.5f);
+            yield return Shot("26-town");
+            if (!game.Did(w.SetTax("qin", 2)) || w.Of("qin").Tax != 2) Fail("改不了稅");
+            game.Hud.ShowBooks();
+            yield return new WaitForSecondsRealtime(.5f);
+            yield return Shot("27-books");
+            game.Hud.ShowTowns();
+            yield return new WaitForSecondsRealtime(.5f);
+            yield return Shot("28-towns");
+            // 用人：名單和一個能升級的人、替軍隊挑主將再真的換上去、結束前的提醒、操作說明
+            Core.Campaign.Hero lead = mine.Hero, fresh = w.HeroesOf("qin").First(h => w.HostOf(h) == null && w.TownOf(h) == null);
+            if (lead == null) { Fail("秦軍沒有主將"); yield break; }
+            lead.Level = 1; lead.Spare = 1; lead.Merit = Core.Campaign.World.Need(0);
+            game.Hud.ShowHeroes(lead.Name);
+            yield return new WaitForSecondsRealtime(.5f);
+            yield return Shot("35-heroes");
+            int ruled = lead.Skill[Core.Campaign.Hero.Lead];
+            if (!game.Did(w.Train(lead, Core.Campaign.Hero.Lead)) || lead.Skill[Core.Campaign.Hero.Lead] <= ruled || lead.Spare != 0) Fail("升級的點數加不上去");
+            game.Hud.ShowPick(mine, null);
+            yield return new WaitForSecondsRealtime(.5f);
+            yield return Shot("36-pick");
+            if (!game.Did(w.Appoint(fresh, mine.Id, -1)) || mine.Hero != fresh || w.HostOf(lead) != null) Fail("換不了主將");
+            game.Hud.CloseSheet();
+            game.Hud.AskEndSeason();
+            yield return new WaitForSecondsRealtime(.5f);
+            if (!game.Hud.Modal) Fail("商鞅閒著、還有人來求見，結束前卻沒有提醒");
+            yield return Shot("37-remind");
+            game.Hud.ShowRealmKeys();
+            yield return new WaitForSecondsRealtime(.5f);
+            yield return Shot("38-how");
+            game.Hud.CloseSheet();
+            foreach (object step in Courts(w)) yield return step;
             game.Did(w.Declare("qin", "wei"));
             string Others() => string.Join(" ", w.Hosts.Where(h => h.Realm != "qin").Select(h => $"{h.Id}:{h.Cell}:{h.Troops.Count}"));
             string stood = Others();
@@ -287,10 +324,44 @@ namespace Zhanguo.Game
             note += $"\n各國行動一季 {clock.Elapsed.TotalSeconds:F1} 秒，{waited} 格";
             if (Others() == stood) Fail("過了一季，別國的軍隊沒有動也沒有招兵");
             if (w.Season != 1) Fail($"過了一季，季數卻是 {w.Season}");
+            // 有國家提議停戰時，上一季的消息寫在同一張表單上，答完接著問下一國
+            w.Asks.Clear();
+            foreach (string who in new[] { "wei", "zhao" }) w.Asks.Add(new Core.Campaign.Deal { From = who, To = "qin", Both = { new Core.Campaign.Term { Kind = Core.Campaign.Good.Truce } } });
+            w.Asks[0].Give.Add(new Core.Campaign.Term { Kind = Core.Campaign.Good.Gold, N = 200 });
+            w.Asks[0].Give.Add(new Core.Campaign.Term { Kind = Core.Campaign.Good.Town, N = Core.Campaign.Atlas.Of("少梁").Id });
+            game.Hud.SeasonNews(null);
+            yield return new WaitForSecondsRealtime(.5f);
+            yield return Shot("29-truce");
+            for (int i = 0; i < 2; i++) { if (!game.Hud.Modal) Fail("還有國家提議停戰，卻沒有問"); else game.Hud.Acts.Last().Do(); }
+            if (game.Hud.Modal || w.Asks.Count > 0) Fail("兩國都答覆了，卻還在問");
             game.Hud.CloseSheet();
-            // 把魏軍搬到秦軍旁邊，看交戰的表單，再真的打進去
+            // 秦軍深入魏境，魏軍站到糧道中間：地圖上的糧道變紅，面板說得出被誰截斷
             mine = w.HostsOf("qin").First();
             Core.Campaign.Host foe = w.HostsOf("wei").First();
+            mine.Cell = Core.Campaign.Terrain.Shared.At(720, 760); mine.Supply = 40;
+            foe.Cell = Core.Campaign.Terrain.Shared.At(645, 785);
+            if (w.Line(mine).Cut == null) Fail("魏軍站在糧道上，糧道卻沒有斷");
+            game.PickHost(mine.Id);
+            (double hx, double hz) = Core.Campaign.Terrain.Shared.Center(mine.Cell);
+            for (float t = 0; t < 40 && (game.View.Where(mine.Id).Value - new Vector2((float)hx, (float)hz)).magnitude > 1; t += Time.unscaledDeltaTime) yield return null;
+            yield return Settle(660, 775, 270, 0);
+            yield return Shot("39-road");
+            // 糧道的點要看得清楚。以前點的大小用公里定，拉遠只剩一兩個像素，畫了等於沒畫
+            int along = 0, seen = 0;
+            foreach (int c in w.Line(mine).Path)
+            {
+                if (!game.OnScreen(game.View.At(c), out Vector2 q)) continue;
+                int x = (int)(q.x * game.Hud.Scale), y = Screen.height - 1 - (int)(q.y * game.Hud.Scale);
+                if (x < Screen.width * .34f || x > Screen.width - 12 || y < 12 || y > Screen.height - 12) continue;      // 左邊是面板
+                along++;
+                bool Red(int k) { Color32 o = shown[(y + k / 19 - 9) * Screen.width + x + k % 19 - 9]; return o.r > 185 && o.r - o.g > 75 && o.r - o.b > 85; }
+                if (Enumerable.Range(0, 19 * 19).Any(Red)) seen++;
+            }
+            note += $"\n糧道在畫面上 {along} 格，看得到紅點的 {seen} 格";
+            if (along < 5 || seen < along * .7f) Fail($"糧道的點看不清楚：畫面上 {along} 格，看得到紅點的只有 {seen} 格");
+            game.PickNone();
+            // 再把魏軍搬到秦軍旁邊，看交戰的表單，再真的打進去。補給剩 20，有人餓得上不了場
+            mine.Supply = 20;
             mine.Cell = Core.Campaign.Terrain.Shared.At(690, 790); mine.Points = 100;
             foe.Cell = Core.Campaign.World.ZoneOf(mine.Cell).First(c => c != mine.Cell && w.TownAt(foe) == null | c != foe.Cell);
             w.Pending.Add(new Core.Campaign.Clash { Kind = Core.Campaign.ClashKind.Field, Host = foe.Id, Foe = mine.Id, Cell = mine.Cell });
@@ -317,6 +388,85 @@ namespace Zhanguo.Game
             if (no != null) Fail("存檔讀檔：" + no);
             while (!game.OnMap || game.Veil.Busy) yield return null;
             if (game.Era == w || was != Core.Campaign.SaveFile.Write(game.Era)) Fail("讀回來的存檔和原本不一樣");
+            // 資源地和四季：直接改等級和季節，只看畫面，不存檔
+            w = game.Era;
+            foreach (Core.Campaign.Town t in w.Towns) { t.Level[Core.Campaign.World.Site] = 1 + t.Place % 2; if (t.Place % 3 == 0) t.People = Core.Campaign.World.PlainPeople(t) + 400; }
+            game.PickNone();
+            IEnumerator Year(int season) { w.Season = season; yield return new WaitForSecondsRealtime(4); }
+            int yong = Core.Campaign.Atlas.Of("雍").Id;
+            (_, double sx, double sz) = Core.Campaign.Atlas.Sites[yong];
+            yield return Settle(sx, sz, 46, .4);
+            Vector2 sign = Vector2.zero;
+            if (!game.OnScreen(game.View.At(sx, sz, 1.6), out sign) || game.Hud.YieldAt(sign - new Vector2(0, 16)) != yong) Fail("點不到雍的鐵山");
+            else if (game.Hint(sign - new Vector2(0, 16))?.Contains("雍的鐵山") != true) Fail("鐵山沒有說明");
+            yield return Shot("30-iron");
+            // 軍隊站到鐵山上：點旗子選到軍隊，牌子讓到腳下，還是點得到
+            Core.Campaign.Host stand = w.HostsOf("qin").First();
+            stand.Cell = Core.Campaign.Terrain.Shared.At(sx, sz);
+            yield return new WaitForSecondsRealtime(4);
+            (int _, Vector3 foot, float high) = game.View.Banners.First(b => b.Host == stand.Id);
+            if (!game.OnScreen(foot + Vector3.up * high * .7f, out Vector2 flag)) Fail("看不到站在鐵山上的軍隊");
+            else { game.MapPick(flag); if (game.PickedHost != stand.Id) Fail("點旗子選不到站在鐵山上的軍隊"); }
+            if (!Enumerable.Range(-60, 160).Any(k => game.Hud.YieldAt(sign + new Vector2(0, k)) == yong && game.HostUnder(sign + new Vector2(0, k)) == null)) Fail("軍隊站上去以後，點不到鐵山的牌子");
+            game.PickNone();
+            yield return Year(2);
+            (_, sx, sz) = Core.Campaign.Atlas.Sites[Core.Campaign.Atlas.Of("大梁").Id];
+            yield return Settle(sx + 14, sz + 6, 120, 0);
+            yield return Shot("31-autumn");
+            yield return Year(3);
+            yield return Settle(1150, 260, 330, 0);
+            yield return Shot("32-winter");
+            yield return Settle(1000, 720, 1300, 0);
+            yield return Shot("33-snow");
+            yield return Year(4);
+            yield return Settle(735, 785, 110, .5);
+            yield return Shot("34-spring");
+        }
+
+        /// <summary>外交、談判、變法：真的簽一個約、派一個使者、號召一次合縱、推行一條法令，看每張表。</summary>
+        private IEnumerable Courts(Core.Campaign.World w)
+        {
+            Core.Campaign.Term T(Core.Campaign.Good kind, int n = 0) => new Core.Campaign.Term { Kind = kind, N = n };
+            Core.Campaign.Realm qin = w.Of("qin");
+            int gold = qin.Gold;
+            qin.Gold = 3000;
+            // 韓：互市加上使者。韓在他們那邊有一份約、一個敵人，右邊那一欄才看得出排版
+            w.Nudge("han", "qin", 60); w.Nudge("wei", "qin", -45);
+            if (!game.Did(w.Propose(new Core.Campaign.Deal { From = "qin", To = "han", Both = { T(Core.Campaign.Good.Trade), T(Core.Campaign.Good.Ally) } })) || !w.Bound("qin", "han", Core.Campaign.Treaty.Trade)) Fail("和韓簽不了互市和同盟");
+            Core.Campaign.Hero sent = w.HeroesOf("qin").First(h => w.HostOf(h) == null && w.TownOf(h) == null && h.Due < 0);
+            if (!game.Did(w.Dispatch(sent, "han")) || sent.Envoy != "han") Fail("派不了使者");
+            w.Sign("han", "wei", Core.Campaign.Treaty.Ally); w.Declare("zhao", "han");
+            game.Hud.ShowCourts("han");
+            yield return new WaitForSecondsRealtime(.5f);
+            yield return Shot("40-courts");
+            // 和楚談：賣商，換金和一起打魏，看秤和「補到剛好」
+            game.Hud.ShowDeal("chu", new Core.Campaign.Deal { From = "qin", To = "chu", Both = { T(Core.Campaign.Good.Trade) }, Give = { T(Core.Campaign.Good.Town, Core.Campaign.Atlas.Of("商").Id), T(Core.Campaign.Good.Gold, 150) }, Take = { T(Core.Campaign.Good.Grain, 100) } });
+            yield return new WaitForSecondsRealtime(.5f);
+            yield return Shot("41-deal");
+            // 毀約宣戰：韓是我們的盟國，魏有義務幫它
+            game.Hud.AskWar("han");
+            yield return new WaitForSecondsRealtime(.5f);
+            yield return Shot("42-breach");
+            if (w.Breaks("qin", "han") == null) Fail("和韓有盟約，宣戰卻不算毀約");
+            // 魏一國獨大：號召合縱的那一條
+            w.Feared = "wei";
+            foreach (string r in new[] { "zhao", "qi", "chu", "yan" }) w.Nudge(r, "wei", -80);
+            game.Hud.ShowCourts("wei");
+            yield return new WaitForSecondsRealtime(.5f);
+            yield return Shot("43-giant");
+            if (!game.Did(w.Rally("qin")) || !w.InUnion("qin")) Fail("號召不了合縱：" + w.NoRally("qin"));
+            game.Hud.ShowCourts("zhao");
+            yield return new WaitForSecondsRealtime(.5f);
+            yield return Shot("44-union");
+            game.Did(w.Quit("qin"));
+            w.Union = null; w.Feared = null; w.Calls.Clear();
+            // 變法
+            if (!game.Did(w.Enact("qin", Core.Campaign.Laws.Fields)) || qin.Law != Core.Campaign.Laws.Fields) Fail("變不了法");
+            game.Hud.ShowLaws();
+            yield return new WaitForSecondsRealtime(.5f);
+            yield return Shot("45-laws");
+            game.Hud.CloseSheet();
+            qin.Gold = gold;
         }
 
         /// <summary>換場的那一刻，畫面應該還是舊的那一場（疊著剛拍的照片），不能跳掉，照片也不能上下顛倒。</summary>
@@ -357,12 +507,15 @@ namespace Zhanguo.Game
         }
 
         /// <summary>存一張截圖，順便看畫面是不是空白的，或有著色器壞掉時的洋紅色。</summary>
+        /// <summary>剛拍的那一張，由下往上一列一列。</summary>
+        private Color32[] shown;
+
         private IEnumerator Shot(string name)
         {
             yield return new WaitForEndOfFrame();
             Texture2D t = ScreenCapture.CaptureScreenshotAsTexture();
             File.WriteAllBytes(Path.Combine(folder, name + ".png"), t.EncodeToPNG());
-            Color32[] px = t.GetPixels32();
+            Color32[] px = shown = t.GetPixels32();
             Destroy(t);
             int colors = px.Select(c => c.r >> 3 << 10 | c.g >> 3 << 5 | c.b >> 3).Distinct().Count(), broken = px.Count(c => c.r > 240 && c.g < 15 && c.b > 240);
             if (colors < (name == "7-switch" ? 20 : 200)) Fail($"{name}：畫面只有 {colors} 種顏色");

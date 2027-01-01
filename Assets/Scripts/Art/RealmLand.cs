@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Zhanguo.Core;
+using Zhanguo.Core.Campaign;
 
 namespace Zhanguo.Art
 {
@@ -118,10 +120,15 @@ namespace Zhanguo.Art
 
         public struct Tree { public float X, Y, Z, Seed; }
 
-        /// <summary>一塊地上的樹。樹林裡密，別處偶爾一棵；城的周圍留空。</summary>
+        /// <summary>城和資源地，樹不能長在裡面：中心和從中心到邊多遠。</summary>
+        private static readonly (double X, double Z, double R)[] Cleared = Atlas.Places.Where(p => p.Town).Select(p => (p.X, p.Z, RealmProps.TownWide(p.Kind == PlaceKind.Capital)))
+            .Concat(Atlas.Sites.Values.Select(s => (s.X, s.Z, RealmProps.SiteWide))).ToArray();
+
+        /// <summary>一塊地上的樹。樹林裡密，別處偶爾一棵；城、資源地和路上留空。</summary>
         public List<Tree> Trees(double x0, double z0, double size, double gap)
         {
             var o = new List<Tree>();
+            (double X, double Z, double R)[] bare = Cleared.Where(c => c.X + c.R > x0 - gap && c.X - c.R < x0 + size + gap && c.Z + c.R > z0 - gap && c.Z - c.R < z0 + size + gap).ToArray();
             var d = new Random(unchecked((int)(x0 * 7919 + z0 * 104729) + 350));
             for (double z = z0; z < z0 + size && z < Deep; z += gap)
                 for (double x = x0; x < x0 + size && x < Wide; x += gap)
@@ -130,7 +137,7 @@ namespace Zhanguo.Art
                     int c = (int)Math.Round(pz / Step) * W + (int)Math.Round(px / Step);
                     double wood = Cover[c * 4] / 255.0;
                     if ((wood < .3 || roll > wood * 1.2) && !(roll < .004 && High[c] > .4 && High[c] < 8)) continue;
-                    if (Cover[c * 4 + 3] > 150) continue;
+                    if (Cover[c * 4 + 3] > 150 || bare.Any(b => Math.Abs(px - b.X) < b.R && Math.Abs(pz - b.Z) < b.R)) continue;
                     o.Add(new Tree { X = (float)px, Y = (float)Height(px, pz) - .06f, Z = (float)pz, Seed = (float)seed });
                 }
             return o;

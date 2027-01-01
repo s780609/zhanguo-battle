@@ -61,6 +61,7 @@ namespace Zhanguo.Tests
             Assert.That(w.Hire(At(w, "咸陽").Place, "ji"), Is.Not.Null, "滿十隊");
             Of(w, "qin").Gold = 99;
             Assert.That(w.Hire(At(w, "雍").Place, "ji"), Is.Not.Null);
+            Assert.That(w.NoHire(At(w, "雍"), "ji"), Is.EqualTo("金不夠"), "不用真的招，也問得到為什麼不行"); Assert.That(w.NoHire(At(w, "雍"), "qi"), Is.EqualTo("要先蓋兵營"));
             Assert.That(Of(w, "qin").Gold, Is.EqualTo(99));
             Assert.That(w.Raise(At(w, "雍").Place), Is.Null); Assert.That(w.Raise(At(w, "雍").Place), Is.Null);
             Assert.That(w.Raise(At(w, "雍").Place), Is.Not.Null, "四城只能有三支軍隊");
@@ -98,7 +99,8 @@ namespace Zhanguo.Tests
                 int level = t.Farm;
                 Assert.That(w.Build(t.Place, World.Farm), Is.Null);
                 Assert.That(q.Gold, Is.EqualTo(5000 - cost));
-                Assert.That(w.Build(t.Place, World.Wall), Is.Not.Null, "一次只能蓋一樣");
+                Assert.That(w.Build(t.Place, World.Wall), Is.Null, "一次蓋一樣，這個排在後面"); Assert.That(q.Gold, Is.EqualTo(5000 - cost));
+                w.Cancel(t.Place, World.Wall);
                 Peaceful(w, seasons - 1); Assert.That(t.Farm, Is.EqualTo(level));
                 w.EndSeason(); Assert.That(t.Farm, Is.EqualTo(level + 1));
             }
@@ -156,6 +158,22 @@ namespace Zhanguo.Tests
             Assert.That(h.Route, Is.Empty);
         }
 
+        /// <summary>地圖上畫的路線寫著哪一季走到哪，實際走起來要一樣：冬天慢、有智的主將快、零頭留到下一季。</summary>
+        [TestCase("咸陽", "狄道", 1, 30, Trait.None)] [TestCase("咸陽", "狄道", 2, 90, Trait.Swift)] [TestCase("雍", "商", 3, 60, Trait.None)]
+        public void The_planned_pace_is_the_pace_it_walks(string from, string to, int season, int wit, Trait trait)
+        {
+            World w = WorldTests.Bare(); Host h = First(w, "qin"); w.Season = season; h.Cell = Cell(from);
+            h.Hero = new Hero { Name = "甲", Home = "qin", Realm = "qin", Skill = new[] { 30, 30, wit, 30 }, Trait = trait }; w.Heroes.Add(h.Hero); h.Points = w.StepsOf(h, season);
+            List<int> path = Marching.Path(T, h.Cell, Cell(to), w.RuleFor(h)), pace = w.Pace(h, path, w.RuleFor(h));
+            Assert.That(pace.Count, Is.EqualTo(path.Count)); Assert.That(pace, Is.Ordered); Assert.That(pace.Last(), Is.GreaterThan(1)); Assert.That(path.Any(c => T.Region[c] < 0 || w.Lord(c) == "qin"));
+            Assert.That(w.March(h.Id, Cell(to)), Is.Null);
+            for (int i = 0; i <= pace.Last(); i++)
+            {
+                Assert.That(h.Cell, Is.EqualTo(path[pace.LastIndexOf(i)]), $"第 {i} 季");
+                w.EndSeason(); w.Continue("qin");
+            }
+        }
+
         [Test]
         public void A_blocked_march_gives_up_its_route()
         {
@@ -166,6 +184,18 @@ namespace Zhanguo.Tests
             First(w, "wei").Cell = h.Route[Math.Min(3, h.Route.Count - 1)];
             w.EndSeason(); w.Continue("qin");
             Assert.That(h.Route, Is.Empty);
+        }
+
+        /// <summary>洛陽四面是韓。停戰以後誰的地界都不能借道，就回不了家。</summary>
+        [Test]
+        public void An_army_hemmed_in_by_countries_at_peace_is_let_go_after_three_seasons()
+        {
+            World w = Bare(); Host q = First(w, "qin"); int luo = World.CellOf(At(w, "洛陽").Place), at = Terrain.Shared.Around(luo).First(c => w.Lord(c) == "zhou");
+            void Put() { q.Cell = at; q.Leave = -1; q.Supply = 100; }
+            Put(); for (int i = 0; i < 3; i++) { w.EndSeason(); Assert.That(q.Cell, Is.EqualTo(at), $"第 {i + 1} 季還在等"); }
+            w.EndSeason(); Assert.That(w.TownAt(q)?.Realm, Is.EqualTo("qin")); Assert.That(w.News.Any(n => n.Text.Contains("借道") && n.Text.Contains("回國")));
+            w.Declare("qin", "han"); w.EndSeason(); Put(); for (int i = 0; i < 6; i++) w.EndSeason();
+            Assert.That(q.Cell, Is.EqualTo(at), "和韓開戰了，走得出去，要不要走由玩家決定");
         }
 
         [Test]
@@ -179,6 +209,7 @@ namespace Zhanguo.Tests
             Assert.That(Marching.Path(T, h.Cell, Cell("咸陽"), c => w.Rule(h, c)), Is.Not.Null);
             Peaceful(w, 5);
             Assert.That(w.TownAt(h), Is.Not.Null, "三季沒走就送回自己的城");
+            Assert.That(w.News.Any(n => n.Text.Contains("商鞅") && n.Text.Contains("魏")), "軍隊自己換了地方，要說一聲");
             Assert.That(w.TownAt(h).Realm, Is.EqualTo("qin"));
         }
 

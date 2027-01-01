@@ -23,6 +23,9 @@ namespace Zhanguo.Core.Campaign
             return reach;
         }
 
+        /// <summary>從 from 攤開：每一格要花幾點（走不到是無限大）、是從哪一格走過來的。一次要問好幾個地方的路時用。</summary>
+        public static (double[] Cost, int[] Back) Web(Terrain t, int from, double points, Func<int, Entry> rule) => Spread(t, from, -1, points, rule);
+
         /// <summary>最省的路，不含起點；到不了是 null。</summary>
         public static List<int> Path(Terrain t, int from, int to, Func<int, Entry> rule)
         {

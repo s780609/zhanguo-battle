@@ -1,0 +1,559 @@
+ZHANGUO 2
+game 44 473 2 0 wei 0 1 232
+luck 14462837971730011406
+realm qin 197 45 1 0 0 0 0
+realm wei 400 83 2 0 0 0 0
+realm han 892 512 1 0 0 0 0
+realm zhao 5 59 1 0 0 0 0
+realm qi 434 361 1 0 0 0 0
+realm yan 429 206 1 0 0 0 0
+realm chu 272 123 1 0 0 0 0
+realm zhou 2940 0 1 1 0 0 0
+realm wey 2940 0 1 1 0 0 0
+realm lu 2940 0 1 1 0 0 0
+realm song 2940 0 1 1 0 0 0
+realm zhongshan 2940 0 1 1 0 0 0
+realm yue 2940 0 1 1 0 0 0
+realm yiqu 2940 0 1 1 0 0 0
+realm shu 3300 0 1 1 0 0 0
+realm ba 2940 0 1 1 0 0 0
+realm rebel 0 0 1 1 1 0 0
+town 0 wei 4521 51 3 44 45 150 2 9 0
+works 0 1 0 0 0 0 0 0 0
+queue 1 3
+watch 333 ji 80
+watch 334 nu 80
+watch 335 ji 80
+watch 336 nu 80
+town 1 qin 2121 61 0 4 5 190 2 28 0
+works 0 0 0 0 0 0 0 0 0
+watch 419 ji 80
+watch 420 nu 80
+town 2 qin 2332 54 0 0 1 150 2 -99 0
+works 0 0 0 0 0 0 0 0 1
+watch 7 ji 80
+watch 8 nu 80
+coming 443 nu 80
+town 3 wei 1907 42 3 44 45 150 2 23 0
+works 0 0 0 0 0 0 0 0 0
+queue 1 3
+watch 397 ji 80
+watch 398 nu 80
+town 4 qi 4468 48 0 40 41 200 4 28 0
+works 1 1 1 0 1 0 0 1 1
+watch 414 ji 80
+watch 415 nu 80
+watch 416 ji 80
+watch 417 nu 80
+town 5 qi 1890 42 0 39 40 150 4 32 0
+works 0 0 1 0 0 0 0 1 1
+watch 434 ji 80
+watch 435 nu 80
+town 6 qi 2013 33 0 43 44 150 3 41 0
+works 0 0 1 0 0 0 0 0 1
+watch 467 ji 64
+watch 468 nu 64
+town 7 wei 2390 45 0 -1 0 0 3 -99 0
+works 0 0 2 0 0 0 0 0 0
+watch 27 ji 80
+watch 28 nu 80
+town 8 qi 2125 53 0 40 41 150 3 26 0
+works 0 0 1 0 1 0 0 1 1
+watch 405 ji 80
+watch 406 nu 80
+town 9 han 5214 73 0 41 43 315 5 -99 0
+works 2 2 2 0 2 0 0 1 0
+watch 38 ji 80
+watch 39 nu 80
+watch 40 ji 80
+watch 41 nu 80
+coming 426 jinnu 80
+coming 436 che 12
+coming 456 jinnu 80
+coming 459 jinnu 80
+coming 463 qi 40
+town 10 han 2851 60 0 43 44 135 3 -99 0
+works 1 0 1 2 1 0 0 0 1
+watch 42 ji 80
+watch 43 nu 80
+town 11 han 2638 64 0 24 25 142 4 -99 0
+works 1 0 1 0 1 0 0 1 1
+watch 44 ji 80
+watch 45 nu 80
+town 12 han 2825 64 0 39 40 135 4 -99 0
+works 1 0 1 0 1 0 0 1 2
+watch 46 ji 80
+watch 47 nu 80
+town 13 yan 4291 54 0 41 42 150 3 27 0
+works 0 0 1 1 0 0 0 0 0
+watch 410 ji 80
+watch 411 nu 80
+watch 412 ji 80
+watch 413 nu 80
+town 14 zhao 2272 55 0 0 1 150 2 -99 0
+works 0 0 0 0 0 0 0 0 1
+watch 60 ji 80
+watch 61 nu 80
+town 15 zhao 2369 46 0 0 1 150 2 -99 0
+works 0 0 0 0 0 0 0 0 1
+watch 62 ji 80
+watch 63 nu 80
+town 16 zhao 2531 55 0 2 3 190 2 -99 0
+works 1 0 0 0 0 0 0 0 1
+watch 64 ji 80
+watch 65 nu 80
+town 17 qi 4733 65 0 41 43 500 2 -99 0
+works 1 2 0 2 1 0 0 0 1
+watch 74 ji 80
+watch 75 nu 80
+watch 76 ji 80
+watch 77 nu 80
+coming 465 che 12
+coming 466 dao 80
+coming 470 nu 80
+coming 471 jiji 80
+town 18 qi 2849 60 0 3 5 300 2 -99 0
+works 1 0 0 0 0 0 0 0 2
+watch 78 ji 80
+watch 79 nu 80
+town 19 qi 2825 60 0 24 25 150 4 -99 0
+works 1 0 1 0 1 0 0 1 0
+watch 80 ji 80
+watch 81 nu 80
+town 20 qi 2841 60 0 37 38 250 4 -99 0
+works 1 0 1 0 1 0 0 1 2
+watch 82 ji 80
+watch 83 nu 80
+town 21 yan 4747 65 0 2 3 150 3 -99 0
+works 0 2 1 0 1 0 0 0 1
+watch 92 ji 80
+watch 93 nu 80
+watch 94 ji 80
+watch 95 nu 80
+town 22 yan 2330 60 0 21 22 150 3 -99 0
+works 0 0 0 0 1 0 0 1 1
+watch 96 ji 80
+watch 97 nu 80
+town 23 yan 2377 54 0 0 1 150 2 -99 0
+works 0 0 0 0 0 0 0 0 1
+watch 98 ji 80
+watch 99 nu 80
+town 24 han 4867 60 0 40 41 135 3 18 0
+works 1 1 1 0 2 0 0 0 1
+watch 379 ji 80
+watch 380 nu 80
+watch 381 ji 80
+watch 382 nu 80
+town 25 chu 2820 52 0 6 7 190 2 -99 0
+works 1 0 0 0 1 0 0 0 0
+watch 112 ji 80
+watch 113 nu 80
+town 26 han 2608 60 0 43 44 135 3 8 0
+works 1 0 1 0 1 0 0 0 1
+watch 327 ji 80
+watch 328 nu 80
+town 27 han 2276 60 0 40 41 180 4 18 0
+works 1 1 1 0 1 0 0 1 0
+watch 383 ji 80
+watch 384 nu 80
+coming 401 nu 80
+town 28 chu 2571 61 0 11 12 142 2 -99 0
+works 1 0 0 0 1 0 0 0 1
+watch 118 ji 80
+watch 119 nu 80
+town 29 chu 2723 62 0 7 8 190 2 -99 0
+works 1 0 0 0 0 0 0 0 1
+watch 120 ji 80
+watch 121 nu 80
+town 30 zhou 2385 60 0 -1 0 0 2 -99 0
+works 0 0 0 0 0 0 0 0 0
+watch 130 ji 80
+watch 131 nu 80
+watch 132 ji 80
+watch 133 nu 80
+town 31 wey 2385 60 0 -1 0 0 2 -99 0
+works 0 0 0 0 0 0 0 0 0
+watch 141 ji 80
+watch 142 nu 80
+watch 143 ji 80
+watch 144 nu 80
+town 32 lu 2385 60 0 -1 0 0 2 -99 0
+works 0 0 0 0 0 0 0 0 0
+watch 152 ji 80
+watch 153 nu 80
+watch 154 ji 80
+watch 155 nu 80
+town 33 song 2385 60 0 -1 0 0 2 -99 0
+works 0 0 0 0 0 0 0 0 0
+watch 163 ji 80
+watch 164 nu 80
+watch 165 ji 80
+watch 166 nu 80
+town 34 zhongshan 2385 60 0 -1 0 0 2 -99 0
+works 0 0 0 0 0 0 0 0 0
+watch 174 ji 80
+watch 175 nu 80
+watch 176 ji 80
+watch 177 nu 80
+town 35 yue 2385 60 0 -1 0 0 2 -99 0
+works 0 0 0 0 0 0 0 0 0
+watch 185 ji 80
+watch 186 nu 80
+watch 187 ji 80
+watch 188 nu 80
+town 36 yiqu 2385 60 0 -1 0 0 2 -99 0
+works 0 0 0 0 0 0 0 0 0
+watch 196 ji 80
+watch 197 nu 80
+watch 198 ji 80
+watch 199 nu 80
+town 37 shu 2385 60 0 -1 0 0 2 -99 0
+works 0 0 0 0 0 0 0 0 0
+watch 207 ji 80
+watch 208 nu 80
+watch 209 ji 80
+watch 210 nu 80
+town 38 qin 2218 63 1 44 45 200 2 7 0
+works 0 0 0 0 0 0 0 0 0
+watch 316 ji 80
+watch 317 nu 80
+town 39 ba 2385 60 0 -1 0 0 2 -99 0
+works 0 0 0 0 0 0 0 0 0
+watch 220 ji 80
+watch 221 nu 80
+watch 222 ji 80
+watch 223 nu 80
+host 11 qin 商鞅 13662 32 -1 -1 9.187796435823138 0 5 42 14393 14393 0
+route 13479 13296 13113 12930 12747 12564 12381 12382 12383 12568 12753 12754 12755 12756 12757 12758 12759 12760 12761 12762 12763 12764 12581 12766 12951 12952 13137 13138 13139
+troop 13 ji 80
+troop 16 nu 80
+troop 17 nu 80
+troop 255 ruishi 80
+troop 256 ji 80
+troop 262 ji 80
+host 31 wei 龐涓 14773 32 -1 -1 100 0 -1 45 14773 14773 0
+troop 33 ji 80
+troop 34 dao 80
+troop 35 wuzu 72
+troop 36 nu 72
+troop 263 nu 72
+troop 288 wuzu 72
+troop 296 dao 72
+troop 297 ji 72
+host 48 han - 15187 32 -1 -1 100 0 -1 45 15187 15187 0
+troop 49 dun 80
+troop 50 ji 80
+troop 51 dao 80
+troop 52 jinnu 80
+troop 53 jinnu 80
+troop 54 nu 80
+troop 55 qi 40
+troop 257 jinnu 80
+troop 264 nu 80
+troop 265 ji 80
+host 66 zhao 趙澹 8000 32 -1 -1 100 0 -1 44 8000 8000 0
+troop 67 dun 80
+troop 68 ji 80
+troop 69 dao 80
+troop 71 qishe 56
+troop 72 nu 80
+host 84 qi 田忌 10917 32 -1 -1 100 0 7 38 11472 12211 0
+troop 85 dun 80
+troop 86 ji 80
+troop 87 dao 77
+troop 88 jiji 80
+troop 89 jiji 80
+troop 90 nu 80
+troop 258 jiji 80
+troop 266 nu 80
+troop 267 ji 80
+troop 437 ji 80
+host 100 yan 燕固 11145 32 8 -1 100 0 8 22 11145 10961 0
+troop 101 dun 80
+troop 102 ji 80
+troop 103 ji 80
+troop 104 dao 80
+troop 105 beidi 56
+troop 106 nu 80
+troop 107 che 12
+troop 259 beidi 56
+troop 268 nu 80
+troop 279 dao 80
+host 122 chu - 18158 32 -1 -1 100 0 -1 45 18158 18158 0
+troop 123 dun 80
+troop 124 ji 80
+troop 125 dao 80
+troop 127 nu 80
+troop 128 nu 80
+troop 280 dao 80
+troop 440 ji 80
+troop 461 ji 80
+troop 472 ji 80
+host 134 zhou - 14073 32 -1 -1 100 0 -1 0 14073 14073 0
+troop 135 ji 80
+troop 136 ji 80
+troop 137 dao 80
+troop 138 dun 80
+troop 139 nu 80
+troop 140 nu 80
+host 145 wey - 12256 32 -1 -1 100 0 -1 0 12256 12256 0
+troop 146 ji 80
+troop 147 ji 80
+troop 148 dao 80
+troop 149 dun 80
+troop 150 nu 80
+troop 151 nu 80
+host 156 lu - 12273 32 -1 -1 100 0 -1 0 12273 12273 0
+troop 157 ji 80
+troop 158 ji 80
+troop 159 dao 80
+troop 160 dun 80
+troop 161 nu 80
+troop 162 nu 80
+host 167 song - 14654 32 -1 -1 100 0 -1 0 14654 14654 0
+troop 168 ji 80
+troop 169 ji 80
+troop 170 dao 80
+troop 171 dun 80
+troop 172 nu 80
+troop 173 nu 80
+host 178 zhongshan - 6728 32 -1 -1 100 0 -1 0 6728 6728 0
+troop 179 ji 80
+troop 180 ji 80
+troop 181 dao 80
+troop 182 dun 80
+troop 183 nu 80
+troop 184 nu 80
+host 189 yue - 21137 32 -1 -1 100 0 -1 0 21137 21137 0
+troop 190 ji 80
+troop 191 ji 80
+troop 192 dao 80
+troop 193 dun 80
+troop 194 nu 80
+troop 195 nu 80
+host 200 yiqu - 11819 32 -1 -1 100 0 -1 0 11819 11819 0
+troop 201 ji 80
+troop 202 ji 80
+troop 203 dao 80
+troop 204 dun 80
+troop 205 nu 80
+troop 206 nu 80
+host 213 shu - 22275 32 -1 -1 100 0 -1 0 22275 22275 0
+troop 214 ji 80
+troop 215 ji 80
+troop 216 dao 80
+troop 217 dun 80
+troop 218 nu 80
+troop 219 nu 80
+host 224 ba - 24506 32 -1 -1 100 0 -1 0 24506 24506 0
+troop 225 ji 80
+troop 226 ji 80
+troop 227 dao 80
+troop 228 dun 80
+troop 229 nu 80
+troop 230 nu 80
+host 231 wei - 14773 32 -1 -1 100 0 1 44 14773 14773 0
+troop 232 wuzu 72
+troop 233 wuzu 72
+troop 234 wuzu 72
+troop 235 ji 72
+troop 236 ji 72
+troop 237 nu 72
+troop 238 nu 72
+troop 239 dun 72
+troop 272 dao 72
+host 241 zhao - 3418 32 -1 -1 100 0 -1 40 3418 3418 0
+troop 244 ji 80
+troop 245 ji 80
+troop 246 nu 80
+troop 247 dun 80
+troop 291 nu 80
+troop 299 dao 80
+troop 307 dao 80
+troop 460 ji 80
+troop 464 ji 80
+host 248 chu - 18158 32 -1 -1 100 0 -1 45 18158 18158 0
+troop 250 ji 80
+troop 251 ji 80
+troop 252 nu 80
+troop 253 nu 80
+troop 254 dun 80
+troop 286 dao 80
+troop 294 dao 80
+troop 302 ji 80
+host 261 qin - 17334 32 -1 -1 100 0 -1 37 17334 17334 0
+troop 281 nu 80
+troop 407 nu 80
+troop 429 ji 80
+troop 432 ji 80
+troop 441 ji 80
+troop 442 ji 80
+host 273 han - 10579 32 -1 -1 100 0 -1 47 10026 8368 0
+troop 274 che 12
+troop 282 jinnu 80
+troop 289 jinnu 80
+troop 298 jinnu 80
+troop 306 nu 80
+troop 319 jinnu 80
+troop 326 qi 40
+troop 337 nu 80
+troop 338 dun 80
+troop 348 dao 80
+host 276 qi - 11329 32 -1 -1 100 0 -1 19 11699 12621 0
+troop 277 nu 80
+troop 284 che 12
+troop 292 jiji 80
+troop 309 jiji 80
+troop 310 dao 80
+troop 320 jiji 80
+troop 321 ji 80
+troop 329 nu 80
+troop 330 dun 80
+troop 430 qi 40
+host 278 yan - 6936 32 -1 -1 100 0 20 31 6565 5639 0
+troop 285 beidi 56
+troop 293 beidi 56
+troop 301 nu 80
+troop 311 nu 80
+troop 322 dun 80
+troop 343 dao 80
+troop 371 che 12
+troop 392 dao 80
+troop 424 ji 80
+troop 427 ji 80
+host 304 wei - 10548 27 -1 -1 100 0 -1 0 10548 10548 0
+host 312 chu - 27140 32 -1 -1 100 0 -1 0 27140 27140 0
+troop 344 nu 80
+troop 355 nu 80
+troop 372 ji 80
+troop 462 dun 80
+host 339 zhao - 8000 32 -1 -1 100 0 -1 0 8000 8000 0
+troop 308 dun 72
+troop 340 qishe 51
+host 341 qi - 10733 32 7 -1 100 0 7 39 10917 11657 0
+troop 342 jiji 80
+troop 354 che 12
+troop 359 jiji 80
+troop 360 jiji 80
+troop 370 dun 80
+troop 388 nu 80
+troop 391 nu 80
+troop 445 dao 80
+troop 449 ji 80
+host 347 han - 10579 32 -1 -1 100 0 -1 46 10579 11131 0
+troop 349 ji 80
+troop 353 jinnu 80
+troop 358 che 12
+troop 368 qi 40
+troop 390 dao 80
+troop 399 nu 80
+troop 374 nu 80
+troop 375 che 12
+troop 377 jinnu 80
+troop 378 jinnu 80
+host 373 wei - 10548 32 -1 -1 100 0 -1 0 10548 10548 0
+host 425 han - 11119 32 -1 -1 100 0 -1 47 10385 8916 0
+troop 400 nu 80
+troop 402 jinnu 80
+troop 404 qi 40
+troop 408 dun 80
+troop 421 dao 80
+troop 422 ji 80
+troop 444 nu 80
+troop 448 ji 80
+troop 452 ji 80
+troop 455 ji 80
+host 431 yan - 5647 32 -1 -1 104.90208215010884 0 20 0 4359 3435 0
+route 5832 6016 6200 6384 6568 6752 6936
+troop 439 che 12
+troop 447 dao 80
+troop 451 nu 80
+troop 469 nu 80
+host 453 qi - 11702 32 -1 -1 113.57503616705952 0 -1 0 11525 10796 0
+route 11701 11516 11331
+troop 403 che 12
+troop 409 dao 80
+troop 423 jiji 80
+troop 433 jiji 80
+troop 438 dun 80
+troop 446 jiji 80
+troop 450 ji 80
+troop 454 qi 40
+troop 457 nu 80
+troop 458 ji 80
+pact qin shu -1 27 7
+pact zhao qi -1 23 3
+pact yan qi 41 23 41
+pact han chu -1 49 40
+pact wei qin -1 48 28
+pact zhao wei -1 42 22
+pact qi wei 16 0 41
+pact yan zhao -1 50 43
+pact yan wei -1 47 27
+pact han wei -1 44 24
+pact chu wei -1 44 24
+pact zhao han -1 50 35
+pact chu qi 42 0 42
+pact qin qi 43 0 43
+pact han qi 43 0 43
+news 18 楚的主將景舍戰死
+news 18 韓在陳打敗楚
+news 18 韓攻下楚的陳
+news 18 趙付不出維護費，士兵逃亡
+news 19 秦和蜀停戰
+news 19 趙付不出維護費，士兵逃亡
+news 20 趙付不出維護費，士兵逃亡
+news 21 燕向趙宣戰
+news 21 魏的糧吃完了，士兵逃亡
+news 21 趙付不出維護費，士兵逃亡
+news 21 燕的糧吃完了，士兵逃亡
+news 22 魏在邯鄲打敗趙
+news 22 魏攻下趙的邯鄲
+news 22 韓和楚停戰，聯手對付魏
+news 22 趙和燕停戰，聯手對付魏
+news 22 燕向魏宣戰
+news 22 秦付不出維護費，士兵逃亡
+news 22 魏付不出維護費，士兵逃亡
+news 23 魏在商打敗秦
+news 23 魏攻下秦的商
+news 23 韓向魏宣戰
+news 23 楚向魏宣戰
+news 23 秦付不出維護費，士兵逃亡
+news 25 魏的糧吃完了，士兵逃亡
+news 25 齊的糧吃完了，士兵逃亡
+news 26 齊在鄴打敗魏
+news 26 齊攻下魏的鄴
+news 26 魏付不出維護費，士兵逃亡
+news 27 燕在邯鄲打敗魏
+news 27 燕攻下魏的邯鄲
+news 27 魏付不出維護費，士兵逃亡
+news 28 齊在大梁打敗魏
+news 28 齊攻下魏的大梁
+news 28 秦在雍打敗魏
+news 28 秦攻下魏的雍
+news 29 燕的糧吃完了，士兵逃亡
+news 32 齊在安邑打敗魏
+news 32 齊攻下魏的安邑
+news 33 齊的糧吃完了，士兵逃亡
+news 33 燕的糧吃完了，士兵逃亡
+news 34 魏和趙停戰
+news 34 趙向韓宣戰
+news 35 魏付不出維護費，士兵逃亡
+news 36 魏和韓停戰
+news 36 魏和楚停戰
+news 39 魏和燕停戰
+news 39 楚向韓宣戰
+news 40 秦和魏停戰
+news 40 燕向齊宣戰
+news 41 齊在少梁打敗魏
+news 41 齊攻下魏的少梁
+news 41 楚和韓停戰，聯手對付齊
+news 41 楚向齊宣戰
+news 41 魏的糧吃完了，士兵逃亡
+news 41 趙的糧吃完了，士兵逃亡
+news 42 秦向齊宣戰
+news 42 韓和趙停戰，聯手對付齊
+news 42 韓向齊宣戰
+news 42 趙向燕宣戰
+news 42 燕和趙停戰，聯手對付齊
+END
