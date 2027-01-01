@@ -233,8 +233,8 @@ namespace Zhanguo.Core
         /// <summary>招募價與每回合維護。</summary>
         public static readonly Dictionary<string, (int Hire, int Keep)> Cost = new Dictionary<string, (int, int)>
         {
-            ["ji"] = (100, 20), ["nu"] = (120, 25), ["qi"] = (160, 50), ["che"] = (250, 70), ["jiji"] = (175, 32), ["wuzu"] = (240, 55), ["dao"] = (100, 20),
-            ["dun"] = (110, 22), ["ruishi"] = (195, 42), ["xijia"] = (175, 44), ["jinnu"] = (175, 40), ["beidi"] = (200, 75), ["qishe"] = (200, 68),
+            ["ji"] = (100, 20), ["nu"] = (120, 25), ["qi"] = (160, 50), ["che"] = (250, 70), ["jiji"] = (175, 32), ["wuzu"] = (230, 55), ["dao"] = (100, 20),
+            ["dun"] = (110, 22), ["ruishi"] = (195, 42), ["xijia"] = (175, 44), ["jinnu"] = (175, 40), ["beidi"] = (205, 75), ["qishe"] = (200, 68),
         };
 
         public static readonly Dictionary<string, string> About = new Dictionary<string, string>
