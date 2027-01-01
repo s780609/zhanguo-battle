@@ -446,22 +446,24 @@ namespace Zhanguo.Game
             return s.z > cam.nearClipPlane;
         }
 
-        /// <summary>軍旗和底下那個人在畫面上佔的範圍，看不到是 null。點選和擺牌子都用它。</summary>
-        internal Rect? FlagBox(Vector3 foot, float high)
+        /// <summary>軍旗在畫面上佔的範圍，看不到是 null。點選和擺牌子都用它。</summary>
+        internal Rect? FlagBox(Vector3 foot, Vector3 top)
         {
-            if (!OnScreen(foot, out Vector2 a) || !OnScreen(foot + Vector3.up * high, out Vector2 b)) return null;
-            float tall = Mathf.Max(24, a.y - b.y), wide = Mathf.Max(14, tall * .26f);
+            if (!OnScreen(foot, out Vector2 a) || !OnScreen(top, out Vector2 b)) return null;
+            float tall = Mathf.Max(24, a.y - b.y), wide = Mathf.Max(14, tall * .34f);
             return Rect.MinMaxRect(a.x - wide * .7f, a.y - tall - 6, a.x + wide * 1.6f, a.y + 8);
         }
 
-        /// <summary>點到哪支軍隊：先看旗面，沒有是 null。</summary>
+        /// <summary>點到哪支軍隊：人數或旗面，沒有是 null。</summary>
         internal Host HostUnder(Vector2 p)
         {
+            int label = hud.HostLabelAt(p);
+            if (label >= 0) return Era.Find(label);
             Host best = null;
             float near = 1e9f;
-            foreach ((int id, Vector3 foot, float high) in View.Banners)
+            foreach ((int id, Vector3 foot, Vector3 top) in View.Banners)
             {
-                if (!(FlagBox(foot, high) is Rect r) || !r.Contains(p)) continue;
+                if (!(FlagBox(foot, top) is Rect r) || !r.Contains(p)) continue;
                 float d = Mathf.Abs(p.x - r.center.x);
                 if (d < near) { near = d; best = Era.Find(id); }
             }

@@ -2,7 +2,7 @@ using System;
 
 namespace Zhanguo.Art
 {
-    /// <summary>介面上破旗的形狀。戰場上真的旗面由著色器算（ZgTorn），長得差不多。</summary>
+    /// <summary>介面上破旗的形狀。戰場上真的旗面由著色器算（Flag.cginc 的 FgTorn），長得差不多。</summary>
     public static class Tatter
     {
         /// <summary>x 從旗杆往外、y 由下往上，都是 0 到 1。大於 0 還有布，小於 0 破了。kind 是第幾種破法。</summary>
