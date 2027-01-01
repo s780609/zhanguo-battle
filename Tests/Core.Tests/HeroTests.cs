@@ -16,17 +16,26 @@ namespace Zhanguo.Tests
         [Test]
         public void The_roster_is_complete_and_every_name_is_unique()
         {
-            Assert.That(Roster.All.Select(e => e.Name).Distinct().Count(), Is.EqualTo(Roster.All.Length));
-            foreach (Roster.Entry e in Roster.All)
+            foreach (Epoch era in Epoch.All)
             {
-                Assert.That(e.Name.Length, Is.InRange(2, 4), e.Name); Assert.That(e.Name, Does.Not.Contain(" ")); Assert.That(e.Name, Is.Not.EqualTo(Clash.Nameless));
-                Assert.That(States.Order, Does.Contain(e.At), e.Name); Assert.That(Atlas.Start350.ContainsKey(e.Home), e.Name);
-                Assert.That(e.Skill.Length, Is.EqualTo(4), e.Name); Assert.That(e.Skill, Is.All.InRange(1, 100), e.Name);
-                Assert.That(e.Year, Is.InRange(320, 350), e.Name); Assert.That(e.Age, Is.InRange(15, 65), e.Name);
-                Assert.That(e.Note, Does.StartWith("虛構").Or.Contain("《"), e.Name + "：史書人物要寫出處，不然就寫虛構");
-                Assert.That(Roster.Fictional(e.Name), Is.EqualTo(e.Note.StartsWith("虛構")), e.Name);
-                if (e.Post != null) Assert.That(e.Year, Is.EqualTo(350), e.Name);
-                if (e.Post != null && e.Post != Roster.Army && e.Post != Roster.Border && e.Post != Roster.Wild) Assert.That(Atlas.Start350[e.At], Does.Contain(e.Post), e.Name);
+                Assert.That(era.People.Select(e => e.Name).Distinct().Count(), Is.EqualTo(era.People.Length));
+                foreach (Roster.Entry e in era.People)
+                {
+                    string who = $"{era.Year} {e.Name}";
+                    Assert.That(e.Name.Length, Is.InRange(2, 4), who); Assert.That(e.Name, Does.Not.Contain(" ")); Assert.That(e.Name, Is.Not.EqualTo(Clash.Nameless));
+                    Assert.That(States.Order, Does.Contain(e.At), who); Assert.That(Atlas.Start350.ContainsKey(e.Home), who);
+                    Assert.That(e.Skill.Length, Is.EqualTo(4), who); Assert.That(e.Skill, Is.All.InRange(1, 100), who);
+                    Assert.That((e.Base, e.Year <= era.Year && e.Year > era.Year - 31), Is.EqualTo((era.Year, true)), who); Assert.That(e.Age, Is.InRange(15, 65), who);
+                    Assert.That(e.Note, Does.StartWith("虛構").Or.Contain("《"), who + "：史書人物要寫出處，不然就寫虛構");
+                    Assert.That(era.Fictional(e.Name), Is.EqualTo(e.Note.StartsWith("虛構")), who);
+                    if (e.Post != null) Assert.That(e.Year, Is.EqualTo(era.Year), who);
+                    if (e.Post != null && e.Post != Roster.Army && e.Post != Roster.Border && e.Post != Roster.Wild) Assert.That(era.Towns[e.At], Does.Contain(e.Post), who);
+                }
+                foreach (string id in States.Order)
+                {
+                    Assert.That(era.People.Count(e => e.At == id && e.Post == Roster.Army), Is.EqualTo(1), $"{era.Year} {id} 的主將"); Assert.That(era.People.Count(e => e.At == id && e.Post == Roster.Border), Is.EqualTo(era.Outposts.Count(o => o.Realm == id)), $"{era.Year} {id} 的邊將");
+                    Assert.That(era.People.Count(e => e.At == id && e.Year == era.Year && e.Post != Roster.Wild), Is.InRange(3, 6), $"{era.Year} {id}");
+                }
             }
             Assert.That(Roster.Fictional("龐涓"), Is.False); Assert.That(Roster.Fictional("趙澹")); Assert.That(Roster.Fictional("沒聽過的人"), "名冊裡沒有的都是虛構的");
         }
@@ -48,6 +57,23 @@ namespace Zhanguo.Tests
             Assert.That((w.HostOf(p), w.TownOf(p), p.Realm, w.AgeOf(p)), Is.EqualTo((First(w, "wei"), (Town)null, "wei", 40)));
             Assert.That((w.HostOf(s), w.TownOf(s)), Is.EqualTo(((Host)null, (Town)null)));
             w.Season = 41; Assert.That(w.AgeOf(p), Is.EqualTo(50));
+        }
+
+        [Test]
+        public void The_second_opening_has_its_own_people()
+        {
+            World w = EpochTests.Later();
+            foreach ((string realm, string general, string keeper) in new[] { ("qin", "白起", "魏冉"), ("chu", "景陽", "昭常"), ("qi", "觸子", "貂勃"), ("yan", "樂毅", "劇辛"), ("zhao", "廉頗", "李兌"), ("wei", "晉鄙", "田文"), ("han", "暴鳶", "韓珉") })
+            {
+                Assert.That((First(w, realm).General, w.Epoch.Chief(realm)), Is.EqualTo((general, general))); Assert.That(At(w, w.Epoch.Towns[realm][0]).Keeper?.Name, Is.EqualTo(keeper), realm);
+            }
+            foreach ((string town, string who) in new[] { ("宜陽", "向壽"), ("安邑", "芒卯"), ("代", "韓徐為"), ("睢陽", "達子"), ("陳", "莊蹻") }) Assert.That(w.Inside(At(w, town)).Single().General, Is.EqualTo(who));
+            Assert.That((w.AgeOf(Who(w, "司馬錯")), Roster.Of("司馬錯").Age, w.Who("商鞅")), Is.EqualTo((62, 28, (Hero)null)));
+            Epoch first = Epoch.Of(350), later = Epoch.Of(286); foreach (string both in new[] { "司馬錯", "蘇秦" }) Assert.That((later.Who(both).Age, later.Who(both).Note), Is.Not.EqualTo((first.Who(both).Age, first.Who(both).Note)), both);
+            foreach (Hero h in w.Heroes) Assert.That(w.Fits(h), h.Name);
+            foreach (Host h in w.Hosts) h.Troops.Clear();
+            while (w.Date != "前 270 年 春") w.EndSeason();
+            Assert.That((Who(w, "范雎").Home, Who(w, "范雎").Visit, w.AgeOf(Who(w, "范雎"))), Is.EqualTo(("wei", "qin", 40)), "魏國人，先到秦國求見");
         }
 
         [Test]
@@ -543,7 +569,7 @@ namespace Zhanguo.Tests
         [Test]
         public void Made_up_people_have_names_of_their_own_and_reasonable_skills()
         {
-            World w = Open(); var seen = new HashSet<string>(w.Heroes.Select(h => h.Name).Concat(Roster.All.Select(e => e.Name)));
+            World w = Open(); var seen = new HashSet<string>(w.Heroes.Select(h => h.Name).Concat(Epoch.All.SelectMany(e => e.People).Select(e => e.Name)));
             var made = new List<Hero>(); for (int i = 0; i < 90; i++) foreach (string s in States.Order) { Hero h = w.Invent(s); made.Add(h); Assert.That(seen.Add(h.Name), h.Name); Assert.That((h.Home, h.Realm, Roster.Fictional(h.Name)), Is.EqualTo((s, "", true))); }
             foreach (string real in new[] { "趙朔", "公孫遂", "東郭偃", "嚴遂", "韓遂", "沈恪", "牛犁" }) Assert.That(made.Select(h => h.Name), Does.Not.Contain(real));
             foreach (Hero h in made) { Assert.That(h.Skill, Is.All.InRange(25, 75), h.Name); Assert.That(h.Skill.Max(), Is.GreaterThanOrEqualTo(50)); Assert.That(w.AgeOf(h), Is.InRange(22, 40)); Assert.That(h.Name.Length, Is.InRange(2, 3)); }

@@ -118,7 +118,7 @@ namespace Zhanguo.Core.Campaign
         internal static string Name(string home, int k)
         {
             string name = Clans[home][k % Clans[home].Length] + Given[k % Given.Length];
-            return Taken.Contains(name) || Of(name) != null ? null : name;
+            return Taken.Contains(name) || Epoch.All.Any(e => e.Who(name) != null) ? null : name;
         }
 
         /// <summary>虛構的人的三種長處：主項、次項、可能有的特性。照順序抽，文官和武將多，謀士少。</summary>

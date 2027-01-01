@@ -76,7 +76,7 @@ namespace Zhanguo.Core.Campaign
                     ["wei"] = P(4, "河西早就丟了，安邑緊貼著秦國，大梁四面都是平地"),
                     ["han"] = P(5, "最小的一國，宜陽已經是秦國的，上黨孤懸在北邊"),
                 },
-                People = new Roster.Entry[0], Stories = new Tale[0],
+                People = Roster286.All, Stories = new Tale[0],
             },
         };
     }

@@ -69,7 +69,7 @@ namespace Zhanguo.Tests
             var names = new List<string> { Clash.Nameless };
             names.AddRange(States.All.Values.SelectMany(s => new[] { s.Name, s.General }));
             names.AddRange(World.Open("", 1).Realms.Select(r => Lords.Name(r.Id)));
-            names.AddRange(Roster.All.Select(e => e.Name));
+            names.AddRange(Epoch.All.SelectMany(e => e.People).Select(e => e.Name));
             names.AddRange(States.Order.SelectMany(s => Enumerable.Range(0, 60).Select(k => Roster.Name(s, k))));      // 名冊用完以後湊出來的人
             names.AddRange(Army.Maling().Armies.SelectMany(a => a.Units).Select(u => u.General));
             Assert.That(string.Concat(names.Where(n => n != null).Select(n => n[0]).Distinct().Where(c => glyphs.IndexOf(c) < 0)), Is.Empty, "Kit.Glyphs 少了這些字，補上後重跑 tools/build_text.py");
