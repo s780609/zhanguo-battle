@@ -109,7 +109,7 @@ namespace Zhanguo.Tests
             Assert.That(w.March(h.Id, Cell("新鄭")), Is.Not.Null, "被圍著走不出去");
             Assert.That(w.Storm(q.Id), Is.Null);
             Clash c = w.Next();
-            Assert.That(c.Wall, Is.EqualTo(1.5));
+            Assert.That(c.Wall, Is.EqualTo(World.Rampart[1]));
             Assert.That(c.Sides[1].Troops.Count, Is.EqualTo(10));
             Assert.That(c.Sides[1].Troops.Count(t => y.Watch.Any(v => v.Id == t.Id)), Is.EqualTo(1));
             w.Settle(c, Fight(c, false, .2, .5));

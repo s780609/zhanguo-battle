@@ -51,6 +51,17 @@ namespace Zhanguo.Core.Campaign
             return With(h.Skill[Hero.Valor]) * (1 + Hero.Might(h.Skill[Hero.Lead])) / With(Hero.Plain) - 1;
         }
 
+        /// <summary>推得動衝車、爬得上雲梯的兵種：不騎馬、不拉弓的步兵。</summary>
+        public static bool Climbs(UnitType t) => !t.Cav && !t.Big && !t.Archer;
+
+        /// <summary>有牆的時候攻方使得上多少力：梯子和衝車要步兵推、步兵爬，車騎要等城門開了才進得去，比步兵多出來的那些幫不上忙。</summary>
+        private static double Reach(Side s)
+        {
+            double Of(Func<UnitType, bool> kind) => s.Troops.Where(t => kind(Units.Types[t.Type])).Sum(t => Might(t.Type) * s.Up(t) / t.Full);
+            double foot = Of(Climbs);
+            return foot <= 0 ? 0 : Might(s) - Math.Max(0, Of(t => t.Cav || t.Big) - foot);
+        }
+
         /// <summary>a 打贏 b 的機會，0 到 1。wall 是城牆讓 b 的戰力變成幾倍。</summary>
         public static double Chance(Side a, Side b, double wall = 1) => 1 / (1 + Math.Exp(-Lead(a, b, wall)));
         public static double Chance(Clash c) => Chance(c.Sides[0], c.Sides[1], c.Wall);
@@ -58,7 +69,8 @@ namespace Zhanguo.Core.Campaign
         private static double Lead(Side a, Side b, double wall)
         {
             double climb = a.Hero?.Trait == Trait.Breach ? 1 + (wall - 1) * .7 : wall;
-            return (wall > World.Rampart[0] ? Climb : Steep) * Math.Log(Math.Max(1, Might(a)) * Edge(a, 0, wall) / (Math.Max(1, Might(b)) * Edge(b, 1, wall) * climb));
+            bool high = wall > World.Rampart[0];
+            return (high ? Climb : Steep) * Math.Log(Math.Max(1, high ? Reach(a) : Might(a)) * Edge(a, 0, wall) / (Math.Max(1, Might(b)) * Edge(b, 1, wall) * climb));
         }
 
         public static Outcome Roll(Clash c, Dice d)

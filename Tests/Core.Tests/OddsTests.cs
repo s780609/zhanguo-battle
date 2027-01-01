@@ -37,6 +37,23 @@ namespace Zhanguo.Tests
             }
         }
 
+        /// <summary>tools/campaign storm 量到的：大局裡真的會發生的強攻，兩邊都由電腦帶兵，每點 60 場。</summary>
+        [TestCase(0, 1, .02)] [TestCase(0, 1.3, .53)] [TestCase(1, 1.25, .05)] [TestCase(1, 1.5, .37)] [TestCase(1, 1.8, .65)] [TestCase(2, 1.4, .13)] [TestCase(2, 1.7, .3)] [TestCase(2, 2, .65)] [TestCase(3, 1.6, .2)] [TestCase(3, 1.9, .43)] [TestCase(3, 2.3, .9)]
+        public void The_odds_of_a_storm_match_the_measured_battles(int wall, double times, double won)
+        {
+            Side One(double k) => new Side { Guard = (int)Math.Round(16 * k), Troops = Enumerable.Range(1, 4).Select(i => new Troop { Id = i, Type = i % 2 == 0 ? "ji" : "nu", N = (int)Math.Round(30 * k) }).ToList() };
+            Assert.That(Odds.Chance(One(times), One(1), World.Rampart[wall]), Is.EqualTo(won).Within(.16));
+        }
+
+        [Test]
+        public void Horses_do_not_climb_walls()
+        {
+            Side Mix(int foot, int horse) => new Side { Guard = 8, Troops = Enumerable.Range(1, foot).Select(i => new Troop { Id = i, Type = "ji", N = 80 }).Concat(Enumerable.Range(20, horse).Select(i => new Troop { Id = i, Type = "qi", N = 40 })).ToList() };
+            Side town = Mix(2, 0); double wall = World.Rampart[1];
+            Assert.That(Odds.Chance(Mix(0, 8), town, wall), Is.LessThan(.01), "沒有步兵，上不了牆"); Assert.That(Odds.Chance(Mix(0, 8), town, World.Rampart[0]), Is.GreaterThan(.9), "沒有牆就沒有這回事");
+            Assert.That(Odds.Chance(Mix(2, 3), town, wall), Is.GreaterThan(Odds.Chance(Mix(2, 0), town, wall))); Assert.That(Odds.Chance(Mix(2, 7), town, wall), Is.EqualTo(Odds.Chance(Mix(2, 8), town, wall)).Within(1e-9), "步兵不夠，再多的騎兵也幫不上忙");
+        }
+
         [Test]
         public void Higher_walls_make_storming_harder()
         {

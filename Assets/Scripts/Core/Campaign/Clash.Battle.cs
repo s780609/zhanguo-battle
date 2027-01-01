@@ -16,11 +16,11 @@ namespace Zhanguo.Core.Campaign
         /// <summary>法令和主將的特性，戰場上用多帶幾名親衛代替：戰力該多多少，就多幾個人。打完就散了，不算進軍隊。</summary>
         public int Extra(int side) => (int)Math.Round(Odds.Might(Sides[side]) * (Odds.Knack(Sides[side], side, Wall) + Sides[side].Drill) / Odds.GuardMight);
 
-        /// <summary>強攻的時候，城裡的百姓拿起傢伙一起守：戰力多到 World.Folk 倍。編號是負的，打完就回家，不算守軍。</summary>
+        /// <summary>沒有城牆的城，百姓拿起傢伙一起守：戰力多到 World.Rampart[0] 倍。編號是負的，打完就回家，不算守軍。</summary>
         private IEnumerable<(int Id, string Type, int N)> People()
         {
-            if (Kind != ClashKind.Storm) yield break;
-            double more = Odds.Might(Sides[1]) * (World.Folk[Level] - 1);
+            if (Kind != ClashKind.Storm || Level > 0) yield break;
+            double more = Odds.Might(Sides[1]) * (Wall - 1);
             for (int i = 1; i <= Army.MaxUnits; i++)
             {
                 string type = i % 2 == 1 ? "ji" : "nu"; double one = Odds.Might(type);

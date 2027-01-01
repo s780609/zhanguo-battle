@@ -61,13 +61,13 @@ namespace Zhanguo.Tests
         }
 
         [Test]
-        public void The_people_help_to_hold_their_town([Values(0, 1, 2, 3)] int wall, [Values("qin", "han")] string player)
+        public void A_town_without_walls_is_defended_by_its_people([Values("qin", "han")] string player)
         {
-            (World w, Clash c, _, Town y) = Ring(wall, player); Scenario s = c.Open(player, Skill.Normal);
-            Assert.That(s.Map.Fort == null, Is.EqualTo(wall == 0)); int def = player == "han" ? 0 : 1;
+            (World w, Clash c, _, Town y) = Ring(0, player); Scenario s = c.Open(player, Skill.Normal);
+            Assert.That(s.Map.Fort, Is.Null); int def = player == "han" ? 0 : 1;
             List<Squad> people = s.Armies[def].Units.Where(u => u.Id < 0).ToList(); Assert.That(people, Is.Not.Empty); Assert.That(s.Armies[1 - def].Units.Where(u => u.Id < 0), Is.Empty);
             var with = new Side { Guard = c.Sides[1].Guard, Troops = c.Sides[1].Troops.Concat(people.Select(u => new Troop { Id = u.Id, Type = u.Type, N = u.N })).ToList() };
-            Assert.That(Odds.Might(with) / Odds.Might(c.Sides[1]), Is.EqualTo(World.Folk[wall]).Within(.03));
+            Assert.That(Odds.Might(with) / Odds.Might(c.Sides[1]), Is.EqualTo(World.Rampart[0]).Within(.03));
             var b = new Battle(s, new Random(3).NextDouble) { Won = player == "qin" ? false : true }; Outcome o = c.Read(b, player);
             Assert.That(o.Left[1], Is.EqualTo(c.Sides[1].Troops.Select(t => t.N)), "百姓打完就回家，不算守軍");
         }
