@@ -136,6 +136,11 @@ namespace Zhanguo.Core.Campaign
         public static readonly int[] Food = { 2, 3, 4, 6 };
         /// <summary>強攻時城牆讓守方的戰力變成幾倍。</summary>
         public static readonly double[] Rampart = { 1.3, 1.5, 1.8, 2.2 };
+        /// <summary>
+        /// 強攻時百姓幫著守，讓守方的戰力變成幾倍。牆本身在戰場上值多少是固定的（量到一級 1.26、二級 1.38、三級 1.48 倍），百姓補到和 Rampart 一樣，親自打才不會比自動結算容易。
+        /// 照 tools/campaign storm 量的結果調。
+        /// </summary>
+        public static readonly double[] Folk = { 1.3, 1.19, 1.3, 1.49 };
 
         /// <summary>Turn：輪到第幾國，0 是玩家，1 起照 Realms 的順序。Streak：玩家連續幾季握有霸業。</summary>
         public int Season, NextId = 1, Turn, Streak;

@@ -196,12 +196,18 @@ internal static class Program
             while (w.End == Ending.None && w.Season < 60) { Clash c = w.Next(); if (c != null && c.Kind == ClashKind.Storm) found.Add((g, k++, Copy(c.Sides[0], 1), Copy(c.Sides[1], 1), c.Town, c.Cell)); Regent.Step(w); }
         });
         var all = found.OrderBy(f => f.Item1).ThenBy(f => f.Item2).ToArray(); Console.WriteLine($"收集到 {all.Length} 場強攻");
-        var rows = new (bool Won, double Said, double Time, double Left)[times.Length * n];
+        var rows = new (bool Won, double Said, double Time, double Left, bool Low, bool Led)[times.Length * n];
         Parallel.For(0, rows.Length, i =>
         {
             double want = times[i / n]; var f = all[(int)((uint)(i % n * 7919) % all.Length)];
-            double now = Odds.Might(f.Item3) * Odds.Edge(f.Item3, 0, 2) / (Odds.Might(f.Item4) * Odds.Edge(f.Item4, 1, 2));
-            Side a = Copy(f.Item3, Math.Min(1, want / now)), b = Copy(f.Item4, Math.Min(1, now / want));
+            Side a = Copy(f.Item3, 1), b = Copy(f.Item4, 1);
+            double Now() => Odds.Might(a) * Odds.Edge(a, 0, 2) / (Odds.Might(b) * Odds.Edge(b, 1, 2));
+            void Trim(Side s, Func<bool> big)      // 兵太多的一邊，先整隊拿掉，剩下的零頭再一起減：十隊各剩三成的軍隊不像樣
+            {
+                while (big() && s.Troops.Count > 1) { Troop last = s.Troops[s.Troops.Count - 1]; s.Troops.RemoveAt(s.Troops.Count - 1); if (!big()) { s.Troops.Add(last); break; } }
+            }
+            Trim(a, () => Now() > want); Trim(b, () => Now() < want);
+            double now = Now(); a = Copy(a, Math.Min(1, want / now)); b = Copy(b, Math.Min(1, now / want));
             var c = new Clash { Kind = ClashKind.Storm, Sides = new[] { a, b }, Town = f.Item5, Cell = f.Item6, Level = level, Wall = World.Rampart[level] };
             string me = i % 2 == 0 ? a.Realm : b.Realm;
             var w = new Battle(c.Open(me, Skill.Hard), new Random(seed * 9000 + i).NextDouble);
@@ -209,12 +215,13 @@ internal static class Program
             while (w.Won == null && w.T < 1000) { w.Step(); w.Events.Clear(); }
             if (w.Won == null) w.Won = w.Alive[0] / (double)w.Total[0] > w.Alive[1] / (double)w.Total[1];
             Outcome o = c.Read(w, me);
-            int win = o.Won ? 0 : 1; rows[i] = (o.Won, Odds.Chance(c), w.T, (o.Left[win].Sum() + o.Guard[win]) / (double)c.Sides[win].Out);
+            int win = o.Won ? 0 : 1; rows[i] = (o.Won, Odds.Chance(c), w.T, (o.Left[win].Sum() + o.Guard[win]) / (double)c.Sides[win].Out, b.Low > 0, b.Hero != null);
         });
+        string Rate(IEnumerable<(bool Won, double, double, double, bool, bool)> l) => l.Any() ? $"{l.Average(x => x.Won ? 1.0 : 0):P0}（{l.Count()} 場）" : "沒有";
         for (int k = 0; k < times.Length; k++)
         {
             var r = rows.Skip(k * n).Take(n).ToArray(); double p = r.Average(x => x.Won ? 1.0 : 0);
-            Console.WriteLine($"{level} 級 {times[k]:0.00} 倍：攻下 {p:P0}（±{Math.Sqrt(p * (1 - p) / n):P0}），自動結算說 {r.Average(x => x.Said):P0}，{r.Average(x => x.Time):0} 秒，勝方剩 {r.Average(x => x.Left):P0}");
+            Console.WriteLine($"{level} 級 {times[k]:0.00} 倍：攻下 {p:P0}（±{Math.Sqrt(p * (1 - p) / n):P0}），自動結算說 {r.Average(x => x.Said):P0}，{r.Average(x => x.Time):0} 秒，勝方剩 {r.Average(x => x.Left):P0}；守軍餓著 {Rate(r.Where(x => x.Low))}、沒餓 {Rate(r.Where(x => !x.Low))}，有主將 {Rate(r.Where(x => x.Led))}、沒有 {Rate(r.Where(x => !x.Led))}");
         }
         return 0;
     }

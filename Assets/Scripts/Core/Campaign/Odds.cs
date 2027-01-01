@@ -18,7 +18,7 @@ namespace Zhanguo.Core.Campaign
         };
         /// <summary>親衛一人的戰力。</summary>
         internal const double GuardMight = 4.9;
-        private const double Steep = 14.6;      // 戰力差多少就穩贏
+        private const double Steep = 14.6, Climb = 8;      // 戰力差多少就穩贏：野戰、攻有牆的城（牆前的勝負比較說不準）
 
         /// <summary>這一方有多能打。和軍費不同：同樣的錢，各兵種的用處差很多。</summary>
         public static double Might(Side s) => s.Troops.Sum(t => Of[t.Type].Might * s.Up(t) / t.Full) + s.Guard * GuardMight;
@@ -58,7 +58,7 @@ namespace Zhanguo.Core.Campaign
         private static double Lead(Side a, Side b, double wall)
         {
             double climb = a.Hero?.Trait == Trait.Breach ? 1 + (wall - 1) * .7 : wall;
-            return Steep * Math.Log(Math.Max(1, Might(a)) * Edge(a, 0, wall) / (Math.Max(1, Might(b)) * Edge(b, 1, wall) * climb));
+            return (wall > World.Rampart[0] ? Climb : Steep) * Math.Log(Math.Max(1, Might(a)) * Edge(a, 0, wall) / (Math.Max(1, Might(b)) * Edge(b, 1, wall) * climb));
         }
 
         public static Outcome Roll(Clash c, Dice d)
