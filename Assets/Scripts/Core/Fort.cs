@@ -63,7 +63,7 @@ namespace Zhanguo.Core
 
         public readonly int Level, Holder, Out;
         public readonly double Z, Top, Gate;
-        /// <summary>沿牆排開的零件（wall、gate、tower）和中心的位置。</summary>
+        /// <summary>沿牆排開的零件（wall、wallgap、gate、tower）和中心的位置。</summary>
         public readonly (string Kind, double X)[] Pieces;
         public readonly double[] Towers;
         public readonly Stair[] Ramps;
@@ -83,12 +83,14 @@ namespace Zhanguo.Core
                     at += half * 2 * way;
                 }
             }
-            Pieces = all.ToArray();
+            // 馬道往外走上去，頂上的平臺正對著走道內側有缺口的那一段牆
+            double[] gaps = { Gate - 84, Gate - 38, Gate + 38, Gate + 84 };
+            Pieces = all.Select(p => gaps.Any(g => Math.Abs(g - p.Item2) < .01) ? ("wallgap", p.Item2) : p).ToArray();
             Towers = Pieces.Where(p => p.Kind == "tower").Select(p => p.X).ToArray();
-            Ramps = new[] { -60, -13, 13, 60 }.Select(d => Gate + d).Select((x, i) =>
+            Ramps = gaps.Select(g =>
             {
-                double end = x + 2 * Top * (i < 2 ? -1 : 1);
-                return new Stair(false, 3, (x, ZOf(-5.5), 0), (end, ZOf(-5.5), Top), (end, ZOf(-1.8), Top));
+                int way = g < Gate ? -1 : 1;
+                return new Stair(false, 3, (g - (2 * Top + 1.5) * way, ZOf(-5.5), 0), (g - 1.5 * way, ZOf(-5.5), Top), (g, ZOf(-5.5), Top), (g, ZOf(-1.8), Top));
             }).ToArray();
         }
 
@@ -158,7 +160,7 @@ namespace Zhanguo.Core
                 double face = Math.Abs(x - Gate) < GateHalf ? Block : Half;
                 if (o > 0) o = Math.Max(o, face + body); else o = Math.Min(o, -face - body);
                 if (o > 0) { foreach (double t in Towers) Juts(ref x, ref o, t - TowerHalf, t + TowerHalf, TowerOut, 1, body); }
-                else foreach (Stair r in Ramps) Juts(ref x, ref o, Math.Min(r.Path[0].X, r.X), Math.Max(r.Path[0].X, r.X), RampOut, -1, body);
+                else foreach (Stair r in Ramps) { double far = r.X + Math.Sign(r.X - Gate) * 1.5; Juts(ref x, ref o, Math.Min(r.Path[0].X, far), Math.Max(r.Path[0].X, far), RampOut, -1, body); }
             }
             if (x == px && o == po) return false;
             z = ZOf(o);

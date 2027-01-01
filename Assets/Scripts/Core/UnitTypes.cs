@@ -226,7 +226,7 @@ namespace Zhanguo.Core
         {
             if (valor == 50) return Guard;
             UnitType g = Guard.Copy();
-            g.Atk += (valor - 50) * .25; g.Def += (valor - 50) * .25;
+            g.Atk += (valor - 50) * .15; g.Def += (valor - 50) * .15;
             return g;
         }
 

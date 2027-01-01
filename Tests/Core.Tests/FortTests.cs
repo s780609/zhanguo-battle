@@ -62,7 +62,7 @@ namespace Zhanguo.Tests
         {
             Fort f = City(5, level, holder);
             Assert.That(f.Ramps, Has.Length.EqualTo(4));
-            Assert.That(f.Ramps.Count(r => Math.Abs(r.X - f.Gate) < 40), Is.EqualTo(2), "城門兩側各一條");
+            Assert.That(f.Ramps.Count(r => Math.Abs(r.Path[0].X - f.Gate) < 40), Is.EqualTo(2), "城門兩側各一條");
             foreach (Stair r in f.Ramps)
             {
                 Assert.That(r.Ladder, Is.False);
@@ -70,9 +70,25 @@ namespace Zhanguo.Tests
                 Assert.That(h, Is.EqualTo(0)); Assert.That(f.O(z), Is.EqualTo(-5.5).Within(1e-9));
                 r.At(r.Long, out double tx, out double tz, out double th);
                 Assert.That(th, Is.EqualTo(f.Top)); Assert.That(f.O(tz), Is.InRange(Fort.WalkIn, 0));
-                Assert.That(Math.Abs(tx - x), Is.EqualTo(2 * f.Top).Within(1e-9), "一比二的坡");
                 Assert.That(Math.Abs(tx), Is.LessThan(Fort.Edge));
                 Assert.That(r.X, Is.EqualTo(tx));
+            }
+        }
+
+        /// <summary>走道內側的矮欄只在 wallgap 那一段有缺口，馬道頂的平臺要正對著它（docs/models.md「攻城零件」）。</summary>
+        [Test]
+        public void Ramps_end_at_a_gap_in_the_inner_rail([Values(1, 2, 3)] int level, [Range(1, 6)] int seed)
+        {
+            Fort f = Map.Of($"siege:{seed}:{level}").Fort;
+            double[] gaps = f.Pieces.Where(p => p.Kind == "wallgap").Select(p => p.X).ToArray();
+            Assert.That(gaps, Is.EquivalentTo(f.Ramps.Select(r => r.X)));
+            foreach (Stair r in f.Ramps)
+            {
+                double way = Math.Sign(r.X - r.Path[0].X);
+                Assert.That(Math.Abs(r.X - r.Path[0].X), Is.EqualTo(2 * f.Top + 1.5).Within(1e-9), "斜坡一比二，上面再半個平臺");
+                Assert.That(way, Is.EqualTo(Math.Sign(r.X - f.Gate)), "往外走上去");
+                r.At(2 * f.Top * Math.Sqrt(1.25) + .7, out double x, out _, out double h);
+                Assert.That(h, Is.EqualTo(f.Top).Within(1e-9), "平臺是平的"); Assert.That(Math.Abs(r.X - x), Is.LessThan(1));
             }
         }
 
