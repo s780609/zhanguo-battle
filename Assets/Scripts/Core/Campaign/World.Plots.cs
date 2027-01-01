@@ -69,6 +69,8 @@ namespace Zhanguo.Core.Campaign
         private Town Street(string aim) => int.TryParse(aim, NumberStyles.None, CultureInfo.InvariantCulture, out int place) && place < Towns.Count ? Towns[place] : null;
         /// <summary>這個對象怎麼稱呼。</summary>
         public string AimName(int plot, string aim) => plot == Plots.Rumor ? Street(aim)?.Name ?? "" : plot == Plots.Discord ? Lords.Name(aim) : aim;
+        /// <summary>這一件事一句話怎麼說，例如「離間魏的龐涓」。</summary>
+        public string Deed(string at, int plot, string aim) => plot == Plots.Rumor ? $"在{AimName(plot, aim)}傳流言" : plot == Plots.Discord ? $"挑撥{Lords.Name(at)}和{AimName(plot, aim)}" : $"{Plots.Name(plot)}{Lords.Name(at)}的{aim}";
 
         /// <summary>為什麼不能對他用這一計；null 是可以。moved：人已經上路了，這時候他回心轉意，只是比較難，不算白跑。</summary>
         private string NoAim(string by, string at, int plot, string aim, bool moved)
@@ -159,6 +161,70 @@ namespace Zhanguo.Core.Campaign
             if (AtWar(h.Realm, h.Envoy)) return Appoint(h, -1, -1);
             Abort(h);
             return null;
+        }
+
+        /* ---- 見分曉 ---- */
+
+        /// <summary>失手：那一國的態度、我們的信用各少多少，說客有幾成被關起來。成了記多少功勞，挖走人家的人態度少多少。</summary>
+        public const int Offence = 15, Disgrace = 5, Poached = 10;
+        private const double Jailed = .5;
+        private const int Cunning = 20;
+
+        /// <summary>
+        /// 用計的人到了。對象已經不在、或那一國成了自己人，就把金帶回來。辦完以後，和平時留在那裡當使者，打仗時下一季回到都城；
+        /// 失手的不是被關起來，就是被趕回來。
+        /// </summary>
+        private void Carry(Hero h)
+        {
+            string by = h.Realm, at = h.Envoy, aim = h.Aim, deed = Deed(at, h.Plot, aim); int plot = h.Plot, cell = CellOf(Seat(at).Place);
+            void Settle() { if (AtWar(by, at)) Leave(h, cell); else h.Due = h.From = -1; }
+            string lost = Kin(by, at) ? $"{Lords.Name(at)}成了自己人" : NoAim(by, at, plot, aim, true);
+            if (lost != null)
+            {
+                Abort(h); Settle();
+                if (Ours(h)) Tell($"{h.Name}要{deed}，白跑一趟：{lost}。金帶回來了");
+                return;
+            }
+            int odds = Likely(h, at, plot, aim);      // 還沒到任的時候算，才不會把「待熟了」算進去
+            h.Plot = h.Purse = 0; h.Aim = null;
+            if (Luck.Next() * 100 < odds) { Settle(); Credit(h, Cunning); Work(h, at, plot, aim); return; }
+            Nudge(at, by, -Offence); Shame(by, Disgrace); Of(at).Wary = Season + Watchful;
+            Tell($"{Lords.Name(by)}派{h.Name}{deed}，被識破了");
+            Seize(h, at, Jailed);
+            if (h.Holder == null) Leave(h, cell);
+        }
+
+        /// <summary>計成了。被算計的一方只知道出了事，不知道是誰做的。</summary>
+        private void Work(Hero h, string at, int plot, string aim)
+        {
+            int bite = Plots.Bite(plot, h.Skill[Hero.Wit]);
+            switch (plot)
+            {
+                case Plots.Divide:
+                    Hero who = Who(aim);
+                    who.Loyal = Math.Max(0, who.Loyal - bite);
+                    string left = $"他的忠誠少 {bite}，剩 {who.Loyal}";
+                    if (Ours(h)) Tell($"{h.Name}離間了{Lords.Name(at)}的{who.Name}，{left}"); else if (Ours(who)) Tell($"有人在{who.Name}和國君之間搬弄是非，{left}");
+                    break;
+                case Plots.Court:
+                    Hero man = Who(aim); int cell = CellOf(man);
+                    Strip(man);
+                    Join(man, h.Realm, 60);
+                    if (cell != CellOf(Seat(h.Realm).Place)) man.From = cell;      // 還在原來的地方，下一季才到
+                    Nudge(at, h.Realm, -Poached);
+                    Tell($"{Lords.Name(at)}的{man.Name}被{h.Name}說動，投奔{Lords.Name(h.Realm)}");
+                    break;
+                case Plots.Rumor:
+                    Town t = Street(aim);
+                    t.Mood = Math.Max(0, t.Mood - bite); t.Rumor = Season;
+                    if (Ours(h)) Tell($"{h.Name}在{t.Name}傳的流言傳開了，民心少 {bite}，剩 {t.Mood}"); else if (at == Player) Tell($"有人在{t.Name}散布流言，民心少 {bite}，剩 {t.Mood}");
+                    break;
+                case Plots.Discord:
+                    Nudge(at, aim, -bite); Nudge(aim, at, -bite);
+                    string both = $"兩國的態度各少 {bite}";
+                    if (Ours(h)) Tell($"{h.Name}挑撥了{Lords.Name(at)}和{Lords.Name(aim)}，{both}"); else if (Player != "" && (at == Player || aim == Player)) Tell($"有人挑撥我們和{Lords.Name(at == Player ? aim : at)}，{both}");
+                    break;
+            }
         }
 
         /// <summary>身上的計不算數了，帶著的金回國庫。</summary>

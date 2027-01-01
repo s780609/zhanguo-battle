@@ -255,12 +255,13 @@ namespace Zhanguo.Core.Campaign
             if (a != null) Give(a, h); else t.Keeper = h;
         }
 
-        /// <summary>這一季該回到都城、該到任的人都到了；要去的地方正被圍著就回來。</summary>
+        /// <summary>這一季該回到都城、該到任的人都到了，用計的見分曉；要去的地方正被圍著就回來。</summary>
         private void Report()
         {
             foreach (Hero h in Heroes) if (h.Due < 0) h.From = -1;
             foreach (Hero h in Heroes)
             {
+                if (h.Plot != 0 && h.Due <= Season) { Carry(h); continue; }
                 if (h.Due < 0 || h.Due > Season) continue;
                 if (h.Envoy != null) { h.Due = h.From = -1; if (Ours(h)) Tell($"{h.Name}到了{Lords.Name(h.Envoy)}"); continue; }
                 Host a = h.ToHost < 0 ? null : Find(h.ToHost); Town t = h.ToTown < 0 ? null : Towns[h.ToTown];

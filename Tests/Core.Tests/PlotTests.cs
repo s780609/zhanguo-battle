@@ -180,5 +180,135 @@ namespace Zhanguo.Tests
             spy.Due = w.Season + 1; spy.Plot = Plots.Rumor; spy.Aim = "999"; Assert.That(w.Fits(spy), Is.False); spy.Aim = "安邑"; Assert.That(w.Fits(spy), Is.False); spy.Plot = Plots.Discord; spy.Aim = "nowhere"; Assert.That(w.Fits(spy), Is.False);
             spy.Plot = Plots.Divide; spy.Aim = "已經死了的人"; Assert.That(w.Fits(spy), "上路以後他死了，是可能的");
         }
+
+        /* ---- 見分曉 ---- */
+
+        /// <summary>
+        /// 換種子，找一局計成了（done）或失手了的。first 是下令以前先改什麼；Twin 是同一個種子、同樣改過、但沒有人用計的世界，用來比差多少。
+        /// </summary>
+        private static (World W, Hero Spy, World Twin) Played(bool done, int plot, string aim, Action<World> first = null, string player = "qin", ulong from = 1)
+        {
+            for (ulong seed = from; seed < from + 300; seed++)
+            {
+                World Start() { World o = World.Open(player, seed); Hero h = o.Who("公孫壯"); h.Skill[Hero.Wit] = 90; h.Trait = Trait.None; first?.Invoke(o); return o; }
+                World w = Start(), twin = Start(); Hero spy = w.Who("公孫壯");
+                Assert.That(w.Scheme(spy, "wei", plot, plot == Plots.Rumor ? Id(w, aim) : aim), Is.Null);
+                w.EndSeason(); twin.EndSeason();
+                Assert.That((spy.Plot, spy.Aim, spy.Purse), Is.EqualTo((0, (string)null, 0)), "過了一季一定有結果"); Assert.That(w.Heroes.All(w.Fits));
+                if (w.Of("wei").Wary == 0 == done) return (w, spy, twin);
+            }
+            throw new AssertionException("300 局都沒有這種結果");
+        }
+        private static bool Heard(World w, params string[] words) => w.News.Any(n => words.All(n.Text.Contains));
+
+        [Test]
+        public void A_success_does_just_what_it_says()
+        {
+            (World w, Hero spy, World twin) = Played(true, Plots.Divide, "龐涓");
+            Assert.That(twin.Who("龐涓").Loyal - w.Who("龐涓").Loyal, Is.EqualTo(24).And.EqualTo(Plots.Bite(Plots.Divide, 90)), "15 ＋ 90 ÷ 10");
+            Assert.That((w.EnvoyOf("qin", "wei"), spy.Due, twin.Of("qin").Gold - w.Of("qin").Gold, spy.Merit - twin.Who("公孫壯").Merit), Is.EqualTo((spy, -1, 200, 20)), "辦完留在那裡當使者，記一筆功勞");
+            Assert.That((w.Of("qin").Trust, w.Regard("wei", "qin")), Is.EqualTo((twin.Of("qin").Trust, twin.Regard("wei", "qin"))), "沒有人知道");
+            (w, _, twin) = Played(true, Plots.Rumor, "安邑"); Assert.That((At(twin, "安邑").Mood - At(w, "安邑").Mood, Plots.Bite(Plots.Rumor, 90), At(w, "安邑").Rumor), Is.EqualTo((16, 16, w.Season)), "10 ＋ 90 ÷ 15");
+            (w, _, twin) = Played(true, Plots.Discord, "han"); Assert.That((twin.Regard("wei", "han") - w.Regard("wei", "han"), twin.Regard("han", "wei") - w.Regard("han", "wei")), Is.EqualTo((24, 24)));
+            (w, _, _) = Played(true, Plots.Divide, "龐涓", o => o.Who("龐涓").Loyal = 5); Assert.That(w.Who("龐涓").Loyal, Is.Zero, "不會變成負的");
+        }
+
+        [Test]
+        public void A_man_who_is_won_over_leaves_his_army_behind()
+        {
+            (World w, Hero spy, World twin) = Played(true, Plots.Court, "龐涓", o => o.Who("龐涓").Loyal = 40);
+            Hero pang = w.Who("龐涓"); Host army = First(w, "wei");
+            Assert.That((pang.Realm, pang.Loyal, pang.Due, w.HostOf(pang)), Is.EqualTo(("qin", 60, -1, (Host)null))); Assert.That((army.Hero, army.Realm, army.Troops.Count), Is.EqualTo(((Hero)null, "wei", First(twin, "wei").Troops.Count)));
+            Assert.That(w.Homeward(pang), "人還在路上，下一季才到咸陽"); Assert.That(w.CellOf(pang), Is.EqualTo(army.Cell)); w.EndSeason(); Assert.That(w.Homeward(pang), Is.False);
+            (w, _, twin) = Played(true, Plots.Court, "龐涓", o => o.Who("龐涓").Loyal = 40);
+            Assert.That((twin.Regard("wei", "qin") - w.Regard("wei", "qin"), twin.Of("qin").Gold - w.Of("qin").Gold), Is.EqualTo((10, 2 * World.Fee(twin.Who("龐涓")))), "挖走人家的將軍，人家記得");
+            (w, _, _) = Played(true, Plots.Court, "白圭", o => o.Who("白圭").Loyal = 40); Assert.That((w.Who("白圭").Realm, At(w, "大梁").Keeper, At(w, "大梁").Realm), Is.EqualTo(("qin", (Hero)null, "wei")));
+            (w, _, _) = Played(true, Plots.Court, "龐涓", o => o.Who("龐涓").Loyal = 50); Assert.That(w.Who("龐涓").Realm, Is.EqualTo("qin"), "上路以後忠誠又漲過 50，只是比較難，不算白跑");
+        }
+
+        [Test]
+        public void A_failure_has_to_be_paid_for()
+        {
+            (World w, Hero spy, World twin) = Played(false, Plots.Divide, "龐涓");
+            Assert.That((twin.Regard("wei", "qin") - w.Regard("wei", "qin"), twin.Of("qin").Trust - w.Of("qin").Trust, w.Of("wei").Wary - w.Season), Is.EqualTo((15, 5, 4)));
+            Assert.That((w.Who("龐涓").Loyal, twin.Of("qin").Gold - w.Of("qin").Gold, w.EnvoyOf("qin", "wei")), Is.EqualTo((twin.Who("龐涓").Loyal, 200, (Hero)null)), "金拿不回來，人也留不下來");
+            int held = 0, home = 0; ulong seed = 1;
+            for (int i = 0; i < 40; i++, seed += 7)
+            {
+                (w, spy, _) = Played(false, Plots.Divide, "龐涓", null, "qin", seed);
+                if (spy.Holder == "wei") held++; else { Assert.That((spy.Realm, spy.Holder, w.Homeward(spy)), Is.EqualTo(("qin", (string)null, true)), "被趕回來，還在路上"); home++; }
+            }
+            Assert.That(held, Is.InRange(10, 30), "一半一半"); Assert.That(home, Is.EqualTo(40 - held));
+            Assert.That(w.Chances(w.Who("公子虔"), "wei", Plots.Divide, "龐涓").Any(c => c.Why.Contains("抓過") && c.Points == -20), "接下來一年查得緊"); Peaceful(w, 4); Assert.That(w.Chances(w.Who("公子虔"), "wei", Plots.Divide, "龐涓").Any(c => c.Why.Contains("抓過")), Is.False);
+        }
+
+        [Test]
+        public void In_wartime_he_comes_home_when_it_is_done()
+        {
+            (World w, Hero spy, _) = Played(true, Plots.Divide, "龐涓", o => o.Declare("qin", "wei"));
+            Assert.That((spy.Envoy, spy.Holder, w.Homeward(spy), w.EnvoyOf("qin", "wei")), Is.EqualTo(((string)null, (string)null, true, (Hero)null))); w.EndSeason(); Assert.That(w.Homeward(spy), Is.False);
+        }
+
+        [Test]
+        public void If_there_is_nobody_left_to_work_on_he_brings_the_gold_back()
+        {
+            void Wasted(string what, int plot, string aim, Action<World> then, bool stays = true, Action<World> first = null)
+            {
+                World Start() { World o = Ready(out Hero _); first?.Invoke(o); return o; }
+                World w = Start(), twin = Start(); Hero spy = w.Who("公孫壯"); Assert.That(w.Scheme(spy, "wei", plot, plot == Plots.Rumor ? Id(w, aim) : aim), Is.Null, what);
+                then(w); then(twin); w.EndSeason(); twin.EndSeason();
+                Assert.That((w.Of("qin").Gold, w.Of("wei").Wary, spy.Plot, w.EnvoyOf("qin", "wei") == spy, spy.Holder), Is.EqualTo((twin.Of("qin").Gold, 0, 0, stays, (string)null)), what); Assert.That(w.Fits(spy), what);
+                Assert.That(Heard(w, "公孫壯", "白跑"), what);
+            }
+            Wasted("人死了", Plots.Divide, "龐涓", w => w.Bury(w.Who("龐涓")));
+            Wasted("人走了", Plots.Court, "龐涓", w => w.Release(w.Who("龐涓")), true, w => w.Who("龐涓").Loyal = 30);
+            Wasted("人被別國抓走", Plots.Divide, "龐涓", w => w.Seize(w.Who("龐涓"), "qi", 1));
+            Wasted("城換了主人", Plots.Rumor, "安邑", w => w.Capture(At(w, "安邑"), "han", null));
+            Wasted("兩國自己打起來了", Plots.Discord, "han", w => w.Declare("han", "wei"));
+            Wasted("成了自己人", Plots.Divide, "龐涓", w => w.Sign("qin", "wei", Treaty.Ally));
+            Wasted("打仗時人死了", Plots.Divide, "龐涓", w => w.Bury(w.Who("龐涓")), false, w => w.Declare("qin", "wei"));
+        }
+
+        [Test]
+        public void The_one_who_is_hurt_hears_of_it_but_learns_who_did_it_only_when_it_fails()
+        {
+            (World w, _, _) = Played(true, Plots.Divide, "龐涓", null, "wei"); Assert.That(Heard(w, "龐涓", "忠誠", "24")); Assert.That(w.News.Any(n => n.Text.Contains("公孫壯") || n.Text.Contains("秦")), Is.False, "不知道是誰");
+            (w, _, _) = Played(true, Plots.Rumor, "安邑", null, "wei"); Assert.That(Heard(w, "安邑", "流言", "16")); Assert.That(w.News.Any(n => n.Text.Contains("公孫壯")), Is.False);
+            foreach (string me in new[] { "wei", "han" }) { (w, _, _) = Played(true, Plots.Discord, "han", null, me); Assert.That(Heard(w, "挑撥", "24"), me); Assert.That(w.News.Any(n => n.Text.Contains("公孫壯")), Is.False); }
+            foreach (string me in new[] { "qin", "wei", "yan" }) { (w, _, _) = Played(false, Plots.Divide, "龐涓", null, me); Assert.That(Heard(w, "秦", "公孫壯", "離間", "龐涓", "識破"), me); }
+            foreach (string me in new[] { "qin", "wei", "yan" }) { (w, _, _) = Played(true, Plots.Court, "龐涓", o => o.Who("龐涓").Loyal = 40, me); Assert.That(Heard(w, "龐涓", "秦"), me); }
+            (w, _, _) = Played(true, Plots.Divide, "龐涓", null, "yan"); Assert.That(w.News.Any(n => n.Text.Contains("龐涓")), Is.False, "不關燕國的事，燕國不會知道");
+            (w, _, _) = Played(true, Plots.Divide, "龐涓"); Assert.That(Heard(w, "公孫壯", "離間", "龐涓", "24"), "自己派的，知道成了");
+        }
+
+        [Test]
+        public void A_town_listens_to_rumours_only_once_a_year()
+        {
+            (World w, Hero spy, _) = Played(true, Plots.Rumor, "安邑"); string town = Id(w, "安邑"); w.Of("qin").Gold = 5000;
+            Assert.That(w.NoPlot(spy, "wei", Plots.Rumor, town), Does.Contain("一年")); Assert.That(w.NoPlot(spy, "wei", Plots.Rumor, Id(w, "鄴")), Is.Null);
+            Peaceful(w, 3); Assert.That(w.NoPlot(spy, "wei", Plots.Rumor, town), Is.Not.Null); Peaceful(w, 1); Assert.That(w.NoPlot(spy, "wei", Plots.Rumor, town), Is.Null);
+        }
+
+        [Test]
+        public void Two_plots_can_cross_on_the_road()
+        {
+            int won = 0;
+            for (ulong seed = 1; seed < 60; seed++)
+            {
+                World w = World.Open("qin", seed); Hero mine = w.Who("公孫壯"), his = w.Who("公子卬"); mine.Skill[Hero.Wit] = his.Skill[Hero.Wit] = 100; his.Loyal = 1; w.Who("商鞅").Loyal = 1; int gold = w.Of("wei").Gold;
+                Assert.That(w.Scheme(mine, "wei", Plots.Court, "公子卬"), Is.Null); Assert.That(w.Scheme(his, "qin", Plots.Court, "商鞅"), Is.Null);
+                int change = w.Change("wei").Gold; w.EndSeason(); Assert.That(w.Heroes.All(w.Fits), $"種子 {seed}");
+                if (his.Realm != "qin") continue;
+                won++; Assert.That((his.Plot, his.Envoy, w.Who("商鞅").Realm, w.Of("wei").Gold), Is.EqualTo((0, (string)null, "qin", gold + change)), "他自己先被說動了，帶著的金還給魏");
+            }
+            Assert.That(won, Is.GreaterThan(20));
+        }
+
+        [Test]
+        public void The_same_seed_ends_the_same_way()
+        {
+            string Play(ulong seed) { World w = World.Open("qin", seed); w.Scheme(w.Who("公孫壯"), "wei", Plots.Divide, "龐涓"); w.EndSeason(); return SaveFile.Write(w); }
+            for (ulong seed = 1; seed <= 5; seed++) Assert.That(Play(seed), Is.EqualTo(Play(seed)), "讀檔重來也是同樣的結果");
+        }
     }
 }
