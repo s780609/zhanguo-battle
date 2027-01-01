@@ -62,7 +62,6 @@ namespace Zhanguo.EditorTools
             Material grass = Material("Grass", "Zhanguo/Lit");
             grass.SetFloat("_Up", 1);
             grass.SetFloat("_Cull", (float)CullMode.Off);
-            Material("Cloth", "Zhanguo/Cloth");
             Material("Flag", "Zhanguo/Flag");
             const BlendMode one = BlendMode.One, zero = BlendMode.Zero, src = BlendMode.SrcAlpha, rest = BlendMode.OneMinusSrcAlpha;
             Plain("Sky", one, zero, 1000, write: false, fog: false, cull: CullMode.Off);
@@ -72,6 +71,7 @@ namespace Zhanguo.EditorTools
             Plain("Ruts", src, rest, 2900, write: false, offset: -2).SetFloat("_Alpha", .17f);
             Material("Ground", "Zhanguo/Ground");
             Material("Water", "Zhanguo/Water").renderQueue = 2910;
+            Material("Ink", "Zhanguo/Ink").renderQueue = 2905;
             Plain("Mark", src, rest, 2920, write: false, offset: -3, cull: CullMode.Off).SetFloat("_Shape", 1);
             Plain("Glow", one, one, 3100, write: false, fog: false, cull: CullMode.Off).SetFloat("_Shape", 2);
             Plain("Dust", src, rest, 3000, write: false, cull: CullMode.Off).SetFloat("_Shape", 3);

@@ -2,6 +2,7 @@
 """從 0 A.D. 的錄音做出遊戲的音效和音樂，寫到 Assets/Resources/Sound。
 
 用法：python3 tools/build_sounds.py [放原始錄音的資料夾]
+只重做竹簡的聲音：python3 -c "import sys; sys.path.insert(0, 'tools'); import build_sounds as b; b.bamboo()"
 需要 numpy 和 ffmpeg。原始錄音第一次會從 GitHub 下載固定的一版。
 來源與授權見 Assets/Resources/Sound/LICENSE.txt（CC BY-SA 3.0）。做出來的檔案也是同樣的授權。
 """
@@ -184,6 +185,34 @@ def tune(name):
     print(f"{name:14} {src}，{gain:+.1f} dB")
 
 
+def bamboo():
+    """
+    主選單的竹簡：碰到一支、整卷攤開、捲起來。竹片又薄又硬，碰在一起是短而亮的「喀」，
+    所以把木盾和木桿被打到的錄音升高、切短。用自己的亂數，單獨重做時不會動到別的聲音。
+    """
+    dice = np.random.default_rng(11)
+    knock = [level(trim(band(load(n), 420, 9500), .03)) for n in SHAFT]
+    def tick(k, long_):
+        x = pitch(knock[int(dice.integers(len(knock)))], k)[:int(.16 * RATE)].copy()
+        return level(x * np.exp(-np.arange(len(x)) / (long_ * RATE)))
+    def one(k): return mix(.22, (tick(k, .022), .8, 0), (tick(k * 1.35, .012), .35, dice.uniform(.004, .012)), (low(tick(k * .55, .03), 900), .3, 0))
+    for i in range(5):
+        save(f"bamboo{i + 1}", level(trim(outdoors(one(dice.uniform(1.5, 2.1)), .05), .01), .7))
+    # 攤開：竹簡一支一支離開捲筒，速度先快後慢，密密的一串；底下墊一點滾動的悶聲
+    for name, seconds, n, count in (("unroll", 1.0, 34, 2), ("rollup", .27, 13, 2)):
+        for i in range(count):
+            out = np.zeros(int((seconds + .25) * RATE))
+            for k in range(n):
+                u = (k + dice.uniform(-.35, .35) + .5) / n
+                when = seconds * (.5 - np.sin(np.arcsin(1 - 2 * min(1, max(0, u))) / 3))      # 和畫面上攤開的快慢一樣
+                x, g = tick(dice.uniform(1.35, 2.2), .016), dice.uniform(.25, 1) * (1 if k % 5 else 1.5)
+                at = int(max(0, when) * RATE)
+                out[at:at + len(x)] += x[:len(out) - at] * g
+                y = low(tick(dice.uniform(.5, .7), .03), 700)
+                out[at:at + len(y)] += y[:len(out) - at] * g * .3
+            save(f"{name}{i + 1}", level(trim(outdoors(out, .05), .01), .7))
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     every = SWORDS + SHIELDS + METAL + FLESH + SHAFT + ARROWS + BOWS + FLY + HOOVES + STEPS + NEIGH + SHORT + LONG + HORNS + [f"music/{m[0]}.ogg" for m in MUSIC.values()] + [m[0] for m in AIR.values()]
@@ -325,6 +354,7 @@ def main():
         y[:fade] = y[:fade] * k + x[n:n + fade] * k[::-1]      # 結尾淡接回開頭
         save(name, loud(y, .08), 3)
 
+    bamboo()
     with ThreadPoolExecutor(3) as ex: list(ex.map(tune, MUSIC))
     print("合計", sum(p.stat().st_size for p in OUT.glob("*.ogg")) // 1024, "KB")
 

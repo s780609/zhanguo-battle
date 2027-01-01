@@ -18,19 +18,21 @@ internal sealed class Relief
     public readonly float[] Skin;
     /// <summary>剛崩開的斷面，還沒生鏽。</summary>
     public readonly float[] Raw;
+    /// <summary>不是金屬也不是漆：竹、木、繩。1 的地方沒有敲打的凹凸，只有很淡的反光。</summary>
+    public readonly float[] Matte;
 
     public Relief(int w, int h)
     {
         W = w; H = h; Nw = w * Fine; Nh = h * Fine;
         int n = Nw * Nh;
-        Z = new float[n]; A = new float[n]; Gold = new float[n]; Paint = new float[n]; Dirt = new float[n]; Tint = new Rgb[n]; N = new V3[n]; Skin = new float[n]; Raw = new float[n];
+        Z = new float[n]; A = new float[n]; Gold = new float[n]; Paint = new float[n]; Dirt = new float[n]; Tint = new Rgb[n]; N = new V3[n]; Skin = new float[n]; Raw = new float[n]; Matte = new float[n];
     }
 
     /// <summary>照抄一份；漆換成 lacquer 的顏色（原來的當深淺）。</summary>
     public Relief Copy(Rgb? lacquer = null)
     {
         var r = new Relief(W, H);
-        foreach (var (from, to) in new[] { (Z, r.Z), (A, r.A), (Gold, r.Gold), (Paint, r.Paint), (Dirt, r.Dirt), (Skin, r.Skin), (Raw, r.Raw) }) Array.Copy(from, to, from.Length);
+        foreach (var (from, to) in new[] { (Z, r.Z), (A, r.A), (Gold, r.Gold), (Paint, r.Paint), (Dirt, r.Dirt), (Skin, r.Skin), (Raw, r.Raw), (Matte, r.Matte) }) Array.Copy(from, to, from.Length);
         Array.Copy(N, r.N, N.Length); Array.Copy(Tint, r.Tint, Tint.Length);
         if (lacquer is Rgb c) for (int i = 0; i < Tint.Length; i++) r.Tint[i] = c * Tint[i].R;
         return r;
@@ -120,7 +122,7 @@ internal sealed class Relief
                 double cx = (x + .5) / Fine, cy = (y + .5) / Fine;
                 V3 n = Skin[i] > 0 ? N[i] : new V3(-gx, gy, 1).Normalized;
                 double pit = Fbm(cx * .55, cy * .55, 5, 3), cloud = Fbm(cx * .035, cy * .035, 9, 4);
-                n = (n + new V3((Noise(cx * 1.1, cy * 1.1, 21) - .5) * .16, (Noise(cx * 1.1, cy * 1.1, 22) - .5) * .16, 0) * (1 - Gold[i] * .7)).Normalized;
+                n = (n + new V3((Noise(cx * 1.1, cy * 1.1, 21) - .5) * .16, (Noise(cx * 1.1, cy * 1.1, 22) - .5) * .16, 0) * ((1 - Gold[i] * .7) * (1 - Matte[i]))).Normalized;
                 V3 r = n * (2 * n.Z) - new V3(0, 0, 1);
                 double cave = (Z[i] - near[i]) * .5 + (Z[i] - wide[i]) * .22;      // 比附近高是正的
                 double shut = Math.Max(0, -cave), worn = Math.Max(0, cave);
@@ -152,7 +154,7 @@ internal sealed class Relief
                 }
                 if (Paint[i] > 0 && Skin[i] <= 0)
                 {
-                    double gloss = Math.Exp((V3.Dot(r, Key) - 1) * 22) * .25 * sun;
+                    double gloss = Math.Exp((V3.Dot(r, Key) - 1) * Mix(22, 7, Matte[i])) * Mix(.25, .09, Matte[i]) * sun;
                     double lk = lit * .95 * open; var lacquer = new Rgb(Tint[i].R * lk + gloss, Tint[i].G * lk + gloss * .9, Tint[i].B * lk + gloss * .75);
                     c = c.Lerp(lacquer, Paint[i]);
                 }

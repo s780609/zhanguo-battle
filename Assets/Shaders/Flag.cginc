@@ -7,7 +7,7 @@
 
 float4 _Form;       // 旗面寬、高、飄帶多長、亂數（每面旗破得不一樣）
 float4 _Air;        // 鼓得多滿（0 到 1）、波浪走到哪裡（弧度）、躺平多少、破多少
-float4 _Mark;       // 第幾個字、第幾個旗徽（-1 是沒有）、字級、字的中心離上緣多遠
+float4 _Mark;       // 第幾個字、第幾個旗徽（都是 -1 就不畫）、字級、字的中心離上緣多遠
 float4 _Cloth, _Dark, _Trim, _Ink;
 
 UNITY_DECLARE_TEX2DARRAY(_ZgGlyphs);      // 毛筆字，一格是字級的 1.12 倍
@@ -118,7 +118,7 @@ float3 FgPaint(float4 on, float flip)
     float2 w = max(fwidth(on.xy), 1e-5);
     float x = on.x, y = on.y, wide = _Form.x, high = _Form.y, mid = (.115 + wide - .04) / 2, cell = _Mark.z * 1.12, marked = step(0, _Mark.y);
     float2 at = float2((x - mid) * (1 - 2 * flip), _Mark.w - y) / cell + .5, em = float2(x - mid, .79 * high - y) / .727 + .5;
-    float ink = FgSharp(UNITY_SAMPLE_TEX2DARRAY(_ZgGlyphs, float3(at, _Mark.x)).r, cell / 128, w.x);
+    float ink = FgSharp(UNITY_SAMPLE_TEX2DARRAY(_ZgGlyphs, float3(at, max(_Mark.x, 0))).r, cell / 128, w.x) * step(0, _Mark.x);
     float mark = UNITY_SAMPLE_TEX2DARRAY(_ZgMarks, float3(em, max(_Mark.y, 0))).r * marked * step(max(abs(em.x - .5), abs(em.y - .5)), .5);
     float scroll = UNITY_SAMPLE_TEX2DARRAY(_ZgMarks, float3((x - .015) / .085, y / .191, 7)).r * FgBand(x, .015, .1, w.x);
 

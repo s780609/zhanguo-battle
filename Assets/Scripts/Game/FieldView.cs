@@ -21,7 +21,7 @@ namespace Zhanguo.Game
 
         private readonly Transform root;
         private readonly Light sun;
-        private readonly Material lit = Kit.Load("Lit"), ground = Kit.Load("Ground"), grass = Kit.Load("Grass"), sky = Kit.Load("Sky"), far = Kit.Load("Far"), floor = Kit.Load("Floor"), line = Kit.Load("Line"), ruts = Kit.Load("Ruts"), water = Kit.Load("Water"), cloth = Kit.Load("Cloth");
+        private readonly Material lit = Kit.Load("Lit"), ground = Kit.Load("Ground"), grass = Kit.Load("Grass"), sky = Kit.Load("Sky"), far = Kit.Load("Far"), floor = Kit.Load("Floor"), line = Kit.Load("Line"), ruts = Kit.Load("Ruts"), water = Kit.Load("Water"), ink = Kit.Load("Ink");
         private const float Fine = 95, Blades = 170;      // 樹石多近換成精細的、草多遠就不畫
 
         private sealed class Patch { public Vector2 At; public GameObject Near, Far; public bool Grass, Lush; }
@@ -151,38 +151,38 @@ namespace Zhanguo.Game
             if (s.Map.Id == "maling") s.Todo.Enqueue(() => Sign(s));
         }
 
-        /// <summary>白樹上的字。</summary>
+        /// <summary>白樹上的字：龐涓死于此樹之下。墨直接貼在樹幹的面上，南北兩面都有。</summary>
         private void Sign(Stage stage)
         {
-            const int w = 64, h = 512;
-            var px = new Color32[w * h];
-            for (int i = 0; i < px.Length; i++) px[i] = Kit.Hex(0xefe3c8);
-            for (int i = 0; i < Kit.Sign.Length; i++) Kit.DrawSign(px, w, h, i, 32, h - 34 - i * 63, 50, Kit.Hex(0x2a1512));
-            Texture2D tex = Kit.Paint(w, h, px);
-            var m = new Material(cloth) { mainTexture = tex };
-            m.SetColor("_Glow", Color.black);
-            stage.Owned.Add(tex);
+            var m = new Material(ink) { mainTexture = Scroll.Art() };
             stage.Owned.Add(m);
-            Mesh board = stage.Own(Board(.8f, 5.4f));
             V3 at = FieldArt.WhiteTree(stage.Map);
-            foreach (int s in new[] { 1, -1 })
-            {
-                GameObject o = Kit.Show(stage.Root.transform, "Sign", board, m);
-                o.transform.localPosition = new Vector3((float)at.X, (float)at.Y + 3.6f, -(float)at.Z - s * .9f);
-                o.transform.localRotation = Quaternion.Euler(2.9f, s > 0 ? 0 : 180, 0);
-            }
+            foreach (bool south in new[] { true, false })
+                Kit.Show(stage.Root.transform, "Sign", stage.Own(Writing(south)), m).transform.localPosition = new Vector3((float)at.X, (float)at.Y, -(float)at.Z);
         }
 
-        /// <summary>直立的板子，正面朝 -z（從南邊看過來字是正的）。</summary>
-        public static Mesh Board(float w, float h)
+        /// <summary>照著樹幹的稜角彎的一塊，從正前方看過去字不變形。</summary>
+        private static Mesh Writing(bool south)
         {
-            var m = new Mesh
-            {
-                vertices = new[] { new Vector3(-w / 2, -h / 2), new Vector3(-w / 2, h / 2), new Vector3(w / 2, h / 2), new Vector3(w / 2, -h / 2) },
-                uv = new[] { new Vector2(0, 0), new Vector2(0, 1), new Vector2(1, 1), new Vector2(1, 0) },
-                normals = new[] { Vector3.back, Vector3.back, Vector3.back, Vector3.back },
-                triangles = new[] { 0, 1, 2, 0, 2, 3 },
-            };
+            const int nx = 16, ny = 12;
+            Rect uv = Scroll.Uv(ScrollSheet.Tree);
+            var p = new List<Vector3>();
+            var t = new List<Vector2>();
+            var tri = new List<int>();
+            for (int j = 0; j <= ny; j++)
+                for (int i = 0; i <= nx; i++)
+                {
+                    double u = i / (double)nx, v = j / (double)ny, x = (u - .5) * Scenery.WritingWide, y = Scenery.WritingFoot + v * Scenery.WritingHigh, z = Scenery.Bole(x, y, south);
+                    p.Add(south ? new Vector3((float)x, (float)y, -(float)z) : new Vector3(-(float)x, (float)y, (float)z));
+                    t.Add(new Vector2(uv.x + (float)u * uv.width, uv.y + (float)v * uv.height));
+                    if (i == nx || j == ny) continue;
+                    int a = j * (nx + 1) + i, b = a + nx + 1;
+                    tri.AddRange(new[] { a, b, b + 1, a, b + 1, a + 1 });
+                }
+            var m = new Mesh();
+            m.SetVertices(p);
+            m.SetUVs(0, t);
+            m.SetTriangles(tri, 0);
             m.RecalculateBounds();
             return m;
         }

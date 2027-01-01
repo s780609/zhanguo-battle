@@ -116,6 +116,14 @@ namespace Zhanguo.Game
             if (On && i < clips["horn"].Length) Play(clips["horn"][i], .5f, 0, 1);
         }
 
+        /// <summary>主選單的竹簡：碰到一支（reed）、選了一支（reed_pick）、攤開、捲起來。</summary>
+        public void Tap(string what)
+        {
+            if (!On) return;
+            (string kind, float volume, float pitch) = what == "reed" ? ("bamboo", .14f, 1.12f) : what == "reed_pick" ? ("bamboo", .5f, .82f) : what == "scroll_open" ? ("unroll", .3f, 1) : ("rollup", .3f, 1);
+            if (clips[kind].Length > 0) Play(clips[kind][random.Next(clips[kind].Length)], volume, .3f, pitch * (.95f + (float)random.NextDouble() * .1f));
+        }
+
         private void Play(AudioClip clip, float volume, float pan, float pitch, float clear = 22000)
         {
             if (clip == null || volume < .01f) return;
@@ -188,7 +196,8 @@ namespace Zhanguo.Game
         }
 
         /// <summary>每幀：持續聲音的大小、衝鋒的吶喊、音樂換曲。</summary>
-        public void Update(Battle w, Phase phase, bool paused, float dt)
+        /// <param name="film">主選單背後的短片：只聽得到遠遠的行軍聲。</param>
+        public void Update(Battle w, Phase phase, bool paused, bool film, float dt)
         {
             bool field = phase != Phase.Title && !paused;
             if (field)
@@ -204,7 +213,11 @@ namespace Zhanguo.Game
                     if (u.T.Cav) At("horse", u.Cx, u.Cz, .5f, .5f);
                 }
             }
-            else foreach (Loop l in loops.Values) l.Want = 0;
+            else
+            {
+                foreach (Loop l in loops.Values) l.Want = 0;
+                if (film) { Hearing h = Hearing.At(w, x, z, d); Want("loop_march", h.March * .7); Want("loop_hooves", h.Hooves * .5); }
+            }
             if (On && field) Cock(w);
             for (int i = cues.Count - 1; i >= 0; i--)
             {

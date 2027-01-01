@@ -2,9 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Zhanguo.Art;
 using Zhanguo.Core;
+using Zhanguo.Core.Campaign;
 
 namespace Zhanguo.Tests
 {
@@ -55,6 +57,23 @@ namespace Zhanguo.Tests
                 Assert.That(Ink(b, size, i), Is.InRange(.1, .4), $"第 {i} 個字太細或糊成一團");
                 Assert.That(Rim(b, size, i, 1), Is.Zero, $"第 {i} 個字的外圈");
             }
+        }
+
+        /// <summary>每個國名、每個帶兵的人的第一個字，旗上都寫得出來。少了字，那面旗就是空白的。</summary>
+        [Test]
+        public void Every_name_that_can_fly_on_a_flag_has_its_character()
+        {
+            string code = Regex.Match(File.ReadAllText(Path.Combine(Drill.Repo(), "Assets/Scripts/Game/Kit.cs")), "string Glyphs = ([^;]+);").Groups[1].Value;
+            string glyphs = string.Concat(Regex.Matches(code, "\"([^\"]+)\"").Select(m => m.Groups[1].Value));
+            Assert.That(glyphs.Distinct().Count(), Is.EqualTo(glyphs.Length), "Kit.Glyphs 有重複的字");
+            var names = new List<string> { Clash.Nameless };
+            names.AddRange(States.All.Values.SelectMany(s => new[] { s.Name, s.General }));
+            names.AddRange(World.Open("", 1).Realms.Select(r => Lords.Name(r.Id)));
+            names.AddRange(Roster.All.Select(e => e.Name));
+            names.AddRange(States.Order.SelectMany(s => Enumerable.Range(0, 60).Select(k => Roster.Name(s, k))));      // 名冊用完以後湊出來的人
+            names.AddRange(Army.Maling().Armies.SelectMany(a => a.Units).Select(u => u.General));
+            Assert.That(string.Concat(names.Where(n => n != null).Select(n => n[0]).Distinct().Where(c => glyphs.IndexOf(c) < 0)), Is.Empty, "Kit.Glyphs 少了這些字，補上後重跑 tools/build_text.py");
+            Assert.That(Art("glyphs").Length, Is.EqualTo(glyphs.Length * 128 * 128), "glyphs.bytes 和 Kit.Glyphs 對不上，重跑 tools/build_text.py");
         }
 
         /* ---- 旗徽和配色 ---- */

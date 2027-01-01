@@ -8,7 +8,6 @@
 - Assets/Resources/Fonts/*.ttf：Noto 字型縮成遊戲用到的字（OFL 授權，見同資料夾的 OFL.txt）
 - Assets/Resources/Art/glyphs.bytes：軍旗的毛筆字。Kit.Glyphs 每個字一張 128×128 的灰階圖，由下往上，依序相接。
   字型是 Yuji Boku，它沒有的字用霞鶩文楷 TC 加粗（都是 OFL 授權，只用來畫圖，字型檔不放進遊戲）
-- Assets/Resources/Art/sign.bytes：馬陵白樹上的字。Kit.Sign 每個字一張 96×96 的灰階圖，由上往下，依序相接
 - Assets/Resources/Art/sword.bytes：指著敵軍時的游標，32×32 RGBA，由下往上
 - Assets/Resources/Art/hand.bytes：指著點得到的東西時的游標，格式相同
 - Assets/Editor/Icon.png：執行檔圖示
@@ -34,7 +33,7 @@ FACES = {
     "NotoSerifTC-Black": ("notoseriftc/NotoSerifTC%5Bwght%5D.ttf", 900),
 }
 BRUSH = [("yujiboku/YujiBoku-Regular.ttf", 1, .008), ("lxgwwenkaitc/LXGWWenKaiTC-Bold.ttf", .98, .022)]      # 前面的沒有這個字就用後面的；字級倍數、加粗多少
-CELL, EM, SIGN = 128, 1.12, 96      # 旗字一格幾點、一格是字級的幾倍；白樹的字一格幾點
+CELL, EM = 128, 1.12      # 旗字一格幾點、一格是字級的幾倍
 FULL = .37      # 筆畫多的字加粗到墨占一格的這麼多就好，不然會糊成一團
 
 
@@ -48,24 +47,10 @@ def used_characters():
     return characters
 
 
-def kit(name):
-    """Kit.cs 裡的一串字"""
-    return re.search(name + r' = "([^"]+)"', (ROOT / "Assets/Scripts/Game/Kit.cs").read_text(encoding="utf-8")).group(1)
-
-
 def flag_characters():
-    """旗上的字：Kit.Glyphs。順便確認每個將領的姓、每個國名都在裡面。"""
-    glyphs = kit("Glyphs")
-    core = "".join((ROOT / f"Assets/Scripts/Core/{f}.cs").read_text(encoding="utf-8") for f in ("UnitTypes", "Army"))
-    states = re.findall(r'new State \{ Name = "(.)", General = "(.)', core)
-    assert len(states) == 7, "讀不到七國的名字和將領"
-    need = {c for pair in states for c in pair}
-    # 大地圖：小國的國名、各國主將和裨將的姓
-    world = (ROOT / "Assets/Scripts/Core/Campaign/World.cs").read_text(encoding="utf-8")
-    need |= {m for m in re.findall(r'\["[a-z]+"\] = "(.)', world)} | {"裨"}
-    if need - set(glyphs):
-        sys.exit(f"Kit.Glyphs 少了：{''.join(sorted(need - set(glyphs)))}")
-    return glyphs
+    """旗上的字：Kit.Glyphs。每個國名和武將是不是都在裡面，由 FlagTests 對著名冊檢查。"""
+    code = (ROOT / "Assets/Scripts/Game/Kit.cs").read_text(encoding="utf-8")
+    return "".join(re.findall(r'"([^"]+)"', re.search(r"string Glyphs = ([^;]+);", code)[1]))
 
 
 def check():
@@ -75,14 +60,13 @@ def check():
         missing = sorted(want - {chr(c) for c in TTFont(path).getBestCmap()}) if path.exists() else ["（沒有檔案）"]
         if missing:
             sys.exit(f"{name} 缺少這些字：{''.join(missing)}\n請執行 python3 tools/build_text.py 後一起 commit")
-    for file, text, size in (("glyphs", glyphs, CELL), ("sign", kit("Sign"), SIGN)):
-        if (ART / f"{file}.bytes").stat().st_size != len(text) * size * size:
-            sys.exit(f"{file}.bytes 和 Kit.cs 對不上，請執行 python3 tools/build_text.py 後一起 commit")
+    if (ART / "glyphs.bytes").stat().st_size != len(glyphs) * CELL * CELL:
+        sys.exit("glyphs.bytes 和 Kit.cs 對不上，請執行 python3 tools/build_text.py 後一起 commit")
     print(f"字型完整，共 {len(want)} 個字；旗字 {len(glyphs)} 個")
 
 
 def characters():
-    """旗上的毛筆字和白樹上的字，畫成圖"""
+    """旗上的毛筆字，畫成圖"""
     from PIL import Image, ImageDraw, ImageFont
     out, fine = b"", 4
     with tempfile.TemporaryDirectory() as folder:
@@ -106,12 +90,6 @@ def characters():
                     break
             out += cell.tobytes()
     (ART / "glyphs.bytes").write_bytes(out)
-    face, out = ImageFont.truetype(str(FONTS / "NotoSerifTC-Black.ttf"), SIGN), b""
-    for ch in kit("Sign"):
-        cell = Image.new("L", (SIGN, SIGN))
-        ImageDraw.Draw(cell).text((SIGN / 2, SIGN / 2), ch, 255, font=face, anchor="mm")
-        out += cell.tobytes()
-    (ART / "sign.bytes").write_bytes(out)
 
 
 def build():

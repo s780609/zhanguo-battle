@@ -9,6 +9,16 @@ namespace Zhanguo.Tests
     public class WorldTests
     {
         internal static World Open(string player = "qin") => World.Open(player, 7);
+        /// <summary>沒有武將、也沒有變過法的開局：收入、民心、建設的測試只看那些規則本身。</summary>
+        internal static World Bare(string player = "qin")
+        {
+            World w = Open(player);
+            foreach (Host h in w.Hosts) { h.Hero = null; h.Points = Marching.Season; }
+            foreach (Town t in w.Towns) t.Keeper = null;
+            w.Heroes.Clear();
+            foreach (Realm r in w.Realms) r.Done = 0;
+            return w;
+        }
         internal static Town At(World w, string name) => w.Towns[Atlas.Of(name).Id];
         internal static Host First(World w, string realm) => w.Hosts.First(h => h.Realm == realm);
         internal static Realm Of(World w, string realm) => w.Realms.First(r => r.Id == realm);
@@ -24,21 +34,10 @@ namespace Zhanguo.Tests
         }
 
         [Test]
-        public void Income_follows_the_towns_and_farms()
-        {
-            World w = Open();
-            Assert.That(w.Income("qin"), Is.EqualTo(610));
-            Assert.That(w.Income("yan"), Is.EqualTo(490));
-            Assert.That(w.Income("song"), Is.EqualTo(60));
-            At(w, "雍").Farm = 2;
-            Assert.That(w.Income("qin"), Is.EqualTo(700));
-        }
-
-        [Test]
         public void Every_realm_opens_with_an_army_a_camp_and_a_garrison()
         {
             World w = Open();
-            Assert.That(w.Realms.Count, Is.EqualTo(16));
+            Assert.That(w.Realms.Count(r => !r.Dead), Is.EqualTo(16));
             foreach (string id in States.Order)
             {
                 Town capital = At(w, Atlas.Start350[id][0]);
@@ -50,7 +49,7 @@ namespace Zhanguo.Tests
             Assert.That(At(w, "雍").Watch.Count, Is.EqualTo(2));
             Assert.That(At(w, "睢陽").Watch.Count, Is.EqualTo(4), "小國都城也有四隊守軍");
             Assert.That(At(w, "南鄭").Watch.Count, Is.EqualTo(2));
-            foreach (Realm r in w.Realms.Where(r => r.Minor)) Assert.That(First(w, r.Id).Troops.Sum(t => Army.CostOf(t.Type)), Is.InRange(500, 700), r.Id);
+            foreach (Realm r in w.Realms.Where(r => r.Minor && !r.Dead)) Assert.That(First(w, r.Id).Troops.Sum(t => Army.CostOf(t.Type)), Is.InRange(500, 700), r.Id);
             int[] ids = w.Hosts.SelectMany(h => h.Troops).Concat(w.Towns.SelectMany(t => t.Watch)).Select(t => t.Id).ToArray();
             Assert.That(ids.Distinct().Count(), Is.EqualTo(ids.Length));
         }
@@ -75,7 +74,7 @@ namespace Zhanguo.Tests
         [Test]
         public void Troops_refill_by_a_fifth_at_home_and_pay_for_it()
         {
-            World w = Open();
+            World w = Bare();
             Host h = First(w, "qin");
             h.Troops = new List<Troop> { new Troop { Id = 9000, Type = "ji", N = 40 } };
             int before = Of(w, "qin").Gold;
@@ -88,7 +87,7 @@ namespace Zhanguo.Tests
         [Test]
         public void Troops_refill_by_a_tenth_on_own_land_and_not_at_all_abroad()
         {
-            World w = Open();
+            World w = Bare();
             Terrain t = Terrain.Shared;
             Host h = First(w, "qin");
             h.Troops = new List<Troop> { new Troop { Id = 9000, Type = "ji", N = 40 } };
@@ -99,16 +98,6 @@ namespace Zhanguo.Tests
             h.Cell = System.Array.IndexOf(t.Region, -1);
             w.EndSeason();
             Assert.That(h.Troops[0].N, Is.EqualTo(48));
-        }
-
-        [Test]
-        public void A_taken_town_pays_half_for_four_seasons()
-        {
-            World w = Open();
-            At(w, "雍").Taken = w.Season;
-            var paid = new List<int>();
-            for (int i = 0; i < 5; i++) { paid.Add(w.Income("qin")); w.EndSeason(); }
-            Assert.That(paid, Is.EqualTo(new[] { 550, 550, 550, 550, 610 }));
         }
 
         [Test]

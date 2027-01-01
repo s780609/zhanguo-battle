@@ -115,7 +115,7 @@ namespace Zhanguo.Art
         public static readonly (string Name, int Count)[] Kinds =
         {
             ("clash", 10), ("strike", 10), ("pole", 6), ("shield", 6), ("arrow", 4), ("die", 10), ("horse", 5), ("horn", 3), ("volley", 3), ("crash", 3), ("shout", 3),
-            ("loose", 6), ("twang", 6), ("whiz", 6), ("cock", 4),
+            ("loose", 6), ("twang", 6), ("whiz", 6), ("cock", 4), ("bamboo", 5), ("unroll", 2), ("rollup", 2),
         };
 
         /// <summary>近戰的一擊。砍中皮甲是悶的；格擋看兩邊拿什麼：刀劍互碰是金屬聲，長兵互碰是木桿，一長一短各半。roll 是 0 到 1 的亂數。</summary>

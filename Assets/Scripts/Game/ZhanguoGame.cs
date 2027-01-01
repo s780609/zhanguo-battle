@@ -203,7 +203,7 @@ namespace Zhanguo.Game
                 snapshot.Ask();
                 if (now - asked < .5f) return false;      // 拍不到就算了，不能卡在這裡
             }
-            else hud.Dissolve(snapshot.Picture);
+            else hud.Dissolve(snapshot.Picture, reel >= Film.Length ? 1.3f : .55f);      // 短片接回開頭時淡得慢一點
             snapshot.Forget();
             return true;
         }
@@ -216,6 +216,7 @@ namespace Zhanguo.Game
             bool mal = !Scen.Field;
             Rig.ReachX = mal ? 80 : Map.FieldX - 2; Rig.ReachZ0 = mal ? -125 : -Map.FieldZ + 2; Rig.ReachZ1 = mal ? 105 : Map.FieldZ + 28; Rig.ReachD = mal ? 190 : 300;
             W = w;
+            reel = -1;
             W.Appoint(0, new Officers(W, 0));      // 閒著的隊伍由部隊長自己找事做
             troops.Muster(W);
             flags.Muster(W);
@@ -401,11 +402,13 @@ namespace Zhanguo.Game
                 Rig.X = M.Mix(f.X, f.To.X, k); Rig.Z = M.Mix(f.Z, f.To.Z, k); Rig.D = M.Mix(f.D, f.To.D, k); Rig.Yaw = M.Mix(f.Yaw, f.To.Yaw, k); Rig.Tilt = M.Mix(f.Tilt, f.To.Tilt, k);
                 flight = f.T >= 1 ? (Flight?)null : f;
             }
+            else if (Filming) Film.Aim(take, reel, Rig);
             else if (Phase == Phase.Title) Rig.Yaw += Math.Cos(now * .25) * .054 * dt;
             cam.fieldOfView = Screen.width < Screen.height ? 54 : 42;
             Rig.Place(W.Map, out double x, out double y, out double z, out double look);
             cam.transform.position = new Vector3((float)x, (float)y, -(float)z);
             cam.transform.LookAt(new Vector3((float)Rig.X, (float)look, -(float)Rig.Z));
+            if (Filming) cam.transform.Rotate(0, (float)Film.Aside * Mathf.Rad2Deg, 0, Space.World);
             shake = Mathf.MoveTowards(shake, 0, dt * 2.5f);
             if (shake > 0) cam.transform.position += new Vector3(Mathf.Sin(now * 71) * .6f, Mathf.Sin(now * 93), 0) * shake * shake * .09f;
             field.Follow(cam.transform.position, (float)Rig.D);
@@ -463,7 +466,8 @@ namespace Zhanguo.Game
             if (Starting && coming == null && Veil.MayLift) { Fight(); Veil.Lift(); }
             hud.Resize();
             if (Phase == Phase.Play) Controls.Keys(dt);
-            if (Phase != Phase.Title && !Paused)
+            if (Filming) Reel(dt);
+            else if (Phase != Phase.Title && !Paused)
             {
                 acc = Math.Min(.2, acc + dt * (Phase == Phase.Play ? Rate : 1));
                 while (acc >= Pace.Dt) { W.Step(); acc -= Pace.Dt; }
@@ -478,10 +482,10 @@ namespace Zhanguo.Game
                 if (Phase == Phase.Play) hud.Refresh();
             }
             Sounds.Listen(Rig.X, Rig.Z, Rig.D, cam.transform.right);
-            Sounds.Update(W, Phase, Paused, dt);
+            Sounds.Update(W, Phase, Paused, Filming, dt);
             if (Keyboard.current?.f11Key.wasPressedThisFrame == true) FullScreen();
             MoveCamera(dt);
-            Draw(Paused || Phase == Phase.Title ? 1 : (float)(acc / Pace.Dt), dt);
+            Draw(Paused || Phase == Phase.Title && !Filming ? 1 : (float)(acc / Pace.Dt), dt);
             hud.Tags();
             hud.Animate(dt);
         }
@@ -587,7 +591,7 @@ namespace Zhanguo.Game
             }
             marks.Flush();
             glow.Flush();
-            dust.Draw(W, cam, dustColor, Phase == Phase.Title || Paused ? 0 : dt * (float)Rate);
+            dust.Draw(W, cam, dustColor, Filming ? dt : Phase == Phase.Title || Paused ? 0 : dt * (float)Rate);
             arrows.Draw(cam, W, al, High);
         }
 

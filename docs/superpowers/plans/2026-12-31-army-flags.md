@@ -133,9 +133,19 @@
 
 **Files:** Modify `Assets/Scripts/Game/SelfCheck.cs`、`README.md`、`docs/models.md`、`docs/strategy-map/plan.md`；暫時的 `.github/workflows/preview.yml`
 
-- [x] **Step 1: `SelfCheck` 加 `Shot("17-flag")`**：開戰前近看主將的旗和旁邊幾隊。
+- [x] **Step 1: `SelfCheck` 加 `Shot("46-flag")`**：開戰前近看主將的旗和旁邊幾隊。
 - [x] **Step 2: 全部測試、編譯檢查、`build_text.py --check`**
 - [x] **Step 3: 推開發分支，用暫時的 `preview.yml` 打包，從紀錄取出截圖**；看：正面、背面、逆光、潰逃、倒地、大地圖遠近、夜戰的馬陵。
 - [x] **Step 4: 不對的地方修好再打包一次**
 - [x] **Step 5: 改文件，刪掉 `preview.yml`，推**
-- [ ] **Step 6: 截圖傳給使用者，問要不要併進 `main`**
+- [x] **Step 6: 截圖傳給使用者，問要不要併進 `main`**
+
+### Task 7: 併進 `main`
+
+寫計畫之後 `main` 多了大地圖第二到第四階段，併進來時要一起改的：
+
+- [x] **Step 1: 旗字補齊**：武將名冊有六十幾個人，用完還會湊出虛構的人，名字的第一個字都要在 `Kit.Glyphs`（28 → 85 字），不然主將旗是空白的。`FlagTests.Every_name_that_can_fly_on_a_flag_has_its_character` 拿名冊來對。圖裡沒有的字留白，不畫成別的字。
+- [x] **Step 2: 大地圖的旗布補影子**：`RealmThing.shader` 多了畫影子的一遍，`RealmFlag.shader` 照樣補上。
+- [x] **Step 3: 牌子互相讓開**：`FlagBox` 改用杆頂的位置；先擺資源地的小牌，再擺軍隊的人數。
+- [x] **Step 4: 白樹的字用 `main` 的**（墨貼在樹幹上），`sign.bytes`、`Cloth.shader` 拿掉。
+- [ ] **Step 5: 再打包看一次，全部測試過，推 `main`，確認發佈**
