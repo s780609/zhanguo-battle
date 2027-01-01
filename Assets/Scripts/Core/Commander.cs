@@ -24,7 +24,7 @@ namespace Zhanguo.Core
         private sealed class Post
         {
             public Role Role;
-            public double X, Next, Since, Rest;
+            public double X, Next, Rest;
             public Unit Target;
             public Goal? Via;
             public int Pulled;
@@ -65,6 +65,8 @@ namespace Zhanguo.Core
             }
             if (mine.Count == 0 || foes.Count == 0) return;
             if (posts.Count == 0) Plan();
+            foreach (Unit u in mine)
+                if (!posts.ContainsKey(u)) { posts[u] = new Post { X = u.Cx, Role = RoleOf(u) }; go ??= w.T; }      // 援軍到了，不必再等
             if (go == null) { FormUp(); if (go == null) return; }
             foreach (Unit u in mine)
             {
@@ -74,6 +76,8 @@ namespace Zhanguo.Core
                 Think(u, p);
             }
         }
+
+        private static Role RoleOf(Unit u) => u.General != null ? Role.Lead : u.T.Archer ? (u.T.Cav ? Role.Kite : Role.Shot) : u.T.Cav ? Role.Wing : Role.Line;
 
         private Post At(Unit u)
         {
@@ -104,9 +108,16 @@ namespace Zhanguo.Core
             };
             Style = given ?? s.OrderByDescending(e => e.Value + w.Roll() * (skill == Skill.Easy ? 3 : .9)).First().Key;
             patience = Style == Style.Shoot ? 110 + w.Roll() * 30 : 70 + w.Roll() * 40;
+            Relief help = w.Coming.Where(r => r.Side == side).OrderBy(r => r.At).FirstOrDefault();
+            if (Smart && help != null && given == null)
+            {
+                // 還有一支軍隊要來：先守著，等人到了一起打
+                Style = Style.Hold;
+                patience = Math.Max(patience, help.At + 15);
+            }
 
             foreach (Unit u in mine)
-                posts[u] = new Post { X = u.Cx, Role = u.General != null ? Role.Lead : u.T.Archer ? (u.T.Cav ? Role.Kite : Role.Shot) : u.T.Cav ? Role.Wing : Role.Line };
+                posts[u] = new Post { X = u.Cx, Role = RoleOf(u) };
             if (Smart && feet.Count >= (Style == Style.Hold ? 4 : 5))
             {
                 // 留一隊預備：離中央最近、最耐打的
@@ -165,7 +176,7 @@ namespace Zhanguo.Core
             foreach (Unit u in mine)
             {
                 Post p = At(u);
-                if (w.T < p.Next) continue;
+                if (Smart && w.Habits(u) && u.Habit || w.T < p.Next) continue;
                 p.Next = w.T + 2;
                 double q = p.Role == Role.Line ? to : p.Role == Role.Shot ? to - 15 : p.Role == Role.Reserve ? to - 27 : p.Role == Role.Lead ? to - 38 : to - 4, x = p.X;
                 if (p.Role == Role.Kite) { Shoot(u, p); continue; }
@@ -183,7 +194,8 @@ namespace Zhanguo.Core
 
         private void Think(Unit u, Post p)
         {
-            if (u.Break > 0) return;
+            if (u.Break > 0 || u.Prey != null) return;      // 輪衝時正拉開，等一下會自己回頭
+            if (Smart && w.Habits(u) && u.Habit) return;      // 正架著戟等馬
             if (p.Rest > w.T)
             {
                 if (u.Busy < 3) return;
@@ -215,7 +227,7 @@ namespace Zhanguo.Core
                     break;
             }
             if (Smart && Tired(u, p)) return;
-            if (u.T.Cav && Sharp && Recoil(u, p)) return;
+            if (Smart) Rage(u);
             if (u.Busy > 2 && (u.Locked || !u.T.Cav)) return;      // 打到一半不換人
             Fight(u, p);
         }
@@ -238,8 +250,16 @@ namespace Zhanguo.Core
         /// <summary>主將跟在步兵後面。</summary>
         private void Follow(Unit u)
         {
-            List<Unit> line = mine.Where(v => !v.T.Cav && !v.T.Archer).ToList();
+            List<Unit> line = mine.Where(v => v.Army == u.Army && !v.T.Cav && !v.T.Archer).ToList();
             if (line.Count == 0) return;
+            if (u.Army > 0)
+            {
+                // 援軍可能從側面、背後來：跟在自己那一支的後面，也就是離敵人遠的那一側
+                double lx = line.Average(v => v.Cx), lz = line.Average(v => v.Cz), dx = lx - foes.Average(v => v.Cx), dz = lz - foes.Average(v => v.Cz), far = Math.Max(1, M.Hyp(dx, dz));
+                lx += dx / far * 34; lz += dz / far * 34;
+                if (M.Hyp(u.Cx - lx, u.Cz - lz) > 8) w.OrderMove(u, lx, lz, M.Atan2(-dz, -dx));
+                return;
+            }
             double x = line.Average(v => v.Cx), q = line.Average(Fwd) - 34;
             if (M.Hyp(u.Cx - x, u.Cz - q * f) > 8) w.OrderMove(u, x, q * f, face);
         }
@@ -261,16 +281,19 @@ namespace Zhanguo.Core
             return true;
         }
 
-        /// <summary>車騎衝完，對手不好啃就退開再衝一次，不留在人堆裡磨。</summary>
-        private bool Recoil(Unit u, Post p)
+        /// <summary>奮擊留到打得贏、打側背、或對方快垮的時候才用，不在一開始就把力氣用光。</summary>
+        private void Rage(Unit u)
         {
-            if (u.Busy < 3 || u.T.Archer) { p.Since = w.T; return false; }
-            Unit v = u.Front ?? p.Target;
-            if (v == null || w.T - p.Since < 7 || u.Tired > .7 || Even(u, v) > .1 || v.T.Archer) return false;
-            double a = M.Atan2(u.Cz - v.Cz, u.Cx - v.Cx);
-            p.Since = w.T; p.Target = null; p.Via = null; p.Rest = w.T + 7;
-            w.OrderMove(u, u.Cx + M.Cos(a) * 42, u.Cz + M.Sin(a) * 42, null, 0, false, true);
-            return true;
+            Unit v = u.Front;
+            if (u.T.Knack != Knack.Fury || u.Form || v == null || u.Busy < 5 || u.Tired > .35) return;
+            if (v.Morale < 60 || v.Locked && v.Front != u || Even(u, v) > .1) w.Form(u, true);
+        }
+
+        /// <summary>車騎打步兵就輪衝，不留在人堆裡磨；弓弩兵沒有還手的力氣，衝進去就不必再出來。</summary>
+        private void Attack(Unit u, Unit v, bool run)
+        {
+            if (Sharp && u.T.Knack == Knack.Wheel && u.General == null) w.Form(u, !v.T.Archer && !v.T.Cav);
+            w.OrderAttack(u, v, run);
         }
 
         /// <summary>一對一誰划算：正的是我方佔便宜（自然對數）。</summary>
@@ -288,6 +311,7 @@ namespace Zhanguo.Core
             double s = Even(u, v) - d / u.T.Speed / (cav ? 14 : 9);
             if (held) s += cav ? 1.6 : .9;
             if (cav && v.T.Arm == Arm.Pole && !held) s -= off < 1.3 ? 2.5 : .8;
+            if (v.Form && v.T.Knack == Knack.Brace) s += cav ? (off < 1.3 ? -2 : .5) : off > 1.3 ? .5 : 0;      // 架著戟的轉不了身
             if (cav && v.T.Archer) s += 1.3; else if (v.T.Archer) s += .3;
             if (cav && !u.T.Archer) s -= 1.5 * w.Map.Wood(v.Cx, v.Cz);
             if (v.Morale < 45) s += .3;
@@ -316,7 +340,7 @@ namespace Zhanguo.Core
                 double off = Math.Abs(M.AngDiff(M.Atan2(u.Cz - p.Target.Cz, u.Cx - p.Target.Cx) - p.Target.A));
                 if (off < 1.9 && M.Hyp(u.Cx - p.Via.Value.X, u.Cz - p.Via.Value.Z) > 9 && p.Target.Dist(u) > 14) return;
                 p.Via = null;
-                w.OrderAttack(u, p.Target, u.T.Cav);
+                Attack(u, p.Target, u.T.Cav);
                 return;
             }
             Unit best = null;
@@ -339,7 +363,7 @@ namespace Zhanguo.Core
             p.Target = best;
             if (round && Smart && u.T.Cav && Round(u, best, out Goal via)) { p.Via = via; w.OrderMove(u, via.X, via.Z, null, 0, false, u.T.Cav); return; }
             p.Via = null;
-            w.OrderAttack(u, best, u.T.Cav && u.Dist(best) < 75);
+            Attack(u, best, u.T.Cav && u.Dist(best) < 75);
         }
 
         /// <summary>繞到對手側後方的集合點。已經在側面，或路上不通，就直接打。</summary>

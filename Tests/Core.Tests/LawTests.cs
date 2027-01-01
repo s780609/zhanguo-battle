@@ -109,7 +109,7 @@ namespace Zhanguo.Tests
         {
             string Trains(World w) { Town t = At(w, "雍"); t.Camp = 1; return w.Trains(t, "ruishi"); }
             Assert.That((Trains(With()), Trains(With(Laws.Picked))), Is.EqualTo(("要二級兵營", (string)null)));
-            Assert.That(Both(Laws.Picked, w => w.HireCost("qin", "ruishi")), Is.EqualTo((170.0, 127.0))); Assert.That(Both(Laws.Picked, w => w.HireCost("qin", "ji")) is var j && j.On == j.Off);
+            Assert.That(Both(Laws.Picked, w => w.HireCost("qin", "ruishi")), Is.EqualTo((195.0, 146.0))); Assert.That(Both(Laws.Picked, w => w.HireCost("qin", "ji")) is var j && j.On == j.Off);
             double Pay(World w) => w.Upkeep("qin") - w.Salary("qin"); (double off, double on) = Both(Laws.Picked, Pay); Assert.That(on / off, Is.InRange(1.015, 1.07));
             Assert.That(Both(Laws.Picked, w => w.MostHosts("qin")), Is.EqualTo((3.0, 4.0)), "多帶一支軍隊");
         }

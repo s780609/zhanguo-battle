@@ -19,7 +19,15 @@ namespace Zhanguo.Game
         public string Map = Any;
         public int Ground;
         public const string Any = "any";
-        public string Field => $"{Map}:{Ground}";
+        /// <summary>field 野戰，storm 我方攻城，guard 我方守城；Wall 是城牆的等級。</summary>
+        public string Mode = "field";
+        public int Wall = 2;
+        /// <summary>援軍：0 沒有，1 我方，2 敵方，3 雙方。</summary>
+        public int Relief;
+        public bool Siege => Mode != "field";
+        public string Field => Siege ? $"siege:{Ground}:{Wall}:{(Mode == "guard" ? 0 : 1)}" : $"{Map}:{Ground}";
+        /// <summary>這一方有多少軍費：守城的人少一些，城牆補上差距。</summary>
+        public int Purse(int side) => Siege && side == (Mode == "guard" ? 0 : 1) ? (int)(Budget / Storm.Worth[Wall] / 50) * 50 : Budget;
         public int Budget = 1500;
         public Skill Skill = Skill.Normal;
         /// <summary>敵軍編制的抽籤，換一次就是另一支敵軍。</summary>
@@ -63,7 +71,9 @@ namespace Zhanguo.Game
         private Camera cam;
         private FieldView field;
         private TroopView troops;
+        internal TroopView Troops => troops;
         private FlagView flags;
+        private FortView fort;
         private Quads marks, glow;
         private ArrowView arrows;
         private Dust dust;
@@ -106,6 +116,7 @@ namespace Zhanguo.Game
             field = new FieldView(root);
             troops = new TroopView();
             flags = new FlagView(root);
+            fort = new FortView(root);
             marks = new Quads(root, "Marks", Kit.Load("Mark"), Crowd * 4);
             glow = new Quads(root, "Glow", Kit.Load("Glow"), 300);
             arrows = new ArrowView();
@@ -124,9 +135,12 @@ namespace Zhanguo.Game
             try { c = JsonUtility.FromJson<Choice>(PlayerPrefs.GetString("zhanguo.pick", "")); }
             catch (ArgumentException) { /* 存檔壞了就用預設 */ }
             if (c == null || c.A == c.B || !States.All.ContainsKey(c.A ?? "") || !States.All.ContainsKey(c.B ?? "") || c.Map != Choice.Any && !Core.Map.Fields.Contains(c.Map) || !Army.Budgets.Contains(c.Budget)) return;
+            if (c.Mode != "storm" && c.Mode != "guard") c.Mode = "field";
+            c.Wall = Math.Max(1, Math.Min(3, c.Wall));
+            c.Relief = Math.Max(0, Math.Min(3, c.Relief));
             if (c.Ground == 0) c.Map = Choice.Any;      // 舊版的存檔，那時地圖還是固定的
             Pick = c;
-            if (c.Army == null || c.Army.Count > Army.MaxUnits || c.Army.Any(t => !Army.Roster(c.A).Contains(t)) || c.Army.Sum(Army.CostOf) > c.Budget) SetArmy(null);
+            if (c.Army == null || c.Army.Count > Army.MaxUnits || c.Army.Any(t => !Army.Roster(c.A).Contains(t)) || c.Army.Sum(Army.CostOf) > c.Purse(0)) SetArmy(null);
         }
 
         internal void Save()
@@ -139,10 +153,29 @@ namespace Zhanguo.Game
         }
 
         /// <summary>敵軍編制：照 Draw 這個種子抽，換一場才會變。</summary>
-        internal Dictionary<string, int> FoeArmy() => Army.EnemyPicks(Pick.B, Pick.Budget, new System.Random(Pick.Draw).NextDouble);
+        internal Dictionary<string, int> FoeArmy() => Pick.Siege ? Army.SiegePicks(Pick.B, Pick.Purse(1), new System.Random(Pick.Draw).NextDouble) : Army.EnemyPicks(Pick.B, Pick.Budget, new System.Random(Pick.Draw).NextDouble);
 
         /// <summary>我方編制：自己配過就用自己的，否則用預設編制。</summary>
-        internal Dictionary<string, int> MyArmy() => Pick.Own ? Pick.Army.GroupBy(t => t).ToDictionary(g => g.Key, g => g.Count()) : Army.AutoPicks(Pick.A, Pick.Budget);
+        internal Dictionary<string, int> MyArmy() => Pick.Own ? Pick.Army.GroupBy(t => t).ToDictionary(g => g.Key, g => g.Count()) : Army.AutoPicks(Pick.A, Pick.Purse(0));
+
+        /// <summary>照目前的選擇排出兩軍。</summary>
+        internal Scenario Compose(Dictionary<string, int> mine)
+        {
+            Scenario sc = Pick.Siege ? Army.Siege(Pick.A, Pick.B, Pick.Field, Pick.Budget, mine, FoeArmy()) : Army.Field(Pick.A, Pick.B, Pick.Field, Pick.Budget, mine, FoeArmy());
+            sc.Skill = Pick.Skill;
+            // 援軍是半支軍隊，兩三分鐘後到；從哪一邊來由這張圖決定
+            var dice = new System.Random(Pick.Ground);
+            for (int side = 0; side < 2; side++)
+            {
+                string id = side == 0 ? Pick.A : Pick.B;
+                double at = 120 + dice.Next(7) * 10;
+                var from = (Approach)dice.Next(4);
+                int purse = Pick.Purse(side) / 2;
+                if ((Pick.Relief >> side & 1) == 0) continue;
+                Army.Reinforce(sc, side, id, Pick.Siege ? Army.SiegePicks(id, purse, dice.NextDouble) : side == 0 ? Army.AutoPicks(id, purse) : Army.EnemyPicks(id, purse, dice.NextDouble), at, from, "裨將");
+            }
+            return sc;
+        }
 
         internal void SetArmy(Dictionary<string, int> army)
         {
@@ -215,11 +248,16 @@ namespace Zhanguo.Game
             dustColor = Color.Lerp(Kit.Hex(field.Look.Path), Color.white, .15f);
             bool mal = !Scen.Field;
             Rig.ReachX = mal ? 80 : Map.FieldX - 2; Rig.ReachZ0 = mal ? -125 : -Map.FieldZ + 2; Rig.ReachZ1 = mal ? 105 : Map.FieldZ + 28; Rig.ReachD = mal ? 190 : 300;
+            if (Scen.Map.Fort is { } city)
+            {
+                Rig.ReachX = Fort.Edge; Rig.ReachZ0 = Math.Min(city.ZOf(-Fort.Rear), city.ZOf(Fort.Start + 90)); Rig.ReachZ1 = Math.Max(city.ZOf(-Fort.Rear), city.ZOf(Fort.Start + 90)); Rig.ReachD = 240;
+            }
             W = w;
             reel = -1;
             W.Appoint(0, new Officers(W, 0));      // 閒著的隊伍由部隊長自己找事做
             troops.Muster(W);
             flags.Muster(W);
+            fort.Muster(W);
             Selected.Clear();
             pings.Clear();
             sparks.Clear();
@@ -254,6 +292,15 @@ namespace Zhanguo.Game
             Phase = Phase.Play;
             Paused = false;
             hud.Fight();
+            if (Scen.Map.Fort is { } city)
+            {
+                // 攻城從陣後看城，守城從城裡看牆外
+                bool guard = city.Holder == 0;
+                FlyTo(city.Gate, city.ZOf(guard ? 12 : 74), guard ? 105 : 125, 0, 0, 2.4f);
+                Sounds.Horn(0); Sounds.Drums(2);
+                Tell(guard ? "敵軍推著雲梯和衝車來了。守住牆頭和城門，撐到他們退兵。" : "點城牆就爬，點城門就撞。按「全軍攻城」會自動分派雲梯和衝車。", 9);
+                return;
+            }
             FlyTo(0, Scen.Field ? 56 : 14, Scen.Field ? 130 : 108, 0, 0, 2);
             if (Scen.Field) { Sounds.Horn(0); Sounds.Drums(2); Tell($"{Scen.Names[1]}軍開始推進。先佈陣，或直接全軍出擊。", 7); }
             else Tell("魏軍正沿山道走來。先別動，他們還沒發現你。", 6);
@@ -272,6 +319,12 @@ namespace Zhanguo.Game
             if (f) text = win ? $"{b}軍潰敗，" + (theirsDead ? $"{foe}戰死。" : $"{foe}帶殘兵退走。") : $"{a}軍撐不住了。" + (mineDead ? "主將陣亡後，全軍士氣大跌。" : "試試先用弩兵消耗，再讓騎兵或戰車繞到側面。");
             else if (!win) text = trapped < 150 ? "魏軍還沒走深，埋伏就發動了。下次等更多人入伏再放箭。" : "入伏的人夠多，但防線被衝垮了。下次派近戰部隊擋在弩兵前面，或早點全軍出擊。";
             else text = theirsDead ? "龐涓戰死馬陵。《史記》記他臨死前說：「遂成豎子之名！」" : "魏軍潰散，但龐涓趁亂逃脫了。";
+            if (W.Fort != null)
+            {
+                bool guard = W.Fort.Holder == 0;
+                text = guard ? win ? "城守住了，" + (theirsDead ? $"{foe}死在城下。" : $"{foe}撤圍而去。") : "城破了，" + (mineDead ? "主將力戰而死。" : "殘兵從後門突圍。")
+                    : win ? "城破了，" + (theirsDead ? $"{foe}戰死城中。" : $"{foe}棄城而走。") : W.T >= Scen.Limit ? "攻了太久還沒拿下來，只好退兵。" : "攻城的兵力耗盡了，只好退兵。";
+            }
             int s = (int)Math.Round(W.T);
             var rows = new List<(string, string)>();
             if (!f) rows.Add(("放箭時入伏", $"{trapped} / {W.Total[1]} 人"));
@@ -324,6 +377,13 @@ namespace Zhanguo.Game
             Exposed();
         }
 
+        internal void BreachGate(List<Unit> us)
+        {
+            Fort f = W.Fort;
+            Orders.Move(W, us, f.Gate, f.ZOf(Fort.Block), false);
+            PingAt(f.Gate, f.ZOf(Fort.Block + 1.5), true);
+        }
+
         /// <summary>改成跑步時，再亮一次剛才的落點。</summary>
         internal void PingAgain()
         {
@@ -340,6 +400,7 @@ namespace Zhanguo.Game
 
         internal void ApplyPlan()
         {
+            Orders.Snap(W, Plan);
             Orders.Apply(W, Plan);
             Plan = null;
             Exposed();
@@ -350,6 +411,7 @@ namespace Zhanguo.Game
             if (!W.Sprung) { W.Spring(true); return; }
             Attacked = true;
             Orders.AllOut(W);
+            if (W.Fort != null) Tell(W.Gate.Free ? "城門開了，全軍進城！" : "雲梯上牆，衝車撞門，弓弩掩護！", 5);
             Sounds.Horn(1);
             Sounds.Drums(2);
         }
@@ -504,6 +566,21 @@ namespace Zhanguo.Game
                     case EventKind.Block:
                         if (sparks.Count < 80) sparks.Add(new Spark { P = new Vector3((float)e.X, (float)e.H + 1.4f, -(float)e.Z), Life = 1 });
                         break;
+                    case EventKind.Arrive:
+                        troops.Join(W);
+                        flags.Join(W);
+                        hud.Muster();
+                        Tell($"{(e.U.Side == 0 ? "援軍" : "敵方的援軍")}從{Hud.Where(W, e.U.Side, e.From)}到了！", 6);
+                        Sounds.Horn(e.U.Side);
+                        break;
+                    case EventKind.Ram:
+                    case EventKind.Breach:
+                        for (int i = 0; i < (e.Kind == EventKind.Breach ? 10 : 2); i++) dust.Burst(W.Map, e.X + (i % 5 - 2) * 1.2, e.Z);
+                        if (Rig.D < 90) shake = Mathf.Max(shake, (float)Hearing.Near(Rig.X, Rig.Z, Rig.D, e.X, e.Z) * (e.Kind == EventKind.Breach ? 1 : .5f));
+                        if (e.Kind == EventKind.Ram) break;
+                        Tell(W.Fort.Holder == 0 ? "城門失守！快派人堵住門口。" : W.Gate.Broken ? "城門撞破了，衝進去！" : "我軍從裡面打開了城門！", 6);
+                        Sounds.Drums(3);
+                        break;
                     case EventKind.Stick:
                         arrows.Stick(e.Arrow);
                         break;
@@ -529,7 +606,7 @@ namespace Zhanguo.Game
         /// <summary>貼著地面坡度放一個圓或環。</summary>
         private void Lay(double x, double z, double sx, double sz, Color32 c, float inner = 0, double lift = .09)
         {
-            double h = W.Map.Height(x, z), gx = (W.Map.Height(x + .6, z) - h) / .6, gz = (W.Map.Height(x, z + .6) - h) / .6;
+            double h = W.Map.Surface(x, z), gx = (W.Map.Surface(x + .6, z) - h) / .6, gz = (W.Map.Surface(x, z + .6) - h) / .6;
             marks.Add(new Vector3((float)x, (float)(h + lift), -(float)z), new Vector3((float)sx, (float)(gx * sx), 0), new Vector3(0, (float)(gz * sz), -(float)sz), c, inner);
         }
 
@@ -541,6 +618,7 @@ namespace Zhanguo.Game
             troops.Bear(flags.Standards);
             troops.Draw(cam, High, al, dt, W.T);
             flags.Draw(troops.Of, dt, now);
+            fort.Draw(al, cam.transform.position, High);
             marks.Clear();
             glow.Clear();
             float half = Mathf.Tan(cam.fieldOfView * Mathf.Deg2Rad / 2) / 2;      // 火光大小用和網頁版相同的算法
@@ -608,12 +686,12 @@ namespace Zhanguo.Game
                 // 貼著地面的一圈線。鏡頭拉遠時加粗，才不會細到看不見
                 const int parts = 180;
                 double wide = Math.Max(on ? .55 : .4, Rig.D * (on ? .0055 : .004));
-                Vector3 In(int i) => Edge(i, Pace.Aura - wide);
-                Vector3 Out(int i) => Edge(i, Pace.Aura + wide);
+                Vector3 In(int i) => Edge(i, g.Aura - wide);
+                Vector3 Out(int i) => Edge(i, g.Aura + wide);
                 Vector3 Edge(int i, double r)
                 {
                     double a = i * Math.PI * 2 / parts, x = g.Cx + Math.Cos(a) * r, z = g.Cz + Math.Sin(a) * r;
-                    return new Vector3((float)x, (float)(W.Map.Height(x, z) + .22), -(float)z);
+                    return new Vector3((float)x, (float)(W.Map.Surface(x, z) + .22), -(float)z);
                 }
                 for (int i = 0; i < parts; i++) marks.Strip(In(i), Out(i), In(i + 1), Out(i + 1), c);
                 if (!on) continue;
@@ -644,7 +722,7 @@ namespace Zhanguo.Game
             Vector3 At(RangeRing.Circle o, double a, double off)
             {
                 double x = o.X + Math.Cos(a) * (o.R + off), z = o.Z + Math.Sin(a) * (o.R + off);
-                return new Vector3((float)x, (float)(W.Map.Height(x, z) + .24), -(float)z);
+                return new Vector3((float)x, (float)(W.Map.Surface(x, z) + .24), -(float)z);
             }
             Draw(ours, Sky);
             Draw(theirs, Red);
@@ -657,6 +735,7 @@ namespace Zhanguo.Game
             double l = t.Big ? 2.9 : t.Cav ? 1.5 : .56, w = t.Big ? 2.3 : t.Cav ? .78 : .56, fwd = t.Big ? 1.5 : 0;
             double line = Math.Max(t.Big ? .15 : t.Cav ? .12 : .09, Rig.D * .0021), ca = Math.Cos(m.A), sa = Math.Sin(m.A), x = m.X + ca * fwd, z = m.Z + sa * fwd;
             double h = W.Map.Height(x, z), gx = (W.Map.Height(x + .6, z) - h) / .6, gz = (W.Map.Height(x, z + .6) - h) / .6;
+            if (m.H > h + .5) { h = m.H; gx = gz = 0; }      // 在牆上、梯子上
             marks.Add(new Vector3((float)x, (float)(h + lift), -(float)z), new Vector3((float)(ca * l), (float)((gx * ca + gz * sa) * l), -(float)(sa * l)),
                 new Vector3((float)(-sa * w), (float)((-gx * sa + gz * ca) * w), -(float)(ca * w)), c, (float)Math.Max(.35, 1 - line / w));
         }
@@ -674,7 +753,7 @@ namespace Zhanguo.Game
                 {
                     Battle.SlotPos(i, u.Men.Count, x, z, a, files, u.T, out double px, out double pz);
                     W.Map.Clear(ref px, ref pz, u.T.Body);
-                    double h = W.Map.Height(px, pz), gx = (W.Map.Height(px + .6, pz) - h) / .6, gz = (W.Map.Height(px, pz + .6) - h) / .6;
+                    double h = W.Map.Surface(px, pz), gx = (W.Map.Surface(px + .6, pz) - h) / .6, gz = (W.Map.Surface(px, pz + .6) - h) / .6;
                     marks.Add(new Vector3((float)px, (float)(h + .16), -(float)pz), new Vector3((float)(c * l), (float)((gx * c + gz * s) * l), -(float)(s * l)), new Vector3((float)(-s * w), (float)((-gx * s + gz * c) * w), -(float)(c * w)), pale);
                 }
                 Vector3 At(V3 p) => new Vector3((float)p.X, (float)p.Y, -(float)p.Z);

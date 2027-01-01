@@ -133,6 +133,7 @@ namespace Zhanguo.Game
             keys.style.position = Position.Absolute;
             keys.style.left = 12; keys.style.right = 12; keys.style.top = Length.Percent(24);
             keys.style.alignItems = Align.Center;
+            MakeSiege();
             MakeMenus();
             MakeVeil();
             Texture2D Icon(string name)
@@ -310,6 +311,9 @@ namespace Zhanguo.Game
             cards.Clear();
             cardViews.Clear();
             List<Unit> mine = game.Mine.ToList();
+            // 有援軍時隊伍多，牌縮小一點才排得進一列；縮到看不清就改排兩列
+            float wide = Mathf.Clamp((Screen.width / Scale - 90) / mine.Count - 4, 58, CardWide);
+            cards.style.flexWrap = Wrap.Wrap;
             Button all = Btn(cards, "全", () =>
             {
                 List<Unit> live = game.Mine.Where(u => u.Live).ToList();
@@ -317,14 +321,14 @@ namespace Zhanguo.Game
                 Refresh();
             });
             all.style.paddingLeft = all.style.paddingRight = 9;
-            all.style.height = CardWide * 1.02f;      // 和牌身一樣高，不算上面的虎
+            all.style.height = wide * 1.02f;      // 和牌身一樣高，不算上面的虎
             all.style.marginBottom = 3;
             Font(all, serif, 20);
             Border(all, 2, Rim);
             for (int i = 0; i < mine.Count; i++)
             {
                 Unit u = mine[i];
-                Card c = MakeCard(cards, u.State, u.General != null ? CardSheet.General : u.Type, u.Name, CardWide);
+                Card c = MakeCard(cards, u.State, u.General != null ? CardSheet.General : u.Type, u.Name, wide);
                 c.Box.RegisterCallback<ClickEvent>(e => { game.Controls.Card(u, e.shiftKey || e.ctrlKey); Refresh(); });
                 c.Box.style.marginLeft = 4;
                 c.Corner.text = (i + 1).ToString();
@@ -347,7 +351,11 @@ namespace Zhanguo.Game
         {
             Battle w = game.W;
             bool sprung = w.Sprung;
-            main.text = sprung ? "全軍出擊" : "放箭";
+            bool guard = w.Fort != null && w.Fort.Holder == 0;
+            main.text = w.Fort != null ? "全軍攻城" : sprung ? "全軍出擊" : "放箭";
+            Visible(main, !guard);      // 守城沒有出擊這回事，要出城自己點
+            RefreshSiege(w);
+            RefreshRelief(w);
             Pressed(pause, game.Paused);
             pause.text = game.Paused ? "繼續" : "暫停";
             Pressed(fast, game.Rate != 1);
@@ -382,7 +390,7 @@ namespace Zhanguo.Game
                 k.Say(word, urgent, Time.unscaledTimeAsDouble);
                 k.Foot.text = n > 0 ? n.ToString() : "";
                 k.Bars(n > 0 ? (float)u.Morale / 100 : 0, n / (float)Math.Max(1, u.N0));
-                k.Seals(u.Live ? string.Concat(Abilities.All.Where(a => a.Fits(u.T) && a.On(u)).Select(a => a.Seal)) : "");
+                k.Seals(Abilities.Seals(u));
             }
             RefreshSkills();
             Info();
@@ -428,8 +436,9 @@ namespace Zhanguo.Game
             rows.Add(("體力", u.Spent ? "力竭" : u.Tired < .3 ? "充沛" : u.Tired < .6 ? "微喘" : "疲憊"));
             rows.Add(("招募", $"{hire}"));
             rows.Add(("維護", $"{keep}"));
-            string title = $"{game.Scen.Names[u.Side]} {u.Name}", count = $"{u.Men.Count} / {u.N0}", about = u.General != null ? $"親衛重甲耐打。主將在，圈內友軍士氣加 {Pace.Inspire}；主將隊潰逃，全軍士氣減 {Pace.Forsaken}。" : Units.About[u.Type];
-            if (u.Inspired) about += $"\n在主將的能力圈內，士氣加 {Pace.Inspire}。";
+            string title = $"{game.Scen.Names[u.Side]} {u.Name}", count = $"{u.Men.Count} / {u.N0}", about = u.General != null ? $"親衛重甲耐打。主將在，圈內友軍士氣加 {u.Inspire:0}；主將隊潰逃，全軍士氣減 {Pace.Forsaken}。" : Units.About[u.Type];
+            if (u.Inspired) about += $"\n在主將的能力圈內，士氣加 {u.Cheer:0}。";
+            if (u.Gloom > 0) about += $"\n開戰前就軍心不振，士氣少 {u.Gloom:0}。";
             if (u.Side == 0 && Officers.Say(u) is { } says) about += $"\n部隊長：{says.Long}";
             string also = us.Count > 1 && u != game.Hover ? $"共選取 {us.Count} 隊" : "", all = title + count + also + string.Concat(rows.Select(r => r.Item1 + r.Item2)) + about;
             if (infoText == all) return;
@@ -473,11 +482,12 @@ namespace Zhanguo.Game
                 box.style.width = r.Value.width; box.style.height = r.Value.height;
             }
             float w = Screen.width / Scale, h = Screen.height / Scale;
+            TagGate(w, h);
             var seen = new List<Tag>();
             foreach (Tag t in tags)
             {
                 Unit u = t.U;
-                t.On = u.Men.Count > 0 && game.Phase == Phase.Play && game.ToScreen(u.Cx, game.W.Map.Height(u.Cx, u.Cz) + M.Mix(5, 7.4, game.Rig.Near), u.Cz, out t.Want) && t.Want.x > -30 && t.Want.x < w + 30 && t.Want.y > 76 && t.Want.y < h;
+                t.On = u.Men.Count > 0 && game.Phase == Phase.Play && game.ToScreen(u.Cx, (u.Up ? game.W.Map.Surface(u.Cx, u.Cz) : game.W.Map.Height(u.Cx, u.Cz)) + M.Mix(5, 7.4, game.Rig.Near), u.Cz, out t.Want) && t.Want.x > -30 && t.Want.x < w + 30 && t.Want.y > 76 && t.Want.y < h;
                 Visible(t.Box, t.On);
                 if (!t.On) { t.Up = 0; continue; }
                 seen.Add(t);

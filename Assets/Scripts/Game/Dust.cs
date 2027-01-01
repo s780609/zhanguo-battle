@@ -25,7 +25,7 @@ namespace Zhanguo.Game
         {
             if (puffs.Count >= Most) return;
             bool wet = map.Deep(x, z) > .15;
-            puffs.Add(new Puff { P = new Vector3((float)x + Any(-.5f, .5f), (float)map.Height(x, z) + .25f, -(float)z + Any(-.5f, .5f)), V = new Vector3(Any(-.6f, .6f), wet ? rise * 2.2f : rise, Any(-.6f, .6f)), Life = wet ? life * .4f : life * Any(.7f, 1.2f), Size = wet ? size * .5f : size * Any(.7f, 1.3f), Wet = wet });
+            puffs.Add(new Puff { P = new Vector3((float)x + Any(-.5f, .5f), (float)map.Surface(x, z) + .25f, -(float)z + Any(-.5f, .5f)), V = new Vector3(Any(-.6f, .6f), wet ? rise * 2.2f : rise, Any(-.6f, .6f)), Life = wet ? life * .4f : life * Any(.7f, 1.2f), Size = wet ? size * .5f : size * Any(.7f, 1.3f), Wet = wet });
         }
 
         /// <summary>撞上的那一下。</summary>

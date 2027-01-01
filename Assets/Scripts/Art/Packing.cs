@@ -98,6 +98,8 @@ namespace Zhanguo.Art
         private readonly double off, size;
         /// <summary>待命時的動作。Calm 是這一隊附近沒有敵人，可以放鬆（Lookout）。</summary>
         public readonly Idle Idle;
+        /// <summary>結陣時的姿勢：盾牆、架戟。</summary>
+        public readonly Stance Stance;
         public bool Calm;
         /// <summary>衣甲的深淺，每個人差一點點。</summary>
         public readonly float Tint;
@@ -133,6 +135,7 @@ namespace Zhanguo.Art
             size = 1.12 * (m.Lead ? 1.12 : m.U.T.Big ? 1 : 1 + (m.Id * 48271L % 101 / 100.0 - .5) * .06);
             Tint = m.Lead ? 0 : (float)((m.Id * 69621L % 103 / 102.0 - .5) * .18);
             Idle = new Idle(m);
+            Stance = new Stance(m);
         }
 
         /// <summary>
@@ -170,12 +173,13 @@ namespace Zhanguo.Art
                 fall = Math.Min(1, fall + dt * (big ? 1.1 : cav ? 1.4 : 1.5 + off * .5));
                 if (M.Fly > 0) thrown = Math.Min(M.Fly * .2, thrown + M.Fly * dt * .7);      // 被撞死的飛出去一段
                 x += M.PushX * thrown; z += M.PushZ * thrown;
-                if (map != null) h = map.Height(x, z);
+                if (map != null) h = Ground(x, ref z, h, dt);
                 k = Math.Max(Drop(fall), Smooth(lean));
                 Move = cav ? -.0002f : 0;      // 負的是騎馬
                 Ready *= (float)(1 - k);
                 Idle.Follow(dt, false, false, true);
-                Settled = fall >= 1;
+                Stance.Follow(dt, false);
+                Settled = fall >= 1 && !falling;
             }
             else
             {
@@ -187,7 +191,7 @@ namespace Zhanguo.Art
                 if (M.Swing > .4 && !M.Aim) aimUntil = now + 3.5;
                 Load = Deep <= 0 || M.Reload <= 0 ? 1 : M.U.Ammo <= 0 ? 0 : (float)Math.Max(0, M.Load - (M.Cd > 0 ? (1 - al) * Pace.Dt / M.Reload : 0));
                 bool shoot = M.Aim && (M.U.T.SideArm || M.Foe == null);
-                double want = shoot ? M.Row > 0 && !cav ? -2 : -1 : M.Foe != null || aimUntil > now ? 1 : 0;      // 戒備：眼前有敵人，或剛打過；-1 是平端著弓弩瞄準，-2 是後排抬高，箭從前排頭上過去
+                double want = shoot ? M.Row > 0 && !cav ? -2 : -1 : M.Foe != null || aimUntil > now ? 1 : Stance.Raised;      // 戒備：眼前有敵人、剛打過，或已經擺好架勢；-1 是平端著弓弩瞄準，-2 是後排抬高，箭從前排頭上過去
                 ready += (want - ready) * Math.Min(1, dt * 6);
                 if (Deep >= 1) Drawn = M.Foe != null ? Drawn || ready > -.15 : Drawn && ready > .2;      // 弩放下來才拔劍；要再舉弩，劍先收起來
                 guard += (M.Guard - guard) * Math.Min(1, dt * 14);
@@ -202,13 +206,53 @@ namespace Zhanguo.Art
                 k = Smooth(lean);
                 if (lean > 0) { Move *= (float)(1 - lean); Ready *= (float)(1 - k); }
                 else f = M.Flinch * M.Flinch * (cav ? .07 : .24) * Back;
+                f += Scale(dt, h);
                 Idle.Follow(dt, Calm && Math.Abs(Move) < .53, M.V < .3, M.Foe != null || M.Aim || M.Swing > 0 || M.Flinch > 0 || M.Down > 0);
+                Stance.Follow(dt, M.V < .3);
             }
             if (cav && !big) f += Rear(dt, k, now);
             Limp = (float)(big ? -k : k);
             if (k > 0) Swing = (float)off;
             Lay(x, h + Lift, z, big ? 0 : k, f, cav);
             if (big) { Ux = (float)back; Uy = 1; Uz = 0; }
+        }
+
+        /// <summary>手腳要去哪裡：平常照 Idle，結陣時蓋上 Stance。只有看得到的人才要算。</summary>
+        public void Act(double now) { Idle.Pose(now); Stance.Pose(Idle, now); if (climb > 0) Stance.Climb(Idle, Smooth(climb), high0 / Rung * Math.PI); }
+
+        /// <summary>梯子上往前傾多少，和梯子平行；踏一格多高。</summary>
+        private const double Lean = .42, Rung = .42;
+        private double climb, high0, still = double.NaN, speed, shove;
+        private bool falling;
+
+        /// <summary>在雲梯上：身體貼著梯子，手腳輪流往上。回傳前傾的角度。</summary>
+        private double Scale(double dt, double h)
+        {
+            bool on = M.On != null && M.On.Ladder && h > .9 && h < map.Fort.Top + .6;
+            climb = on ? Math.Min(1, climb + dt * 3) : Math.Max(0, climb - dt * 3);
+            if (climb <= 0) return 0;
+            high0 = h;
+            if (on) { Step = (float)(h / Rung * Math.PI); Move = Math.Max(Move, .5f); }
+            return -Lean * Smooth(climb);
+        }
+
+        /// <summary>倒下的人落在哪裡：牆上的留在牆上，梯子上的摔到牆腳。</summary>
+        private double Ground(double x, ref double z, double h, double dt)
+        {
+            double low = map.Height(x, z);
+            falling = false;
+            if (map.Fort == null) return low;
+            if (double.IsNaN(still)) still = h;
+            if (still < low + .5) return still = low;      // 站在地上，包括門洞裡
+            // 掛在女牆外面的往外翻，才不會停在半空中
+            double o = map.Fort.O(z), edge = Fort.Half + .7 + off;
+            if (o > Fort.WalkOut && o < edge) { shove = Math.Min(edge - o, shove + dt * 4); z = map.Fort.ZOf(o + shove); }
+            double to = o > Fort.WalkOut ? o + shove > Fort.Half ? low : still : map.Surface(x, z);
+            speed += 9.8 * dt;
+            still = Math.Max(to, still - speed * dt);
+            if (still <= to) speed = 0;
+            falling = still > to;
+            return still;
         }
 
         private double launch;

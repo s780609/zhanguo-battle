@@ -1,4 +1,4 @@
-"""攻城零件：城牆、城門、敵樓、馬道、雲梯、衝車。尺寸照 docs/siege/models.md。
+"""攻城零件：城牆、城門、敵樓、城角、馬道、雲梯、衝車。尺寸照 docs/siege/models.md。
 
 每個零件是一個函式，吃級數（1 到 3，器械沒有）和精細度（0 近、1 中、2 遠），回傳還沒算遮蔽的 Mesh。
 PARTS 列出全部零件；finish() 算遮蔽，接縫上的遮蔽一律用城牆的，兩邊才一樣。
@@ -8,8 +8,10 @@ import random
 
 import numpy as np
 
-from siege_core import (BEAM, BRONZE, DARK, EARTH, GOLD, HIDE, IRON, PALE, PATH, PLANK, PLASTER, POST, RIDGE, ROPE, STONE, TILE, WOOD, Level, Mesh, band, corners,
-                        curb, earth, floor, grid, parapet, shade, unit, v3)
+from siege_core import (BEAM, BRONZE, DARK, EARTH, GOLD, HIDE, IRON, PALE, PATH, PLANK, PLASTER, POST, ROPE, STONE, WOOD, Level, Mesh, band, corners, curb, earth,
+                        floor, grid, parapet, shade, unit, v3)
+from siege_timber import balcony, column, frame, hay, rail, roof, skirt, stud
+from siege_town import drum, granary, hall, housea, houseb
 
 HALF = {'wall': 6.0, 'wallgap': 6.0, 'gate': 10.0, 'tower': 5.0}      # 沿牆方向的半長，也是接縫的位置
 
@@ -49,122 +51,6 @@ def wall(n, lod, gap=False):
     return m
 
 
-# ---------------------------------------------------------------- 屋頂和柱子
-
-def tiles(m, eave0, eave1, top0, top1, gap, seed, wide=.19, high=.085):
-    """一面屋頂上一條一條的筒瓦，由屋簷往上鋪到屋脊或斜脊。"""
-    a, b, t0, t1 = (np.asarray(q, float) for q in (eave0, eave1, top0, top1))
-    L = np.linalg.norm(b - a)
-    e = (b - a) / L
-    n = unit(np.cross(e, (t0 + t1) / 2 - a))
-    n = n if n[1] > 0 else -n
-    u = np.cross(n, e)
-    u = u if u[1] > 0 else -u
-    s0, s1, top = (t0 - a) @ e, (t1 - a) @ e, (t0 - a) @ u
-    r = random.Random(seed)
-    k = max(1, round(L / gap))
-    P = lambda s, t, o: a + e * s + u * t + n * o
-    end = lambda s: top * (s / s0 if s < s0 else (L - s) / (L - s1) if s > s1 else 1)
-    for i in range(k):
-        s = (i + .5) * L / k
-        if end(s) < .25:
-            continue
-        c = TILE * r.uniform(.93, 1.08)
-        lo, hi, w = c * .74, c * 1.2, wide / 2
-        for o in (-w, w):
-            m.face([P(s + o, 0, 0), P(s, 0, high), P(s, end(s), high), P(s + o, end(s + o), 0)], [lo, hi, hi, lo], n + e * o / w, ao=0)
-        m.face([P(s - w, 0, 0), P(s + w, 0, 0), P(s, 0, high)], c * 1.25, -u, ao=0)
-
-
-def roof(m, x0, x1, z0, z1, y, ridge0, ridge1, lod, seed, gap=.38, thick=.17, rafters=True, inner=1.6, seamed=False):
-    """四坡瓦頂。x0…z1 是簷口的四邊，y 是簷口的高，ridge0、ridge1 是正脊的兩端（沿 z 或沿 x）。inner 是簷口到柱子的距離。"""
-    A, B, C, D = v3(x0, y, z0), v3(x1, y, z0), v3(x1, y, z1), v3(x0, y, z1)
-    R0, R1 = np.asarray(ridge0, float), np.asarray(ridge1, float)
-    if abs(R1[2] - R0[2]) >= abs(R1[0] - R0[0]):      # 正脊沿 z
-        slopes = [(B, C, R0, R1, (1, 1, 0)), (D, A, R1, R0, (-1, 1, 0)), (A, B, R0, R0, (0, 1, -1)), (C, D, R1, R1, (0, 1, 1))]
-        hips = [(A, R0), (B, R0), (C, R1), (D, R1)]
-    else:
-        slopes = [(B, C, R1, R1, (1, 1, 0)), (D, A, R0, R0, (-1, 1, 0)), (A, B, R0, R1, (0, 1, -1)), (C, D, R1, R0, (0, 1, 1))]
-        hips = [(A, R0), (B, R1), (C, R1), (D, R0)]
-    down = v3(0, -thick, 0)
-    for i, (a, b, t0, t1, out) in enumerate(slopes):
-        top = [a, b, t1] if np.allclose(t0, t1) else [a, b, t1, t0]
-        m.face(top, TILE * (.8 if lod < 2 else .95), out, ao=0)
-        flat = np.array((out[0], 0, out[2]), float)
-        m.face([a, b, b + down, a + down], [WOOD * 1.15] * 4, flat)
-        m.face([p + down for p in top], WOOD * .78, (-out[0], -1, -out[2]))
-        if lod < 2:
-            tiles(m, a, b, t0, t1, gap if lod == 0 else gap * 2.4, f'{seed}-{i}', *((.19, .085) if lod == 0 else (.42, .1)))
-        if rafters and lod == 0:              # 屋簷下一根一根的椽子
-            e, L = unit(b - a), np.linalg.norm(b - a)
-            n = unit(np.cross(e, (t0 + t1) / 2 - a))
-            n = n if n[1] > 0 else -n
-            u = np.cross(n, e)
-            u = u if u[1] > 0 else -u
-            k = round(L / .7)
-            s0, s1, high = (t0 - a) @ e, (t1 - a) @ e, (t0 - a) @ u
-            for j in range(k):
-                s = (j + .5) * L / k
-                reach = min(inner * 1.25, high * min(s / s0, (L - s) / (L - s1)) * .94)
-                p = a + e * s + down - n * .05
-                m.beam(p + u * .04, p + u * reach, .1, .11, WOOD * 1.2, up=n, skip='Y', ends=PALE * .85)
-    for a, b in hips:
-        q = a + (b - a) * .012
-        if lod == 2:                          # 遠看是兩片的三角稜
-            e, up, sink = np.cross(unit(b - a), (0, 1, 0)) * .2, v3(0, .26, 0), v3(0, -.14, 0)
-            for o in (-1, 1):
-                m.face([a + e * o + sink, b + e * o + sink, b + up, a + up], RIDGE * 1.1, e * o + up, ao=0)
-            m.face([a + e + sink, a - e + sink, a + up], RIDGE, a - b, ao=0)
-            continue
-        m.beam(q + v3(0, .04, 0), b + v3(0, .01, 0), .24, .34, RIDGE * 1.12, skip='yZ', ao=.3)
-        if lod == 0:                          # 簷角翹起來的一小塊
-            d = unit((b - a) * (1, 0, 1))
-            m.beam(q + v3(0, .19, 0) + d * .02, q + v3(0, .3, 0) + d * .42, .2, .16, RIDGE * 1.2, skip='y', ao=.3)
-    d = unit(R1 - R0) if np.linalg.norm(R1 - R0) > .01 else v3(0, 0, 1)
-    p, q = R0 - d * .16, R1 + d * .16
-    m.beam(p + v3(0, .09, 0), q + v3(0, .09, 0), .32, .5, RIDGE * 1.05, skip='y', ao=.3)
-    if lod == 0:
-        m.beam(p + v3(0, .37, 0), q + v3(0, .37, 0), .22, .08, RIDGE * 1.3, skip='y', ao=.3)
-    horn = [(-.42, .28), (-.42, 0), (.1, 0), (.2, .3), (.24, .62), (.12, .72), (-.06, .5)] if lod == 0 else [(-.35, .3), (-.35, 0), (.12, 0), (.22, .66)]
-    for c, o in ((p, -d), (q, d)) if lod < 2 else ():      # 正脊兩頭往外翹的脊飾
-        m.prism(horn, .15, RIDGE * 1.15, (o, (0, 1, 0), np.cross(o, (0, 1, 0))), at=c)
-
-
-def column(m, x, z, y0, y1, lod, r=.17, c=POST, base=True):
-    if lod == 0 and base:
-        m.box((x - .29, y0 - .02, z - .29), (x + .29, y0 + .11, z + .29), STONE * .95, 'y', taper=(.04, .04))
-    m.rod((x, y0, z), (x, y1, z), r * (1, 1, 1.15)[lod], c, (8, 6, 3)[lod], r2=r * (.93, .93, 1.1)[lod], caps='', turn=math.pi / 8, round_=lod == 0, ao=.75)
-
-
-def frame(m, xs, zs, y0, y1, lod, r=.17, brace=True, bare=(), few=(), rise=.6):
-    """一圈柱子和上面的樑。柱子在 xs × zs，x 在 bare 裡的不放石礎，few 裡的遠看時省掉。頂在 y1；遠看不做樑，柱子再高 rise，直接頂到屋頂。"""
-    deep = .3
-    for x in xs:
-        for z in zs:
-            if lod == 2:
-                if (x, z) not in few:
-                    column(m, x, z, y0, y1 + rise, lod, r)
-                continue
-            column(m, x, z, y0, y1 - .3, lod, r, base=x not in bare)
-            if lod == 0:                      # 柱頭：倒梯形的斗，兩邊各伸一段短栱
-                m.box((x - .17, y1 - .46, z - .17), (x + .17, y1 - .26, z + .17), BEAM * 1.25, 'Y', taper=(-.09, -.09))
-                if brace:
-                    for o in (-1, 1):
-                        if zs[0] - .01 < z + o * .8 < zs[-1] + .01:
-                            m.beam((x, y1 - .55, z + o * .12), (x, y1 - .33, z + o * .8), .12, .17, BEAM * 1.15, skip='z')
-    if lod == 2:
-        return
-    over, c = .38, BEAM * 1.12
-    for x in xs:                              # 沿牆的樑，兩頭伸出去一點
-        m.beam((x, y1 - .15, zs[0] - over), (x, y1 - .15, zs[-1] + over), .24, deep, c, ends=PALE * .72)
-    for z in zs:
-        m.beam((xs[0] - over, y1 - .17, z), (xs[-1] + over, y1 - .17, z), .2, deep - .04, c * .94, ends=PALE * .7)
-    if lod == 0:                              # 樑柱相接處的銅箍
-        for x, o in ((xs[0], -1), (xs[-1], 1)):
-            for z in zs:
-                m.box((x - .135, y1 - .31, z - .17), (x + .135, y1 + .005, z + .17), BRONZE * 1.05, 'xXyY'.replace('x' if o < 0 else 'X', ''))
-
-
 # ---------------------------------------------------------------- 城門
 
 DOOR, DOORTOP = 3.2, 4.2      # 門洞的半寬和高
@@ -184,7 +70,7 @@ def gate(n, lod):
             if abs(p[1]) > 5 and p[1] * q[1] < 0:
                 k = at + abs(p[1]) - hole
             at += math.hypot(q[0] - p[0], q[1] - p[1])
-        earth(m, lv, path, lod, f'gate{n}{s}', openings=[(k, k + 2 * hole, high)], holes=.7, logs=.05)
+        earth(m, lv, path, lod, f'gate{n}{s}', openings=[(k, k + 2 * hole, high)], holes=.7 if n < 3 else .5, logs=.05)
     # ---- 城頭
     parapet(m, lv, (T, H, -L), (T, H, -t0), (-1, 0, 0), [('m', .6), ('g', .8), ('m', 1.1)], lod, f'gate{n}a', seams=(True, False))
     parapet(m, lv, (T, H, t0), (T, H, L), (-1, 0, 0), [('m', 1.1), ('g', .8), ('m', .6)], lod, f'gate{n}b', seams=(False, True))
@@ -212,14 +98,14 @@ def gate(n, lod):
     _passage(m, lv, lod, hole, high)
     # ---- 城樓
     if n == 1:
-        for z in (-4.6, 4.6):                 # 兩根旗杆座：石座，中間一個洞
+        for z in (-4.6, 4.6):                 # 兩根旗杆座：石座中間一塊木頭，旗杆插在上面
             m.box((3.02, H - .02, z - .3), (3.46, H + .5, z + .3), STONE * .9, 'y', taper=(.05, .05))
             m.rod((3.24, H + .5, z), (3.24, H + .58, z), .13, WOOD, (8, 6, 4)[lod], caps='b')
         rail(m, -3.55, H, -6.6, 6.6, lod)
     else:
         xs, zs = [-3.3, 3.1], [-6.0, -3.6, -1.2, 1.2, 3.6, 6.0]
         y1 = H + 3.45
-        frame(m, xs, zs, H, y1, lod, few=[(xs[0], -1.2), (xs[0], 1.2)])
+        frame(m, xs, zs, H, y1, lod, few=[(xs[0], z) for z in zs[1:-1]] if n == 3 else [(xs[0], -1.2), (xs[0], 1.2)])
         mid = sum(xs) / 2
         if n == 2:
             roof(m, xs[0] - 1.75, xs[1] + 1.75, zs[0] - 1.55, zs[-1] + 1.55, y1 - .1, (mid, y1 + 2.75, -4.3), (mid, y1 + 2.75, 4.3), lod, f'gate{n}')
@@ -234,13 +120,11 @@ def _second(m, lv, xs, zs, y1, lod, n):
     x0, x1, z0, z1 = xs[0] + i, xs[-1] - i, zs[0] + i, zs[-1] - i
     skirt(m, xs[0] - 1.7, xs[-1] + 1.7, zs[0] - 1.5, zs[-1] + 1.5, y1 - .1, x0 - .1, x1 + .1, z0 - .1, z1 + .1, y1 + 1.1, lod, f'gate{n}s')
     base = y1 + 1.25
-    m.box((x0 - .75, base - .22, z0 - .75), (x1 + .75, base, z1 + .75), BEAM * 1.05, '')
     inner = [z0 + (z1 - z0) * k / 4 for k in range(5)]
     top = base + 2.75
-    frame(m, [x0, x1], inner, base, top, lod, r=.15)
-    for a, b in (((x0 - .62, z0 - .62), (x1 + .62, z0 - .62)), ((x1 + .62, z0 - .62), (x1 + .62, z1 + .62)), ((x1 + .62, z1 + .62), (x0 - .62, z1 + .62)), ((x0 - .62, z1 + .62), (x0 - .62, z0 - .62))):
-        balustrade(m, a, b, base, lod)
-    roof(m, x0 - 1.7, x1 + 1.7, z0 - 1.5, z1 + 1.5, top - .1, (mid, top + 2.5, z0 + 1.6), (mid, top + 2.5, z1 - 1.6), lod, f'gate{n}t')
+    frame(m, [x0, x1], inner, base, top, lod, r=.15, trim='', bare=(x0, x1), few=[(x, z) for x in (x0, x1) for z in (inner[1], inner[3])] + [(x0, inner[2])], sides=(6, 4, 3))
+    balcony(m, x0 - .62, x1 + .62, z0 - .62, z1 + .62, base, lod)
+    roof(m, x0 - 1.7, x1 + 1.7, z0 - 1.5, z1 + 1.5, top - .1, (mid, top + 2.5, z0 + 1.6), (mid, top + 2.5, z1 - 1.6), lod, f'gate{n}t', gap=.46, rafter=.95)
 
 
 def _passage(m, lv, lod, hole, high):
@@ -294,59 +178,6 @@ def _passage(m, lv, lod, hole, high):
                 stud(m, (x, DOORTOP + .2, z), (o, 0, 0), .07)
 
 
-def stud(m, p, out, r, c=BRONZE, n=6):
-    """一顆銅釘：矮矮的角錐。"""
-    p, o = np.asarray(p, float), unit(out)
-    x = unit(np.cross(o, (0, 1, 0) if abs(o[1]) < .9 else (1, 0, 0)))
-    y = np.cross(o, x)
-    ring = [p + (x * math.cos(a) + y * math.sin(a)) * r for a in (math.tau * k / n for k in range(n))]
-    for i in range(n):
-        a, b = ring[i], ring[(i + 1) % n]
-        m.face([a, b, p + o * r * .75], [c * .8, c * .8, c * 1.35], (a + b) / 2 - p + o, ao=.3)
-
-
-def rail(m, x, y, z0, z1, lod):
-    """一道木欄：柱子和兩根橫木。"""
-    n = max(1, round((z1 - z0) / 2.2))
-    for i in range(n + 1):
-        z = z0 + (z1 - z0) * i / n
-        m.box((x - .07, y - .02, z - .07), (x + .07, y + 1.05, z + .07), WOOD * 1.05, 'y')
-    for h in (.5, .95):
-        m.beam((x, y + h, z0 - .15), (x, y + h, z1 + .15), .09, .1, WOOD * 1.15, ends=PALE * .75)
-
-
-def balustrade(m, a, b, y, lod):
-    """樓上的欄杆。a、b 是 (x, z)。"""
-    a, b = v3(a[0], y, a[1]), v3(b[0], y, b[1])
-    up = v3(0, 1, 0)
-    for h, w in ((.78, .1), (.18, .08)) if lod < 2 else ((.6, .3),):
-        m.beam(a + up * h, b + up * h, .08, w, POST * 1.1, skip='zZ')
-    if lod == 0:
-        n = round(np.linalg.norm(b - a) / 1.3)
-        for i in range(n):
-            p = a + (b - a) * i / n
-            m.box((p[0] - .055, y, p[2] - .055), (p[0] + .055, y + .95, p[2] + .055), POST, 'y')
-        for i in range(n):                    # 中間斜交的櫺條
-            p, q = a + (b - a) * i / n, a + (b - a) * (i + 1) / n
-            m.beam(p + up * .2, q + up * .76, .03, .05, POST * .9, skip='zZ')
-            m.beam(p + up * .76, q + up * .2, .03, .05, POST * .9, skip='zZ')
-
-
-def skirt(m, x0, x1, z0, z1, y, a0, a1, c0, c1, top, lod, seed, thick=.17):
-    """一圈披簷：外緣 x0…z1 高 y，內緣 a0…c1 高 top。"""
-    o = [v3(x0, y, z0), v3(x1, y, z0), v3(x1, y, z1), v3(x0, y, z1)]
-    i = [v3(a0, top, c0), v3(a1, top, c0), v3(a1, top, c1), v3(a0, top, c1)]
-    down = v3(0, -thick, 0)
-    for k, out in enumerate(((0, 1, -1), (1, 1, 0), (0, 1, 1), (-1, 1, 0))):
-        j = (k + 1) % 4
-        m.face([o[k], o[j], i[j], i[k]], TILE * (.8 if lod < 2 else .95), out, ao=0)
-        m.face([o[k], o[j], o[j] + down, o[k] + down], WOOD * 1.15, (out[0], 0, out[2]))
-        m.face([o[k] + down, o[j] + down, i[j] + down, i[k] + down], WOOD * .78, (-out[0], -1, -out[2]))
-        if lod < 2:
-            tiles(m, o[k], o[j], i[k], i[j], .38 if lod == 0 else .9, f'{seed}{k}', *((.19, .085) if lod == 0 else (.42, .1)))
-        m.beam(o[k] + v3(0, .04, 0) + (i[k] - o[k]) * .012, i[k] + v3(0, .01, 0), .22, .32, RIDGE * 1.12, skip='yZ', ao=.3)
-
-
 # ---------------------------------------------------------------- 敵樓
 
 def tower(n, lod):
@@ -354,7 +185,7 @@ def tower(n, lod):
     B, T, H, L = lv.BASE, lv.TOP, lv.H, 5.0
     b0, t0, far, top = 4.4, 4.0, 7.0, 6.2     # 凸出去那一塊：牆腳和走道處的半寬、最外緣
     path = [(B, -L, T, -L), (B, -b0, T, -t0), (far, -b0, top, -t0), (far, b0, top, t0), (B, b0, T, t0), (B, L, T, L)]
-    earth(m, lv, corners(path) if lod == 0 else path, lod, f'tower{n}', holes=.7, logs=.06)
+    earth(m, lv, corners(path) if lod == 0 else path, lod, f'tower{n}', holes=.7 if n < 3 else .5, logs=.06 if n < 3 else .03)
     earth(m, lv, [(-B, L, -T, L), (-B, -L, -T, -L)], lod, f'tower{n}i', holes=.6, logs=.05)
     parapet(m, lv, (T, H, -L), (T, H, -t0), (-1, 0, 0), [('m', 1.0)], lod, f'tower{n}a', seams=(True, False), slit=False)
     parapet(m, lv, (T, H, t0), (T, H, L), (-1, 0, 0), [('m', 1.0)], lod, f'tower{n}b', seams=(False, True), slit=False)
@@ -372,8 +203,11 @@ def tower(n, lod):
     zs = [-L, -t0 + .45, -1.2, 1.2, t0 - .45, L] if lod == 0 else [-L, -t0 + .45, t0 - .45, L]
     floor(m, H, xs, zs, seed=f'tower{n}', seams=(-L, L), skip=lambda x, z: x > 2.55 and abs(z) > t0 - .45)
     px, pz = [-2.86, 2.76, 5.42], [-3.2, 0.0, 3.2]
+    if n == 1:
+        _lookout(m, [px[0], px[2]], pz, H, lod)
+        return m
     y1 = H + 3.35
-    frame(m, px, pz, H, y1, lod, r=.15, brace=False, bare=px[:2], few=[(px[0], 0.0), (px[1], 0.0)], rise=.28)
+    frame(m, px, pz, H, y1, lod, r=.15, trim='h', bare=px[:2], few=[(px[0], 0.0)] + [(px[1], z) for z in (pz if n == 3 else (0.0,))], rise=.28)
     x0, x1, mid = px[0] - 1.25, px[-1] + 1.5, (px[0] + px[-1]) / 2
     if n < 3:
         roof(m, x0, x1, pz[0] - 1.35, pz[-1] + 1.35, y1 - .1, (mid, y1 + 2.45, -1.5), (mid, y1 + 2.45, 1.5), lod, f'tower{n}', inner=1.3)
@@ -382,18 +216,93 @@ def tower(n, lod):
     return m
 
 
-def _upper(m, px, pz, x0, x1, y1, lod, n):
-    i, mid = .8, (px[0] + px[-1]) / 2
+def _lookout(m, xs, zs, H, lod):
+    """小城的望棚：六根原木柱子撐一個茅草頂。"""
+    y1, mid, cz = H + 3.1, sum(xs) / 2, (zs[0] + zs[-1]) / 2
+    for x in xs:
+        for z in zs if lod < 2 else zs[::2]:
+            column(m, x, z, H, y1 + (.1 if lod < 2 else .35), lod, .12, WOOD * 1.15, base=False, sides=(6, 4, 3))
+            if lod == 0:                      # 柱頂綁橫樑的繩子
+                m.box((x - .15, y1 - .2, z - .15), (x + .15, y1 + .02, z + .15), ROPE * .95, 'yY')
+                for s in (-1, 1):
+                    if zs[0] - .01 < z + s < zs[-1] + .01:
+                        m.beam((x, y1 - .85, z + s * .08), (x, y1 - .1, z + s * .8), .08, .08, WOOD * 1.1, up=(1, 0, 0), skip='zZ')
+    if lod < 2:
+        for x in xs:
+            m.beam((x, y1 - .08, zs[0] - .5), (x, y1 - .08, zs[-1] + .5), .15, .17, BEAM * 1.2, ends=PALE * .8)
+        for z in zs:
+            m.beam((xs[0] - .5, y1 - .06, z), (xs[1] + .5, y1 - .06, z), .13, .15, BEAM * 1.15, ends=PALE * .8)
+    hay(m, xs[0] - 1.1, xs[1] + 1.2, zs[0] - 1.2, zs[-1] + 1.2, y1 + .12, (mid - 1.9, y1 + 2.15, cz), (mid + 1.9, y1 + 2.15, cz), lod, 'tower1', inner=1.1)
+
+
+def _upper(m, px, pz, x0, x1, y1, lod, n, gap=.5, rafter=1.3, wide=.5, sparse=False):
+    i, mid, cz = .8, (px[0] + px[-1]) / 2, (pz[0] + pz[-1]) / 2
     a0, a1, c0, c1 = px[0] + i, px[-1] - i, pz[0] + i, pz[-1] - i
-    skirt(m, x0, x1, pz[0] - 1.35, pz[-1] + 1.35, y1 - .1, a0 - .1, a1 + .1, c0 - .1, c1 + .1, y1 + 1.0, lod, f'tower{n}s')
+    skirt(m, x0, x1, pz[0] - 1.35, pz[-1] + 1.35, y1 - .1, a0 - .1, a1 + .1, c0 - .1, c1 + .1, y1 + 1.0, lod, f'tower{n}s', wide=wide)
     base = y1 + 1.15
-    m.box((a0 - .7, base - .22, c0 - .7), (a1 + .7, base, c1 + .7), BEAM * 1.05, '')
     top = base + 2.6
-    frame(m, [a0, a1], [c0, 0.0, c1], base, top, lod, r=.14, brace=False)
-    e = .58
-    for a, b in (((a0 - e, c0 - e), (a1 + e, c0 - e)), ((a1 + e, c0 - e), (a1 + e, c1 + e)), ((a1 + e, c1 + e), (a0 - e, c1 + e)), ((a0 - e, c1 + e), (a0 - e, c0 - e))):
-        balustrade(m, a, b, base, lod)
-    roof(m, a0 - 1.45, a1 + 1.45, c0 - 1.35, c1 + 1.35, top - .1, (mid, top + 2.2, -1.1), (mid, top + 2.2, 1.1), lod, f'tower{n}t', inner=1.3)
+    frame(m, [a0, a1], [c0, cz, c1], base, top, lod, r=.14, trim='', bare=(a0, a1), few=[(a0, cz), (a1, cz)], rise=.4, sides=(6, 4, 3), sparse=[(a0, cz), (a1, cz)] if sparse else ())
+    balcony(m, a0 - .58, a1 + .58, c0 - .58, c1 + .58, base, lod)
+    roof(m, a0 - 1.45, a1 + 1.45, c0 - 1.35, c1 + 1.35, top - .1, (mid, top + 2.2, cz - 1.1), (mid, top + 2.2, cz + 1.1), lod, f'tower{n}t', gap=gap, rafter=rafter, inner=1.3)
+
+
+# ---------------------------------------------------------------- 城角
+
+CROSS = ((0, 0, 1), (0, 1, 0), (-1, 0, 0))      # 和 mirror 一起用：x、z 對調
+
+
+def corner(n, lod):
+    """城角：一座轉角敵樓。正面的牆從 z = -5 接進來（朝 +x），側面的牆從 x = -5 接出去（朝 +z）；往 +x、+z 兩邊都凸出去。
+    以 x = z 為軸左右對稱，女牆、矮欄做一邊再對調成另一邊。"""
+    lv, m = Level(n), Mesh()
+    B, T, H, L = lv.BASE, lv.TOP, lv.H, 5.0
+    b0, t0, far, top = 4.4, 4.0, 7.0, 6.2     # 同敵樓
+    half = [(B, -L, T, -L), (B, -b0, T, -t0), (far, -b0, top, -t0)]
+    path = half + [(far, far, top, top)] + [(b, a, d, c) for a, b, c, d in half[::-1]]
+    earth(m, lv, corners(path) if lod == 0 else path, lod, f'corner{n}', holes=.5 if n < 3 else .2, logs=.05 if n < 3 else .02, plank=(3.0, 4.0, 5.6)[n - 1])
+    earth(m, lv, [(-L, -B, -L, -T), (-B, -B, -T, -T), (-B, -L, -T, -L)], lod, f'corner{n}i')
+    for flip in (False, True):
+        k, e = Mesh(), .04
+        parapet(k, lv, (T, H, -L), (T, H, -t0), (-1, 0, 0), [('m', 1.0)], lod, f'corner{n}a', seams=(True, False), slit=False)
+        side = [('m', 1.0), ('g', .8), ('m', top - T - 1.8)] if lod < 2 else [('m', top - T)]
+        parapet(k, lv, (T - .5, H, -t0), (top - .5, H, -t0), (0, 0, 1), side, lod, f'corner{n}c', closed=(True, lod == 2))
+        end = top - .5 if flip else top       # 外面那個轉角歸正面這一道，側面那一道頂上去
+        parapet(k, lv, (top, H, -t0), (top, H, end), (-1, 0, 0), crenels(end + t0, 1.3, 1.3, *((1.9, 1.2) if lod == 2 else ())), lod, f'corner{n}e{flip}', closed=(True, not flip or lod == 2))
+        band(k, (T, H, -L), (T, H, -t0), (1, 0, 0), lod, joists=False)
+        band(k, (T, H, -t0), (top + e, H, -t0), (0, 0, -1), lod)
+        band(k, (top, H, -t0 - e), (top, H, top + e), (1, 0, 0), lod)
+        curb(k, lv, -L, -T if flip else -2.7, -T, -2.7, lod, closed=(False, not flip))
+        m.add(k, CROSS if flip else None, mirror=flip)
+    _turn(m, H, top - .45, -t0 + .45, lod, n)
+    p = [-2.86, 2.76, 5.42]                   # 柱子：走道兩邊，和最外緣
+    if n == 1:
+        _lookout(m, [p[0], p[2]], p, H, lod)
+        return m
+    y1, x0, x1, mid = H + 3.35, p[0] - 1.25, p[-1] + 1.5, (p[0] + p[-1]) / 2
+    frame(m, p, p, H, y1, lod, r=.15, trim='h', bare=p[:2], few=[(p[0], p[1]), (p[1], p[0]), (p[1], p[1]), (p[1], p[2]), (p[2], p[1])], rise=.28, sparse=[(p[0], p[1]), (p[1], p[0]), (p[1], p[1])] if n == 3 else ())
+    if n < 3:
+        roof(m, x0, x1, x0, x1, y1 - .1, (mid, y1 + 2.45, mid - .9), (mid, y1 + 2.45, mid + .9), lod, f'corner{n}', gap=.5, rafter=1.1, inner=1.3)
+    else:
+        _upper(m, p, p, x0, x1, y1, lod, n, gap=.8 if lod == 1 else .76, rafter=2.2, wide=.85 if lod == 1 else .72, sparse=True)
+    return m
+
+
+def _turn(m, H, far, near, lod, n):
+    """城角的地面：踩得亮的那一條從正面轉到側面。靠接縫的格線同 floor_x，兩邊才對得上；轉進來以後中、遠看鋪得大塊一點。"""
+    r, xs, pairs = random.Random(f'corner{n}-f'), floor_x(lod), lambda v: list(zip(v, v[1:]))
+    worn = lambda x, z: x <= 1.4 and z <= 1.4 and max(x, z) >= -1.6
+    edge, bays = pairs(xs), pairs(([*xs, far], [xs[0], -1.6, 1.4, far], [xs[0], far])[lod])
+    for rows, cols in (([(-5.0, near)], edge), ([(near, xs[0])], bays)):      # 兩條走道各伸進來的一段
+        cells = [(*a, *b) for a in cols for b in rows] + [(*b, *a) for a in cols for b in rows]
+        _tiles(m, H, cells, worn, r)
+    _tiles(m, H, [(*a, *b) for a in bays for b in bays], worn, r)
+
+
+def _tiles(m, H, cells, worn, r):
+    for x0, x1, z0, z1 in cells:
+        k = 1.0 if min(x0, z0) < -4.9 else 1 + r.uniform(-.03, .03)
+        q = [(x0, z0), (x1, z0), (x1, z1), (x0, z1)]
+        m.face([(x, H, z) for x, z in q], [PATH * k * (1.05 if worn(x, z) else .97) for x, z in q], (0, 1, 0))
 
 
 # ---------------------------------------------------------------- 馬道
@@ -402,7 +311,7 @@ def ramp(n, lod):
     """貼在城內側的坡道。外面兩面是夯土牆，被坡面斜斜切掉；坡面墊土，釘上防滑的橫木。"""
     lv, m = Level(n), Mesh()
     H, run, end, x0, r = lv.H, 2 * lv.H, 2 * lv.H + 3, -7.0, random.Random(f'ramp{n}')
-    earth(m, lv, [(-3.93, end + .1, -2.93, end), (x0 - .1, end + .1, x0, end), (x0 - .1, -.01, x0, -.01)], lod, f'ramp{n}', seams=(False, False), holes=.34, logs=.05, plank=2.2)
+    earth(m, lv, [(-3.93, end + .1, -2.93, end), (x0 - .1, end + .1, x0, end), (x0 - .1, -.01, x0, -.01)], lod, f'ramp{n}', seams=(False, False), holes=.34 if n < 3 else .2, logs=.05)
     m.clip((0, 1, -.5), 0)
     # ---- 坡面和平臺：靠牆那邊一直填到牆身裡
     inner = lambda z: -4 + min(z / 2, H) / H + .06
@@ -415,8 +324,9 @@ def ramp(n, lod):
     m.face([(x0, H, run), (-2.96, H, run), (-2.96, H, end), (x0, H, end)], PATH * 1.02, (0, 1, 0))
     if lod == 0:                              # 防滑的橫木：只高出一點點
         u = unit((0, 1, 2))
-        for i in range(1, round(run / .95)):
-            z = i * .95
+        step = (.95, .95, 1.25)[n - 1]
+        for i in range(1, round(run / step)):
+            z = i * step
             m.beam((x0 + w, z / 2 - .01, z), (inner(z) - .02, z / 2 - .01, z), .1, .075, WOOD * r.uniform(1.0, 1.25), up=np.cross(u, (1, 0, 0)), skip='yzZ')
     # ---- 外側的矮坎，到平臺變成矮欄；往外多凸一點，蓋住夯土的邊
     a, b, up, i = v3(x0 - .13, 0, 0), v3(x0 - .03, H, run), v3(0, .3, 0), v3(x0 + w, 0, 0)
@@ -435,7 +345,7 @@ def ramp(n, lod):
 
 # ---------------------------------------------------------------- 門扇
 
-def leaf(lod, worn=False):
+def leaf(lod):
     """一扇門。原點在門軸的底，門板往 +z 伸，+x 是朝城外那一面。"""
     m, r = Mesh(), random.Random('leaf')
     W, H, t = 3.2, 4.2, .09                   # 門板半厚
@@ -471,6 +381,108 @@ def leaf(lod, worn=False):
         ring = [p + v3(.075, -.13 + .17 * math.cos(a) - .12, .15 * math.sin(a)) for a in (math.tau * i / 8 for i in range(8))]
         m.sweep(ring, np.cross(ring[2] - ring[0], ring[1] - ring[0]), [(.023, 0), (-.012, .02), (-.012, -.02)], GOLD * 1.1, closed=True, ao=.3)
     m.box((-.1, 0, -.06), (.1, H, .1), BEAM * .95)             # 門軸
+    return m
+
+
+def board(m, u0, u1, v0, v1, t, c, axes=((0, 1, 0), (0, 0, 1), (1, 0, 0)), at=(0, 0, 0), raw=None):
+    """一條木板，兩端是斜的斷口：u0、u1 各是 (在 v0 那一邊的位置, 在 v1 那一邊的位置)，t 是厚。
+    axes 是長、寬、厚三個方向，預設是直立的門板；raw 是斷口的顏色。"""
+    M, at = np.array(axes, float), np.asarray(at, float)
+    P = lambda u, v, w: np.array((u, v, w)) @ M + at
+    q = [(u0[0], v0), (u1[0], v0), (u1[1], v1), (u0[1], v1)]
+    a, b = ([P(u, v, k) for u, v in q] for k in (t / 2, -t / 2))
+    mid = sum(a + b) / 8
+    m.face(a, c, M[2])
+    m.face(b, c, -M[2])
+    for i in range(4):
+        j = (i + 1) % 4
+        m.face([a[i], a[j], b[j], b[i]], c if i % 2 == 0 or raw is None else raw, (a[i] + b[j]) / 2 - mid)
+
+
+def leafworn(lod):
+    """撞到快破的門：靠門縫那幾塊板子斷了，露出一個大洞，中間的橫梁折斷垂下來。尺寸、門軸和 leaf 一樣。"""
+    m, r = Mesh(), random.Random('worn')
+    W, H, t, raw = 3.2, 4.2, .18, PALE * .9
+    k = (8, 4, 2)[lod]
+    # 每塊板子的破洞：從哪裡到哪裡，沒有就是完好的
+    holes = {0: [None] * 4 + [(1.55, 1.95), (1.3, 2.2), (1.0, 2.55), (.75, 2.35)], 1: [None, None, (1.45, 2.05), (.9, 2.45)], 2: [None, (1.1, 2.3)]}[lod]
+    for i in range(k):
+        z0, z1, x = W * i / k, W * (i + 1) / k, r.uniform(-.02, .02) if lod == 0 else 0
+        c = PLANK * (r.uniform(.66, .86) if lod < 2 else .78)
+        if holes[i] is None:
+            board(m, (0, 0), (H, H), z0, z1, t, c, at=(x, 0, 0))
+            continue
+        a, b = holes[i]
+        n = (2, 1, 1)[lod]                    # 斷口參差：一塊板裂成兩條
+        for j in range(n):
+            v0, v1 = z0 + (z1 - z0) * j / n, z0 + (z1 - z0) * (j + 1) / n
+            rag = lambda: tuple(r.uniform(-.22, .22) if lod < 2 else q for q in (-.15, .15))
+            p, q = rag(), rag()
+            board(m, (0, 0), (a + p[0], a + p[1]), v0, v1, t, c, at=(x, 0, 0), raw=raw)
+            board(m, (b + q[0], b + q[1]), (H, H), v0, v1, t, c, at=(x, 0, 0), raw=raw)
+    for y in (.42, 3.78) if lod < 2 else (.42, 3.6):      # 上下兩道橫梁還在
+        m.box((-.2, y - .13, .1), (-.07, y + .13, W - .06), BEAM * 1.2, 'X', ends=PALE * .7)
+        m.box((.07, y - .12, .04), (.118, y + .12, W - .03), BRONZE * .74, 'x')
+    if lod == 2:
+        return m
+    for y, to, drop in ((1.55, 1.95, .5), (2.7, 2.25, .32)):      # 中間兩道斷了：一截還釘著，一截歪掉掛著
+        board(m, (.1, .1), (to - .1, to + .16), y - .13, y + .13, .13, BEAM * 1.2, ((0, 0, 1), (0, 1, 0), (-1, 0, 0)), (-.135, 0, 0), raw)
+        a = math.radians(-58 if y < 2 else -40)
+        u = v3(0, math.sin(a), math.cos(a))
+        board(m, (-.12, .1), (drop * 1.9, drop * 1.9), -.13, .13, .12, BEAM * 1.1, (u, np.cross((-1, 0, 0), u), (-1, 0, 0)), (-.145, y + (.05 if y < 2 else -.1), W - drop * 1.1 - .25), raw)
+        m.box((.07, y - .12, .04), (.116, y + .12, to - .35), BRONZE * .68, 'x')
+    if lod == 0:
+        for y, n in ((.42, 7), (1.55, 3), (2.7, 4), (3.78, 7)):
+            for j in range(n):
+                stud(m, (.116, y, .3 + j * .435), (1, 0, 0), .07, GOLD * .9)
+        for z, y0, y1 in ((.62, .6, 2.1), (1.02, 1.7, 3.5), (1.44, .8, 2.6), (.24, 2.2, 3.4)):      # 裂縫
+            for s in (1, -1):
+                w = r.uniform(.012, .02)
+                m.face([(s * .113, y0, z), (s * .113, (y0 + y1) / 2, z - w), (s * .113, y1, z + .03), (s * .113, (y0 + y1) / 2, z + w)], DARK, (s, 0, 0), ao=0)
+        for z, y, tilt in ((2.05, 1.62, .5), (2.45, 1.25, -.35), (2.62, 2.5, .3), (2.95, 2.3, -.5)):      # 翹起來的木刺
+            u = unit((r.uniform(.25, .6), 1 if y < 2 else -1, tilt))
+            s = unit(np.cross(u, (1, 0, 0)))
+            board(m, (-.1, -.1), (.3, .5), -.045, .045, .05, PLANK * 1.05, (u, s, np.cross(u, s)), (.03, y, z), raw)
+    m.box((-.1, 0, -.06), (.1, H, .1), BEAM * .95)             # 門軸
+    return m
+
+
+def gatewreck(lod):
+    """門破了以後地上的碎木：斷掉的門板、橫梁、銅皮。人要從上面走過去，所以都壓得很低。原點在正中央。"""
+    m = Mesh()
+    spots = [(-.9, -2.2, .3), (.5, -1.9, 1.2), (1.2, -.9, .1), (-.4, -.7, 1.9), (-1.3, .2, .9), (.3, .3, .4), (1.2, .9, 2.3), (-.5, 1.3, 1.5), (.6, 1.9, .2), (-1.2, 2.2, 2.6),
+             (-.1, -1.4, 2.5), (.9, -2.1, 2.0), (1.5, 2.2, 1.0), (-1.5, -1.1, 1.7), (.1, 2.1, 1.9), (-.8, .7, .1)]
+    lie = []
+    for i in (range(16), (0, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 14), (0, 2, 5, 6, 9))[lod]:      # 門板：大塊的躺平，互相壓著；遠看留幾塊，還是攤滿整片
+        (x, z, turn), r = spots[i], random.Random(f'wreck{i}')
+        L, w = (r.uniform(.5, 1.05), r.uniform(.15, .21)) if lod < 2 else (1.1, .3)
+        u = v3(math.cos(turn), 0, math.sin(turn))
+        tilt = r.uniform(-.09, .09)
+        u = unit(u + v3(0, tilt, 0))
+        s = unit(np.cross(u, (0, 1, 0)))
+        under = sum(1 for p, q, l in lie if math.hypot(p - x, q - z) < (l + L) * .55)
+        y = .07 + .1 * min(under, 2) + abs(tilt) * L * .6
+        lie.append((x, z, L))
+        c = PLANK * r.uniform(.66, 1.0)
+        for j in range(2 if lod == 0 else 1):
+            v0, v1 = ((-w, 0), (0, w))[j] if lod == 0 else (-w, w)
+            a, b = (tuple(k * L + r.uniform(-.16, .16) for _ in range(2)) for k in (-1, 1))
+            board(m, a, b, v0, v1, .15, c, (u, s, np.cross(s, u)), (x, y, z), PALE * .88)
+    for x, z, turn, L in ((.1, -.2, 1.45, 1.35), (-1.0, 1.7, .5, .9), (.9, -1.5, 2.7, .8))[:(3, 2, 1)[lod]]:      # 橫梁
+        u = unit((math.cos(turn), .07, math.sin(turn)))
+        s = unit(np.cross(u, (0, 1, 0)))
+        board(m, (-L, -L + .2), (L - .1, L + .1), -.13, .13, .22, BEAM * 1.15, (u, s, np.cross(s, u)), (x, .3, z), PALE * .85)
+    r = random.Random('bits')
+    if lod == 0:
+        for x, z, turn, L in ((-.3, -1.0, .2, .6), (.9, .2, 1.3, .5), (-.9, 2.5, 2.2, .45), (1.3, 1.6, .7, .4)):      # 扯下來的銅皮，捲起一邊
+            u, s = v3(math.cos(turn), 0, math.sin(turn)), v3(-math.sin(turn), 0, math.cos(turn))
+            m.sweep([v3(x, .3, z) + u * k * L + v3(0, h, 0) for k, h in ((-1, .0), (0, .02), (1, .16))], s, [(-.01, -.11), (.01, -.11), (.01, .11), (-.01, .11)], BRONZE, ao=.5)
+        for i in range(14):                   # 碎片
+            x, z, turn = r.uniform(-1.7, 1.7), r.uniform(-2.7, 2.7), r.uniform(0, 6.28)
+            u = unit((math.cos(turn), r.uniform(-.1, .25), math.sin(turn)))
+            s = unit(np.cross(u, (0, 1, 0)))
+            L = r.uniform(.12, .3)
+            board(m, (-L, -L * .6), (L, L * .5), -.04, .04, .05, PLANK * r.uniform(.8, 1.15), (u, s, np.cross(s, u)), (x, r.uniform(.03, .1), z), PALE * .9)
     return m
 
 
@@ -600,7 +612,10 @@ def ladder(n, lod):
         for i in range(count):
             y = .3 + i * .4
             c = PLANK * r.uniform(1.0, 1.25)
-            m.rod((-.05, y, -.93), (-.05, y, .93), .03, c, (5, 3)[lod], ends=PALE, turn=.3)
+            if lod == 0:
+                m.rod((-.05, y, -.93), (-.05, y, .93), .03, c, 5, ends=PALE, turn=.3)
+            else:                             # 兩頭藏在梯柱裡，不用封
+                m.rod((-.022, y, -.84), (-.022, y, .84), .032, c, 3, caps='', turn=.3)
     for z in (-.84, .84) if lod < 2 else ():  # 頂端的銅鉤：往城裡彎下去，咬住女牆
         arc = [(.015, L - .3), (.03, L - .06), (.09, L), (.17, L - .02), (.215, L - .1), (.22, L - .22)] if lod == 0 else [(.015, L - .3), (.05, L), (.2, L - .05), (.22, L - .22)]
         m.sweep([(*p, z) for p in arc], (0, 0, 1), [(-.035, -.045), (.035, -.045), (.035, .045), (-.035, .045)], BRONZE * .95, sizes=[1 - .55 * i / (len(arc) - 1) for i in range(len(arc))])
@@ -772,11 +787,12 @@ def _level(f, **kw):
 
 
 PARTS = {}
-for _k, _f in (('wall', _level(wall)), ('wallgap', _level(wall, gap=True)), ('gate', _level(gate)), ('tower', _level(tower)), ('ramp', _level(ramp)), ('ladder', _level(ladder))):
+for _k, _f in (('wall', _level(wall)), ('wallgap', _level(wall, gap=True)), ('gate', _level(gate)), ('tower', _level(tower)), ('corner', _level(corner)), ('ramp', _level(ramp)), ('ladder', _level(ladder))):
     for _n, _g in _f.items():
         PARTS[f'{_k}{_n}'] = _g
-PARTS.update(leaf=leaf, laddercart=laddercart, ram=ram, ramlog=ramlog, ramrope=ramrope)
-SCALE = {**{k: 8.0 for k in PARTS if k[:-1] in (*HALF, 'ramp')}, **{k: 4.0 for k in PARTS if k.startswith('ladder')}, 'leaf': 2.0, 'ram': 2.0, 'ramlog': 2.0, 'ramrope': 1.0, 'laddercart': 1.0}
+TOWN = dict(housea=housea, houseb=houseb, granary=granary, hall=hall, drum=drum)
+PARTS.update(leaf=leaf, leafworn=leafworn, gatewreck=gatewreck, laddercart=laddercart, ram=ram, ramlog=ramlog, ramrope=ramrope, **TOWN)
+SCALE = {**{k: 2.0 for k in PARTS}, **{k: 8.0 for k in PARTS if k[:-1] in (*HALF, 'corner', 'ramp')}, **{f'ladder{n}': 4.0 for n in LADDER}, 'hall': 4.0, 'ramrope': 1.0, 'laddercart': 1.0}
 
 
 def shifted(m, z):
@@ -793,10 +809,14 @@ def finish(name, lod):
         plain = PARTS['wall' + level](lod)
         near = [shifted(plain, half + 6), shifted(plain, -half - 6)]
         return shade(m, near, fixed=lambda p, n: seam.get(_key(p, n)) if abs(abs(p[2]) - half) < 1e-6 else None)
+    if kind == 'corner':                      # 兩面都接著牆；側面那一道是 x、z 對調
+        seam, swap = _seam(level, lod), [2, 1, 0]
+        plain = shifted(PARTS['wall' + level](lod), -11)
+        return shade(m, [plain, plain[..., swap]], fixed=lambda p, n: seam.get(_key(p, n)) if abs(p[2] + 5) < 1e-6 else seam.get(_key(p[swap], n[swap])) if abs(p[0] + 5) < 1e-6 else None)
     if kind == 'ramp':                        # 旁邊是城牆
         plain = PARTS['wall' + level](lod)
         return shade(m, [shifted(plain, z) for z in (-6, 6, 18, 30)][:3 if level != '3' else 4])
-    if kind in ('ladder', 'ramlog', 'ramrope', 'leaf'):
+    if kind in ('ladder', 'ramlog', 'ramrope', 'leaf', 'leafworn'):
         return shade(m, ground=False, deep=.2)
     return shade(m, deep=.36)
 
@@ -805,8 +825,8 @@ _SEAMS = {}
 
 
 def _key(p, n):
-    axis = int(np.argmax(np.abs(n)))
-    return round(p[0], 3), round(p[1], 3), axis, n[axis] > 0
+    """接縫上的一個角：位置和大概朝哪裡。"""
+    return round(p[0], 3), round(p[1], 3), *(int(round(2 * k)) for k in n)
 
 
 def _seam(level, lod):

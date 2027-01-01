@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -35,12 +36,12 @@ namespace Zhanguo.Game
         {
             wanted.Clear();
             var seen = new HashSet<string>();
-            foreach (Man m in w.Men)
+            foreach (Man m in w.Everyone.SelectMany(u => u.Men))
             {
                 string key = Key(ModelFile.Dress(m.U), m.U.State, m.Lead);
                 if (seen.Add(key) && !Models.ContainsKey(key)) wanted.Enqueue((key, ModelFile.Dress(m.U), m.U.State, m.Lead));
             }
-            foreach (Unit u in w.Units)
+            foreach (Unit u in w.Everyone)
             {
                 string type = Standard.ModelOf(u), key = Key(type, u.State, false);
                 if (type != null && seen.Add(key) && !Models.ContainsKey(key)) wanted.Enqueue((key, type, u.State, false));
@@ -104,8 +105,8 @@ namespace Zhanguo.Game
             men.Clear();
             // 一種模型七到十一 MB，這場用不到的先丟掉，換國家打很多場才不會一直累積
             var now = new HashSet<string>();
-            foreach (Man m in w.Men) now.Add(Key(ModelFile.Dress(m.U), m.U.State, m.Lead));
-            foreach (Unit u in w.Units) foreach (string type in new[] { Standard.ModelOf(u), Blade(u) }) if (type != null) now.Add(Key(type, u.State, false));
+            foreach (Man m in w.Everyone.SelectMany(u => u.Men)) now.Add(Key(ModelFile.Dress(m.U), m.U.State, m.Lead));      // 援軍的也先準備好，進場時才不會卡
+            foreach (Unit u in w.Everyone) foreach (string type in new[] { Standard.ModelOf(u), Blade(u) }) if (type != null) now.Add(Key(type, u.State, false));
             foreach (string old in new List<string>(Models.Keys))
             {
                 if (now.Contains(old)) continue;
@@ -115,8 +116,15 @@ namespace Zhanguo.Game
             figures.Clear();
             bearers.Clear();
             lookout = new Lookout(w);
+            Join(w);
+        }
+
+        /// <summary>援軍進場：補上還沒有的人。</summary>
+        public void Join(Battle w)
+        {
             foreach (Man m in w.Men)
             {
+                if (figures.ContainsKey(m)) continue;
                 var f = new Figure(m, w.Map);
                 figures[m] = f;
                 string blade = Blade(m.U);
@@ -165,7 +173,7 @@ namespace Zhanguo.Game
                 bool bearer = f.Idle.Bearer = bearers.TryGetValue(f.M, out Batch[][] model);
                 if (!bearer) model = f.Drawn && drawn != null ? drawn : own;
                 float far = (p - eye).magnitude;
-                if ((frame + f.M.Id) % (far < 45 ? 1 : far < 120 ? 4 : 16) == 0) f.Idle.Pose(now);      // 越遠看得越粗，隔幾幀算一次就夠
+                if ((frame + f.M.Id) % (far < 45 ? 1 : far < 120 ? 4 : 16) == 0) f.Act(now);      // 越遠看得越粗，隔幾幀算一次就夠
                 Batch[] faces = model[Mathf.Min(model.Length - 1, Figure.Detail(far, high))];
                 faces[f.M.Id % faces.Length].Add(f);
             }

@@ -9,8 +9,8 @@ namespace Zhanguo.Game
     internal sealed class Batch
     {
         private const int Most = 125;      // 一批的數量，要裝得進顯示卡的常數緩衝
-        /// <summary>每個人的參數，名稱和 Soldier.shader 的一樣：動作、腿和倒地，後面五個是待命時的手腳（Idle）。</summary>
-        private static readonly int[] Ids = System.Array.ConvertAll(new[] { "_Anim", "_Lie", "_Left", "_Right", "_Blade", "_Body", "_Feet" }, Shader.PropertyToID);
+        /// <summary>每個人的參數，名稱和 Soldier.shader 的一樣：動作、腿和倒地，接著五個是手腳（Idle），最後是結陣的姿勢（Stance）。</summary>
+        private static readonly int[] Ids = System.Array.ConvertAll(new[] { "_Anim", "_Lie", "_Left", "_Right", "_Blade", "_Body", "_Feet", "_Form" }, Shader.PropertyToID);
 
         private sealed class Page
         {
@@ -39,6 +39,7 @@ namespace Zhanguo.Game
             p.V[4][i] = new Vector4((float)d.Weapon.X, (float)d.Weapon.Y, (float)d.Weapon.Z, (float)d.Weapon.W);
             p.V[5][i] = new Vector4((float)d.Weight, (float)d.Look, (float)d.Nod, f.Tint);
             p.V[6][i] = new Vector4((float)d.FootL, (float)d.FootR, (float)d.Lift, (float)(d.Raise != 0 ? d.Raise : d.Clip));
+            p.V[7][i] = new Vector4((float)f.Stance.Bend, (float)f.Stance.Hold, 0, 0);
         }
 
         private static Vector4 Of(V3 v, double w) => new Vector4((float)v.X, (float)v.Y, (float)v.Z, (float)w);

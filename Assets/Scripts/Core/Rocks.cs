@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Zhanguo.Core
 {
@@ -90,6 +91,16 @@ namespace Zhanguo.Core
                 foreach (Rock o in all) if (Between(a, o) < Lane) return false;
                 all.Add(a); all.Add(b);
                 return true;
+            }
+            if (Fort != null)      // 攻城：只在城外兩側放，不對稱也沒關係，攻守本來就不一樣
+            {
+                for (int i = 0; i < 300 && all.Count < 7; i++)
+                {
+                    var r = new Rock((Next() < .5 ? -1 : 1) * (70 + Next() * 50), Fort.ZOf(48 + Next() * 130), .8 + Next() * Next() * 1.5, Next() * 7, (int)(Next() * 4));
+                    if (Math.Abs(r.X) + r.Half + r.R > Fort.Edge - 3 || Math.Abs(Track(r.Z) - r.X) < 9 || Woods.Any(g => M.Hyp((r.X - g.X) / (g.Rx + 3), (r.Z - g.Z) / (g.Rz + 3)) < 1) || all.Any(o => Between(r, o) < Lane)) continue;
+                    all.Add(r);
+                }
+                return all;
             }
             if (Id == "pass")      // 山壁上的岩層，順著坡面
                 for (int i = 0, n = 0; i < 3000 && n < 22; i++)

@@ -159,6 +159,8 @@ namespace Zhanguo.Game
                     case EventKind.Parry: At(Clatter.Of(e, random.NextDouble()), e.X, e.Z, .42f, .08f); break;
                     case EventKind.Block: At("shield", e.X, e.Z, .5f, .07f); break;
                     case EventKind.Crash: At("crash", e.X, e.Z, .9f, .22f); break;
+                    case EventKind.Ram: At("crash", e.X, e.Z, 1, .3f); At("shield", e.X, e.Z, .9f, .2f); break;
+                    case EventKind.Breach: At("crash", e.X, e.Z, 1, 0); Later("crash", e.X, e.Z, .18f, .9f); break;
                     case EventKind.Death: if (e.U.T.Cav) At("horse", e.X, e.Z, .4f, .5f); else At("die", e.X, e.Z, .4f, .16f); break;
                 }
             }

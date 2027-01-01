@@ -16,6 +16,7 @@ Shader "Zhanguo/Soldier"
             UNITY_DEFINE_INSTANCED_PROP(float4, _Blade)
             UNITY_DEFINE_INSTANCED_PROP(float4, _Body)
             UNITY_DEFINE_INSTANCED_PROP(float4, _Feet)
+            UNITY_DEFINE_INSTANCED_PROP(float4, _Form)
         UNITY_INSTANCING_BUFFER_END(Props)
 
         struct Input3
@@ -35,6 +36,7 @@ Shader "Zhanguo/Soldier"
             r.blade = UNITY_ACCESS_INSTANCED_PROP(Props, _Blade);
             r.body = UNITY_ACCESS_INSTANCED_PROP(Props, _Body);
             r.feet = UNITY_ACCESS_INSTANCED_PROP(Props, _Feet);
+            r.form = UNITY_ACCESS_INSTANCED_PROP(Props, _Form);
             return ZgAnimate(v.vertex.xyz, v.texcoord, v.color.a * 255, UNITY_ACCESS_INSTANCED_PROP(Props, _Anim), UNITY_ACCESS_INSTANCED_PROP(Props, _Lie), r);
         }
         ENDCG

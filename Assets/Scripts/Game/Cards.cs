@@ -67,6 +67,7 @@ namespace Zhanguo.Game
         }
 
         /// <summary>這一隊的牌現在破成什麼樣子，自動檢查用。</summary>
+        internal int CardCount => cardViews.Count;
         internal int TallyOf(Unit u) => cardViews.First(c => c.U == u).Card.Look;
 
         /// <summary>這一隊的牌中間沒有字的那一塊在畫面上的哪裡，單位是像素，左下角是原點。自動檢查用。</summary>
@@ -232,7 +233,7 @@ namespace Zhanguo.Game
 
             c.Marks = Quiet(c.Box);
             At(c.Marks, 141, 109, 29, 54);
-            foreach (Ability _ in Abilities.All)
+            for (int i = 0; i < 2; i++)      // 最多兩顆，見 Abilities.Seals
             {
                 Label l = Text(c.Marks, "", 9 * k, serif);
                 l.style.width = l.style.height = 27 * u;

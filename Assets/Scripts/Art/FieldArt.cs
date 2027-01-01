@@ -17,6 +17,7 @@ namespace Zhanguo.Art
         {
             ["maling"] = new Look { Top = 0x3d3558, Grass = 0x6f7a42, Sky = 0x6d4c63, HemiSky = 0x9d8fd0, HemiGround = 0x5c4038, HemiPower = .78, Sun = 0xffbd84, SunPower = .98, SunAt = new V3(-80, 46, 24), Floor = 0x9d8a52, High = 0x56683f, Rock = 0x74645a, Path = 0xc9ab7c, Blob = .42 },
             ["plain"] = new Look { Top = 0x6f9fc4, Grass = 0x8fa04a, Sky = 0xb9cdd2, HemiSky = 0xe2eef4, HemiGround = 0x9a8350, HemiPower = .62, Sun = 0xfff0cc, SunPower = .62, SunAt = new V3(-60, 80, 40), Floor = 0xb5a655, High = 0x8c9a4a, Rock = 0x94845f, Path = 0xd0b67c, Blob = .3 },
+            ["siege"] = new Look { Top = 0x7c98b4, Grass = 0x949a4c, Sky = 0xcabfa6, HemiSky = 0xe9e5d8, HemiGround = 0x96794c, HemiPower = .62, Sun = 0xffe4b4, SunPower = .62, SunAt = new V3(-60, 80, 40), Floor = 0xb5a655, High = 0x8c9a4a, Rock = 0x94845f, Path = 0xd0b67c, Blob = .3 },
             ["pass"] = new Look { Top = 0x8fa9c2, Grass = 0xa39a52, Sky = 0xd3b68e, HemiSky = 0xf2e2c4, HemiGround = 0x8a6444, HemiPower = .62, Sun = 0xffd9a0, SunPower = .7, SunAt = new V3(-90, 60, 20), Floor = 0xc49c60, High = 0x9a8a4c, Rock = 0xa8714a, Path = 0xdcbb82, Blob = .34 },
             ["river"] = new Look { Top = 0x76a0b6, Grass = 0x7f9a48, Sky = 0xb4c6c2, HemiSky = 0xdfeeea, HemiGround = 0x6f7450, HemiPower = .66, Sun = 0xfff2d6, SunPower = .52, SunAt = new V3(-70, 70, -30), Floor = 0x8f9c52, High = 0x6e8a48, Rock = 0x8a8468, Path = 0xb9a878, Blob = .28 },
         };
@@ -62,6 +63,10 @@ namespace Zhanguo.Art
         public readonly List<Planting> Plants = new List<Planting>();
         public int Wooded, Stray;
 
+        /// <summary>攻城地圖的城；其他地圖沒有。</summary>
+        public readonly FortArt City;
+        private readonly Fort fort;
+
         private readonly Lehmer rnd;
         private readonly bool mal;
         private readonly int threads;
@@ -79,9 +84,16 @@ namespace Zhanguo.Art
         {
             this.threads = threads;
             Map = map; rnd = new Lehmer(11 + map.Seed % 100000); Look = Look.Of[map.Id]; mal = map.Id == "maling";
-            Edge = mal ? Army.Maling().Bounds : new Bounds2(-Map.FieldX, Map.FieldX, -Map.FieldZ, Map.FieldZ);
+            fort = map.Fort;
+            Edge = mal ? Army.Maling().Bounds : fort != null ? fort.Bounds : new Bounds2(-Map.FieldX, Map.FieldX, -Map.FieldZ, Map.FieldZ);
             double x1 = mal ? 141 : Map.FieldX + 70, z0 = mal ? -240 : -Map.FieldZ - 70, z1 = mal ? 210 : Map.FieldZ + 70, step = mal ? 1.5 : 2;
             fx = mal ? 90 : Map.FieldX + 6; fz1 = mal ? 114 : Map.FieldZ + 6; fz0 = mal ? -168 : -fz1;
+            if (fort != null)      // 攻城的戰場比較小；細格和粗格的線要對得上
+            {
+                fx = 132; x1 = 228;
+                fz0 = fort.Out > 0 ? -176 : -152; fz1 = fz0 + 328; z0 = fz0 - (fort.Out > 0 ? 64 : 80); z1 = fz1 + (fort.Out > 0 ? 80 : 64);
+                City = new FortArt(map);
+            }
             Sky = Art.Props.Sky(Look.Top, Look.Sky);
             Hills = Art.Props.Mountains(Look, map.Id.Length + map.Seed % 97);
             Clouds = Art.Props.Clouds(Look, map.Id.Length + 3 + map.Seed % 97);
@@ -111,6 +123,12 @@ namespace Zhanguo.Art
 
         private double PathX(double z) => Map.Track(z);
 
+        /// <summary>城裡和牆腳：夯實的泥土，不長野草。</summary>
+        private double Trodden(double x, double z) => fort == null ? 0 : 1 - M.Smooth(Fort.Half + 1, Fort.Half + 11, City.Beyond(x, z) + Wobble(x, z) * 2);
+
+        /// <summary>城裡或緊貼著牆，野外的東西不放在這裡。</summary>
+        private bool Inner(double x, double z) => fort != null && City.Beyond(x, z) < Fort.Half + 12;
+
         private double Steep(double x, double z) => M.Hyp(Rise(x + 1, z) - Rise(x - 1, z), Rise(x, z + 1) - Rise(x, z - 1)) / 2;
 
         private double Wobble(double x, double z) => Math.Sin(x * .31 + z * .12) * .5 + Math.Sin(z * .37 - x * .15 + 2) * .3 + Math.Sin(x * .83 + z * .71) * .2;
@@ -129,7 +147,7 @@ namespace Zhanguo.Art
         {
             double d = Math.Abs(x - PathX(z)) + Math.Sin(z * .3) * .7, k = mal ? 1 - M.Smooth(3.2, 6, d) : (1 - M.Smooth(2.5, 5, d)) * .9;
             if (Map.HasRiver) k = Math.Max(k, 1 - M.Smooth(8, 13, Math.Abs(z - Map.River(x)) + Math.Sin(x * .4) * .8));
-            return M.Clamp(Math.Max(Math.Max(k, M.Smooth(.3, .6, Steep(x, z))), Forest(x, z) * .55), 0, 1);
+            return M.Clamp(Math.Max(Math.Max(k, Trodden(x, z)), Math.Max(M.Smooth(.3, .6, Steep(x, z)), Forest(x, z) * .55)), 0, 1);
         }
 
         /// <summary>地面顏色。同一點永遠同色，相鄰三角形才接得起來。</summary>
@@ -146,6 +164,13 @@ namespace Zhanguo.Art
             {
                 c = c.Lerp(high, M.Clamp(M.Smooth(1.5, 7, h) + Math.Sin(x * .09 + 1) * Math.Sin(z * .07) * .4, 0, 1)).Lerp(rock, M.Smooth(.3, .75, steep));
                 c = c.Lerp(path, (1 - M.Smooth(2.5, 5, d + Math.Sin(z * .3) * .7)) * .8);
+                double town = Trodden(x, z);
+                if (town > 0)
+                {
+                    // 街和廣場踩得白，院子裡顏色深；牆腳常年背光、潮
+                    double away = fort.O(z), yard = away < -Fort.Half - Fort.Street && Math.Abs(x) > Fort.Plaza ? 1 : 0, foot = 1 - M.Smooth(0, 5, Math.Abs(Math.Abs(away) - Fort.Half));
+                    c = c.Lerp(new Rgb(0xb49a72).Lerp(new Rgb(0x8f7750), yard * .7 + foot * .35), town);
+                }
                 if (Map.HasRiver) c = c.Lerp(new Rgb(0xc2b282), 1 - M.Smooth(8, 14, Math.Abs(z - Map.River(x)) + Math.Sin(x * .4) * .8));
             }
             c = c.Lerp((high * .66).Lerp(new Rgb(0x6b5634), .3), Forest(x, z) * .72);      // 林地落葉多，顏色深，遠看也分得出範圍
@@ -247,10 +272,11 @@ namespace Zhanguo.Art
                 int n = (int)Math.Round(len / 1.5), m = (int)Math.Round(len / 12);
                 double s = len / n;
                 V3 At(int i, double o) => On(x0 + dx * s * i + dz * o, z0 + dz * s * i - dx * o, .07);
-                for (int i = 0; i < n; i++) Strip(Border, At(i, -.22), At(i, .22), At(i + 1, -.22), At(i + 1, .22), red);
+                for (int i = 0; i < n; i++) if (!Inner(x0 + dx * s * i, z0 + dz * s * i) && !Inner(x0 + dx * s * (i + 1), z0 + dz * s * (i + 1))) Strip(Border, At(i, -.22), At(i, .22), At(i + 1, -.22), At(i + 1, .22), red);
                 for (int i = 0; i < m; i++)
                 {
                     double x = x0 + dx * len / m * i, z = z0 + dz * len / m * i, h = Map.Height(x, z);
+                    if (Inner(x, z)) continue;
                     Props.Add(Piece.Cyl(.09, .13, 1.9, x, h + .85, z, 0x4a3324, 0, 5));
                     Props.Add(Piece.Box(.2, .12, .2, x, h + 1.84, z, 0xb23423));
                     Props.Add(Piece.Box(dx != 0 ? .5 : .04, .32, dx != 0 ? .04 : .5, x + dx * .3, h + 1.5, z + dz * .3, 0xb23423));
@@ -389,7 +415,7 @@ namespace Zhanguo.Art
             Trees(260, () =>
             {
                 double x = -x1 + 8 + rnd.Next() * (x1 * 2 - 16), z = z0 + 8 + rnd.Next() * (z1 - z0 - 16);
-                if (Edge.Outside(x, z) < 9 || Used(x, z) || Math.Abs(x - PathX(z)) < 9 || (Map.HasRiver && Math.Abs(z - Map.River(x)) < 11)) return null;
+                if (Edge.Outside(x, z) < 9 || Inner(x, z) || Used(x, z) || Math.Abs(x - PathX(z)) < 9 || (Map.HasRiver && Math.Abs(z - Map.River(x)) < 11)) return null;
                 return (x, z, .8 + rnd.Next() * .8, null);
             }, .2);
             Trees((int)(total / 200), () =>      // 林緣的小樹，樹林的邊才不會一刀切齊
@@ -416,10 +442,23 @@ namespace Zhanguo.Art
                     z += Map.Ridge(x);
                     return (x, z, .5 + rnd.Next() * rnd.Next() * 3, null);
                 }
-                if (Edge.Outside(x, z) < 0 && rnd.Next() < .8) return null;
+                if (Edge.Outside(x, z) < 0 && rnd.Next() < .8 || Inner(x, z)) return null;
                 return (x, z, .4 + rnd.Next() * 1.3, null);
             });
             if (Map.HasRiver) MakeWater();
+            if (City == null) return;
+            // 院子裡的樹
+            for (int v = 0; v < Scenery.Leaves - 1; v++)
+            {
+                var yard = new Planting { Mesh = Scenery.Leaf(v), Far = Scenery.Leaf(v, true), Shadow = true };
+                for (int i = v; i < City.Yards.Count; i += Scenery.Leaves - 1)
+                {
+                    (double x, double z) = City.Yards[i];
+                    double size = .6 + rnd.Next() * .4;
+                    yard.Spots.Add(new Spot { X = x, Z = z, Y = -.1, Turn = rnd.Next() * 7, Size = size, Tall = size * (.9 + rnd.Next() * .3), Tint = new Rgb(1, 1, 1) * (.86 + rnd.Next() * .24) });
+                }
+                Plants.Add(yard);
+            }
         }
 
         /// <summary>河面跟著河道彎，每一點記著水有多深；深淺的顏色、岸邊的泡沫和水波都由 Water 著色器依水深畫。</summary>
@@ -458,12 +497,12 @@ namespace Zhanguo.Art
             {
                 double x = (rnd.Next() - .5) * 2 * (fx + 10), z = fz0 - 8 + rnd.Next() * (fz1 - fz0 + 16);
                 if (Math.Abs(x - PathX(z)) < 3.4 || (Map.HasRiver && Math.Abs(z - Map.River(x)) < 9.5) || Steep(x, z) > .55) return null;
-                if (!mal && !Middle(x, z) && rnd.Next() > Sparse) return null;
+                if (Inner(x, z) || !mal && fort == null && !Middle(x, z) && rnd.Next() > Sparse) return null;
                 return (x, z);
             }
             var tint = new Rgb(Look.Grass);
             bool pass = Map.Id == "pass";
-            double more = mal ? 1 : 1 + 3 * Sparse;      // 面積是四倍，外圍疏一點
+            double more = mal || fort != null ? 1 : 1 + 3 * Sparse;      // 面積是四倍，外圍疏一點
             for (int v = 0; v < Scenery.Grasses; v++)
             {
                 bool high = v == 1;
@@ -482,6 +521,7 @@ namespace Zhanguo.Art
             Put(Scenery.Rock(2, true), (int)(520 * more), () =>
             {
                 double x = (rnd.Next() - .5) * 2 * (fx + 10), z = fz0 + rnd.Next() * (fz1 - fz0), size = .07 + rnd.Next() * .14;
+                if (fort != null && Math.Abs(fort.O(z)) < Fort.TowerOut + 1) return null;
                 return (x, z, size, Ground(x, z).Lerp(new Rgb(.8, .78, .74), .35) * (1.4 + rnd.Next() * .7));
             }, .03, false);
             if (mal || pass) return;

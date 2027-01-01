@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace Zhanguo.Core
 {
-    /// <summary>部隊長的打算：迎敵、支援友軍、回原位、架矛等車騎、戒備。</summary>
+    /// <summary>部隊長的打算：迎敵、支援友軍、回原位、架戟等車騎、戒備。</summary>
     public enum Aim { None, Meet, Help, Return, Brace, Watch }
 
     /// <summary>
@@ -34,6 +34,7 @@ namespace Zhanguo.Core
             {
                 if (u.Side != side || !u.Live || u.Hidden || u.March || u.Auto || u.Ai || u.Wait > 0) continue;
                 if (!posts.TryGetValue(u, out Post p)) posts[u] = p = new Post();
+                if (u.Breach && u.Busy < 3) { p.Set = false; continue; }      // 正在撞門：別管牆頭上的人，一轉身衝車就歪了
                 Think(u, p);
             }
         }
@@ -46,7 +47,8 @@ namespace Zhanguo.Core
             if (!idle && !u.Own) { p.Set = false; p.Rest = w.T + Pace.Settle; return; }      // 玩家的命令還沒做完
             if (idle) u.Own = false;
             if (!p.Set) { p.Set = true; p.X = u.Cx; p.Z = u.Cz; p.A = u.A; p.Quiet = w.T; }
-            if (u.Break > 0) return;
+            if (u.Break > 0 || u.Prey != null) return;      // 輪衝時正拉開，等一下會自己回頭
+            if (w.Habits(u) && u.Habit) { p.Quiet = w.T; u.Aim = Aim.Brace; return; }
             bool shoots = u.T.Archer && (u.Ammo > 0 || u.Evade);
             if (u.Busy > 2)
             {
@@ -61,7 +63,7 @@ namespace Zhanguo.Core
                 double low = 1e9;
                 foreach (Unit v in w.Units)
                 {
-                    if (v.Side == side || !v.Live || v.Hidden) continue;
+                    if (v.Side == side || !v.Live || v.Hidden || !w.Beside(u, v)) continue;      // 要爬牆、過門的，等玩家下令
                     double s = Score(u, p, v);
                     if (w.Full(u, v)) s += 30;      // 前面被自己人佔滿了，有別的好打就換
                     else if (v == u.Foe) s -= 15;      // 已經選了就別三心二意
@@ -101,6 +103,8 @@ namespace Zhanguo.Core
             if (u.Pinch > 3) return ("被夾", "被夾擊，士氣一直掉。派人解圍，或把他們撤出來。");
             if (u.Busy > 2 || u.Break > 0) return null;
             if (u.Kiting && u.Goal != null) return ("避敵", "敵人靠近，先退開，退開了再射。");
+            if (u.Prey != null && u.Goal != null) return ("拉開", "衝完一輪先拉開，跑遠了再回頭衝。");
+            if (u.Habit && u.Form && u.T.Knack == Knack.Wall) return ("結盾", "站著挨箭，先結起盾牆，沒箭了就收。");
             if (u.Round != 0) return u.Round > 0 ? ("繞左", "正面有自己人了，從左邊繞過去打側面。") : ("繞右", "正面有自己人了，從右邊繞過去打側面。");
             if (u.Queued) return ("待命", "前面有自己人在打，在後面待命，有空位就補上。");
             switch (u.Aim)
@@ -108,7 +112,7 @@ namespace Zhanguo.Core
                 case Aim.Help: return ("支援", "去支援正在打的友軍。");
                 case Aim.Meet: return ("迎敵", "敵人靠近，自己迎上去。");
                 case Aim.Return: return ("歸位", "附近沒事了，回到原本的位置。");
-                case Aim.Brace: return ("架矛", "站穩架好長兵器，等車騎撞上來。");
+                case Aim.Brace: return ("架戟", "站穩架好長兵器，等車騎撞上來。");
                 case Aim.Watch: return ("戒備", "看著附近的敵人，等他們過來或等到有把握再打。");
                 default: return null;
             }

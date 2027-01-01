@@ -63,10 +63,11 @@ namespace Zhanguo.Game
 
         private IEnumerator Run()
         {
-            string[] args = Environment.GetCommandLineArgs(), parts = { "-battle", "-realm", "-tales" };
+            string[] args = Environment.GetCommandLineArgs(), parts = { "-battle", "-siege", "-realm", "-tales" };
             bool On(string part) => args.Contains(part) || !parts.Any(args.Contains);
             yield return new WaitForSecondsRealtime(3);
             if (On("-battle")) yield return Battle();
+            if (On("-siege")) yield return Siege();
             if (On("-realm")) yield return Realm();
             if (On("-tales")) yield return Stories();
             Finish();
@@ -165,6 +166,23 @@ namespace Zhanguo.Game
             }
             yield return Shot("12-skill");
             game.UseSkill(Abilities.Evade);
+            // 盾牆、架戟：按下去要開、人要真的擺出來，再按一次要收起來
+            foreach ((string type, Ability a, string shot) in new[] { ("dun", Abilities.Wall, "54-wall"), ("ji", Abilities.Brace, "55-brace") })
+            {
+                Unit u = game.Mine.First(q => q.Type == type && q.General == null);
+                game.Only(new[] { u });
+                game.UseSkill(a);
+                if (!a.On(u)) Fail($"按了{a.Name}卻沒有打開");
+                game.Look(u.Cx, u.Cz - 2, 10, Math.PI + .55);
+                for (int i = 0; i < 30 * 4; i++) game.W.Step();      // 檢查機畫得很慢，等真實時間的話戰場上才過一秒
+                if (u.Poise < 1) Fail($"{a.Name}四秒了還沒擺好");
+                // 畫面上的人一排一排擺好，每一幀最多算 .1 秒，所以等到真的擺好再拍
+                for (float t = 0; t < 60 && u.Men.Any(m => game.Troops.Of(m).Stance.Set < 1); t += Time.unscaledDeltaTime) yield return null;
+                if (u.Men.Any(m => game.Troops.Of(m).Stance.Set < 1)) Fail($"{a.Name}的姿勢一直沒有擺好");
+                yield return Shot(shot);
+                game.UseSkill(a);
+                if (a.On(u)) Fail($"再按一次{a.Name}沒有收起來");
+            }
             // 兵符：動搖裂開、快潰逃缺角、潰逃斷成兩截，士氣回來要補好。暫停著改數字，看完改回去
             game.Paused = true;
             List<Unit> hurt = game.Mine.Where(u => u.General == null).Skip(1).Take(3).ToList();
@@ -241,6 +259,79 @@ namespace Zhanguo.Game
             yield return Shot("5-woods");
             note += "\n放過的音樂：" + string.Join("、", game.Sounds.Played);
             if (game.Sounds.Missing.Count > 0) Fail("音樂沒有打包進去：" + string.Join("、", game.Sounds.Missing));
+        }
+
+        /// <summary>攻城：選單、看城、全軍攻城、爬梯子、撞門、城頭、城裡，再換成守城。</summary>
+        private IEnumerator Siege()
+        {
+            while (!game.Hud.Unfurled || game.Hud.Dissolving) yield return null;
+            IEnumerator Fight(string a, string b, string map, int ours, int theirs)
+            {
+                game.Load(Army.Siege(a, b, map, 1800, Army.AutoPicks(a, ours), Army.AutoPicks(b, theirs)));
+                while (game.Loading) yield return null;
+                game.Begin();
+                while (game.Phase != Phase.Play || game.Veil.Busy) yield return null;
+                game.StopFlight();
+            }
+            void Run(double seconds, Func<bool> done) { for (int i = 0; i < seconds * 30 && game.W.Won == null && !done(); i++) { game.W.Step(); game.W.Events.Clear(); } }
+            IEnumerator See(string name, double x, double o, double d, double yaw)
+            {
+                game.Look(x, game.W.Fort.ZOf(o), d, yaw);
+                yield return new WaitForSecondsRealtime(1);
+                yield return Shot(name);
+            }
+            game.Pick.Mode = "storm"; game.Pick.Wall = 2;
+            game.Hud.Fresh();
+            while (game.Loading || game.Hud.Dissolving) yield return null;
+            yield return new WaitForSecondsRealtime(1);
+            yield return Shot("60-siege");
+            game.Pick.Mode = "field";
+            yield return Fight("wei", "chu", "siege:2026:2:1", 1800, 1000);
+            Core.Battle w = game.W;
+            Fort f = w.Fort;
+            yield return See("61-city", f.Gate, 30, 150, .25);
+            yield return See("62-gate", f.Gate + 4, 8, 26, .5);
+            game.MainOrder();
+            if (game.Mine.Count(u => u.Breach) != 1 || !game.Mine.Any(u => u.Goal != null && f.At(u.Goal.Value.X, u.Goal.Value.Z) == Ward.Wall)) Fail("全軍攻城沒有派人撞門或上牆");
+            Run(260, () => w.Ladders.Any(s => s.On.Count(m => m.H > 3) > 7));
+            Stair busy = w.Ladders.OrderByDescending(s => s.On.Count).FirstOrDefault();
+            if (busy == null || busy.On.Count == 0) Fail("沒有人爬上雲梯");
+            else yield return See("63-ladder", busy.X, 8, 17, .7);
+            Run(200, () => w.Gate.Struck > 0);
+            if (w.Gate.Struck <= 0) Fail("衝車一直沒有撞到城門");
+            yield return See("64-ram", f.Gate, 7, 22, .75);
+            Run(90, () => w.Men.Count(m => m.Up && m.U.Side == 0) > 20);
+            Man top = w.Men.Where(m => m.Up && m.U.Side == 0).OrderBy(m => m.Id).FirstOrDefault();
+            if (top == null) Fail("沒有人登上城牆"); else yield return See("65-wall", top.X, 0, 24, .9);
+            yield return See("66-town", f.Gate, -95, 60, .3);
+            yield return Fight("qin", "qi", "siege:7:3:0", 850, 1800);
+            w = game.W;
+            Run(150, () => w.Men.Any(m => m.U.Side == 1 && m.On != null));
+            yield return See("67-guard", w.Fort.Gate, 10, 120, 0);
+            if (w.Kills.Sum() == 0) Fail("守城打了兩分鐘沒有人陣亡");
+            // 援軍：先看倒數，再看進場的人、旗、牌都有補上
+            Scenario both = Army.Field("zhao", "yan", "plain:5", 1800, Army.AutoPicks("zhao", 1800), Army.AutoPicks("yan", 1800));
+            Army.Reinforce(both, 0, "zhao", Army.AutoPicks("zhao", 1800), 40, Approach.Left, "裨將");
+            Army.Reinforce(both, 1, "yan", Army.AutoPicks("yan", 1800), 40, Approach.Right, "裨將");
+            game.Load(both);
+            while (game.Loading) yield return null;
+            game.Begin();
+            while (game.Phase != Phase.Play || game.Veil.Busy) yield return null;
+            game.StopFlight();
+            yield return new WaitForSecondsRealtime(1);
+            yield return Shot("68-coming");
+            int had = game.Mine.Count();
+            while (game.W.T < 39.9) { game.W.Step(); game.W.Events.Clear(); }
+            for (float t = 0; t < 60 && game.W.Coming.Count > 0; t += Time.unscaledDeltaTime) yield return null;
+            yield return null;
+            if (game.Mine.Count() <= had || game.Hud.CardCount != game.Mine.Count()) Fail("援軍到了，牌沒有補上");
+            Unit fresh = game.Mine.First(u => u.Army == 1 && u.General == null);
+            game.Look(fresh.Cx + 25, fresh.Cz, 70, -.6);
+            yield return new WaitForSecondsRealtime(1);
+            yield return Shot("69-relief");
+            var step = System.Diagnostics.Stopwatch.StartNew();
+            for (int i = 0; i < 90; i++) { game.W.Step(); game.W.Events.Clear(); }
+            note += $"\n{game.W.Units.Count} 隊 {game.W.Men.Count} 人，規則一步 {step.Elapsed.TotalMilliseconds / 90:F1} ms";
         }
 
         /// <summary>大戰略：開新局、看近看遠、招兵、走一步、過一季、打一場、回地圖、存檔讀檔。</summary>

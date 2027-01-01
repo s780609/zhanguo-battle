@@ -24,7 +24,7 @@ namespace Zhanguo.Core
         private double Any(double a, double b) => a + Next() * (b - a);
         private int Side => Next() < .5 ? -1 : 1;
 
-        public static Map Make(string kind, int seed) => new MapMaker(kind, seed).map;
+        public static Map Make(string kind, int[] of) => kind == "siege" ? Siege(of[0], of[1], of.Length > 2 ? of[2] : 1) : new MapMaker(kind, of[0]).map;
 
         private MapMaker(string kind, int seed)
         {
@@ -35,6 +35,48 @@ namespace Zhanguo.Core
             map = new Map { Id = kind, Name = Map.All[kind].Name, Seed = seed, Key = $"{kind}:{seed}" };
             if (kind == "pass") Pass(); else if (kind == "river") River(); else Plain();
             map.Woods = woods.ToArray();
+        }
+
+        /* ---- 攻城 ---- */
+
+        private MapMaker(int seed)
+        {
+            s = Math.Abs((long)seed) * 48271 % 2147483646 + 1;
+            for (int i = 0; i < 4; i++) Next();
+            map = new Map { Id = "siege", Name = "攻城", Seed = seed };
+        }
+
+        /// <summary>城外的樹林、緩丘和路由種子決定。守方換邊就整張圖轉半圈。</summary>
+        private static Map Siege(int seed, int level, int holder)
+        {
+            var k = new MapMaker(seed);
+            Map map = k.map;
+            Fort f = map.Fort = new Fort(level, holder, k.Any(-30, 30));
+            map.Key = $"siege:{seed}:{level}:{holder}";
+            double bend = k.Any(6, 16), turn = k.Any(-1.2, 1.2), swell = k.Any(.5, .8);
+            // 路從城門直直出來，離開弩的射程才開始彎
+            map.Track = z => f.Gate + f.Out * bend * (M.Sin(f.O(z) / 46 + turn) - M.Sin(40 / 46.0 + turn)) * M.Smooth(40, 90, f.O(z));
+            map.Road = _ => f.Gate;
+            void Grow(double x, double o, double rx, double ro)
+            {
+                x = M.Clamp(x, -Fort.Edge - 20, Fort.Edge + 20);
+                double z = f.ZOf(o);
+                if (Math.Abs(x * f.Out - map.Track(z)) < rx + 7 || k.woods.Any(g => M.Hyp((g.X - x * f.Out) / (g.Rx + rx + 5), (g.Z - z) / (g.Rz + ro + 5)) < 1)) return;
+                k.woods.Add(new Grove(x * f.Out, z, rx, ro));
+            }
+            for (int i = 0; i < 9; i++) Grow(k.Side * k.Any(82, 128), k.Any(70, 190), k.Any(13, 22), k.Any(14, 30));      // 兩側的樹林，攻方可以藏人
+            for (int i = 0; i < 2; i++) Grow(k.Any(-70, 70), k.Any(66, 84), k.Any(8, 12), k.Any(6, 9));      // 中間的小樹叢
+            map.Woods = k.woods.ToArray();
+            for (int i = 2 + (int)(k.Next() * 2); i > 0; i--) k.hills.Add(new Hill { X = k.Side * k.Any(70, 118), Z = f.ZOf(k.Any(95, 170)), R = k.Any(38, 56), H = k.Any(2.5, 4.5) });
+            Hill[] up = k.hills.ToArray();
+            map.Height = (x, z) =>
+            {
+                double o = f.O(z), far = Math.Max(Math.Abs(x) - Fort.Edge, o - (Fort.Start + 80));
+                return (Swell(x * .6, z * .6) * swell + Lift(up, x, z)) * M.Smooth(14, 46, o) + M.Smooth(6, 90, far) * M.Smooth(16, 60, o) * (15 + Swell(x, z) * 4);
+            };
+            string tall = level == 1 ? "牆不高" : level == 2 ? "牆高七公尺半" : "牆高十公尺";
+            map.Text = $"{tall}，正面一道城門。衝車撞門，雲梯上牆；守住牆頭和城門，或撐到攻方退兵。";
+            return map;
         }
 
         /// <summary>地面的細微起伏。只用餘弦，轉半圈後完全相同。</summary>

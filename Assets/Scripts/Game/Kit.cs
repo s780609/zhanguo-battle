@@ -21,6 +21,9 @@ namespace Zhanguo.Game
             return m;
         }
 
+        /// <summary>Resources/Art 裡的一個檔；沒有就是 null。只能在主執行緒讀。</summary>
+        public static byte[] Bytes(string name) => Resources.Load<TextAsset>("Art/" + name)?.bytes;
+
         public static Font Font(string name) => Resources.Load<Font>("Fonts/" + name);
 
         public static PanelSettings Panel() => Resources.Load<PanelSettings>("Generated/Panel");

@@ -5,6 +5,9 @@ namespace Zhanguo.Core
 {
     public enum Arm { None, Pole, Blade, Bow }
 
+    /// <summary>每個兵種自己的特色選項：弓弩避敵、大盾結盾牆、長兵器架戟、車騎輪衝、輕步兵奮擊。見 Abilities 和 Battle.Knacks。</summary>
+    public enum Knack { Evade, Wall, Brace, Wheel, Fury }
+
     /// <summary>兵種數值。Arm 是兵器類別；騎兵和戰車看 Cav。</summary>
     public sealed class UnitType
     {
@@ -33,6 +36,13 @@ namespace Zhanguo.Core
         public double Charge = 2;
         /// <summary>一次能打倒幾個人。</summary>
         public int Sweep;
+        /// <summary>出手的間隔是平常的幾倍；跑不跑得起來。特色打開時才會變。</summary>
+        public double Swing = 1;
+        public bool Plods;
+        /// <summary>除了長兵器還帶著劍（武卒「冠冑帶劍」），近身時不會施展不開。</summary>
+        public bool Girt;
+
+        public Knack Knack => Archer ? Knack.Evade : Cav ? Knack.Wheel : Arm == Arm.Pole ? Knack.Brace : Block >= .3 ? Knack.Wall : Knack.Fury;
 
         public UnitType Copy() => (UnitType)MemberwiseClone();
     }
@@ -70,6 +80,14 @@ namespace Zhanguo.Core
         public const double ShyFoot = 36, ShyCav = 80, ShyTied = 14, ShyStep = 30, ShyWall = 45;
         /// <summary>部隊長要那附近的贏面有幾倍才主動出手（人數乘上兵種相剋）。落單的敵人放寬成 Lone；敵人被友軍纏住、可以打側背時不受這個限制。</summary>
         public const double Odds = 1.5, Lone = .8;
+        /// <summary>架戟：站定幾秒才架好；撞上戟尖受兵種傷害的幾倍（戰車更重，再乘 ImpaleBig）；馬衝著自己來、離多近要架。</summary>
+        public const double Couch = 3, Impale = 3.5, ImpaleBig = 3.2, Hoofs = 62;
+        /// <summary>輪衝：撞進去砍幾秒就拉開，拉開多遠再衝；比這還累就留下來打。</summary>
+        public const double Hack = 4, Wheel = 50, WheelTired = .75;
+        /// <summary>奮擊：一直打幾秒會把力氣用光，用到幾成就停。</summary>
+        public const double Rage = 55, RageMost = .9;
+        /// <summary>沒事了，部隊長過幾秒把自己架的戟、結的盾牆收起來。</summary>
+        public const double Ease = 8;
         /// <summary>武卒離敵隊多近就收弩換戈（隊伍中心的距離）。</summary>
         public const double Drop = 22;
         /// <summary>武卒進攻時，有幾成的人射過這一輪就往前衝。</summary>
@@ -83,6 +101,12 @@ namespace Zhanguo.Core
         public const double Loss = 95, Cap = 28, RoutAt = 14, RoutHold = 5, Waver = 42, RallyDist = 30, RallyWait = 7, Guard = .6;
         /// <summary>主將的能力圈：幾公尺內的友軍加多少士氣。將軍隊潰逃或全滅時，全軍扣多少，重整回來就恢復。</summary>
         public const double Aura = 45, Inspire = 10, Forsaken = 12;
+        /// <summary>斷糧、被圍很久的軍隊：名單上扣一點開戰士氣（Squad.Spirit），戰場上實際少這麼多。扣 20 點的軍隊勝率約三成。</summary>
+        public const double Hunger = .55;
+        /// <summary>主將的統（0 到 100，50 是一般）讓能力圈多大、加多少士氣；勇讓主將有多少生命。親衛的攻防見 Units.GuardOf。</summary>
+        public static double AuraOf(int command) => Aura * (1 + (command - 50) * .004);
+        public static double InspireOf(int command) => Inspire * (1 + (command - 50) * .008);
+        public static double LeadHp(int valor) => 420 * (1 + (valor - 50) * .006);
 
         /// <summary>步幅：慢步也有兩成多，走路約 .5，全力跑約 1。.65 以上是跑步的姿勢，見 Strides。</summary>
         public static double Gait(double v, double top)
@@ -135,13 +159,14 @@ namespace Zhanguo.Core
     /// </summary>
     public static class Counter
     {
-        public const double CavBlade = 2, CavBow = 2, PoleCav = 1.8, BladePole = 1.35, Brace = .3;
+        /// <summary>長兵器有兩排打得到人，所以短兵剋長兵要兩邊都算：砍得更重（BladePole），近了身長兵器施展不開（PoleBlade）。帶劍的武卒只吃一點虧（BladeGirt）。</summary>
+        public const double CavBlade = 2, CavBow = 2, PoleCav = 1.8, BladePole = 2, PoleBlade = .65, BladeGirt = 1.35, Brace = .3;
 
         public static double Edge(UnitType a, UnitType d)
         {
             if (a.Cav) return d.Arm == Arm.Blade ? CavBlade : d.Arm == Arm.Bow ? CavBow : 1;
-            if (a.Arm == Arm.Pole && d.Cav) return PoleCav;
-            return a.Arm == Arm.Blade && d.Arm == Arm.Pole ? BladePole : 1;
+            if (a.Arm == Arm.Pole) return d.Cav ? PoleCav : d.Arm == Arm.Blade && !a.Girt ? PoleBlade : 1;
+            return a.Arm != Arm.Blade || d.Arm != Arm.Pole ? 1 : d.Girt ? BladeGirt : BladePole;
         }
 
         /// <summary>衝鋒的傷害倍率。槍矛步兵正面（dir 0）迎著衝鋒只吃到 Brace 成的加成，側面和背後照樣吃滿。</summary>
@@ -160,7 +185,7 @@ namespace Zhanguo.Core
             ["nu"] = new UnitType { Name = "弩兵", Arm = Arm.Bow, Hp = 85, Atk = 16, Def = 16, Armor = .05, Dmg = 24, Reach = 1.9, Speed = 3.5, Gap = 1.1, Deep = 1, Body = .45, Range = 78, Ammo = 18, Bolt = 74 },
             ["jiji"] = new UnitType { Name = "技擊", Arm = Arm.Blade, Hp = 158, Atk = 49, Def = 40, Armor = .3, Dmg = 38, Reach = 2, Speed = 4.4, Gap = 1.1, Deep = 1, Body = .45, Block = .15, Fickle = true },
             // 七國特色兵
-            ["wuzu"] = new UnitType { Name = "武卒", Arm = Arm.Pole, Hp = 125, Atk = 38, Def = 43, Armor = .38, Dmg = 38, Reach = 2.6, Speed = 3.5, Gap = 1.1, Deep = 1, Body = .45, Block = .4, Steady = .7, Range = 45, Ammo = 2, Bolt = 60 },
+            ["wuzu"] = new UnitType { Name = "武卒", Arm = Arm.Pole, Hp = 125, Atk = 38, Def = 43, Armor = .38, Dmg = 38, Reach = 2.6, Speed = 3.5, Gap = 1.1, Deep = 1, Body = .45, Block = .4, Steady = .7, Range = 45, Ammo = 2, Bolt = 60, Girt = true },
             ["ruishi"] = new UnitType { Name = "銳士", Arm = Arm.Blade, Hp = 133, Atk = 47, Def = 36, Armor = .23, Dmg = 42, Reach = 2.1, Speed = 4.2, Gap = 1.1, Deep = 1, Body = .45, Steady = .8 },
             ["xijia"] = new UnitType { Name = "犀甲", Arm = Arm.Blade, Hp = 140, Atk = 35, Def = 47, Armor = .35, Dmg = 34, Reach = 2, Speed = 3.2, Gap = 1.1, Deep = 1, Body = .45, Block = .3 },
             ["jinnu"] = new UnitType { Name = "勁弩", Arm = Arm.Bow, Hp = 100, Atk = 15, Def = 15, Armor = .18, Dmg = 23, Reach = 1.9, Speed = 3.4, Gap = 1.1, Deep = 1, Body = .45, Range = 86, Ammo = 13, Bolt = 58, Sharp = .85 },
@@ -170,14 +195,46 @@ namespace Zhanguo.Core
             ["qi"] = new UnitType { Name = "騎兵", Hp = 150, Atk = 37, Def = 28, Armor = .12, Dmg = 42, Reach = 2.7, Speed = 8.5, Gap = 1.65, Deep = 3.2, Body = .8, Cav = true, Charge = 2 },
         };
 
+        /// <summary>結盾牆時的數值：肩並肩，正面的箭幾乎射不進來、很難打倒；走得慢、跑不起來、打不死人。</summary>
+        public static readonly Dictionary<string, UnitType> Walled = Turned(Knack.Wall, t =>
+        {
+            t.Block = Math.Min(.92, t.Block + .5); t.Def += 14; t.Atk -= 14; t.Swing = 1.25; t.Speed *= .7; t.Plods = true;
+            t.Gap = .82; t.Deep = .9; t.Body = .39;
+        });
+
+        /// <summary>奮擊時的數值：出手又快又狠，不管防守。</summary>
+        public static readonly Dictionary<string, UnitType> Raging = Turned(Knack.Fury, t => { t.Atk += 16; t.Def -= 12; t.Swing = .6; t.Speed *= 1.06; });
+
+        private static Dictionary<string, UnitType> Turned(Knack knack, Action<UnitType> change)
+        {
+            var all = new Dictionary<string, UnitType>();
+            foreach (KeyValuePair<string, UnitType> e in Types)
+            {
+                if (e.Value.Knack != knack) continue;
+                UnitType t = e.Value.Copy();
+                change(t);
+                all[e.Key] = t;
+            }
+            return all;
+        }
+
         /// <summary>將軍隊的親衛：騎兵的樣子，但生命、防、甲都高。</summary>
         public static readonly UnitType Guard = MakeGuard();
+
+        /// <summary>主將的勇（50 是一般）讓親衛命中、防禦更高或更低。</summary>
+        public static UnitType GuardOf(int valor)
+        {
+            if (valor == 50) return Guard;
+            UnitType g = Guard.Copy();
+            g.Atk += (valor - 50) * .15; g.Def += (valor - 50) * .15;
+            return g;
+        }
 
         /// <summary>招募價與每回合維護。</summary>
         public static readonly Dictionary<string, (int Hire, int Keep)> Cost = new Dictionary<string, (int, int)>
         {
             ["ji"] = (100, 20), ["nu"] = (120, 25), ["qi"] = (160, 50), ["che"] = (250, 70), ["jiji"] = (175, 32), ["wuzu"] = (240, 55), ["dao"] = (100, 20),
-            ["dun"] = (110, 22), ["ruishi"] = (170, 42), ["xijia"] = (175, 44), ["jinnu"] = (175, 40), ["beidi"] = (205, 75), ["qishe"] = (200, 68),
+            ["dun"] = (110, 22), ["ruishi"] = (195, 42), ["xijia"] = (175, 44), ["jinnu"] = (175, 40), ["beidi"] = (200, 75), ["qishe"] = (200, 68),
         };
 
         public static readonly Dictionary<string, string> About = new Dictionary<string, string>

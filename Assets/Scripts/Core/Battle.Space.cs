@@ -36,7 +36,7 @@ namespace Zhanguo.Core
         private static Goal Spot(Unit u) => new Goal(u.X, u.Z, u.A);
 
         /// <summary>陣形站得穩、會佔位置的隊伍。行軍、埋伏、衝進敵陣、脫離戰鬥、騎射拉開時都不算。</summary>
-        private static bool Solid(Unit u) => u.Live && !u.March && !u.Hidden && !u.Burst && u.Break <= 0 && !u.Kiting;
+        private static bool Solid(Unit u) => u.Live && !u.March && !u.Hidden && !u.Burst && u.Break <= 0 && !u.Kiting && u.Via == null;
 
         /// <summary>
         /// 要去打的路上，前面有自己人正在打，或同樣要打這一隊而且比較近，就不踩進去：
@@ -47,7 +47,7 @@ namespace Zhanguo.Core
             if (!Solid(u)) return;
             foreach (Unit v in Units)
             {
-                if (v == u || v.Side != u.Side || !Solid(v)) continue;
+                if (v == u || v.Side != u.Side || !Solid(v) || !Beside(u, v)) continue;
                 if (v.Touch == 0 && !(v.Foe == u.Foe && v.Dist(v.Foe) < u.Dist(u.Foe))) continue;
                 if (!Overlap(u, Spot(u), v, Spot(v), 1, out double nx, out double nz, out _)) continue;
                 double into = dx * nx + dz * nz;
@@ -136,9 +136,15 @@ namespace Zhanguo.Core
                 for (int j = i + 1; j < Units.Count; j++)
                 {
                     Unit u = Units[i], v = Units[j];
-                    if (u.Side != v.Side || u.Goal != null || v.Goal != null || !Solid(u) || !Solid(v)) continue;
+                    if (u.Side != v.Side || u.Goal != null || v.Goal != null || !Solid(u) || !Solid(v) || !Beside(u, v)) continue;
                     double a = T - u.Met < 5 ? 0 : 1, b = T - v.Met < 5 ? 0 : 1;      // 剛剛還在打的也不動，免得正面被擠掉
                     if (a + b == 0 || !Overlap(u, Spot(u), v, Spot(v), 0, out double nx, out double nz, out double deep) || deep < .3) continue;
+                    if (u.Up)
+                    {
+                        // 牆上只有左右能讓
+                        Orders.Size(u, u.Files, out double uw, out _); Orders.Size(v, v.Files, out double vw, out _);
+                        nx = v.X < u.X ? -1 : 1; nz = 0; deep = uw + vw - Math.Abs(v.X - u.X);
+                    }
                     if (a > 0 && Shoved(u, -nx, -nz)) a = 0;      // 背後就是邊界，由另一隊讓
                     if (b > 0 && Shoved(v, nx, nz)) b = 0;
                     if (a + b == 0) continue;

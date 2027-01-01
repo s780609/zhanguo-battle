@@ -8,11 +8,11 @@ namespace Zhanguo.Core
         /// <summary>每半秒看一次要不要退。</summary>
         private void Shy(Unit u)
         {
-            if (!u.Evade || !Sprung || u.March || u.Stand || u.Ammo <= 0 && u.Foe != null || u.Goal != null && !u.Kiting) return;      // 沒箭了還奉命進攻，就是要他們上去打
+            if (!u.Evade || u.Up || u.Via != null || !Sprung || u.March || u.Stand || u.Ammo <= 0 && u.Foe != null || u.Goal != null && !u.Kiting) return;      // 沒箭了還奉命進攻，就是要他們上去打
             if (u.T.Cav) { Kite(u); return; }
             if (u.Kiting && u.Goal != null && M.Hyp(u.Goal.Value.X - u.X, u.Goal.Value.Z - u.Z) > 5) return;      // 先退完這一段
             Unit f = Menace(u);
-            if (f == null || !(f.T.Cav ? Hide(u, f, out double x, out double z) : Slip(u, f, out x, out z))) return;
+            if (f == null || !(f.T.Cav ? Hide(u, f, out double x, out double z) : Slip(u, f, Pace.ShyStep, out x, out z))) return;
             OrderMove(u, x, z, null, 0, false, true);
             u.Kiting = true;
         }
@@ -24,23 +24,23 @@ namespace Zhanguo.Core
             double low = 1e9;
             foreach (Unit v in Units)
             {
-                if (v.Side == u.Side || !v.Live || v.Hidden) continue;
+                if (v.Side == u.Side || !v.Live || v.Hidden || !Beside(u, v)) continue;
                 double d = u.Dist(v), near = v.T.Cav ? Pace.ShyCav : v.T.Archer || v.Locked && v.Front != u ? Pace.ShyTied : Pace.ShyFoot;
                 if (d < near && d < low) { low = d; best = v; }
             }
             return best;
         }
 
-        /// <summary>步兵追來：往離所有敵人都遠的方向退一段，盡量直直往後；不出界、不下深水，也不把自己逼到邊上。</summary>
-        private bool Slip(Unit u, Unit f, out double x, out double z)
+        /// <summary>步兵追來：往離所有敵人都遠的方向退 step 公尺，盡量直直往後；不出界、不下深水，也不把自己逼到邊上。</summary>
+        private bool Slip(Unit u, Unit f, double step, out double x, out double z)
         {
             double away = M.Atan2(u.Cz - f.Cz, u.Cx - f.Cx), best = -1e9;
             x = z = 0;
             for (int k = 0; k < 11; k++)
             {
-                double turn = (k + 1) / 2 * .35 * (k % 2 == 0 ? 1 : -1), tx = u.Cx + M.Cos(away + turn) * Pace.ShyStep, tz = u.Cz + M.Sin(away + turn) * Pace.ShyStep;
+                double turn = (k + 1) / 2 * .35 * (k % 2 == 0 ? 1 : -1), tx = u.Cx + M.Cos(away + turn) * step, tz = u.Cz + M.Sin(away + turn) * step;
                 double edge = Sc.Bounds.Outside(tx, tz);
-                if (edge > -8 || Map.Deep(tx, tz) > .3) continue;
+                if (edge > -8 || Map.Deep(tx, tz) > .3 || Fort != null && Fort.At(tx, tz) != Place(u)) continue;
                 double s = -Math.Abs(turn) * 12 - Math.Max(0, 50 + edge) * .6;
                 foreach (Unit v in Units)
                 {
@@ -61,7 +61,7 @@ namespace Zhanguo.Core
             x = z = 0;
             foreach (Unit v in Units)
             {
-                if (v == u || v.Side != u.Side || !v.Live || v.Hidden || v.T.Archer || v.T.Cav) continue;
+                if (v == u || v.Side != u.Side || !v.Live || v.Hidden || v.T.Archer || v.T.Cav || !Beside(u, v)) continue;
                 double d = u.Dist(v) - (v.T.Arm == Arm.Pole ? 15 : 0);      // 長兵器擋得住馬，遠一點也值得
                 if (d < low) { low = d; wall = v; }
             }

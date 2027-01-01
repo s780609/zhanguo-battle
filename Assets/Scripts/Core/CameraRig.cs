@@ -29,22 +29,22 @@ namespace Zhanguo.Core
             double p = Pitch, n = Near, ground = map.Height(X, Z), k = Math.Cos(p) * D;
             lookY = M.Mix(ground + 1.3, ground * .6 + 1, n);
             px = X + Math.Sin(Yaw) * k; pz = Z + Math.Cos(Yaw) * k;
-            py = Math.Max(lookY + Math.Sin(p) * D, map.Height(px, pz) + M.Mix(1.1, 4, n));
+            py = Math.Max(lookY + Math.Sin(p) * D, map.Surface(px, pz) + M.Mix(1.1, 4, n));
         }
 
         /// <summary>從 o 沿 d 射出去，碰到地面的地方。</summary>
         public static bool Ground(Map map, double ox, double oy, double oz, double dx, double dy, double dz, out double x, out double z)
         {
             double a = 0;
-            for (double t = 5; t < 900; t += 2)
+            for (double t = 2; t < 900; t += 2)
             {
-                if (oy + dy * t < map.Height(ox + dx * t, oz + dz * t))
+                if (oy + dy * t < map.Surface(ox + dx * t, oz + dz * t))
                 {
                     double lo = a, hi = t;
                     for (int i = 0; i < 8; i++)
                     {
                         double m = (lo + hi) / 2;
-                        if (oy + dy * m < map.Height(ox + dx * m, oz + dz * m)) hi = m; else lo = m;
+                        if (oy + dy * m < map.Surface(ox + dx * m, oz + dz * m)) hi = m; else lo = m;
                     }
                     x = ox + dx * hi; z = oz + dz * hi;
                     return true;

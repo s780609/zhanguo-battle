@@ -35,7 +35,7 @@ namespace Zhanguo.Tests
         [Test]
         public void A_beaten_realm_pays_for_peace_and_gives_land_or_bows_when_it_cannot()
         {
-            World w = Beaten(12000, 2); int was = w.Of("qin").Gold;
+            World w = Beaten(12000, 3); int was = w.Of("qin").Gold;      // 各剩三隊：打不過，但還不到要稱臣的地步
             Turn(w, "wei"); Assert.That(w.AtWar("qin", "wei"), Is.False); Assert.That(w.Of("qin").Gold - was, Is.InRange(500, 6000), "賠錢");
             Assert.That((w.LordOf("wei"), w.TownsOf("wei").Count()), Is.EqualTo(((string)null, 5)), "付得出錢就不割地、不稱臣");
             w = Beaten(0, 0); Turn(w, "wei"); Assert.That(w.AtWar("qin", "wei"), Is.False); Assert.That(w.LordOf("wei") == "qin" || w.TownsOf("wei").Count() < 5, "割地或稱臣");

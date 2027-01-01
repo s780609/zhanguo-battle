@@ -1,7 +1,7 @@
 """把 art-source/siege 的攻城零件寫成遊戲的 .bytes。
 
 用法：python build_siege.py <輸出資料夾> [零件…]      不寫零件就全部做
-零件的形狀在 art-source/siege/siege_parts.py，格式見 docs/models.md。沒有染色、沒有頭，全部是同一個不會動的零件編號。
+零件的形狀在 art-source/siege（城牆和器械 siege_parts.py、房子 siege_town.py），格式見 docs/models.md。沒有染色、沒有頭，全部是同一個不會動的零件編號。
 加 --blend <檔名> 另外存一份 Blender 檔，所有零件排開，頂點色在 Color。
 """
 import os

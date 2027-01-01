@@ -11,13 +11,25 @@ namespace Zhanguo.Core
         /// <summary>大地圖上的隊伍編號，打完靠它認回來；其他仗都是 0。</summary>
         public int Id;
         public int N, Files;
+        /// <summary>開戰時的狀況：士氣先扣幾點（斷糧、久圍），疲勞 0 到 1（連夜趕路）。</summary>
+        public double Spirit, Tired;
+        /// <summary>主將的統和勇，0 到 100，50 是一般。只看主將那一隊的。統管能力圈，勇管親衛和主將自己多能打。</summary>
+        public int Command = 50, Valor = 50;
         /// <summary>自由會戰是絕對座標；馬陵是離山道中線的距離。</summary>
         public double Dx, Z, Face;
+        /// <summary>攻城時一開始就站在牆上。</summary>
+        public bool Up;
         internal double X, W, D;
     }
 
+    /// <summary>援軍從哪一邊進場，以這一方面向敵人來說。</summary>
+    public enum Approach { Same, Left, Right, Behind }
+
     public sealed class ArmyPlan
     {
+        /// <summary>開戰後第幾秒進場，0 是一開始就在場上；從哪一邊進來。一方最多兩支軍隊。</summary>
+        public double Arrive;
+        public Approach From;
         public int Side;
         public List<Squad> Units = new List<Squad>();
         /// <summary>縱隊行軍：從 Head 往北排，間隔 Space。</summary>
@@ -37,6 +49,9 @@ namespace Zhanguo.Core
         /// <summary>伏擊圈的南北範圍，沒有伏擊是 null。</summary>
         public (double Z0, double Z1)? Trap;
         public ArmyPlan[] Armies;
+        /// <summary>攻城：攻方有幾輛衝車、幾架雲梯；打到幾秒還沒破城就算守方贏，0 是不限。</summary>
+        public int Rams, Ladders;
+        public double Limit;
     }
 
     /// <summary>選兵與佈陣。步兵每隊人數一律相同，精銳貴在造價。</summary>
@@ -252,6 +267,94 @@ namespace Zhanguo.Core
             Bounds = new Bounds2(-Map.FieldX, Map.FieldX, -Map.FieldZ, Map.FieldZ),
             Armies = new[] { Deploy(a, 0, mine ?? AutoPicks(a, budget)), Deploy(b, 1, theirs ?? AutoPicks(b, budget)) },
         };
+
+        /// <summary>替這一方加一支晚到的軍隊。state 是哪一國的兵，general 是主將的名字。</summary>
+        public static void Reinforce(Scenario s, int side, string state, Dictionary<string, int> picks, double arrive, Approach from, string general)
+        {
+            var troops = Roster(state).SelectMany(t => Enumerable.Repeat((0, t, UnitSize(t)), Count(picks, t))).Take(MaxUnits).ToList();
+            Reinforce(s, side, Deploy(state, side, troops, general, 32), arrive, from);
+        }
+
+        /// <summary>大地圖用：排好的軍隊（見 Deploy）改成晚一點才進場。</summary>
+        public static void Reinforce(Scenario s, int side, ArmyPlan army, double arrive, Approach from)
+        {
+            army.Arrive = arrive; army.From = from;
+            s.Armies = s.Armies.Append(army).ToArray();
+        }
+
+        /// <summary>攻城時電腦帶什麼兵：馬爬不了牆，步兵和弓弩至少佔六成。</summary>
+        public static Dictionary<string, int> SiegePicks(string id, int budget, Func<double> random)
+        {
+            for (int i = 0; i < 12; i++)
+            {
+                Dictionary<string, int> p = EnemyPicks(id, budget, random);
+                if (p.Sum(e => Units.Types[e.Key].Cav ? CostOf(e.Key) * e.Value : 0) <= CostOf(p) * .4) return p;
+            }
+            return FootPicks(id, budget);
+        }
+
+        private static Dictionary<string, int> FootPicks(string id, int budget)
+        {
+            var p = new Dictionary<string, int>();
+            string[] order = { "dao", "nu", "dun", "ji" };
+            for (int i = 0; p.Values.Sum() < MaxUnits && CostOf(p) + CostOf(order[i % 4]) <= budget; i++) p[order[i % 4]] = Count(p, order[i % 4]) + 1;
+            // 滿隊了還有錢：步兵換成特色兵，特色兵是馬的國家就換兩隊戰車
+            string elite = States.All[id].Elite, up = Units.Types[elite].Cav ? "che" : elite;
+            foreach (string t in new[] { "ji", "dao", "ji", "dun" })
+            {
+                if (Count(p, t) == 0 || CostOf(p) + CostOf(up) - CostOf(t) > budget || up == "che" && Count(p, up) > 1) continue;
+                p[t]--; p[up] = Count(p, up) + 1;
+            }
+            return p;
+        }
+
+        /// <summary>自由攻城。map 是 siege:種子:城牆等級，最後加 :0 就是我方守城。</summary>
+        public static Scenario Siege(string a, string b, string map, int budget = 1500, Dictionary<string, int> mine = null, Dictionary<string, int> theirs = null, int rams = 1, int ladders = 4)
+        {
+            Scenario s = Field(a, b, map, budget, mine, theirs);
+            Besiege(s, rams, ladders);
+            return s;
+        }
+
+        /// <summary>把野戰的佈陣改成攻城：攻方退到城外，守方上牆、守門、把車騎和主將放在廣場。地圖要有城，攻守看 Fort.Holder。</summary>
+        public static void Besiege(Scenario s, int rams, int ladders)
+        {
+            Fort f = s.Map.Fort;
+            s.Bounds = f.Bounds; s.Rams = rams; s.Ladders = ladders; s.Limit = Storm.Limit;
+            foreach (ArmyPlan a in s.Armies)
+            {
+                if (a.Side == f.Holder) { Garrison(a, f); continue; }
+                double by = Fort.Start - Fort.Away - a.Units.Min(u => Math.Abs(u.Z) - u.D / 2);
+                foreach (Squad u in a.Units) { u.Z += by * f.Out; u.Face = -f.Facing; }
+            }
+        }
+
+        private static void Garrison(ArmyPlan a, Fort f)
+        {
+            List<Squad> shots = a.Units.Where(u => !Units.Types[u.Type].Cav && Units.Types[u.Type].Arm == Arm.Bow).ToList();
+            List<Squad> foot = a.Units.Where(u => !Units.Types[u.Type].Cav && Units.Types[u.Type].Arm != Arm.Bow).OrderBy(u => Units.Types[u.Type].Arm == Arm.Pole ? 1 : 0).ToList();      // 牆上窄，長兵器留著守門
+            List<Squad> rides = a.Units.Where(u => Units.Types[u.Type].Cav && u.General == null).ToList();
+            // 牆上的位置：從城門往兩邊排，弓弩和步兵各兩隊輪流
+            var spots = new Queue<double>(Enumerable.Range(0, 9).SelectMany(k => new[] { f.Gate - 13 - k * 25, f.Gate + 13 + k * 25 }).Where(x => Math.Abs(x) < Fort.Edge - 12));
+            int hold = (int)Math.Ceiling(foot.Count * .6);
+            var first = new Queue<Squad>(shots); var second = new Queue<Squad>(foot.Take(hold));
+            var gate = foot.Skip(hold).ToList();
+            for (int i = 0; first.Count + second.Count > 0; i++)
+            {
+                Squad u = (i % 4 < 2 && first.Count > 0 || second.Count == 0 ? first : second).Dequeue();
+                if (spots.Count == 0) { gate.Add(u); continue; }
+                u.Up = true; u.Dx = spots.Dequeue(); u.Z = f.ZOf(0);
+            }
+            void Row(List<Squad> all, double middle, double front, double space)
+            {
+                double x = -(all.Sum(u => u.W + space) - space) / 2;
+                foreach (Squad u in all) { u.Dx = middle + x + u.W / 2; x += u.W + space; u.Z = f.ZOf(-(front + u.D / 2)); }
+            }
+            Row(gate, f.Gate, 15, 3);
+            Row(rides, 0, 38, 4);
+            Row(a.Units.Where(u => u.General != null).ToList(), f.Gate, 82, 4);
+            foreach (Squad u in a.Units) u.Face = f.Facing;
+        }
 
         /// <summary>第一關：馬陵之戰。</summary>
         /// <param name="head">魏軍隊伍的前頭從哪裡開始走。</param>

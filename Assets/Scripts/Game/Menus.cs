@@ -11,6 +11,8 @@ namespace Zhanguo.Game
     /// <summary>主選單、選國家與地圖、編制部隊、戰果。</summary>
     internal sealed partial class Hud
     {
+        private const string SiegeText = "用雲梯上牆、衝車撞門，擊潰守軍，或佔住城裡的鼓臺四十五秒。十五分鐘打不下來就算輸。",
+            GuardText = "人比對方少，但有城牆可守。守住牆頭和城門，撐十五分鐘或打退敵軍就贏。";
         private const string WoodText = "樹林走得進去：車騎慢一半、衝鋒打折，步兵稍慢，射進去的箭擋掉四成多。";
 
         private static readonly Color Vermilion = Kit.Hex(0xa42e1a);
@@ -24,7 +26,7 @@ namespace Zhanguo.Game
             Fill(menus);
         }
 
-        private static readonly (string, string)[] How = { ("左鍵、拖框", "選取部隊，Shift 加選，Ctrl+A 全選"), ("點頭上的旗", "點敵人的旗進攻，點自己的旗選隊"), ("右鍵", "移動或進攻，Shift 排多個目的地"), ("連按兩下右鍵", "這一趟用跑的，跑步耗體力"), ("右鍵拖曳", "拉出陣線的寬度和朝向"), ("WASD、QE", "移動、旋轉視角，滾輪縮放，中鍵轉動"), ("1–9", "選隊伍，連按兩下飛過去"), ("空白鍵", "暫停，暫停時也能下令"), ("牌上方的小選項", "選到部隊才出現，按一下開，再按一下關：跑步 R、固守 H、弓弩避敵 F"), ("地上的虛線圈", "弓弩的射程。指著敵人的弓弩隊也看得到"), ("沒下命令時", "部隊長會自己迎敵、支援友軍，打完歸位"), ("F11", "全螢幕、視窗") };
+        private static readonly (string, string)[] How = { ("左鍵、拖框", "選取部隊，Shift 加選，Ctrl+A 全選"), ("點頭上的旗", "點敵人的旗進攻，點自己的旗選隊"), ("右鍵", "移動或進攻，Shift 排多個目的地"), ("連按兩下右鍵", "這一趟用跑的，跑步耗體力"), ("右鍵拖曳", "拉出陣線的寬度和朝向"), ("WASD、QE", "移動、旋轉視角，滾輪縮放，中鍵轉動"), ("1–9", "選隊伍，連按兩下飛過去"), ("空白鍵", "暫停，暫停時也能下令"), ("牌上方的小選項", "選到部隊才出現，按一下開，再按一下關：跑步 R、固守 H、弓弩避敵 F"), ("地上的虛線圈", "弓弩的射程。指著敵人的弓弩隊也看得到"), ("攻城", "點城牆就爬雲梯，點城門就撞門。馬不上牆，等城門開了再進城"), ("援軍", "上方寫著還有幾秒、從哪一邊來，到了就歸你指揮"), ("沒下命令時", "部隊長會自己迎敵、支援友軍，打完歸位"), ("F11", "全螢幕、視窗") };
 
         private void Rows(VisualElement parent, IEnumerable<(string, string)> rows)
         {
@@ -72,18 +74,24 @@ namespace Zhanguo.Game
             if (!string.IsNullOrEmpty(text)) Para(page, text);
             VisualElement body = Quiet(page);
             body.style.flexShrink = 0;
+            VisualElement pair = null;
             for (int i = 0; i < buttons.Length; i++)
             {
-                Button b = Btn(page, buttons[i].Text, buttons[i].Do);
+                bool half = small && i > 0 && (i % 2 == 0 || i + 1 < buttons.Length);      // 小頁的次要按鈕兩個一排
+                if (half && i % 2 == 1) pair = Row(page);
+                Button b = Btn(half ? pair : page, buttons[i].Text, buttons[i].Do);
                 b.style.marginTop = 8;
+                if (half) { b.style.flexGrow = 1; b.style.flexBasis = 0; if (i % 2 == 0) b.style.marginLeft = 8; }
                 if (i > 0) continue;
                 b.style.backgroundColor = Cinnabar;
                 Border(b, 1, Kit.Hex(0xf08a5c));
                 b.style.fontSize = 19;
                 b.style.minHeight = 52;
             }
-            Switch("音效", () => game.Sounds.On, v => game.Sounds.On = v);
-            Switch("音樂", () => game.Sounds.Music, v => game.Sounds.Music = v);
+            VisualElement tones = Row(page);      // 兩個開關並排，選項多的頁才放得下
+            tones.style.marginTop = 8;
+            Switch(tones, "音效", () => game.Sounds.On, v => game.Sounds.On = v);
+            Switch(tones, "音樂", () => game.Sounds.Music, v => game.Sounds.Music = v).style.marginLeft = 8;
             NoOrders();
             return body;
         }
@@ -97,14 +105,15 @@ namespace Zhanguo.Game
             Visible(keys, false);
         }
 
-        private void Switch(string name, Func<bool> now, Action<bool> set)
+        private Button Switch(VisualElement on, string name, Func<bool> now, Action<bool> set)
         {
             Button b = null;
             void Text() => b.text = $"{name}：{(now() ? "開" : "關")}";
-            b = Btn(page, "", () => { set(!now()); game.Save(); Text(); });
-            b.style.marginTop = 8;
+            b = Btn(on, "", () => { set(!now()); game.Save(); Text(); });
+            b.style.flexGrow = 1; b.style.flexBasis = 0;
             b.style.backgroundColor = Color.clear;
             Text();
+            return b;
         }
 
         /// <summary>主選單：一卷竹簡，一支一個選項。背後放魏軍走進馬陵道的短片。</summary>
@@ -161,9 +170,7 @@ namespace Zhanguo.Game
         private Dictionary<string, int> Muster2(Action then)
         {
             Dictionary<string, int> mine = game.MyArmy();
-            Scenario sc = Army.Field(game.Pick.A, game.Pick.B, game.Pick.Field, game.Pick.Budget, mine, game.FoeArmy());
-            sc.Skill = game.Pick.Skill;
-            game.Load(sc, then);
+            game.Load(game.Compose(mine), then);
             game.Save();
             return mine;
         }
@@ -225,13 +232,21 @@ namespace Zhanguo.Game
             }
             Nations("我方", true);
             Nations("敵方", false);
-            VisualElement maps = Line(body, "地圖");
-            Choice(maps, "隨機", c.Map == Game.Choice.Any, null, () => { c.Map = Game.Choice.Any; Redraw(); });
-            foreach (string id in Core.Map.Fields) Choice(maps, Core.Map.All[id].Name, id == c.Map, null, () => { c.Map = id; Redraw(); });
+            void Fit() { if (c.Own && c.Army.Sum(Army.CostOf) > c.Purse(0)) game.SetArmy(null); }      // 錢變少了，裝不下就回到預設編制
+            VisualElement modes = Line(body, "打法");
+            foreach ((string id, string name) in new[] { ("field", "野戰"), ("storm", "攻城"), ("guard", "守城") }) Choice(modes, name, id == c.Mode, null, () => { c.Mode = id; Fit(); Redraw(); });
+            modes.style.marginBottom = 6;
+            VisualElement maps = Line(body, c.Siege ? "城牆" : "地圖");
+            if (c.Siege) foreach ((int v, string name) in new[] { (1, "小城"), (2, "大城"), (3, "國都") }) Choice(maps, name, v == c.Wall, null, () => { c.Wall = v; Fit(); Redraw(); });
+            else
+            {
+                Choice(maps, "隨機", c.Map == Game.Choice.Any, null, () => { c.Map = Game.Choice.Any; Redraw(); });
+                foreach (string id in Core.Map.Fields) Choice(maps, Core.Map.All[id].Name, id == c.Map, null, () => { c.Map = id; Redraw(); });
+            }
             Core.Map map = Core.Map.Of(c.Field);
             VisualElement drawn = Row(body);
             drawn.style.alignItems = Align.Center;
-            Label about = Para(drawn, $"{Tint(map.Name)}　{map.Text}{WoodText}", 14, 9);
+            Label about = Para(drawn, c.Siege ? $"{Tint($"牆高 {map.Fort.Top:0.#} 公尺")}　{(c.Mode == "storm" ? SiegeText : GuardText)}" : $"{Tint(map.Name)}　{map.Text}{WoodText}", 14, 9);
             about.style.marginTop = 4;
             about.style.flexGrow = about.style.flexShrink = 1;
             about.style.flexBasis = 0;
@@ -243,13 +258,15 @@ namespace Zhanguo.Game
                 Choice(money, $"{v:N0} 金", v == c.Budget, null, () =>
                 {
                     c.Budget = v;
-                    if (c.Own && c.Army.Sum(Army.CostOf) > v) game.SetArmy(null);
+                    Fit();
                     Setup();
                 });
             VisualElement hard = Line(body, "敵將");
             foreach ((Skill v, string name) in new[] { (Skill.Easy, "平庸"), (Skill.Normal, "老練"), (Skill.Hard, "名將") }) Choice(hard, name, v == c.Skill, null, () => { c.Skill = v; Setup(); });
+            VisualElement help = Line(body, "援軍");
+            foreach ((int v, string name) in new[] { (0, "沒有"), (1, "我方"), (2, "敵方"), (3, "雙方") }) Choice(help, name, v == c.Relief, null, () => { c.Relief = v; Setup(); });
             string list = Listing(c.A, mine);
-            Para(body, (list.Length > 0 ? list : "只帶主將隊") + $"。花了 {Army.CostOf(mine):N0} 金。\n敵軍用同樣的軍費：{Listing(c.B, game.FoeArmy())}。", 14, 2).style.marginTop = 4;
+            Para(body, (list.Length > 0 ? list : "只帶主將隊") + $"。花了 {Army.CostOf(mine):N0} 金。\n" + (c.Siege ? $"{(c.Mode == "guard" ? "攻城的敵軍" : "守城的敵軍")}軍費 {c.Purse(1):N0} 金" : "敵軍用同樣的軍費") + $"：{Listing(c.B, game.FoeArmy())}。", 14, 2).style.marginTop = 4;
         }
 
         private void ChooseNation(string id, bool own)
@@ -321,7 +338,7 @@ namespace Zhanguo.Game
             Choice c = game.Pick;
             // 鏡頭對著陣後，讓整支軍隊落在面板上方
             Dictionary<string, int> mine = Muster2(() => game.Look(0, game.W.Men.Where(m => m.U.Side == 0).Min(m => m.Z) + 90, 100, 0));
-            int left = c.Budget - Army.CostOf(mine), n = mine.Values.Sum();
+            int left = c.Purse(0) - Army.CostOf(mine), n = mine.Values.Sum();
             State s = States.All[c.A];
             void Change(string t, int d)
             {
