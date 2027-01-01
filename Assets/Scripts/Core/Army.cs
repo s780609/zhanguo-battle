@@ -94,6 +94,16 @@ namespace Zhanguo.Core
                 int d = CostOf(s.Elite) - CostOf(from);
                 while (Count(p, from) > (from == "nu" ? 2 : 1) && d > 0 && d <= left && !(eliteCav && Cavs() >= cap)) { p[from]--; p[s.Elite] = Count(p, s.Elite) + 1; left -= d; }
             }
+            // 特色兵不到三隊，少帶一隊重複的一般兵就湊得出來，就少帶一隊
+            if (n >= MaxUnits && Count(p, s.Elite) == 2 && !(eliteCav && Cavs() >= cap))
+                foreach (string drop in new[] { "dao", "ji" })
+                {
+                    string swap = new[] { "ji", "dao" }.FirstOrDefault(t => Count(p, t) > (t == drop ? 2 : 1));
+                    int d = swap == null ? 0 : CostOf(s.Elite) - CostOf(swap) - CostOf(drop);
+                    if (swap == null || Count(p, drop) < 2 || d > left) continue;
+                    p[drop]--; p[swap]--; p[s.Elite]++; left -= d;
+                    break;
+                }
             int keep = Math.Min(3, Count(p, s.Elite));
             for (int k = 0; k < 40; k++)
             {

@@ -73,6 +73,11 @@ namespace Zhanguo.Tests
         [Test]
         public void Chu_can_afford_a_core_of_rhino_armour() => Assert.That(Army.AutoPicks("chu", 1500)["xijia"], Is.GreaterThanOrEqualTo(4));
 
+        /// <summary>中檔軍費每國都帶得了三隊特色兵；差幾十金就少一隊重複的一般兵，不是少一隊特色兵。</summary>
+        [Test]
+        public void Every_realm_brings_three_squads_of_its_own([ValueSource(typeof(States), nameof(States.Order))] string id) =>
+            Assert.That(Army.AutoPicks(id, 1500)[States.All[id].Elite], Is.GreaterThanOrEqualTo(3));
+
         [Test]
         public void Terrain_matches_the_web_version()
         {
