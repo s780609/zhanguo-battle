@@ -658,6 +658,13 @@ namespace Zhanguo.Game
                     k.Foot.text = $"{x.N}";
                     k.Bars(-1, x.N / (float)x.Full);
                 }
+                if (o.Aid is Side aid)      // 附近趕來的第二支軍隊
+                {
+                    string from = aid.From switch { Approach.Left => "左邊", Approach.Right => "右邊", Approach.Behind => s == me ? "敵軍背後" : "我軍背後", _ => s == me ? "我軍後方" : "敵軍後方" };
+                    if (field.Fort != null && (aid.From == Approach.Same || aid.From == Approach.Behind)) from = s == 0 == (c.Kind == ClashKind.Storm) ? "城外" : "圍城的軍隊背後";
+                    string kinds = string.Join("、", aid.Troops.Where(x => x.N > 0).GroupBy(x => x.Type).Select(g => $"{Units.Types[g.Key].Name} {g.Count()} 隊"));
+                    Para(half, $"{Tint("援軍")}　{(aid.Realm != o.Realm ? Lords.Name(aid.Realm) + "國" : "")}{aid.General ?? Clash.Nameless} {aid.Out} 人，開戰後 {aid.Late:0} 秒從{from}來。{kinds}", 14, 0).style.marginTop = 6;
+                }
             }
             double win = me == 0 ? Odds.Chance(c) : 1 - Odds.Chance(c);
             Label l = Para(b, $"自動結算的勝算約 {Tint($"{Math.Round(win * 100)}%")}", 18, 0);

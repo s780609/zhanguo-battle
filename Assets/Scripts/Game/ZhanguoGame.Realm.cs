@@ -380,7 +380,7 @@ namespace Zhanguo.Game
         }
 
         /// <summary>這一仗誰被抓了。結算之後才知道。</summary>
-        private string Caught(Clash c) => string.Concat(c.Sides.Select(s => s.Hero).Where(h => h?.Holder != null).Select(h => h.Holder == Era.Player ? $"俘虜了{Lords.Name(h.Realm)}的{h.Name}，去「武將」看怎麼處置。" : $"{h.Name}被{Lords.Name(h.Holder)}俘虜了。"));
+        private string Caught(Clash c) => string.Concat(Enumerable.Range(0, 4).Select(c.Army).Select(s => s?.Hero).Where(h => h?.Holder != null).Select(h => h.Holder == Era.Player ? $"俘虜了{Lords.Name(h.Realm)}的{h.Name}，去「武將」看怎麼處置。" : $"{h.Name}被{Lords.Name(h.Holder)}俘虜了。"));
 
         private void Report(Clash c, Outcome o, out string title, out string text, out List<(string, string)> rows)
         {
@@ -391,11 +391,11 @@ namespace Zhanguo.Game
             bool late = clash == c && W.Fort != null && !o.Fled && !o.Won && W.T >= Scen.Limit;
             string words = town != null ? me == 0 ? win ? $"攻下{town}，{foe}軍敗退。" : late ? $"打了太久還沒攻下{town}，只好解圍，退回最近的城。" : o.Fled ? $"沒有攻下{town}，我軍收兵，退了半季的路。" : $"沒有攻下{town}，我軍敗退，殘兵退回最近的城。"
                 : win ? $"守住了{town}，{(late ? "敵軍攻不下來，" : "")}{foe}軍解圍退走。" : $"{town}失守了。" : win ? $"{Lords.Name(c.Sides[1 - me].Realm)}軍敗退。" : o.Fled ? "我軍收兵退走，退了半季的路。" : "我軍敗退，殘兵退回最近的城。";
-            foreach (int s in new[] { me, 1 - me })
+            foreach (int s in new[] { me, me + 2, 1 - me, 3 - me })
             {
-                Side side = c.Sides[s];
+                if (!(c.Army(s) is Side side)) continue;
                 int had = side.Out, left = o.Left[s].Sum() + o.Guard[s];
-                list.Add(($"{Lords.Name(side.Realm)}軍", $"出戰 {had} 人，剩 {left} 人"));
+                list.Add(($"{Lords.Name(side.Realm)}{(s < 2 ? "軍" : "援軍")}", $"出戰 {had} 人，剩 {left} 人"));
                 if (!o.LeadAlive[s] && side.General != null) words += $"{Lords.Name(side.Realm)}的{(Era.Find(side.Host)?.Hero == side.Hero ? "主將" : "郡守")}{side.General}戰死。";
             }
             if (win) words += "戰後有部分傷兵歸隊。";
