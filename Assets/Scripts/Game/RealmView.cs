@@ -266,7 +266,7 @@ namespace Zhanguo.Game
         private readonly Dictionary<(int, int), Patch> plots = new Dictionary<(int, int), Patch>();
         private GraphicsBuffer leafIndex;      // 一棵樹兩個三角形，四個角
         private readonly bool leafy = SystemInfo.maxComputeBufferInputsVertex > 0;      // 很舊的顯示卡畫不了這種樹，就只靠地面上畫的樹冠
-        private const float Hamlets = 300;     // 小村子再遠就只剩一粒點，不畫
+        private const float Hamlets = RealmWoods.Gone;     // 小村子和樹畫到一樣遠，那時只剩幾個像素，收掉也看不出來
 
         /// <summary>鏡頭附近的樹和村子都長好了沒，自動檢查截圖前等這個。</summary>
         public bool Grown { get; private set; }
