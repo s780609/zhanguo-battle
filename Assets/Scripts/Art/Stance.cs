@@ -70,6 +70,22 @@ namespace Zhanguo.Art
             if (kind == Kind.Wall) Shields(d, s, sway); else Points(d, s, sway);
         }
 
+        /// <summary>爬雲梯：持盾的把盾頂在頭上，空手的左手一格一格抓上去，兵器斜背在右肩。beat 每半圈換一次手。</summary>
+        public void Climb(Idle d, double s, double beat)
+        {
+            if (d.Bearer) return;
+            Hold = Math.Max(Hold, s);
+            double up = Math.Sin(beat);
+            bool shield = Idle.Shielded(m.U.Type);
+            V3 left = d.LeftHand.X == 0 ? shield ? Strap.G : Idle.Left.G : d.LeftHand;
+            d.LeftHand = Lerp(left, shield ? new V3(.16, 1.86, -.2) : new V3(.42, 1.42 + .2 * up, -.2), s);
+            d.LeftTurn = Lerp(d.LeftTurn, shield ? 1.25 : 1.5, s);
+            Idle.Limb l = Idle.Of(Idle.Of(m.U));
+            V3 at = d.RightHand.X == 0 ? l.G : d.RightHand;
+            d.RightHand = Lerp(at, new V3(.3, 1.3 - .12 * up, .28), s);
+            d.Weapon = Turn.Mix(d.Weapon, Turn.Between(l.A, new V3(-.62, .78, .12).Normalized), s);
+        }
+
         private void Shields(Idle d, double s, double sway)
         {
             double f = Smooth(near), arc = Math.Sin(s * Math.PI) * (1 - f);

@@ -90,6 +90,7 @@ namespace Zhanguo.Game
                 case Kind.Order:
                     List<Unit> us = game.Picked;
                     game.Plan = g.HasFrom && us.Count > 0 && game.Ground(p, out double x, out double z) ? Orders.Line(us, g.FromX, g.FromZ, x, z) : null;
+                    Orders.Snap(game.W, game.Plan);
                     break;
             }
         }

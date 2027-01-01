@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -25,6 +26,7 @@ namespace Zhanguo.Game
         private const float Fine = 95, Blades = 170;      // 樹石多近換成精細的、草多遠就不畫
 
         private sealed class Patch { public Vector2 At; public GameObject Near, Far; public bool Grass, Lush; }
+        private sealed class Lot { public Vector3 At; public readonly GameObject[] Levels = new GameObject[3]; public int On = 2; }
 
         /// <summary>一張地圖在場景裡的東西。</summary>
         private sealed class Stage
@@ -37,6 +39,7 @@ namespace Zhanguo.Game
             public Queue<Action> Todo;
             public int All;
             public readonly List<Patch> Patches = new List<Patch>();
+            public readonly List<Lot> City = new List<Lot>();
             public readonly List<Object> Owned = new List<Object>();
 
             public Mesh Own(Mesh m) { Owned.Add(m); return m; }
@@ -71,7 +74,9 @@ namespace Zhanguo.Game
             next = null;
             if (Map == map) return;
             int threads = Mathf.Max(1, SystemInfo.processorCount - 2);
-            next = new Stage { Map = map, Work = Task.Run(() => new FieldPack(map, threads)) };
+            // 零件的檔只能在主執行緒讀
+            Dictionary<string, byte[]> files = map.Fort == null ? null : FortArt.Files(map.Fort).ToDictionary(n => n, Kit.Bytes);
+            next = new Stage { Map = map, Work = Task.Run(() => new FieldPack(map, threads, n => files[n])) };
         }
 
         /// <summary>準備好多少，0 到 1。算圖佔前三成，算不出中途進度；其餘是上傳。</summary>
@@ -147,6 +152,12 @@ namespace Zhanguo.Game
                 var patch = new Patch { At = new Vector2((k.X + .5f) * Chunk, -(k.Z + .5f) * Chunk), Grass = k.Kind >= 2, Lush = k.Kind == 3 };
                 Put("Plants", k.Near, m, k.Kind == 0, o => { patch.Near = o.gameObject; s.Patches.Add(patch); });
                 if (k.Far != null) Put("Plants far", k.Far, m, true, o => patch.Far = o.gameObject);
+            }
+            foreach (FortArt.Lot l in p.City)
+            {
+                var lot = new Lot { At = new Vector3((float)l.X, 0, -(float)l.Z) };
+                s.City.Add(lot);
+                for (int k = 0; k < 3; k++) { int level = k; Put("City " + k, l.Levels[k], lit, true, o => { lot.Levels[level] = o.gameObject; o.gameObject.SetActive(level == lot.On); }); }
             }
             if (s.Map.Id == "maling") s.Todo.Enqueue(() => Sign(s));
         }
@@ -234,6 +245,15 @@ namespace Zhanguo.Game
                 bool near = p.Grass ? d < Blades && (best || !p.Lush) : p.Far == null || d < (best ? Fine : Fine / 2);
                 if (p.Near.activeSelf != near) p.Near.SetActive(near);
                 if (p.Far != null && p.Far.activeSelf == near) p.Far.SetActive(!near);
+            }
+            foreach (Lot l in shown.City)
+            {
+                float d = Mathf.Max(0, (eye - l.At).magnitude - 24) * (best ? 1 : 2);
+                int want = d < FortView.Fine ? 0 : d < FortView.Plain ? 1 : 2;
+                if (want == l.On) continue;
+                l.Levels[l.On].SetActive(false);
+                l.Levels[want].SetActive(true);
+                l.On = want;
             }
         }
     }

@@ -16,7 +16,7 @@ namespace Zhanguo.Art
             V3 At(double fwd, double side)
             {
                 double px = x + c * fwd - s * side, pz = z + s * fwd + c * side;
-                return new V3(px, map.Height(px, pz) + .2, pz);
+                return new V3(px, map.Surface(px, pz) + .2, pz);
             }
             // 分成小段，才會跟著地面起伏
             void Line(double f0, double s0, double f1, double s1, double h)

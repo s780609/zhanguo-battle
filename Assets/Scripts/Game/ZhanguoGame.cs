@@ -65,6 +65,7 @@ namespace Zhanguo.Game
         private TroopView troops;
         internal TroopView Troops => troops;
         private FlagView flags;
+        private FortView fort;
         private Quads marks, glow;
         private ArrowView arrows;
         private Dust dust;
@@ -107,6 +108,7 @@ namespace Zhanguo.Game
             field = new FieldView(root);
             troops = new TroopView();
             flags = new FlagView(root);
+            fort = new FortView(root);
             marks = new Quads(root, "Marks", Kit.Load("Mark"), Crowd * 4);
             glow = new Quads(root, "Glow", Kit.Load("Glow"), 300);
             arrows = new ArrowView();
@@ -216,11 +218,16 @@ namespace Zhanguo.Game
             dustColor = Color.Lerp(Kit.Hex(field.Look.Path), Color.white, .15f);
             bool mal = !Scen.Field;
             Rig.ReachX = mal ? 80 : Map.FieldX - 2; Rig.ReachZ0 = mal ? -125 : -Map.FieldZ + 2; Rig.ReachZ1 = mal ? 105 : Map.FieldZ + 28; Rig.ReachD = mal ? 190 : 300;
+            if (Scen.Map.Fort is { } city)
+            {
+                Rig.ReachX = Fort.Edge; Rig.ReachZ0 = Math.Min(city.ZOf(-Fort.Rear), city.ZOf(Fort.Start + 90)); Rig.ReachZ1 = Math.Max(city.ZOf(-Fort.Rear), city.ZOf(Fort.Start + 90)); Rig.ReachD = 240;
+            }
             W = w;
             reel = -1;
             W.Appoint(0, new Officers(W, 0));      // 閒著的隊伍由部隊長自己找事做
             troops.Muster(W);
             flags.Muster(W);
+            fort.Muster(W);
             Selected.Clear();
             pings.Clear();
             sparks.Clear();
@@ -341,6 +348,7 @@ namespace Zhanguo.Game
 
         internal void ApplyPlan()
         {
+            Orders.Snap(W, Plan);
             Orders.Apply(W, Plan);
             Plan = null;
             Exposed();
@@ -530,7 +538,7 @@ namespace Zhanguo.Game
         /// <summary>貼著地面坡度放一個圓或環。</summary>
         private void Lay(double x, double z, double sx, double sz, Color32 c, float inner = 0, double lift = .09)
         {
-            double h = W.Map.Height(x, z), gx = (W.Map.Height(x + .6, z) - h) / .6, gz = (W.Map.Height(x, z + .6) - h) / .6;
+            double h = W.Map.Surface(x, z), gx = (W.Map.Surface(x + .6, z) - h) / .6, gz = (W.Map.Surface(x, z + .6) - h) / .6;
             marks.Add(new Vector3((float)x, (float)(h + lift), -(float)z), new Vector3((float)sx, (float)(gx * sx), 0), new Vector3(0, (float)(gz * sz), -(float)sz), c, inner);
         }
 
@@ -542,6 +550,7 @@ namespace Zhanguo.Game
             troops.Bear(flags.Standards);
             troops.Draw(cam, High, al, dt, W.T);
             flags.Draw(troops.Of, dt, now);
+            fort.Draw(al, cam.transform.position, High);
             marks.Clear();
             glow.Clear();
             float half = Mathf.Tan(cam.fieldOfView * Mathf.Deg2Rad / 2) / 2;      // 火光大小用和網頁版相同的算法
@@ -614,7 +623,7 @@ namespace Zhanguo.Game
                 Vector3 Edge(int i, double r)
                 {
                     double a = i * Math.PI * 2 / parts, x = g.Cx + Math.Cos(a) * r, z = g.Cz + Math.Sin(a) * r;
-                    return new Vector3((float)x, (float)(W.Map.Height(x, z) + .22), -(float)z);
+                    return new Vector3((float)x, (float)(W.Map.Surface(x, z) + .22), -(float)z);
                 }
                 for (int i = 0; i < parts; i++) marks.Strip(In(i), Out(i), In(i + 1), Out(i + 1), c);
                 if (!on) continue;
@@ -645,7 +654,7 @@ namespace Zhanguo.Game
             Vector3 At(RangeRing.Circle o, double a, double off)
             {
                 double x = o.X + Math.Cos(a) * (o.R + off), z = o.Z + Math.Sin(a) * (o.R + off);
-                return new Vector3((float)x, (float)(W.Map.Height(x, z) + .24), -(float)z);
+                return new Vector3((float)x, (float)(W.Map.Surface(x, z) + .24), -(float)z);
             }
             Draw(ours, Sky);
             Draw(theirs, Red);
@@ -658,6 +667,7 @@ namespace Zhanguo.Game
             double l = t.Big ? 2.9 : t.Cav ? 1.5 : .56, w = t.Big ? 2.3 : t.Cav ? .78 : .56, fwd = t.Big ? 1.5 : 0;
             double line = Math.Max(t.Big ? .15 : t.Cav ? .12 : .09, Rig.D * .0021), ca = Math.Cos(m.A), sa = Math.Sin(m.A), x = m.X + ca * fwd, z = m.Z + sa * fwd;
             double h = W.Map.Height(x, z), gx = (W.Map.Height(x + .6, z) - h) / .6, gz = (W.Map.Height(x, z + .6) - h) / .6;
+            if (m.H > h + .5) { h = m.H; gx = gz = 0; }      // 在牆上、梯子上
             marks.Add(new Vector3((float)x, (float)(h + lift), -(float)z), new Vector3((float)(ca * l), (float)((gx * ca + gz * sa) * l), -(float)(sa * l)),
                 new Vector3((float)(-sa * w), (float)((-gx * sa + gz * ca) * w), -(float)(ca * w)), c, (float)Math.Max(.35, 1 - line / w));
         }
@@ -675,7 +685,7 @@ namespace Zhanguo.Game
                 {
                     Battle.SlotPos(i, u.Men.Count, x, z, a, files, u.T, out double px, out double pz);
                     W.Map.Clear(ref px, ref pz, u.T.Body);
-                    double h = W.Map.Height(px, pz), gx = (W.Map.Height(px + .6, pz) - h) / .6, gz = (W.Map.Height(px, pz + .6) - h) / .6;
+                    double h = W.Map.Surface(px, pz), gx = (W.Map.Surface(px + .6, pz) - h) / .6, gz = (W.Map.Surface(px, pz + .6) - h) / .6;
                     marks.Add(new Vector3((float)px, (float)(h + .16), -(float)pz), new Vector3((float)(c * l), (float)((gx * c + gz * s) * l), -(float)(s * l)), new Vector3((float)(-s * w), (float)((-gx * s + gz * c) * w), -(float)(c * w)), pale);
                 }
                 Vector3 At(V3 p) => new Vector3((float)p.X, (float)p.Y, -(float)p.Z);

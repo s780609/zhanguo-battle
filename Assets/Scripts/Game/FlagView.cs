@@ -60,7 +60,7 @@ namespace Zhanguo.Game
             {
                 bool lead = u.General != null;
                 Emblem mark = FlagArt.MarkOf(u.Type, lead);
-                var f = new Flag { S = new Standard(u) { Land = (x, z) => w.Map.Height(x, -z) }, Seed = flags.Count * 1.7f % 6.28f };
+                var f = new Flag { S = new Standard(u) { Land = (x, z) => u.Up ? w.Map.Surface(x, -z) : w.Map.Height(x, -z) }, Seed = flags.Count * 1.7f % 6.28f };
                 f.Staff = Kit.Show(root, "Staff", Staff(u.State, f.S.Length, mark), wood, true).transform;
                 GameObject cloth = Kit.Show(f.Staff, "Cloth", Cloth(lead), fabric, true);      // 布跟著旗杆走，杆上的橫木才會一直撐在布的上緣
                 cloth.transform.localPosition = new Vector3(0, (float)(f.S.Length - FlagArt.Hang), 0);
