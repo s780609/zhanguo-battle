@@ -17,8 +17,8 @@ namespace Zhanguo.Core.Campaign
                 Towns = Atlas.Start350,
                 // 地方散、鄰國多的三國，開局另有一支邊軍：魏的武卒守河西，趙守代郡，楚守陳。人數是讓各國互打幾百局調出來的（tools/campaign 的 play）
                 Outposts = new[] { ("wei", "安邑", "wuzu wuzu wuzu ji ji nu nu dun che"), ("zhao", "代", "qishe qishe ji ji nu dun"), ("chu", "陳", "xijia ji ji nu nu dun") },
-                // 魏為了防秦，在河西築過長城，這幾座城開局就有牆
-                Ramparts = new Dictionary<string, int> { ["少梁"] = 2, ["雕陰"] = 2, ["安邑"] = 2 },
+                // 魏為了防秦，在河西築過長城；晉陽被水灌了三年也沒有破，邯鄲守了很久才丟。三晉四面都是鄰國，沒有牆的話常常撐不住（一樣是互打幾百局調出來的）
+                Ramparts = new Dictionary<string, int> { ["少梁"] = 2, ["雕陰"] = 2, ["安邑"] = 2, ["大梁"] = 2, ["鄴"] = 1, ["晉陽"] = 2, ["邯鄲"] = 2, ["代"] = 1, ["新鄭"] = 2 },
                 Reforms = States.Order.ToDictionary(id => id, Laws.Start),
                 Plights = new Dictionary<string, Plight>
                 {
@@ -67,7 +67,7 @@ namespace Zhanguo.Core.Campaign
                 Year = 286, Title = "五國伐齊", Brief = "齊國剛剛吞掉宋國，各國又怕又恨；燕國等了二十八年，就等這個機會。秦國已經拿下巴蜀和宜陽，比誰都強。",
                 Towns = new Dictionary<string, string[]>
                 {
-                    ["qin"] = new[] { "咸陽", "雍", "狄道", "商", "少梁", "雕陰", "宜陽", "宛", "南鄭", "成都", "江州" },
+                    ["qin"] = new[] { "咸陽", "雍", "商", "少梁", "雕陰", "宜陽", "宛", "南鄭", "成都", "江州" },
                     ["wei"] = new[] { "大梁", "安邑", "鄴" },
                     ["han"] = new[] { "新鄭", "平陽", "上黨" },
                     ["zhao"] = new[] { "邯鄲", "晉陽", "離石", "代", "靈壽" },
@@ -78,15 +78,15 @@ namespace Zhanguo.Core.Campaign
                     ["wey"] = new[] { "濮陽" },
                     ["lu"] = new[] { "曲阜" },
                     ["song"] = new string[0], ["zhongshan"] = new string[0], ["yue"] = new string[0],      // 前 286 年亡於齊、前 296 年亡於趙、約前 306 年亡於楚
-                    ["yiqu"] = new[] { "義渠" },
+                    ["yiqu"] = new[] { "義渠", "狄道" },      // 秦國到前 279 年才設隴西郡
                     ["shu"] = new string[0], ["ba"] = new string[0],      // 前 316 年亡於秦
                 },
-                Outposts = new[] { ("qin", "宜陽", "ruishi ji ji nu nu dun"), ("wei", "安邑", "wuzu wuzu ji ji nu nu dun"), ("zhao", "代", "qishe qishe ji ji nu dun"), ("qi", "睢陽", "jiji ji ji nu nu dun"), ("chu", "陳", "xijia ji ji nu nu dun") },
+                Outposts = new[] { ("wei", "安邑", "wuzu wuzu ji ji nu nu dun"), ("zhao", "代", "qishe qishe ji ji nu dun"), ("qi", "睢陽", "jiji ji ji nu nu dun"), ("chu", "陳", "xijia ji ji nu nu dun") },
                 Ramparts = new Dictionary<string, int> { ["安邑"] = 2 },
                 Homes = new Dictionary<string, int>
                 {
                     ["咸陽"] = 4600, ["大梁"] = 4600, ["新鄭"] = 4600, ["邯鄲"] = 4600, ["臨淄"] = 4600, ["薊"] = 4600, ["郢"] = 4600, ["睢陽"] = 2300, ["靈壽"] = 2300, ["吳"] = 2300,
-                    ["成都"] = 1900, ["江州"] = 1200, ["南鄭"] = 1200, ["狄道"] = 1200, ["雕陰"] = 1400, ["商"] = 1400, ["上庸"] = 1400, ["長沙"] = 1400, ["離石"] = 1500, ["代"] = 1500,
+                    ["成都"] = 1900, ["江州"] = 1200, ["南鄭"] = 1200, ["雕陰"] = 1400, ["商"] = 1400, ["上庸"] = 1400, ["長沙"] = 1400, ["離石"] = 1500, ["代"] = 1700, ["鄴"] = 2300, ["安邑"] = 2300, ["上黨"] = 2200, ["平陽"] = 2200, ["武陽"] = 2300,
                 },
                 Fresh = new Dictionary<string, int> { ["睢陽"] = 1 },
                 Reforms = new Dictionary<string, int>
@@ -95,7 +95,8 @@ namespace Zhanguo.Core.Campaign
                     ["qi"] = Passed(Laws.Level), ["yan"] = Passed(Laws.Merit), ["chu"] = Passed(Laws.Counties),
                 },
                 Feuds = new[] { "qin", "zhao", "wei", "han", "chu" }.Select(id => F(id, "qi", 20, 276, "齊國滅了宋國", "song"))
-                    .Append(F("yan", "qi", 45, 276, "齊軍攻破過薊城")).Append(F("chu", "qin", 15, 266, "懷王死在秦國")).ToArray(),
+                    .Append(F("yan", "qi", 45, 276, "齊軍攻破過薊城")).Append(F("chu", "qin", 25, 266, "懷王死在秦國"))
+                    .Append(F("wei", "qin", 20, 266, "伊闕一戰死了二十四萬人")).Append(F("han", "qin", 20, 266, "伊闕一戰死了二十四萬人")).ToArray(),
                 Plights = new Dictionary<string, Plight>
                 {
                     ["qin"] = P(1, "變法七十年，沒有一國單獨擋得住，可是人人都防著他們"),

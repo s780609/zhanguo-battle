@@ -67,13 +67,14 @@ namespace Zhanguo.Tests
             {
                 Assert.That((First(w, realm).General, w.Epoch.Chief(realm)), Is.EqualTo((general, general))); Assert.That(At(w, w.Epoch.Towns[realm][0]).Keeper?.Name, Is.EqualTo(keeper), realm);
             }
-            foreach ((string town, string who) in new[] { ("宜陽", "向壽"), ("安邑", "芒卯"), ("代", "韓徐為"), ("睢陽", "達子"), ("陳", "莊蹻") }) Assert.That(w.Inside(At(w, town)).Single().General, Is.EqualTo(who));
+            foreach ((string town, string who) in new[] { ("安邑", "芒卯"), ("代", "韓徐為"), ("睢陽", "達子"), ("陳", "莊蹻") }) Assert.That(w.Inside(At(w, town)).Single().General, Is.EqualTo(who));
+            Assert.That(At(w, "宜陽").Keeper?.Name, Is.EqualTo("向壽"));
             Assert.That((w.AgeOf(Who(w, "司馬錯")), Roster.Of("司馬錯").Age, w.Who("商鞅")), Is.EqualTo((62, 28, (Hero)null)));
             Epoch first = Epoch.Of(350), later = Epoch.Of(286); foreach (string both in new[] { "司馬錯", "蘇秦" }) Assert.That((later.Who(both).Age, later.Who(both).Note), Is.Not.EqualTo((first.Who(both).Age, first.Who(both).Note)), both);
             foreach (Hero h in w.Heroes) Assert.That(w.Fits(h), h.Name);
             foreach (Host h in w.Hosts) h.Troops.Clear();
             while (w.Date != "前 270 年 春") w.EndSeason();
-            Assert.That((Who(w, "范雎").Home, Who(w, "范雎").Visit, w.AgeOf(Who(w, "范雎"))), Is.EqualTo(("wei", "qin", 40)), "魏國人，先到秦國求見");
+            Assert.That((Who(w, "范雎").Home, Who(w, "范雎").Visit ?? Who(w, "范雎").Realm, w.AgeOf(Who(w, "范雎"))), Is.EqualTo(("wei", "qin", 40)), "魏國人，先到秦國求見；受辱那件事先發生的話，已經在秦國做事了");
         }
 
         [Test]

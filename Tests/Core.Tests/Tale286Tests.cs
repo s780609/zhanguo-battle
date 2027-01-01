@@ -102,6 +102,14 @@ namespace Zhanguo.Tests
         }
 
         [Test]
+        public void A_lost_town_or_a_siege_is_enough_for_the_oxen()
+        {
+            Tale ox = Tales.Of("ox"); World w = Stage(ox); w.Capture(At(w, "臨淄"), "qi", null); First(w, "yan").Siege = -1; Assert.That(w.Ripe(ox, "qi"), Is.False, "一座都沒丟，也沒有被圍");
+            First(w, "yan").Siege = At(w, "即墨").Place; Assert.That(w.Ripe(ox, "qi")); Assert.That(ox.Story(w, "qi"), Does.StartWith("即墨被圍住了")); First(w, "yan").Siege = -1;
+            w.Capture(At(w, "平陰"), "yan", null); First(w, "yan").Cell = World.CellOf(At(w, "即墨").Place) + 1; Assert.That(w.Ripe(ox, "qi")); Assert.That(ox.Story(w, "qi"), Does.StartWith("平陰丟了"));
+        }
+
+        [Test]
         public void The_old_man_who_was_right_is_called_back_from_zhao()
         {
             (string[] said, World w) = Do("minions", 0); Assert.That(w.Who("莊辛").Realm, Is.EqualTo("zhao"));

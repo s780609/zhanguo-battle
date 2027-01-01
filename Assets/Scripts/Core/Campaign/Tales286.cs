@@ -21,6 +21,8 @@ namespace Zhanguo.Core.Campaign
         /// <summary>這個人是我們的，或還沒有人用。</summary>
         private static bool Near(World w, string r, string who) => w.Aide(r, who) != null || w.Unserved(who);
 
+        /// <summary>被敵國佔走的齊國故土。</summary>
+        private static Town[] Lost(World w, string r) => w.Towns.Where(t => t.Realm != r && Atlas.Natives[t.Place] == r && w.Hostile(r, t.Realm)).ToArray();
         /// <summary>站在齊國故土上的敵軍。</summary>
         private static Host[] Camped(World w, string r) => w.Hosts.Where(h => w.Hostile(r, h.Realm) && Terrain.Shared.Region[h.Cell] is int place && place >= 0 && Atlas.Natives[place] == r).ToArray();
         /// <summary>在這幾國地界上的秦軍。</summary>
@@ -42,7 +44,7 @@ namespace Zhanguo.Core.Campaign
                 "齊國攻宋的時候，燕國派張魁帶兵去幫忙，齊王卻把他殺了。燕王哭著要發兵。凡繇說：先王死在齊國手上，大王都忍著，是因為力量還不夠。現在為了一個張魁就打，是把他看得比先王還重。",
                 Did("穿上素服，派人去賠罪", "燕王穿著素服，派人向齊國賠罪", Deed.Mind(20, "qi"), Deed.Others(4)),
                 Or("忍不下去，馬上出兵", "齊王殺了燕國的使者，燕王發兵攻齊", ToWar("qi"), Deed.Mood(5), Deed.Others(6))),
-            T("five", "五國伐齊", "yan", 285, 282, "《史記．樂毅列傳》").If((w, r) => Serve(w, r, "樂毅") && Free(w, r, "qi")).Say(
+            T("five", "五國伐齊", "yan", 286, 282, "《史記．樂毅列傳》").If((w, r) => Serve(w, r, "樂毅") && Free(w, r, "qi"), true).Say(
                 "燕王問樂毅能不能打齊國。樂毅說：齊國地大人多，單獨打不容易。大王一定要打，不如約趙、楚、魏一起動手。齊王驕傲，諸侯都受不了他，一約就會來。",
                 Did("派樂毅去約各國，一起伐齊", "樂毅約各國一起出兵，攻打齊國", Deed.Gold(-.3), ToWar("qi"), Along("qi", "qin", "zhao", "wei", "han", "chu")),
                 Or("還不到時候，先把兵練好", "燕國沒有急著伐齊，繼續練兵", Deed.Gold(-.2), Filled(10), Deed.Others(4)),
@@ -61,8 +63,8 @@ namespace Zhanguo.Core.Campaign
                 Did("拖到檀衢斬了", "狐咺直言進諫，齊王把他斬在檀衢", Deed.Mood(-8), Deed.Others(-6), Deed.Gold(.3)),
                 Or("他說得對：減稅，派人去各國賠禮", "齊王聽了狐咺的話，減稅，和各國修好", Deed.Gold(-.4), Deed.Mood(10), Deed.Mind(12, "zhao", "wei", "han", "chu")),
                 Or("把宋國還給宋人", "齊國把睢陽還給宋人，各國不再記恨", Restored("睢陽", "song"), Deed.Mind(25, "qin", "zhao", "wei", "han", "chu"))),
-            T("ox", "火牛陣", "qi", 284, 268, "《史記．田單列傳》").If((w, r) => Near(w, r, "田單") && w.Hostile(r, At(w, "臨淄").Realm) && Camped(w, r).Length > 0, true).Say(
-                "臨淄丟了，剩下的城還在守。田單收了城裡一千多頭牛，披上畫了龍紋的紅綢，角上綁刀，尾巴綁上浸了油的蘆葦。他說：半夜點火，讓牛衝出去，五千壯士跟在後面。",
+            T("ox", "火牛陣", "qi", 286, 268, "《史記．田單列傳》").If((w, r) => Near(w, r, "田單") && Camped(w, r) is var all && all.Length > 0 && (Lost(w, r).Length > 0 || all.Any(h => h.Siege >= 0 && w.Towns[h.Siege].Realm == r)), true).Say(
+                (w, r) => $"{(Lost(w, r).Length > 0 ? $"{string.Join("、", Lost(w, r).Select(t => t.Name))}丟了，剩下的城還在守" : $"{string.Join("、", w.TownsOf(r).Where(w.Besieged).Select(t => t.Name))}被圍住了，外面沒有救兵")}。田單收了城裡一千多頭牛，披上畫了龍紋的紅綢，角上綁刀，尾巴綁上浸了油的蘆葦。他說：半夜點火，讓牛衝出去，五千壯士跟在後面。",
                 Did("點火，放牛", "田單擺火牛陣，大破敵軍", Deed.Come("田單", 85), Falls("yan", "騎劫", Camped), Repelled(Camped, 50, "齊國故土上的敵軍", "被火牛衝散，退回自己的城"), Embers(35), Deed.Mood(10)),
                 Or("太冒險，守好剩下的城", "田單想用火牛出城，齊王不敢冒險", Deed.Mood(5))),
             T("diaobo", "貂勃保田單", "qi", 278, 266, "《戰國策．齊策六》").If((w, r) => Serve(w, r, "田單", "貂勃")).Say(
@@ -177,13 +179,13 @@ namespace Zhanguo.Core.Campaign
                 Did("讓他跟去", "毛遂按著劍上前，說動楚王出兵救趙", Deed.Come("毛遂", 80), Joins("chu", "qin"), Deed.Mind(15, "chu")),
                 Or("不差他一個", "毛遂推薦自己，平原君沒有帶他去")),
             /* ---- 秦 ---- */
-            T("ganquan", "誘殺義渠王", "qin", 284, 270, "《史記．匈奴列傳》").If((w, r) => !w.Of("yiqu").Dead && !w.TownsOf("yiqu").Any(w.Besieged)).Say(
+            T("ganquan", "誘殺義渠王", "qin", 275, 268, "《史記．匈奴列傳》").If((w, r) => !w.Of("yiqu").Dead && !w.TownsOf("yiqu").Any(w.Besieged)).Say(
                 "義渠王和宣太后相好多年，還生了兩個兒子。可是只要義渠還在，秦國往東邊打的時候，背後就有人。太后說：請他到甘泉宮來，我來動手。",
                 Did("在甘泉宮殺了他，接著出兵", "宣太后在甘泉宮殺了義渠王，秦國滅義渠", Deed.Gold(-.2), Deed.Trust(-10), Annexed("yiqu")),
                 Or("留著這門親，西邊安安靜靜", "宣太后留著義渠王，西邊沒有打仗", Deed.Mood(3))),
             T("libing", "鑿離堆", "qin", 277, 258, "《史記．河渠書》《華陽國志．蜀志》").If((w, r) => Ours(w, r, "成都") && !w.Besieged(At(w, "成都")) && Near(w, r, "李冰")).Say(
                 "岷江年年淹水，水一退又鬧旱災。李冰沿著江走了一趟，說：把離堆鑿開，讓江水分成兩條，水大的時候排得掉，水小的時候引得進來，成都的田就再也不怕了。",
-                Did("鑿開離堆，引水灌田", "李冰鑿開離堆，成都的田不再怕水旱", Deed.Gold(-.5), Deed.Come("李冰", 80), Deed.FolkAt(Hold("成都"), 500), Tilled("成都", 2)),
+                Did("鑿開離堆，引水灌田", "李冰鑿開離堆，成都的田不再怕水旱", Deed.Gold(-.25), Deed.Come("李冰", 80), Deed.Grain(.6), Deed.FolkAt(Hold("成都"), 500), Tilled("成都", 2), Deed.MoodAt(Hold("成都"), 20)),
                 Or("工程太大，不做", "李冰想鑿開離堆，秦王嫌工程太大")),
             T("far", "遠交近攻", "qin", 270, 266, "《史記．范雎蔡澤列傳》").If((w, r) => Near(w, r, "范雎")).Say(
                 "范雎見到秦王，說：越過韓、魏去打齊國，打贏了也守不住那塊地。不如和遠的交朋友，打近的。得一寸，就是大王的一寸；得一尺，就是大王的一尺。",

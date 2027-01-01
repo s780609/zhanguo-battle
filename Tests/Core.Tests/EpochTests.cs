@@ -36,7 +36,7 @@ namespace Zhanguo.Tests
             World w = Open();
             Assert.That((w.Began, w.Year, w.Date, w.Epoch.Title), Is.EqualTo((350, 350, "前 350 年 春", "商鞅變法")));
             foreach (string id in Atlas.Start350.Keys) Assert.That(w.TownsOf(id).Select(t => t.Name), Is.EquivalentTo(Atlas.Start350[id]), id);
-            Assert.That(w.Towns.Where(t => t.Wall > 0).Select(t => (t.Name, t.Wall)), Is.EquivalentTo(new[] { ("少梁", 2), ("雕陰", 2), ("安邑", 2) }));
+            Assert.That(w.Towns.Where(t => t.Wall > 0).Select(t => (t.Name, t.Wall)), Is.EquivalentTo(new[] { ("少梁", 2), ("雕陰", 2), ("安邑", 2), ("大梁", 2), ("鄴", 1), ("晉陽", 2), ("邯鄲", 2), ("代", 1), ("新鄭", 2) }));
             Assert.That(States.Order.Select(id => w.Of(id).Done), Is.EqualTo(States.Order.Select(Laws.Start))); Assert.That(w.Pacts.All(p => p.Mind[0] == 0 && p.Mind[1] == 0), "還沒有什麼恩怨");
             Assert.That(States.Order.Select(w.Crown), Is.All.EqualTo(16));
         }
@@ -48,7 +48,7 @@ namespace Zhanguo.Tests
             Assert.That((w.Began, w.Year, w.Date, w.Epoch.Title), Is.EqualTo((286, 286, "前 286 年 春", "五國伐齊"))); Assert.That(w.DateOf(119), Is.EqualTo("前 257 年 冬"));
             Assert.That(w.Realms.Where(r => r.Dead).Select(r => r.Id), Is.EquivalentTo(new[] { "song", "zhongshan", "yue", "shu", "ba", Lords.Rebels }));
             foreach (Realm r in w.Realms.Where(r => r.Dead)) Assert.That((w.TownsOf(r.Id).Count(), w.HostsOf(r.Id).Count(), r.Gold, r.Grain), Is.EqualTo((0, 0, 0, 0)), r.Id);
-            Assert.That(States.Order.Select(id => w.TownsOf(id).Count()), Is.EqualTo(States.Order.Select(id => id == "qin" ? 11 : id == "chu" ? 6 : id == "zhao" || id == "qi" ? 5 : 3)));
+            Assert.That(States.Order.Select(id => w.TownsOf(id).Count()), Is.EqualTo(States.Order.Select(id => id == "qin" ? 10 : id == "chu" ? 6 : id == "zhao" || id == "qi" ? 5 : 3)));
             Assert.That((At(w, "睢陽").Realm, At(w, "靈壽").Realm, At(w, "吳").Realm, At(w, "成都").Realm, At(w, "宜陽").Realm, At(w, "安邑").Realm), Is.EqualTo(("qi", "zhao", "chu", "qin", "qin", "wei")));
             foreach ((string realm, string town, string types) in w.Epoch.Outposts) Assert.That(w.HostsOf(realm).Any(h => h.Cell == World.CellOf(Atlas.Of(town).Id) && string.Join(" ", h.Troops.Select(t => t.Type)) == types), town);
             foreach (KeyValuePair<string, int> h in w.Epoch.Homes) Assert.That(At(w, h.Key).People, Is.EqualTo(h.Value), h.Key);
@@ -60,9 +60,9 @@ namespace Zhanguo.Tests
         public void Old_grudges_are_there_from_the_first_day_and_wear_out()
         {
             World w = Later();
-            Assert.That((Why(w, "yan", "qi", "齊軍攻破過薊城"), Why(w, "qi", "yan", "齊軍攻破過薊城"), Why(w, "zhao", "qi", "齊國滅了宋國"), Why(w, "chu", "qin", "懷王死在秦國")), Is.EqualTo((-45, 0, -20, -15)));
+            Assert.That((Why(w, "yan", "qi", "齊軍攻破過薊城"), Why(w, "qi", "yan", "齊軍攻破過薊城"), Why(w, "zhao", "qi", "齊國滅了宋國"), Why(w, "chu", "qin", "懷王死在秦國")), Is.EqualTo((-45, 0, -20, -25)));
             foreach (string a in States.Order) foreach (string b in States.Order.Where(b => b != a)) Assert.That(w.Regard(a, b), Is.EqualTo(w.Leaning(a, b)), $"{a} 看 {b}：不是今天才開始的");
-            w.Season = (286 - 276) * 4 + 3; Assert.That(Why(w, "yan", "qi", "齊軍攻破過薊城"), Is.EqualTo(-45), "前 276 年還記著"); w.Season++; Assert.That((Why(w, "yan", "qi", "齊軍攻破過薊城"), Why(w, "chu", "qin", "懷王死在秦國")), Is.EqualTo((0, -15)));
+            w.Season = (286 - 276) * 4 + 3; Assert.That(Why(w, "yan", "qi", "齊軍攻破過薊城"), Is.EqualTo(-45), "前 276 年還記著"); w.Season++; Assert.That((Why(w, "yan", "qi", "齊軍攻破過薊城"), Why(w, "chu", "qin", "懷王死在秦國")), Is.EqualTo((0, -25)));
             w = Later(); w.Of("song").Dead = false; Assert.That((Why(w, "zhao", "qi", "齊國滅了宋國"), Why(w, "yan", "qi", "齊軍攻破過薊城")), Is.EqualTo((0, -45)), "宋國又回來了，這筆帳就算了");
             Assert.That(Open().Motives("yan", "qi").Select(m => m.Why), Is.EqualTo(new[] { "接壤" }), "前 350 年沒有這些");
         }
@@ -71,9 +71,10 @@ namespace Zhanguo.Tests
         public void A_state_that_starts_big_has_to_go_further()
         {
             World w = Later("qin");
-            Assert.That(States.Order.Select(w.Crown), Is.EqualTo(States.Order.Select(id => id == "qin" ? 19 : 16)));
+            Assert.That(States.Order.Select(w.Crown), Is.EqualTo(States.Order.Select(id => id == "qin" ? 18 : 16)));
+            Assert.That(Why(w, "wei", "qin", "伊闕一戰死了二十四萬人"), Is.EqualTo(-20));
             foreach (string n in new[] { "新鄭", "大梁", "平陽", "上黨", "安邑", "鄴", "洛陽" }) At(w, n).Realm = "qin";
-            w.EndSeason(); Assert.That((w.TownsOf("qin").Count(), w.Streak), Is.EqualTo((18, 0)), "三座都城，十八城還不夠"); At(w, "濮陽").Realm = "qin"; w.EndSeason(); Assert.That(w.Streak, Is.EqualTo(1));
+            w.EndSeason(); Assert.That((w.TownsOf("qin").Count(), w.Streak), Is.EqualTo((17, 0)), "三座都城，十七城還不夠"); At(w, "濮陽").Realm = "qin"; w.EndSeason(); Assert.That(w.Streak, Is.EqualTo(1));
             w = Later(); Assert.That(w.Giant(7), Is.Null, "開局就這麼大，不算坐大"); At(w, "義渠").Realm = "qin"; Assert.That(w.Giant(7), Is.EqualTo("qin"));
         }
 

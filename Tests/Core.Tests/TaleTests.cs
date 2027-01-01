@@ -251,7 +251,7 @@ namespace Zhanguo.Tests
         public void Walls_and_troops()
         {
             World o = Open("zhao"); (string say, World w) = Do("zhao", Deed.Walls(2)); Town[] up = w.TownsOf("zhao").Where(t => t.Wall > At(o, t.Name).Wall).ToArray();
-            Assert.That(up.Length, Is.EqualTo(2)); foreach (Town t in up) { Assert.That(say, Does.Contain(t.Name)); Assert.That(t.Wall, Is.EqualTo(1)); Assert.That(t.Stores, Is.EqualTo(w.MostStores(t))); Assert.That(w.Borders("zhao", w.Towns[Atlas.Next[t.Place].First(n => w.Towns[n].Realm != "zhao")].Realm)); }
+            Assert.That(up.Length, Is.EqualTo(2)); foreach (Town t in up) { Assert.That(say, Does.Contain(t.Name)); Assert.That(t.Wall, Is.EqualTo(At(o, t.Name).Wall + 1)); Assert.That(t.Stores, Is.EqualTo(w.MostStores(t))); Assert.That(w.Borders("zhao", w.Towns[Atlas.Next[t.Place].First(n => w.Towns[n].Realm != "zhao")].Realm)); }
             (say, w) = Do("zhao", Deed.Walls(2), x => { foreach (Town t in x.TownsOf("zhao")) t.Wall = 3; }); Assert.That(say, Is.Null);
             // 牆已經到頂、正在蓋第三級、被圍住的，都不能硬塞
             (say, w) = Do("zhao", Deed.Walls(9), x => { foreach (Town t in x.TownsOf("zhao")) { if (World.Capital(t)) { t.Wall = 2; t.Building = World.Wall; t.Began = 0; t.Due = 3; t.Paid = 100; } else if (t.Name == "代") { x.Declare("yan", "zhao"); First(x, "yan").Siege = t.Place; } else t.Wall = 3; } }); Assert.That(say, Is.Null);
@@ -323,7 +323,7 @@ namespace Zhanguo.Tests
             {
                 Assert.That((t.Options.Length, t.Options.Count(o => o.Past)), Is.InRange((2, 0), (3, 1)), t.Title); foreach (Option o in t.Options) { Assert.That(o.Text.Length, Is.InRange(1, 30), o.Text); Assert.That(o.News.Length, Is.InRange(5, 30), o.News); }
                 if (t.Realm == null) { Assert.That((t.Source, t.From, t.Options.Any(o => o.Past)), Is.EqualTo(((string)null, 0, false)), t.Title); continue; }
-                Assert.That(t.Source, Does.Contain("《").And.Contain("》")); Assert.That((t.From >= t.Until, t.From < t.Base, t.Until > t.Base - 30), Is.EqualTo((true, true, true)), t.Title); Assert.That(States.Order, Does.Contain(t.Realm));
+                Assert.That(t.Source, Does.Contain("《").And.Contain("》")); Assert.That((t.From >= t.Until, t.From <= t.Base, t.Until > t.Base - 30), Is.EqualTo((true, true, true)), t.Title); Assert.That(States.Order, Does.Contain(t.Realm));
             }
             Assert.That(Everything.Select(t => t.Id).Distinct().Count(), Is.EqualTo(Everything.Length)); Assert.That(Everything.SelectMany(t => t.Options).Select(o => o.News).Distinct().Count(), Is.EqualTo(Everything.Sum(t => t.Options.Length)), "年表上每一行都不一樣");
             Assert.That(States.Order.Where(r => Epoch.All.Any(e => e.Stories.Count(t => t.Realm == r) < 2)), Is.Empty, "每一國至少兩件");

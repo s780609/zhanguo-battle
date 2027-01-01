@@ -182,7 +182,11 @@ internal static class Program
         return 0;
     }
 
-    private sealed class Game { public string[] Rank; public int[] Towns, Fought; public int Sway, Dead, Hands, Wars; public double Slow; public string Where = "", Error; public World W;
+    private sealed class Game {
+        /// <summary>每二十季各國有幾座城、國力多少。</summary>
+        public readonly Dictionary<(string, int), int> Seats = new Dictionary<(string, int), int>();
+        public readonly Dictionary<(string, int), double> Might = new Dictionary<(string, int), double>();
+ public string[] Rank; public int[] Towns, Fought; public int Sway, Dead, Hands, Wars; public double Slow; public string Where = "", Error; public World W;
         /// <summary>Built：每種建設開工幾次。Revolt、Reborn：叛變和復國。Calm：沒在打仗的大國過了幾季，Poor：其中付不出錢或糧的，Streak：最長連續幾季。</summary>
         public int[] Built = new int[World.Kinds], Tax = new int[3]; public int Revolt, Reborn, Bandit, Calm, Poor, Streak; public double Gold, Grain, Upkeep, Income; public int Count;
         /// <summary>People：每季每個大國平均幾人；Led：軍隊有主將的比例；Fate：戰死、被俘、歸順、贖回、出走、老死、錄用各幾次。Out：軍隊在別國地界的季數，Trip：連續待最久的那趟，Dry：補給見底的季數，Cut、Lost：糧道被截斷、太遠或沒有路的季數，Hosts：軍隊總季數。</summary>
@@ -224,6 +228,7 @@ internal static class Program
                 if (w.Season == season) continue;
                 season = w.Season;
                 foreach (Tale t in Stories) if (t.Realm != null && (w.Told.ContainsKey(t.Id) || !w.Of(t.Realm).Dead && w.Ripe(t, t.Realm))) g.Could.Add(t.Id);
+                if (season % 20 == 0) foreach (string id in States.Order) { g.Seats[(id, season)] = w.TownsOf(id).Count(); g.Might[(id, season)] = w.Power(id); }
                 foreach (Realm r in w.Realms.Where(r => !r.Minor && !r.Dead))
                 {
                     bool war = w.Realms.Any(x => !x.Dead && w.AtWar(r.Id, x.Id)), bad = r.Broke || r.Hungry;
@@ -292,6 +297,8 @@ internal static class Program
         Console.WriteLine($"{n} 局：出錯 {all.Count(g => g.Error != null)}，統一 {all.Count(g => g.W.End == Ending.Unified)}，最慢一季 {all.Max(g => g.Slow):0.00} 秒（同時跑多局），前 20 季打過仗的大國平均 {all.Average(g => g.Fought[0]):0.0}、最少 {all.Min(g => g.Fought[0])}");
         Console.WriteLine($"每局：宣戰 {all.Average(g => g.Wars):0}、城易手 {all.Average(g => g.Hands):0}、剩下的大國 {all.Average(g => g.Rank.Length):0.0}、第一名平均 {all.Average(g => g.Towns.FirstOrDefault()):0.0} 城（最多 {all.Max(g => g.Towns.FirstOrDefault())}）");
         foreach (string id in States.Order) Console.WriteLine($"{States.All[id].Name}：第一 {100.0 * all.Count(g => g.Rank.FirstOrDefault() == id) / n,3:0}%　亡國 {100.0 * all.Count(g => !g.Rank.Contains(id)) / n,3:0}%　平均 {all.Average(g => g.W.TownsOf(id).Count()):0.0} 城");
+        string Course(string id, Func<Game, int, double> of, string how) => string.Join(" ", new[] { 20, 40, 60, 80, 100, 120 }.Select(y => all.Average(g => of(g, y)).ToString(how)));
+        foreach (string id in States.Order) Console.WriteLine($"  {Lords.Name(id)} 每二十季：城 {Course(id, (g, y) => g.Seats.TryGetValue((id, y), out int c) ? c : 0, "0.0")}　國力 {Course(id, (g, y) => g.Might.TryGetValue((id, y), out double c) ? c : 0, "0")}");
         int days = all.Sum(g => g.Tax.Sum());
         Console.WriteLine("開工（每局）：" + string.Join("、", Works.All.Select(k => $"{k.Name} {all.Average(g => g.Built[k.Kind]):0.0}")));
         Console.WriteLine($"每局叛變 {all.Average(g => g.Revolt):0.0}（最多 {all.Max(g => g.Revolt)}，沒有叛變的局 {all.Count(g => g.Revolt == 0)}）、復國 {all.Average(g => g.Reborn):0.0}、鬧盜賊的城季 {all.Average(g => g.Bandit):0}；稅輕 {100.0 * all.Sum(g => g.Tax[0]) / days:0}% 重 {100.0 * all.Sum(g => g.Tax[2]) / days:0}%；沒打仗時欠餉或缺糧 {100.0 * all.Sum(g => g.Poor) / Math.Max(1, all.Sum(g => g.Calm)):0.0}%，最長連續 {all.Max(g => g.Streak)} 季");
