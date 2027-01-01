@@ -13,7 +13,7 @@ namespace Zhanguo.Core.Campaign
     public static class SaveFile
     {
         private const string Head = "ZHANGUO ";
-        private const int Version = 5;
+        private const int Version = 6;
 
         private static string N(double v) => v.ToString("R", CultureInfo.InvariantCulture);
         private static string S(string s) => string.IsNullOrEmpty(s) ? "-" : s;
@@ -27,12 +27,12 @@ namespace Zhanguo.Core.Campaign
             Line(Head + Version);
             Line("game", w.Season, w.NextId, w.Turn, w.Streak, S(w.Player), B(w.Onward), (int)w.Skill, w.Stage, w.Made, S(w.Son), w.SonAt, S(w.Feared), w.Won, w.Lost, w.Took, w.Gave, S(w.Star), w.StarMerit, S(w.Affair), w.Chase);
             Line("luck", w.Luck.State);
-            foreach (Realm r in w.Realms) Line("realm", r.Id, r.Gold, r.Grain, r.Tax, B(r.Minor), B(r.Dead), B(r.Broke), B(r.Hungry), r.Trust, r.Away, r.Done, r.Law, r.LawDue, S(r.Prey), r.Told, r.Yield);
+            foreach (Realm r in w.Realms) Line("realm", r.Id, r.Gold, r.Grain, r.Tax, B(r.Minor), B(r.Dead), B(r.Broke), B(r.Hungry), r.Trust, r.Away, r.Done, r.Law, r.LawDue, S(r.Prey), r.Told, r.Yield, r.Wary);
             foreach (Hero h in w.Heroes)
-                Line("hero", h.Name, h.Home, S(h.Realm), string.Join(" ", h.Skill), (int)h.Trait, h.Born, h.Merit, h.Level, h.Spare, h.Loyal, h.Due, h.ToHost, h.ToTown, S(h.Holder), h.Since, h.Turned, h.Gift, h.Asked, S(h.Visit), h.From, S(h.Envoy), B(h.Pledge));
+                Line("hero", h.Name, h.Home, S(h.Realm), string.Join(" ", h.Skill), (int)h.Trait, h.Born, h.Merit, h.Level, h.Spare, h.Loyal, h.Due, h.ToHost, h.ToTown, S(h.Holder), h.Since, h.Turned, h.Gift, h.Asked, S(h.Visit), h.From, S(h.Envoy), B(h.Pledge), h.Plot, S(h.Aim), h.Purse);
             foreach (Town t in w.Towns)
             {
-                Line("town", t.Place, t.Realm, t.People, t.Mood, t.Building, t.Began, t.Due, t.Paid, t.Stores, t.Taken, t.Hired, S(t.Keeper?.Name));
+                Line("town", t.Place, t.Realm, t.People, t.Mood, t.Building, t.Began, t.Due, t.Paid, t.Stores, t.Taken, t.Hired, S(t.Keeper?.Name), t.Rumor);
                 Line("works", string.Join(" ", t.Level.Skip(1)));
                 if (t.Queue.Count > 0) Line("queue", string.Join(" ", t.Queue));
                 Troops("watch", t.Watch); Troops("coming", t.Coming);
@@ -104,23 +104,24 @@ namespace Zhanguo.Core.Campaign
                     case "term": (I(1, 0, 2) == 0 ? deal.Both : f[1] == "1" ? deal.Give : deal.Take).Add(new Term { Kind = (Good)I(2, 0, (int)Good.Join), N = I(3), Who = f[4] == "-" ? null : f[4] }); break;
                     case "luck": w.Luck = new Dice(ulong.Parse(f[1], CultureInfo.InvariantCulture)); break;
                     case "realm" when version == 1: w.Realms.Add(new Realm { Id = Lord(1), Gold = I(2, 0, 100000000), Grain = Lords.IsMinor(f[1]) ? 0 : 300, Minor = Yes(3), Dead = Yes(4), Broke = Yes(5), Done = Yes(4) ? 0 : Laws.Start(f[1]) }); break;
-                    case "realm": w.Realms.Add(new Realm { Id = Lord(1), Gold = I(2, 0, 100000000), Grain = I(3, 0, 1000000), Tax = I(4, 0, World.Taxes.Length - 1), Minor = Yes(5), Dead = Yes(6), Broke = Yes(7), Hungry = Yes(8), Trust = version > 3 ? I(9, 0, 100) : World.Fair, Away = version > 3 ? I(10, 0, 200000) : 0, Done = version > 3 ? I(11, 0) : Yes(6) ? 0 : Laws.Start(f[1]), Law = version > 3 ? I(12, 0, Laws.All.Length) : 0, LawDue = version > 3 ? I(13, 0, 200000) : 0, Prey = version > 3 ? Great(14) : null, Told = version > 4 ? I(15, -99, w.Season) : -99, Yield = version > 4 ? I(16, -90, 100) : 0 }); break;
+                    case "realm": w.Realms.Add(new Realm { Id = Lord(1), Gold = I(2, 0, 100000000), Grain = I(3, 0, 1000000), Tax = I(4, 0, World.Taxes.Length - 1), Minor = Yes(5), Dead = Yes(6), Broke = Yes(7), Hungry = Yes(8), Trust = version > 3 ? I(9, 0, 100) : World.Fair, Away = version > 3 ? I(10, 0, 200000) : 0, Done = version > 3 ? I(11, 0) : Yes(6) ? 0 : Laws.Start(f[1]), Law = version > 3 ? I(12, 0, Laws.All.Length) : 0, LawDue = version > 3 ? I(13, 0, 200000) : 0, Prey = version > 3 ? Great(14) : null, Told = version > 4 ? I(15, -99, w.Season) : -99, Yield = version > 4 ? I(16, -90, 100) : 0, Wary = version > 5 ? I(17, 0, 200000) : 0 }); break;
                     case "town" when version == 1:      // 第一階段的存檔：只有三種建設，沒有排隊
                         w.Towns.Add(town = new Town { Place = I(1, w.Towns.Count, w.Towns.Count), Realm = Lord(2), Farm = I(3, 0, 3), Camp = I(4, 0, 3), Wall = I(5, 0, 3), Building = I(6, 0, 3), Due = I(7, 0, 200000), Stores = I(8, 0, 6), Taken = I(9, -99, 200000), Hired = I(10, 0, 4) });
                         town.People = (World.Capital(town) ? 4000 : 1920) + 300 * town.Farm;
                         if (town.Building != 0) town.Paid = World.CostOf(town.Building, town.Level[town.Building]).Gold;
                         break;
                     case "hero":
-                        Must(f.Length == (version > 3 ? 26 : 24) && f[1] != "" && w.Who(f[1]) == null && Atlas.Start350.ContainsKey(f[2]));
+                        Must(f.Length == (version > 5 ? 29 : version > 3 ? 26 : 24) && f[1] != "" && w.Who(f[1]) == null && Atlas.Start350.ContainsKey(f[2]));
                         w.Heroes.Add(new Hero
                         {
                             Name = f[1], Home = f[2], Realm = Great(3) ?? "", Skill = new[] { I(4, 0, 100), I(5, 0, 100), I(6, 0, 100), I(7, 0, 100) }, Trait = (Trait)I(8, 0, (int)Trait.Heart), Born = I(9, -400, 200000),
                             Merit = I(10, 0, 1000000), Level = I(11, 0, Hero.Top), Spare = I(12, 0, Hero.Top), Loyal = I(13, 0, 100), Due = I(14, -1, 200000), ToHost = I(15, -1), ToTown = I(16, -1, 39),
                             Holder = Great(17), Since = I(18, 0, 200000), Turned = I(19, -99, 200000), Gift = I(20, -99, 200000), Asked = I(21, -99, 200000), Visit = Great(22), From = I(23, -1, map.Lands.Length - 1), Envoy = version > 3 ? Great(24) : null, Pledge = version > 3 && Yes(25),
+                            Plot = version > 5 ? I(26, 0, Plots.Discord) : 0, Aim = version > 5 && f[27] != "-" ? f[27] : null, Purse = version > 5 ? I(28, 0, 100000) : 0,
                         });
                         break;
                     case "town":
-                        w.Towns.Add(town = new Town { Place = I(1, w.Towns.Count, w.Towns.Count), Realm = Lord(2), People = I(3, 0, 1000000), Mood = I(4, 0, 100), Building = I(5, 0, World.Kinds - 1), Began = I(6, -1, 200000), Due = I(7, 0, 200000), Paid = I(8, 0, 100000), Stores = I(9, 0, 8), Taken = I(10, -99, 200000), Hired = I(11, 0, 4), Keeper = version > 2 ? Man(12) : null });
+                        w.Towns.Add(town = new Town { Place = I(1, w.Towns.Count, w.Towns.Count), Realm = Lord(2), People = I(3, 0, 1000000), Mood = I(4, 0, 100), Building = I(5, 0, World.Kinds - 1), Began = I(6, -1, 200000), Due = I(7, 0, 200000), Paid = I(8, 0, 100000), Stores = I(9, 0, 8), Taken = I(10, -99, 200000), Hired = I(11, 0, 4), Keeper = version > 2 ? Man(12) : null, Rumor = version > 5 ? I(13, -99, 200000) : -99 });
                         break;
                     case "works":
                         Must(f.Length == World.Kinds);
