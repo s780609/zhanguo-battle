@@ -271,9 +271,9 @@ class Level:
         self.n, self.H = n, {1: 5.0, 2: 7.5, 3: 10.0}[n]
         r = random.Random(77 + n)
         self.edges, self.door = [0.0], 0
-        for top in (self.DOOR, self.H):       # 每層 20 到 40 公分，厚薄不一
+        for top in (self.DOOR, self.H):       # 每層 20 到 40 公分，厚薄不一；都城高，層也厚一點
             a = self.edges[-1]
-            w = [r.uniform(.72, 1.35) for _ in range(max(1, round((top - a) / .29)))]
+            w = [r.uniform(.72, 1.35) for _ in range(max(1, round((top - a) / (.29 if n < 3 else .345))))]
             for q in np.cumsum(w)[:-1]:
                 self.edges.append(round(a + (top - a) * q / sum(w), 3))
             self.edges.append(top)
@@ -302,14 +302,14 @@ class Level:
                 self.tint.append((.93 + .07 * i / (self.lifts - 1) + base + .04 * t) * np.array((1 + .016 * warm, 1.0, 1 - .028 * warm)))
 
     def rows(self, lod):
-        """由下往上每一條要畫的層：(下緣的層線、上緣的層線、第幾版)。中距離兩三層併一條，遠看只剩三條。"""
+        """由下往上每一條要畫的層：(下緣的層線、上緣的層線、第幾版)。中距離兩三層併一條（都城高，一版併一條），遠看只剩兩條。"""
         if lod == 0:
             return [(i, i + 1, g) for g, (a, b) in enumerate(self.group) for i in range(a, b)]
         d, n = self.door, self.lifts
         if lod == 1:
-            cut = sorted({0, n, d, *[k for a, b in self.group for k in (a, (a + b) // 2) if abs(k - d) > 1]})
+            cut = sorted({0, n, d, *[k for a, b in self.group for k in ((a, (a + b) // 2) if self.n < 3 else (a,)) if abs(k - d) > 1]})
             return [(a, b, 0) for a, b in zip(cut, cut[1:])]
-        return [(0, d // 2, 0), (d // 2, d, 0), (d, n, 0)]
+        return [(0, d, 0), (d, n, 0)]
 
 
 def _noise(p, seed):
