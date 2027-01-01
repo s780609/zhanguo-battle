@@ -309,6 +309,29 @@ namespace Zhanguo.Game
             Run(150, () => w.Men.Any(m => m.U.Side == 1 && m.On != null));
             yield return See("67-guard", w.Fort.Gate, 10, 120, 0);
             if (w.Kills.Sum() == 0) Fail("守城打了兩分鐘沒有人陣亡");
+            // 援軍：先看倒數，再看進場的人、旗、牌都有補上
+            Scenario both = Army.Field("zhao", "yan", "plain:5", 1800, Army.AutoPicks("zhao", 1800), Army.AutoPicks("yan", 1800));
+            Army.Reinforce(both, 0, "zhao", Army.AutoPicks("zhao", 1800), 40, Approach.Left, "裨將");
+            Army.Reinforce(both, 1, "yan", Army.AutoPicks("yan", 1800), 40, Approach.Right, "裨將");
+            game.Load(both);
+            while (game.Loading) yield return null;
+            game.Begin();
+            while (game.Phase != Phase.Play || game.Veil.Busy) yield return null;
+            game.StopFlight();
+            yield return new WaitForSecondsRealtime(1);
+            yield return Shot("68-coming");
+            int had = game.Mine.Count();
+            while (game.W.T < 39.9) { game.W.Step(); game.W.Events.Clear(); }
+            for (float t = 0; t < 60 && game.W.Coming.Count > 0; t += Time.unscaledDeltaTime) yield return null;
+            yield return null;
+            if (game.Mine.Count() <= had || game.Hud.CardCount != game.Mine.Count()) Fail("援軍到了，牌沒有補上");
+            Unit fresh = game.Mine.First(u => u.Army == 1 && u.General == null);
+            game.Look(fresh.Cx + 25, fresh.Cz, 70, -.6);
+            yield return new WaitForSecondsRealtime(1);
+            yield return Shot("69-relief");
+            var step = System.Diagnostics.Stopwatch.StartNew();
+            for (int i = 0; i < 90; i++) { game.W.Step(); game.W.Events.Clear(); }
+            note += $"\n{game.W.Units.Count} 隊 {game.W.Men.Count} 人，規則一步 {step.Elapsed.TotalMilliseconds / 90:F1} ms";
         }
 
         /// <summary>大戰略：開新局、看近看遠、招兵、走一步、過一季、打一場、回地圖、存檔讀檔。</summary>

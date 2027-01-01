@@ -26,7 +26,7 @@ namespace Zhanguo.Game
             Fill(menus);
         }
 
-        private static readonly (string, string)[] How = { ("左鍵、拖框", "選取部隊，Shift 加選，Ctrl+A 全選"), ("點頭上的旗", "點敵人的旗進攻，點自己的旗選隊"), ("右鍵", "移動或進攻，Shift 排多個目的地"), ("連按兩下右鍵", "這一趟用跑的，跑步耗體力"), ("右鍵拖曳", "拉出陣線的寬度和朝向"), ("WASD、QE", "移動、旋轉視角，滾輪縮放，中鍵轉動"), ("1–9", "選隊伍，連按兩下飛過去"), ("空白鍵", "暫停，暫停時也能下令"), ("牌上方的小選項", "選到部隊才出現，按一下開，再按一下關：跑步 R、固守 H、弓弩避敵 F"), ("地上的虛線圈", "弓弩的射程。指著敵人的弓弩隊也看得到"), ("攻城", "點城牆就爬雲梯，點城門就撞門。馬不上牆，等城門開了再進城"), ("沒下命令時", "部隊長會自己迎敵、支援友軍，打完歸位"), ("F11", "全螢幕、視窗") };
+        private static readonly (string, string)[] How = { ("左鍵、拖框", "選取部隊，Shift 加選，Ctrl+A 全選"), ("點頭上的旗", "點敵人的旗進攻，點自己的旗選隊"), ("右鍵", "移動或進攻，Shift 排多個目的地"), ("連按兩下右鍵", "這一趟用跑的，跑步耗體力"), ("右鍵拖曳", "拉出陣線的寬度和朝向"), ("WASD、QE", "移動、旋轉視角，滾輪縮放，中鍵轉動"), ("1–9", "選隊伍，連按兩下飛過去"), ("空白鍵", "暫停，暫停時也能下令"), ("牌上方的小選項", "選到部隊才出現，按一下開，再按一下關：跑步 R、固守 H、弓弩避敵 F"), ("地上的虛線圈", "弓弩的射程。指著敵人的弓弩隊也看得到"), ("攻城", "點城牆就爬雲梯，點城門就撞門。馬不上牆，等城門開了再進城"), ("援軍", "上方寫著還有幾秒、從哪一邊來，到了就歸你指揮"), ("沒下命令時", "部隊長會自己迎敵、支援友軍，打完歸位"), ("F11", "全螢幕、視窗") };
 
         private void Rows(VisualElement parent, IEnumerable<(string, string)> rows)
         {
@@ -84,8 +84,10 @@ namespace Zhanguo.Game
                 b.style.fontSize = 19;
                 b.style.minHeight = 52;
             }
-            Switch("音效", () => game.Sounds.On, v => game.Sounds.On = v);
-            Switch("音樂", () => game.Sounds.Music, v => game.Sounds.Music = v);
+            VisualElement tones = Row(page);      // 兩個開關並排，選項多的頁才放得下
+            tones.style.marginTop = 8;
+            Switch(tones, "音效", () => game.Sounds.On, v => game.Sounds.On = v);
+            Switch(tones, "音樂", () => game.Sounds.Music, v => game.Sounds.Music = v).style.marginLeft = 8;
             NoOrders();
             return body;
         }
@@ -99,14 +101,15 @@ namespace Zhanguo.Game
             Visible(keys, false);
         }
 
-        private void Switch(string name, Func<bool> now, Action<bool> set)
+        private Button Switch(VisualElement on, string name, Func<bool> now, Action<bool> set)
         {
             Button b = null;
             void Text() => b.text = $"{name}：{(now() ? "開" : "關")}";
-            b = Btn(page, "", () => { set(!now()); game.Save(); Text(); });
-            b.style.marginTop = 8;
+            b = Btn(on, "", () => { set(!now()); game.Save(); Text(); });
+            b.style.flexGrow = 1; b.style.flexBasis = 0;
             b.style.backgroundColor = Color.clear;
             Text();
+            return b;
         }
 
         /// <summary>主選單：一卷竹簡，一支一個選項。背後放魏軍走進馬陵道的短片。</summary>
@@ -256,6 +259,8 @@ namespace Zhanguo.Game
                 });
             VisualElement hard = Line(body, "敵將");
             foreach ((Skill v, string name) in new[] { (Skill.Easy, "平庸"), (Skill.Normal, "老練"), (Skill.Hard, "名將") }) Choice(hard, name, v == c.Skill, null, () => { c.Skill = v; Setup(); });
+            VisualElement help = Line(body, "援軍");
+            foreach ((int v, string name) in new[] { (0, "沒有"), (1, "我方"), (2, "敵方"), (3, "雙方") }) Choice(help, name, v == c.Relief, null, () => { c.Relief = v; Setup(); });
             string list = Listing(c.A, mine);
             Para(body, (list.Length > 0 ? list : "只帶主將隊") + $"。花了 {Army.CostOf(mine):N0} 金。\n" + (c.Siege ? $"{(c.Mode == "guard" ? "攻城的敵軍" : "守城的敵軍")}軍費 {c.Purse(1):N0} 金" : "敵軍用同樣的軍費") + $"：{Listing(c.B, game.FoeArmy())}。", 14, 2).style.marginTop = 4;
         }

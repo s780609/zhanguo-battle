@@ -8,7 +8,7 @@ namespace Zhanguo.Game
     internal sealed partial class Hud
     {
         private VisualElement siege, gateFill, flagFill, gateTag, tagFill;
-        private Label gateText, flagText, timeText, tagText;
+        private Label gateText, flagText, timeText, tagText, relief;
         private Rect gateAt;
         private bool gateOn;
 
@@ -43,6 +43,14 @@ namespace Zhanguo.Game
             timeText = Text(siege, "", 14, bold);
             timeText.style.minWidth = 76;
             Visible(siege, false);
+            relief = Text(top, "", 14, bold);
+            top.Insert(2, relief);
+            relief.style.marginTop = 6;
+            relief.style.alignSelf = Align.Center;
+            relief.style.backgroundColor = Glass;
+            Round(relief, 6);
+            Pad(relief, 4, 12);
+            Visible(relief, false);
 
             // 城門上的牌子：一塊漆木牌，底下是門還剩多少
             gateTag = Quiet(tagLayer.parent);
@@ -79,6 +87,27 @@ namespace Zhanguo.Game
             flagFill.style.width = Length.Percent((float)w.Hold * 100);
             int rest = Mathf.Max(0, Mathf.CeilToInt((float)(game.Scen.Limit - w.T)));
             timeText.text = game.Scen.Limit > 0 ? $"剩 {rest / 60}:{rest % 60:00}" : "";
+        }
+
+        /// <summary>援軍從哪裡來，照玩家面向敵人的方向說。</summary>
+        public static string Where(Battle w, int side, Approach from)
+        {
+            if (from == Approach.Left || from == Approach.Right) return from == Approach.Left == (side == 0) ? "左邊" : "右邊";
+            if (w.Fort != null) return "城外";
+            return from == Approach.Same == (side == 0) ? "後方" : "前方";
+        }
+
+        private void RefreshRelief(Battle w)
+        {
+            Visible(relief, w.Coming.Count > 0);
+            if (w.Coming.Count == 0) return;
+            string all = "";
+            foreach (Relief r in w.Coming)
+            {
+                int s = Mathf.Max(0, Mathf.CeilToInt((float)(r.At - w.T)));
+                all += (all.Length > 0 ? "　" : "") + $"{(r.Side == 0 ? "我方" : "敵方")}援軍 {s / 60}:{s % 60:00} 後從{Where(w, r.Side, r.From)}到";
+            }
+            relief.text = all;
         }
 
         /// <summary>牌子跟著城門走；門開了、或我方守城就不必點它。</summary>

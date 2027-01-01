@@ -22,6 +22,8 @@ namespace Zhanguo.Game
         /// <summary>field 野戰，storm 我方攻城，guard 我方守城；Wall 是城牆的等級。</summary>
         public string Mode = "field";
         public int Wall = 2;
+        /// <summary>援軍：0 沒有，1 我方，2 敵方，3 雙方。</summary>
+        public int Relief;
         public bool Siege => Mode != "field";
         public string Field => Siege ? $"siege:{Ground}:{Wall}:{(Mode == "guard" ? 0 : 1)}" : $"{Map}:{Ground}";
         /// <summary>這一方有多少軍費：守城的人少一些，城牆補上差距。</summary>
@@ -135,6 +137,7 @@ namespace Zhanguo.Game
             if (c == null || c.A == c.B || !States.All.ContainsKey(c.A ?? "") || !States.All.ContainsKey(c.B ?? "") || c.Map != Choice.Any && !Core.Map.Fields.Contains(c.Map) || !Army.Budgets.Contains(c.Budget)) return;
             if (c.Mode != "storm" && c.Mode != "guard") c.Mode = "field";
             c.Wall = Math.Max(1, Math.Min(3, c.Wall));
+            c.Relief = Math.Max(0, Math.Min(3, c.Relief));
             if (c.Ground == 0) c.Map = Choice.Any;      // 舊版的存檔，那時地圖還是固定的
             Pick = c;
             if (c.Army == null || c.Army.Count > Army.MaxUnits || c.Army.Any(t => !Army.Roster(c.A).Contains(t)) || c.Army.Sum(Army.CostOf) > c.Purse(0)) SetArmy(null);
@@ -160,6 +163,17 @@ namespace Zhanguo.Game
         {
             Scenario sc = Pick.Siege ? Army.Siege(Pick.A, Pick.B, Pick.Field, Pick.Budget, mine, FoeArmy()) : Army.Field(Pick.A, Pick.B, Pick.Field, Pick.Budget, mine, FoeArmy());
             sc.Skill = Pick.Skill;
+            // 援軍是半支軍隊，兩三分鐘後到；從哪一邊來由這張圖決定
+            var dice = new System.Random(Pick.Ground);
+            for (int side = 0; side < 2; side++)
+            {
+                string id = side == 0 ? Pick.A : Pick.B;
+                double at = 120 + dice.Next(7) * 10;
+                var from = (Approach)dice.Next(4);
+                int purse = Pick.Purse(side) / 2;
+                if ((Pick.Relief >> side & 1) == 0) continue;
+                Army.Reinforce(sc, side, id, Pick.Siege ? Army.SiegePicks(id, purse, dice.NextDouble) : side == 0 ? Army.AutoPicks(id, purse) : Army.EnemyPicks(id, purse, dice.NextDouble), at, from, "裨將");
+            }
             return sc;
         }
 
@@ -551,6 +565,13 @@ namespace Zhanguo.Game
                     case EventKind.Parry:      // 兵器、盾牌碰出火星
                     case EventKind.Block:
                         if (sparks.Count < 80) sparks.Add(new Spark { P = new Vector3((float)e.X, (float)e.H + 1.4f, -(float)e.Z), Life = 1 });
+                        break;
+                    case EventKind.Arrive:
+                        troops.Join(W);
+                        flags.Join(W);
+                        hud.Muster();
+                        Tell($"{(e.U.Side == 0 ? "援軍" : "敵方的援軍")}從{Hud.Where(W, e.U.Side, e.From)}到了！", 6);
+                        Sounds.Horn(e.U.Side);
                         break;
                     case EventKind.Ram:
                     case EventKind.Breach:

@@ -23,6 +23,9 @@ namespace Zhanguo.Core
         /// <summary>這一方還有軍隊在路上。</summary>
         public bool Awaits(int side) { foreach (Relief r in Coming) if (r.Side == side) return true; return false; }
 
+        /// <summary>場上的和還沒到的部隊。</summary>
+        public IEnumerable<Unit> Everyone => Units.Concat(Coming.SelectMany(r => r.Units));
+
         private void Arrivals()
         {
             for (int i = 0; i < Coming.Count; i++)
@@ -102,7 +105,7 @@ namespace Zhanguo.Core
                 Total[u.Side] += u.Men.Count;
             }
             power[r.Side] += Strength(r.Units);
-            Events.Add(new BattleEvent { Kind = EventKind.Arrive, U = r.Units[r.Units.Count - 1], X = r.Units.Average(u => u.Cx), Z = r.Units.Average(u => u.Cz) });
+            Events.Add(new BattleEvent { Kind = EventKind.Arrive, From = r.From, U = r.Units[r.Units.Count - 1], X = r.Units.Average(u => u.Cx), Z = r.Units.Average(u => u.Cz) });
         }
 
         private static double Strength(List<Unit> us)

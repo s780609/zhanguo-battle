@@ -163,6 +163,8 @@ namespace Zhanguo.Core
         public Unit U, By;
         public Arrow Arrow;
         public bool Order;
+        /// <summary>援軍從哪一邊進場。</summary>
+        public Approach From;
     }
 
     public struct UnitResult
@@ -607,7 +609,7 @@ namespace Zhanguo.Core
         public List<UnitResult> Result(int side)
         {
             var list = new List<UnitResult>();
-            foreach (Unit u in Units.Concat(Coming.SelectMany(r => r.Units)))
+            foreach (Unit u in Everyone)
                 if (u.Side == side)
                     list.Add(new UnitResult { Id = u.Id, Type = u.Type, Name = u.Name, General = u.General, Start = u.N0, Left = u.Saved >= 0 ? u.Saved : u.Men.Count, Routed = u.Rout, GeneralAlive = u.General != null && u.HasLead() });
             return list;

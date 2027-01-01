@@ -311,6 +311,8 @@ namespace Zhanguo.Game
             cards.Clear();
             cardViews.Clear();
             List<Unit> mine = game.Mine.ToList();
+            // 有援軍時隊伍多，牌縮小一點才排得進一列
+            float wide = Mathf.Min(CardWide, (Screen.width / Scale - 90) / mine.Count - 4);
             Button all = Btn(cards, "全", () =>
             {
                 List<Unit> live = game.Mine.Where(u => u.Live).ToList();
@@ -318,14 +320,14 @@ namespace Zhanguo.Game
                 Refresh();
             });
             all.style.paddingLeft = all.style.paddingRight = 9;
-            all.style.height = CardWide * 1.02f;      // 和牌身一樣高，不算上面的虎
+            all.style.height = wide * 1.02f;      // 和牌身一樣高，不算上面的虎
             all.style.marginBottom = 3;
             Font(all, serif, 20);
             Border(all, 2, Rim);
             for (int i = 0; i < mine.Count; i++)
             {
                 Unit u = mine[i];
-                Card c = MakeCard(cards, u.State, u.General != null ? CardSheet.General : u.Type, u.Name, CardWide);
+                Card c = MakeCard(cards, u.State, u.General != null ? CardSheet.General : u.Type, u.Name, wide);
                 c.Box.RegisterCallback<ClickEvent>(e => { game.Controls.Card(u, e.shiftKey || e.ctrlKey); Refresh(); });
                 c.Box.style.marginLeft = 4;
                 c.Corner.text = (i + 1).ToString();
@@ -352,6 +354,7 @@ namespace Zhanguo.Game
             main.text = w.Fort != null ? "全軍攻城" : sprung ? "全軍出擊" : "放箭";
             Visible(main, !guard);      // 守城沒有出擊這回事，要出城自己點
             RefreshSiege(w);
+            RefreshRelief(w);
             Pressed(pause, game.Paused);
             pause.text = game.Paused ? "繼續" : "暫停";
             Pressed(fast, game.Rate != 1);

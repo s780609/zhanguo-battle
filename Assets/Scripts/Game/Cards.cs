@@ -67,6 +67,7 @@ namespace Zhanguo.Game
         }
 
         /// <summary>這一隊的牌現在破成什麼樣子，自動檢查用。</summary>
+        internal int CardCount => cardViews.Count;
         internal int TallyOf(Unit u) => cardViews.First(c => c.U == u).Card.Look;
 
         /// <summary>這一隊的牌中間沒有字的那一塊在畫面上的哪裡，單位是像素，左下角是原點。自動檢查用。</summary>

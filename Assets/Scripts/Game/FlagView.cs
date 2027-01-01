@@ -69,8 +69,19 @@ namespace Zhanguo.Game
         {
             foreach (Flag f in flags) Object.Destroy(f.Staff.gameObject);
             flags.Clear();
+            Join(w);
+            foreach (Planted p in planted) Object.Destroy(p.Box);
+            planted.Clear();
+            war = w;
+            if (w.Fort != null) Plant(w);
+        }
+
+        /// <summary>援軍進場：補上還沒有的旗。</summary>
+        public void Join(Battle w)
+        {
             foreach (Unit u in w.Units)
             {
+                if (flags.Exists(o => o.S.U == u)) continue;
                 bool lead = u.General != null;
                 Emblem mark = FlagArt.MarkOf(u.Type, lead);
                 var f = new Flag { S = new Standard(u) { Land = (x, z) => u.Up ? w.Map.Surface(x, -z) : w.Map.Height(x, -z) }, Seed = flags.Count * 1.7f % 6.28f };
@@ -84,10 +95,10 @@ namespace Zhanguo.Game
                 f.Props.SetVector(Form, new Vector4((float)FlagArt.Wide, (float)FlagArt.High, (float)FlagArt.Tail, f.Seed));
                 flags.Add(f);
             }
-            foreach (Planted p in planted) Object.Destroy(p.Box);
-            planted.Clear();
-            war = w;
-            if (w.Fort == null) return;
+        }
+
+        private void Plant(Battle w)
+        {
             List<(V3 Foot, bool Grand)> spots = FortArt.Flags(w.Fort);
             for (int i = 0; i < spots.Count; i++)
             {
