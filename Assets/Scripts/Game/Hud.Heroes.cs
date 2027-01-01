@@ -361,7 +361,7 @@ namespace Zhanguo.Game
             VisualElement bar = Row(body);
             bar.style.marginLeft = 62; bar.style.marginBottom = 3;
             Gauge(bar, 0, h.Supply / 100f, h.Supply < World.Thin ? Warn : Gilt);
-            Explain(r, "補給", null, $"在城裡一季補滿，在自己的地界一季加 50。到了外面一季少 15，冬天再少 10；糧送不到，一季少 30。低於 {World.Thin}，有人餓得上不了場；見底了，每季逃掉一成人。\n糧道是地圖上那條點線，最長 {World.Haul:0} 公里。敵軍站到旁邊就斷；派軍隊貼住牠，或把牠趕走，才會再通。");
+            Explain(r, "補給", null, $"在城裡一季補滿，在自己的地界一季加 50。到了外面一季少 15，冬天再少 10；糧送不到，一季少 30。低於 {World.Thin}，有人餓得上不了場；見底了，每季逃掉一成人。\n糧道是地圖上那條點線，最長 {World.Haul:0} 公里。敵軍站到旁邊就斷；派軍隊貼住他們，或把他們趕走，才會再通。");
         }
 
         /// <summary>城外的軍隊，糧從哪裡來；第二個是糧送不送得到。</summary>
