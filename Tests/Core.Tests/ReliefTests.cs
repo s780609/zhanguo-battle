@@ -134,6 +134,34 @@ namespace Zhanguo.Tests
             Assert.That(us.Count(u => u.Foe != null || u.Busy > 0 || w.Fort.O(u.Cz) < Fort.Start), Is.GreaterThanOrEqualTo(3));
         }
 
+        /// <summary>守軍面向城外，援軍說從左邊來，就要出現在守軍的左手邊。</summary>
+        [Test]
+        public void Left_and_right_are_seen_from_their_own_side([Values(0, 1)] int holder, [Values(0, 1)] int side, [Values(Approach.Left, Approach.Right)] Approach from)
+        {
+            Scenario s = Army.Siege("qin", "chu", $"siege:12:2:{holder}", 1800, Main, Main);
+            Army.Reinforce(s, side, "han", Second, 5, from, "裨將");
+            var w = new Battle(s, new Dice(3).Next);
+            Run(w, 5.2);
+            double x = w.Units.Where(u => u.Army == 1).Average(u => u.Cx), left = side == 0 ? -1 : 1;
+            Assert.That(x * left * (from == Approach.Left ? 1 : -1), Is.GreaterThan(30));
+        }
+
+        [Test]
+        public void Besiegers_do_not_give_up_while_relief_is_on_its_way()
+        {
+            var none = new Dictionary<string, int> { ["qi"] = 2 };      // 步兵只有一隊後戟，打光以後騎兵爬不了牆也撞不了門
+            Battle Siege(bool help)
+            {
+                Scenario s = Army.Siege("qin", "chu", "siege:12:2:0", 1800, Main, none);
+                if (help) Army.Reinforce(s, 1, "han", Second, 400, Approach.Same, "裨將");
+                var w = new Battle(s, new Dice(3).Next);
+                Run(w, 160);
+                return w;
+            }
+            Assert.That(Siege(false).Won, Is.True, "沒有援軍就退兵");
+            Assert.That(Siege(true).Won, Is.Null, "等援軍");
+        }
+
         [Test]
         public void Relief_for_the_besiegers_gathers_outside_the_wall([Values] Approach from)
         {

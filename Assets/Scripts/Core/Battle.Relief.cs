@@ -49,10 +49,8 @@ namespace Zhanguo.Core
             double nx = 0, nz = 0, ex, ez, lo, hi;      // 進場的方向、場邊的中點、沿場邊可以站的範圍
             if (Fort != null)
             {
-                // 攻城：援軍都從城外來。守方的「同方向」「背後」都是圍城的人背後
-                home = Fort.Out;
-                if (r.Side == Fort.Holder && from == Approach.Same) from = Approach.Behind;
-                if (r.Side == Fort.Holder && from == Approach.Behind || r.Side != Fort.Holder && from == Approach.Behind) from = Approach.Same;
+                // 攻城：援軍都從城外來，不是左右就是圍城的人背後。左右還是照自己這一邊看
+                if (from == Approach.Same || from == Approach.Behind) { from = Approach.Same; home = Fort.Out; }
             }
             if (from == Approach.Left || from == Approach.Right)
             {

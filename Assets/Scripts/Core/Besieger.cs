@@ -47,7 +47,7 @@ namespace Zhanguo.Core
             if (freed < 0 && w.Gate.Free) freed = w.T;
             // 能爬牆、撞門的都沒了，門還關著：再耗下去也進不去，收兵
             if (w.Gate.Free || mine.Any(u => !u.T.Cav && u.Men.Count > 8 || w.Place(u) != Ward.Out)) able = w.T;
-            if (w.T - able > 20) { w.Retreat(side); return; }
+            if (w.T - able > 20 && !w.Awaits(side)) { w.Retreat(side); return; }
             foreach (Unit u in mine)
             {
                 if (!posts.TryGetValue(u, out Post p)) posts[u] = p = new Post { Role = RoleOf(u), X = u.Cx };
