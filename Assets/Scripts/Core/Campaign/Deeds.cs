@@ -89,13 +89,13 @@ namespace Zhanguo.Core.Campaign
         }
         /// <summary>別國把一座城送給我們，兩國停戰八季。</summary>
         internal static Deed Given(string town) => new Deed(
-            (w, r) => At(w, town).Realm != r && w.NoCede(At(w, town).Realm, r, At(w, town).Place) == null ? $"{town}歸我們" : null, (w, r) => w.Cede(At(w, town), r), (w, r) => Regent.Prize(w, At(w, town), r) * .3);
+            (w, r) => At(w, town).Realm != r && w.NoCede(At(w, town).Realm, r, At(w, town).Place) == null ? $"{town}歸我們，和{Lords.Name(At(w, town).Realm)}停戰八季" : null, (w, r) => w.Cede(At(w, town), r), (w, r) => Regent.Prize(w, At(w, town), r) * .3);
 
         /// <summary>把城還給亡了的國家：那一國復國，和我們停戰八季。</summary>
         internal static Deed Restored(string town, string to)
         {
             string No(World w, string r) => At(w, town).Realm != r ? $"{town}不在我們手上" : w.Besieged(At(w, town)) ? $"{town}被圍著" : !w.Of(to).Dead ? $"{Lords.Name(to)}還在" : w.TownsOf(r).Count() < 2 ? $"{town}是最後一座城，不能給" : null;
-            return new Deed((w, r) => No(w, r) == null ? $"把{town}還給{Lords.Name(to)}人，{Lords.Name(to)}復國" : null, (w, r) => w.Restore(At(w, town), to), (w, r) => -Regent.Prize(w, At(w, town), r) * .3, No);
+            return new Deed((w, r) => No(w, r) == null ? $"把{town}還給{Lords.Name(to)}人，{Lords.Name(to)}復國，停戰八季" : null, (w, r) => w.Restore(At(w, town), to), (w, r) => -Regent.Prize(w, At(w, town), r) * .3, No);
         }
         /// <summary>小國的城都歸我們，這一國就沒了。</summary>
         internal static Deed Annexed(string minor) => new Deed(
