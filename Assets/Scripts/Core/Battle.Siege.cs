@@ -13,7 +13,7 @@ namespace Zhanguo.Core
         public const double Beat = 2.6, Chop = .007;
         public static readonly double[] Gate = { 0, 14, 22, 32 };
         /// <summary>各級城牆抵得上幾倍的兵力。自由攻城時守軍的軍費照這個減。</summary>
-        public static readonly double[] Worth = { 1.3, 1.5, 1.8, 2.2 };
+        public static readonly double[] Worth = { 1.3, 2, 2.1, 2.2 };
         public const int Hands = 6;
         // 敵樓幾秒放一輪箭、射多遠；垛口擋掉幾成從下面射上來的箭
         public const double Volley = 3.4, Reach = 80, Merlon = .45;
