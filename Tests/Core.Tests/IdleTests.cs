@@ -208,7 +208,7 @@ namespace Zhanguo.Tests
             Assert.That(s, Does.Contain($"ZG_GUARD{N(Idle.Guard)}"));
             Assert.That(s, Does.Contain($"ZG_OUT{F(Idle.Out)}"));
             Assert.That(s, Does.Contain($"ZG_UNDER{F(Idle.Under)}"));
-            Assert.That(s, Does.Contain($"lerp(ZG_OUT,ZG_UNDER,smoothstep({N(Idle.Low)},{N(Idle.High)},r.left.y))"));
+            Assert.That(s, Does.Contain($"lerp(ZG_OUT,ZG_UNDER,max(r.form.y,smoothstep({N(Idle.Low)},{N(Idle.High)},r.left.y)))"));
         }
     }
 }

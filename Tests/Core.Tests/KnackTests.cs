@@ -350,5 +350,34 @@ namespace Zhanguo.Tests
                 Assert.That((u.T, Abilities.Of(new List<Unit> { u }).Last().On(u)), Is.EqualTo((Units.Types[t], false)), t);
             }
         }
+
+        /// <summary>牌上最多兩顆小印，特色優先；架戟本來就是守著，不用再寫一個守。</summary>
+        [Test]
+        public void The_card_shows_at_most_two_seals_and_the_trait_comes_first()
+        {
+            Battle w = Drill.Quiet(mine: new Dictionary<string, int> { ["ji"] = 1, ["dun"] = 1 });
+            Unit ji = Drill.Of(w, "ji"), dun = Drill.Of(w, "dun");
+            Assert.That(Abilities.Seals(ji), Is.Empty);
+            Abilities.Press(w, new List<Unit> { ji, dun }, Abilities.Rush);
+            Assert.That(Abilities.Seals(ji), Is.EqualTo("跑"));
+            Abilities.Press(w, new List<Unit> { ji }, Abilities.Brace);
+            Assert.That(Abilities.Seals(ji), Is.EqualTo("架跑"));
+            Abilities.Press(w, new List<Unit> { dun }, Abilities.Wall);
+            Abilities.Press(w, new List<Unit> { dun }, Abilities.Stand);
+            Assert.That(Abilities.Seals(dun), Is.EqualTo("牆守"));
+        }
+
+        /// <summary>累到開不了奮擊的時候，按鈕的說明要講原因。</summary>
+        [Test]
+        public void The_tip_says_why_fury_will_not_start()
+        {
+            Battle w = Drill.Quiet(mine: new Dictionary<string, int> { ["dao"] = 1 });
+            Unit u = Drill.Of(w, "dao");
+            Assert.That(Abilities.Fury.Tip(u), Does.Not.Contain("太累"));
+            u.Tired = Pace.Spent + .05;
+            Abilities.Press(w, new List<Unit> { u }, Abilities.Fury);
+            Assert.That(u.Form, Is.False);
+            Assert.That(Abilities.Fury.Tip(u), Does.StartWith("現在太累了"));
+        }
     }
 }

@@ -382,7 +382,7 @@ namespace Zhanguo.Game
                 k.Say(word, urgent, Time.unscaledTimeAsDouble);
                 k.Foot.text = n > 0 ? n.ToString() : "";
                 k.Bars(n > 0 ? (float)u.Morale / 100 : 0, n / (float)Math.Max(1, u.N0));
-                k.Seals(u.Live ? string.Concat(Abilities.All.Where(a => a.Fits(u.T) && a.On(u)).Select(a => a.Seal)) : "");
+                k.Seals(Abilities.Seals(u));
             }
             RefreshSkills();
             Info();

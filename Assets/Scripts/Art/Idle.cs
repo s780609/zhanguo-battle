@@ -99,7 +99,7 @@ namespace Zhanguo.Art
         public Turn Weapon = Turn.None;
         /// <summary>劍在鞘裡，手是空的。</summary>
         public bool Seated;
-        /// <summary>劍身從護手算起還看得到多長；弩兵的是弩往上抬多少。</summary>
+        /// <summary>劍身從護手算起還看得到多長；長兵的是手比平常握高多少；弩兵的是弩往上抬多少。</summary>
         public double Clip = Whole, Raise;
         /// <summary>重心往右多少（-1 到 1）、頭往左轉多少、低頭多少（弧度）。</summary>
         public double Weight, Look, Nod;
@@ -117,7 +117,7 @@ namespace Zhanguo.Art
             h1 = Hash(-1, 2); h2 = Hash(-1, 3);
         }
 
-        private static bool Shielded(string type) => type == "dun" || type == "xijia" || type == "jiji";
+        public static bool Shielded(string type) => type == "dun" || type == "xijia" || type == "jiji";
 
         public static Arms Of(Unit u)
         {
@@ -138,7 +138,7 @@ namespace Zhanguo.Art
         /// <summary>附近沒有敵人、沒有在打也沒有挨箭的部隊才放鬆。</summary>
         public static bool Calm(Battle w, Unit u)
         {
-            if (u.Rout || u.Touch > 0 || u.Break > 0 || u.Running || w.T - u.Met < 6 || u.Foe != null && u.Dist(u.Foe) < Pace.Alert) return false;
+            if (u.Rout || u.Touch > 0 || u.Break > 0 || u.Running || u.Form && !u.T.Archer && !u.T.Cav || w.T - u.Met < 6 || u.Foe != null && u.Dist(u.Foe) < Pace.Alert) return false;
             foreach (Unit v in w.Units) if (v.Side != u.Side && v.Live && !v.Hidden && u.Dist(v) < Near) return false;
             foreach (Man m in u.Men) if (m.Flinch > 0 || m.Down > 0) return false;
             return true;
@@ -329,7 +329,9 @@ namespace Zhanguo.Art
             if (arms == Arms.Ge) a = new V3(a.X * .8, 1, a.Z - .05 * e).Normalized;      // 在左邊，往外斜
             Limb l = Of(arms);
             Weapon = Turn.Between(l.A, a);
-            RightHand = new V3(l.G.X, 0, l.G.Z) + a * (l.G.Y + (arms == Arms.Ge ? 0 : (Mix(53) - .6) * .22 * e));
+            double along = arms == Arms.Ge ? 0 : (Mix(53) - .6) * .22 * e;
+            RightHand = new V3(l.G.X, 0, l.G.Z) + a * (l.G.Y + along);
+            if (arms == Arms.Pole) Clip = along;
         }
 
         private void Crossbow(double now)

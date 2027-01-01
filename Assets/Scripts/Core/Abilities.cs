@@ -106,7 +106,7 @@ namespace Zhanguo.Core
         public static readonly Ability Fury = new Ability
         {
             Seal = "奮", Name = "奮擊", Key = 'B',
-            Tip = u => "不管防守，全力砍殺：出手又快又狠，自己也容易受傷。半分鐘左右就會力竭，喘過來才能再用。",
+            Tip = u => (!u.Form && u.Tired >= Pace.Spent ? "現在太累了，要先喘口氣。" : "") + "不管防守，全力砍殺：出手又快又狠，自己也容易受傷。打不到一分鐘就會力竭，喘過來才能再用。",
             Fits = t => t.Knack == Knack.Fury,
             On = u => u.Form && u.T.Knack == Knack.Fury,
             Set = (w, u, on) => w.Form(u, on && u.Tired < Pace.Spent),
@@ -117,6 +117,16 @@ namespace Zhanguo.Core
 
         /// <summary>這幾隊加起來有哪些技能。</summary>
         public static List<Ability> Of(List<Unit> us) => All.Where(a => us.Any(u => a.Fits(u.T))).ToList();
+
+        /// <summary>牌上蓋的小印：最多兩顆，特色優先。架戟本來就是守著不動，不用再寫一個守。</summary>
+        public static string Seals(Unit u)
+        {
+            if (!u.Live) return "";
+            string s = "";
+            for (int i = All.Length - 1; i >= 0 && s.Length < 2; i--)
+                if (All[i].Fits(u.T) && All[i].On(u) && !(All[i] == Stand && Brace.On(u))) s += All[i].Seal;
+            return s;
+        }
 
         /// <summary>按一下：有哪一隊還沒開就全部打開，都開著就全部關掉。沒有這個技能的隊伍不受影響。</summary>
         public static void Press(Battle w, List<Unit> us, Ability a)

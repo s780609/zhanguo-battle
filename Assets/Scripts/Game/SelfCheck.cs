@@ -156,6 +156,21 @@ namespace Zhanguo.Game
             }
             yield return Shot("12-skill");
             game.UseSkill(Abilities.Evade);
+            // 盾牆、架戟：按下去要開、人要真的擺出來，再按一次要收起來
+            foreach ((string type, Ability a, string shot) in new[] { ("dun", Abilities.Wall, "17-wall"), ("ji", Abilities.Brace, "18-brace") })
+            {
+                Unit u = game.Mine.First(q => q.Type == type && q.General == null);
+                game.Only(new[] { u });
+                game.UseSkill(a);
+                if (!a.On(u)) Fail($"按了{a.Name}卻沒有打開");
+                game.Look(u.Cx, u.Cz - 2, 10, Math.PI + .55);
+                for (float t = 0; t < 8 && u.Poise < 1; t += Time.unscaledDeltaTime) yield return null;
+                if (u.Poise < 1) Fail($"{a.Name}八秒了還沒擺好");
+                yield return new WaitForSecondsRealtime(.6f);
+                yield return Shot(shot);
+                game.UseSkill(a);
+                if (a.On(u)) Fail($"再按一次{a.Name}沒有收起來");
+            }
             // 兵符：動搖裂開、快潰逃缺角、潰逃斷成兩截，士氣回來要補好。暫停著改數字，看完改回去
             game.Paused = true;
             List<Unit> hurt = game.Mine.Where(u => u.General == null).Skip(1).Take(3).ToList();

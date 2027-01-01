@@ -28,9 +28,9 @@ namespace Zhanguo.Art
 
         /// <summary>由 Find 找到的檔做出模型，可以在背景執行緒做。</summary>
         public static List<List<MeshData>> Make(byte[] b, string type, string state, bool lead) =>
-            b != null ? Read(b, state, lead) : new List<List<MeshData>> { new List<MeshData> { Soldiers.Build(type, state, lead) } };
+            b != null ? Read(b, state, lead, !lead && (type == "dun" || type == "xijia")) : new List<List<MeshData>> { new List<MeshData> { Soldiers.Build(type, state, lead) } };
 
-        public static List<List<MeshData>> Read(byte[] bytes, string state = "wei", bool lead = false)
+        public static List<List<MeshData>> Read(byte[] bytes, string state = "wei", bool lead = false, bool shield = false)
         {
             using (var r = new BinaryReader(new MemoryStream(bytes)))
             {
@@ -57,6 +57,7 @@ namespace Zhanguo.Art
                     int faces = r.ReadInt32();
                     var body = new MeshData();
                     Append(body, r, joints, unit, dye);
+                    if (shield) Sleeve(body);
                     int bare = body.P.Count;
                     foreach ((V3 at, bool helmet) in tops) body.Add(Headgear.Build(state, lead, at, helmet, lods.Count));
                     if (wearer.Part != 0) for (int i = bare; i < body.P.Count; i++) { body.Part[i] = wearer.Part; body.Joint[i] = (wearer.At, 0); }
@@ -71,6 +72,44 @@ namespace Zhanguo.Art
                     lods.Add(level);
                 }
                 return lods;
+            }
+        }
+
+        /// <summary>
+        /// 持盾的左上臂（袖子和披膊）在檔案裡屬於身體。結盾牆時要跟著盾舉起來，所以在這裡認出來：和身體其他部分不相連、整塊都貼著左上臂的那一塊。
+        /// </summary>
+        private static void Sleeve(MeshData m)
+        {
+            V3 s = Stance.Strap.S, d = Stance.Strap.E - s;
+            bool Near(V3 p) { double t = Math.Max(0, Math.Min(1, V3.Dot(p - s, d) / V3.Dot(d, d))); return (p - s - d * t).Length < .105; }
+            var spot = new Dictionary<(int, int, int), int>();
+            var up = new List<int>();
+            int Top(int i) { while (up[i] != i) i = up[i] = up[up[i]]; return i; }
+            int At(V3 p)
+            {
+                var k = ((int)Math.Round(p.X * 5000), (int)Math.Round(p.Y * 5000), (int)Math.Round(p.Z * 5000));
+                if (!spot.TryGetValue(k, out int i)) { spot[k] = i = up.Count; up.Add(i); }
+                return Top(i);
+            }
+            var near = new List<int>();      // 附近的三角形；一塊裡有一個角超出範圍，整塊就不是
+            var other = new HashSet<int>();
+            for (int i = 0; i < m.P.Count; i += 3)
+            {
+                if (m.Part[i] != Part.Body || Math.Min(m.P[i].Z, Math.Min(m.P[i + 1].Z, m.P[i + 2].Z)) > -.1 || m.P[i].Y < 1 || m.P[i].Y > 1.55) continue;
+                int a = At(m.P[i]), b = At(m.P[i + 1]), c = At(m.P[i + 2]);
+                up[a] = c; up[Top(b)] = c;
+                near.Add(i);
+            }
+            foreach (int i in near) for (int k = 0; k < 3; k++) if (!Near(m.P[i + k])) other.Add(At(m.P[i]));
+            double Low(int top) { double y = 9; foreach (int i in near) if (At(m.P[i]) == top) y = Math.Min(y, Math.Min(m.P[i].Y, Math.Min(m.P[i + 1].Y, m.P[i + 2].Y))); return y; }
+            var all = new Dictionary<int, bool>();
+            foreach (int i in near)
+            {
+                int top = At(m.P[i]);
+                if (other.Contains(top)) continue;
+                if (!all.TryGetValue(top, out bool arm)) all[top] = arm = Low(top) < 1.15 && Math.Abs(m.P[i].Y - 1.25) < .25;
+                if (!arm) continue;
+                for (int k = 0; k < 3; k++) { m.Part[i + k] = Part.Sleeve; m.Joint[i + k] = (s, 0); }
             }
         }
 

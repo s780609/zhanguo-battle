@@ -232,7 +232,7 @@ namespace Zhanguo.Game
 
             c.Marks = Quiet(c.Box);
             At(c.Marks, 141, 109, 29, 54);
-            foreach (Ability _ in Abilities.All)
+            for (int i = 0; i < 2; i++)      // 最多兩顆，見 Abilities.Seals
             {
                 Label l = Text(c.Marks, "", 9 * k, serif);
                 l.style.width = l.style.height = 27 * u;
