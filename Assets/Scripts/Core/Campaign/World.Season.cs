@@ -6,13 +6,14 @@ namespace Zhanguo.Core.Campaign
 {
     public enum Ending { None, Hegemon, Unified, Fallen, TimeUp }
 
-    /// <summary>一季的結算：圍城減糧 → 收入與維護 → 補員 → 發糧 → 建設與招募完工、春天長人口 → 民心與叛變 → 忠誠、各國的態度 → 換季。</summary>
+    /// <summary>一季的結算：圍城減糧 → 收入與維護 → 補員 → 發糧 → 建設與招募完工、春天長人口 → 民心與叛變 → 忠誠、各國的態度 → 換季 → 史事和天災。</summary>
     public sealed partial class World
     {
         public void EndSeason()
         {
             Sieges();
             foreach (Realm r in Realms) if (!r.Dead) Pay(r);
+            if (Season % 4 == Autumn) foreach (Realm r in Realms) r.Yield = 0;
             foreach (Realm r in Realms) if (!r.Dead && !r.Broke && !r.Hungry) Refill(r);
             Provision();
             foreach (Town t in Towns) { Finish(t); Grow(t); Credit(t.Keeper, 5); }
@@ -29,7 +30,9 @@ namespace Zhanguo.Core.Campaign
             if (Season % 4 == 0) { Wither(); Desert(); Arrive(); Welcome(); }
             foreach (Host h in Hosts.ToArray()) Rest(h);
             Reign();
+            Happen();
             Asks.RemoveAll(d => Bars(d) != null);      // 提了以後情況變了，已經說不通的就不必再問玩家
+            if (Season % 4 == 0) Chronicle();
         }
 
         private void Sieges()
@@ -120,6 +123,8 @@ namespace Zhanguo.Core.Campaign
         {
             if (!PlayerTurn) return "還沒輪到你";
             if (Next() != null) return "還有仗沒打完";
+            if (Matter is Tale t) Answer(Regent.Choose(this, Player, t));      // 沒有回答，就由朝臣決定
+            Affair = null;
             Continue(Player);
             Asks.Clear();
             Turn = 1; Stage = 0;

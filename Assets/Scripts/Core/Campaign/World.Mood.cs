@@ -80,7 +80,7 @@ namespace Zhanguo.Core.Campaign
             string old = t.Realm, to = Native(t) ? Lords.Rebels : Atlas.Natives[t.Place];
             Realm r = Of(to);
             bool back = r.Dead;
-            if (back) { r.Dead = r.Broke = r.Hungry = false; r.Gold = 300; r.Grain = r.Minor ? 0 : 300; r.Tax = 1; }
+            if (back) { r.Dead = r.Broke = r.Hungry = false; r.Gold = 300; r.Grain = r.Minor ? 0 : 300; r.Tax = 1; r.Done = 0; }
             if ((back || to == Lords.Rebels) && !AtWar(old, to)) { Pact p = Tie(to, old); p.War = p.Since = Season + 1; }
             Host[] inside = Inside(t).ToArray();      // 沒有兵的主將，只有親衛跟著，待不住
             Pass(t, to);
@@ -99,13 +99,15 @@ namespace Zhanguo.Core.Campaign
                 Hero lead = HeroesOf(to).OrderByDescending(x => x.Skill[Hero.Lead]).FirstOrDefault();
                 if (lead != null) Seated(lead, HostsOf(to).First(), null);
             }
-            Tell($"{Lords.Name(old)}的{t.Name}叛變，" + (to == Lords.Rebels ? "百姓自立" : back ? $"{Lords.Name(to)}復國" : $"重新歸{Lords.Name(to)}"));
+            string news = $"{Lords.Name(old)}的{t.Name}叛變，" + (to == Lords.Rebels ? "百姓自立" : back ? $"{Lords.Name(to)}復國" : $"重新歸{Lords.Name(to)}");
+            if (back && to != Lords.Rebels) Mark(news); else Tell(news);
         }
 
         /// <summary>城換主人時一定要做的：停工、新兵散掉、換守軍。</summary>
         private void Pass(Town t, string realm)
         {
             Vacate(t);
+            if (realm == Player) Took++; else if (t.Realm == Player) Gave++;
             t.Realm = realm; t.Taken = Season; t.Building = 0; t.Queue.Clear(); t.Hired = 0; t.Coming.Clear();
             t.Stores = MostStores(t);
             t.Watch.Clear();

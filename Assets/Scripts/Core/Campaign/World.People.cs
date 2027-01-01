@@ -146,7 +146,7 @@ namespace Zhanguo.Core.Campaign
         {
             if (Of(t.Realm).Minor || Besieged(t)) return 0;
             double grain = t.People / 25.0 * (1 + .25 * t.Farm) + 60 * Running(t, Yield.Grain);
-            return (int)(grain * (Raw(t) ? .5 : 1) * (Bandits(t) ? .6 : 1) * (t.Keeper?.Trait == Trait.Till ? 1.2 : 1) * (Of(t.Realm).Has(Laws.Till) ? 1.2 : 1) + 1e-9);
+            return (int)(grain * (Raw(t) ? .5 : 1) * (Bandits(t) ? .6 : 1) * (t.Keeper?.Trait == Trait.Till ? 1.2 : 1) * (Of(t.Realm).Has(Laws.Till) ? 1.2 : 1) * (1 + Of(t.Realm).Yield / 100.0) + 1e-9);
         }
         /// <summary>軍隊一季吃多少糧，照現有人數算。</summary>
         public int EatOf(string realm) => Of(realm).Minor ? 0

@@ -38,12 +38,12 @@ FULL = .37      # 筆畫多的字加粗到墨占一格的這麼多就好，不�
 
 
 def used_characters():
-    """ASCII 加上 Assets/Scripts 所有字串裡的字（不含註解）。"""
+    """ASCII 加上 Assets/Scripts 裡註解以外所有的字。不只看引號裡的：字串裡再包字串（{"春夏秋冬"[n]}）時，引號會對錯。"""
     characters = {chr(c) for c in range(0x20, 0x7F)}
-    token = re.compile(r'//[^\n]*|/\*.*?\*/|"((?:\\.|[^"\\\n])*)"', re.S)
+    token = re.compile(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\\n])*"', re.S)
     for path in (ROOT / "Assets/Scripts").rglob("*.cs"):
-        for match in token.finditer(path.read_text(encoding="utf-8")):
-            characters.update(c for c in match.group(1) or "" if ord(c) >= 0x20)
+        code = token.sub(lambda m: m[0] if m[0][0] == '"' else "", path.read_text(encoding="utf-8"))
+        characters.update(c for c in code if ord(c) > 0x7F)
     return characters
 
 

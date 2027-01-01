@@ -176,7 +176,7 @@ namespace Zhanguo.Core.Campaign
             Pact p = Tie(vassal, lord);
             p.Signed[(int)Treaty.Pass] = p.Signed[(int)Treaty.Ally] = false;      // 主從的約已經包含這兩樣
             p.Vassal = vassal; p.Made = Season;
-            Tell($"{Lords.Name(vassal)}向{Lords.Name(lord)}稱臣");
+            Mark($"{Lords.Name(vassal)}向{Lords.Name(lord)}稱臣");
             return null;
         }
 
@@ -221,7 +221,7 @@ namespace Zhanguo.Core.Campaign
             Pacts.RemoveAll(p => p.A == realm || p.B == realm);
             Calls.RemoveAll(c => c.Who == realm || c.Foe == realm || c.For == realm);
             Realm r = Of(realm);
-            r.Trust = Fair; r.Away = r.Done = r.Law = r.LawDue = 0;
+            r.Trust = Fair; r.Away = r.Law = r.LawDue = 0;      // 推行過的法令留著給結局看，復國時才歸零
             if (Feared == realm) Feared = null;
             if (Union?.Target == realm) Disband($"{Lords.Name(realm)}亡了，合縱散了");
             else if (InUnion(realm)) Depart(realm);
@@ -300,6 +300,7 @@ namespace Zhanguo.Core.Campaign
         {
             if (h.Realm == "" || h.Holder != null) return "他不在國裡";
             if (at == h.Realm || Of(at).Dead || Of(at).Minor) return "不能送去那裡";
+            if (h.Realm == Player && Matter != null) return "還有事等著決定，先別把人送走";      // 不然送走「商君之死」的商鞅，就什麼代價都不用付
             if (HostOf(h) != null || TownOf(h) != null || h.Due >= 0 || h.Envoy != null) return "他身上有差事";
             if (Homeward(h)) return "他還沒回到都城";
             if (Heroes.Find(x => x.Pledge && x.Realm == h.Realm && x.Holder == at) is Hero there) return $"{there.Name}已經在那裡當質子了";
@@ -352,7 +353,7 @@ namespace Zhanguo.Core.Campaign
             Son = realm; SonAt = Season;
             Of(realm).Gold += Tripods;
             foreach (Realm r in Realms) if (!r.Dead && !r.Minor && r.Id != realm) Nudge(r.Id, realm, -25);
-            Tell($"{Lords.Name(realm)}滅周，取走九鼎，得 {Tripods} 金。各國都不服");
+            Mark($"{Lords.Name(realm)}滅周，取走九鼎，得 {Tripods} 金。各國都不服");
         }
 
         /// <summary>這一筆邦交說得通：有約的是兩個還在、沒在打仗的大國，臣服的是其中一國，而且一國最多一個宗主、宗主自己不是臣國。存檔讀進來時檢查。</summary>
