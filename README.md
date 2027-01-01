@@ -46,7 +46,7 @@
 | `tools/build_flags.py` | 改了軍旗上的旗徽（虎、狗、龍、鳥、羽、戟、獸面）就要重跑 |
 | `tools/build_sounds.py` | 從 0 A.D. 的錄音剪出音效和音樂，放進 `Assets/Resources/Sound` |
 | `docs/models.md` | 士兵和攻城模型的說明：怎麼更新、怎麼組、怎麼擺、檔案格式 |
-| `tools/models` | 把各兵種的 Blender 模型轉成遊戲用的檔案；`build_siege.py` 做城牆、城門、雲梯、衝車（形狀在 `art-source/siege`） |
+| `tools/models` | 把各兵種的 Blender 模型轉成遊戲用的檔案；`build_siege.py` 做城牆、城門、雲梯、衝車和城裡的房子（形狀在 `art-source/siege`） |
 | `tools/wuzu/build_wuzu.py` | 把魏武卒 Blender 模型轉成遊戲用的檔案 |
 | `index.html`、`*.js`、其餘 `tools/` | 舊的網頁版。規則測試的標準答案 `golden.json` 由 `tools/golden.js` 從它算出來 |
 
