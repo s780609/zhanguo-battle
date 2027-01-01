@@ -23,9 +23,22 @@ namespace Zhanguo.Game
             public float Seed;
         }
 
+        /// <summary>插在城上不動的旗。Drum 是中央旗臺那一面，被佔住就換成攻方的。</summary>
+        private sealed class Planted
+        {
+            public GameObject Box;
+            public MeshRenderer Face;
+            public readonly MaterialPropertyBlock Props = new MaterialPropertyBlock();
+            public float Seed, Beat;
+            public bool Drum, Grand;
+            public int Side;
+        }
+
         private readonly Transform root;
         private readonly Material wood = Kit.Load("Lit"), fabric = Kit.Load("Flag");
         private readonly List<Flag> flags = new List<Flag>();
+        private readonly List<Planted> planted = new List<Planted>();
+        private Battle war;
 
         public IEnumerable<Standard> Standards { get { foreach (Flag f in flags) yield return f.S; } }
 
@@ -71,6 +84,39 @@ namespace Zhanguo.Game
                 f.Props.SetVector(Form, new Vector4((float)FlagArt.Wide, (float)FlagArt.High, (float)FlagArt.Tail, f.Seed));
                 flags.Add(f);
             }
+            foreach (Planted p in planted) Object.Destroy(p.Box);
+            planted.Clear();
+            war = w;
+            if (w.Fort == null) return;
+            List<(V3 Foot, bool Grand)> spots = FortArt.Flags(w.Fort);
+            for (int i = 0; i < spots.Count; i++)
+            {
+                var p = new Planted { Seed = i * 2.3f % 6.28f, Drum = i == spots.Count - 1, Grand = spots[i].Grand, Side = -1 };
+                p.Box = Kit.Show(root, "Planted", null, wood, true);
+                p.Box.transform.localPosition = At(spots[i].Foot);
+                GameObject cloth = Kit.Show(p.Box.transform, "Cloth", Cloth(p.Grand), fabric, true);
+                cloth.transform.localPosition = new Vector3(0, (float)(Pole - FlagArt.Hang), 0);
+                cloth.transform.localScale = Vector3.one * (float)(p.Grand ? FlagArt.Grand : 1);
+                p.Face = cloth.GetComponent<MeshRenderer>();
+                p.Face.shadowCastingMode = ShadowCastingMode.TwoSided;
+                planted.Add(p);
+                Raise(p, w.Fort.Holder);
+            }
+        }
+
+        private const double Pole = 4.85;
+
+        /// <summary>換上這一方的旗。大旗寫主將的姓，小旗寫國名。</summary>
+        private void Raise(Planted p, int side)
+        {
+            if (p.Side == side) return;
+            p.Side = side;
+            string state = war.Sc.States[side], name = war.Sc.Names[side];
+            Emblem mark = FlagArt.MarkOf("dao", p.Grand);
+            p.Box.GetComponent<MeshFilter>().sharedMesh = Staff(state, Pole, mark);
+            Unit lead = war.Units.Find(u => u.Side == side && u.General != null);
+            Kit.Dress(p.Props, FlagArt.Of(state), (p.Grand && lead != null ? lead.General : name)[0], mark, .84f, .55f);
+            p.Props.SetVector(Form, new Vector4((float)FlagArt.Wide, (float)FlagArt.High, (float)FlagArt.Tail, p.Seed));
         }
 
         /// <summary>要在士兵更新之後呼叫，旗杆才會剛好在手上。</summary>
@@ -91,6 +137,16 @@ namespace Zhanguo.Game
                 f.Staff.localScale = Vector3.one * (up.magnitude / (float)s.Length);
                 f.Props.SetVector(Air, new Vector4((float)s.Gust, (float)((s.Beat + f.Seed * 2.6) % Standard.Round), (float)s.Fallen, (float)s.Torn));
                 f.Face.SetPropertyBlock(f.Props);
+            }
+            float blow = Mathf.Min(1, gust / 6);
+            var lee = Quaternion.LookRotation(Vector3.Cross(new Vector3(Mathf.Cos(way), 0, Mathf.Sin(way)), Vector3.up), Vector3.up);
+            foreach (Planted p in planted)
+            {
+                if (p.Drum) Raise(p, war.Hold > .5 || war.Won == (war.Fort.Holder == 1) ? 1 - war.Fort.Holder : war.Fort.Holder);
+                p.Beat = (p.Beat + dt * (2.6f + 4 * blow)) % (float)Standard.Round;
+                p.Box.transform.localRotation = lee;
+                p.Props.SetVector(Air, new Vector4(blow, (p.Beat + p.Seed * 2.6f) % (float)Standard.Round, 0, 0));
+                p.Face.SetPropertyBlock(p.Props);
             }
         }
 

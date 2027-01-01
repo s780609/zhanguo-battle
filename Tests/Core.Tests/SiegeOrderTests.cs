@@ -30,6 +30,22 @@ namespace Zhanguo.Tests
                 }
         }
 
+        [Test]
+        public void Every_flag_on_the_city_stands_on_the_wall_or_the_drum_tower([Values(1, 2, 3)] int level, [Values(0, 1)] int holder)
+        {
+            Fort f = Map.Of($"siege:5:{level}:{holder}").Fort;
+            List<(Zhanguo.Art.V3 Foot, bool Grand)> flags = Zhanguo.Art.FortArt.Flags(f);
+            Assert.That(flags.Count, Is.GreaterThanOrEqualTo(5));
+            foreach ((Zhanguo.Art.V3 p, bool _) in flags.Take(flags.Count - 1))
+            {
+                Assert.That(f.O(-p.Z), Is.InRange(1, 3.5), "旗要插在城外那一側的牆頭");
+                Assert.That(p.Y, Is.InRange(f.Top, f.Top + .6));
+            }
+            Zhanguo.Art.V3 drum = flags[flags.Count - 1].Foot;
+            Assert.That(M.Hyp(drum.X - f.FlagX, -drum.Z - f.FlagZ), Is.LessThan(2));
+            Assert.That(flags.Select(x => (Math.Round(x.Foot.X, 1), Math.Round(x.Foot.Z, 1))).Distinct().Count(), Is.EqualTo(flags.Count), "兩面旗插在同一點");
+        }
+
         private static List<Unit> Ours(Battle w, Func<Unit, bool> which) => w.Units.Where(u => u.Side == 0 && which(u)).ToList();
 
         [Test]

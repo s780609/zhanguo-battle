@@ -81,6 +81,21 @@ namespace Zhanguo.Art
             yield return At(leaf, HingeX, HingeZ, -a, true);
         }
 
+        /// <summary>城上插旗的地方（畫面座標）：城門兩邊是大旗，敵樓兩旁是小旗，最後一面在中央旗臺。</summary>
+        public static List<(V3 Foot, bool Grand)> Flags(Fort f)
+        {
+            var list = new List<(V3, bool)>();
+            double c = Math.Cos(f.Facing), s = Math.Sin(f.Facing);
+            void Add(double ox, double oz, double x, double y, double z, bool grand) => list.Add((new V3(ox + x * c - z * s, y, -(oz + x * s + z * c)), grand));
+            foreach (int side in new[] { -1, 1 })
+                if (f.Level == 1) Add(f.Gate, f.Z, 3.24, 5.58, side * 4.6, true); else Add(f.Gate, f.Z, 1.9, f.Top, side * 8.9, true);
+            foreach (double t in f.Towers)
+                foreach (int side in new[] { -1, 1 })
+                    if (f.At(t + side * 5.8, f.Z) == Core.Ward.Wall) Add(t, f.Z, 1.9, f.Top, side * 5.8, false);
+            Add(f.FlagX, f.FlagZ, 1.25, 1.45, 1.25, true);
+            return list;
+        }
+
         /// <summary>雲梯車、衝車。x、z、a 是車的位置和朝向（規則的座標），ground 是腳下多高。</summary>
         public static IEnumerable<Moved> Machine(Engine e, int level, double x, double z, double a, double ground)
         {
