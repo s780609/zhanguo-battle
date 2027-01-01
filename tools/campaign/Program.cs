@@ -13,6 +13,7 @@ using Zhanguo.Core.Campaign;
 /// dotnet run -c Release --project tools/campaign -- odds 輸出.csv [對手組數，200] [每組場數，10] [種子]：真的打很多場，留下編制、勝負、剩餘兵力，給 Odds 的公式對照。種子從 1000000 起用各國預設編制（84 組一輪）。
 /// dotnet run -c Release --project tools/campaign -- hero [場數，112] [統，90] [勇，90] [特性]：同樣的兵，一邊由這樣的主將帶、一邊由裨將帶，真的打，對照自動結算說的勝率。
 /// dotnet run -c Release --project tools/campaign -- storm [每組場數，40] [等級，2] [戰力倍數，1.5/2/2.5] [種子]：拿電腦在大地圖上真的會遇到的強攻（誰攻誰守、帶什麼兵），把兩邊調成攻方戰力是守方的幾倍，真的打，對照自動結算說的勝率。
+/// dotnet run -c Release --project tools/campaign -- join [場數，120] [種子]：大局裡真的會發生、有援軍的野戰，真的打完，和自動結算說的勝算比。
 /// dotnet run -c Release --project tools/campaign -- play [局數，50] [種子]：七國全由電腦玩完整局，看有沒有出錯、誰贏、會不會來回晃、一季算多久。加環境變數 LOG=1 印出第一局的大事。
 /// dotnet run -c Release --project tools/campaign -- relief Assets/Resources/Art/realm.bytes：重算大地圖的立體地形。改了 Atlas 的山、河、海、路或樹林就要重跑。
 /// </summary>
@@ -30,6 +31,7 @@ internal static class Program
         if (args.Length > 1 && args[0] == "check") return Check(args[1]);
         if (args.Length > 0 && args[0] == "hero") return Better(args);
         if (args.Length > 0 && args[0] == "storm") return Storms(args);
+        if (args.Length > 0 && args[0] == "join") return Joins(args);
         if (args.Length > 0 && args[0] == "play") return Play(args);
         if (args.Length > 1 && args[0] == "relief") { var r = new Relief(); r.Write(args[1]); Console.WriteLine($"{r.W} × {r.H}，最高 {r.High.Max():0.0}"); return 0; }
         if (args.Length < 2 || args[0] != "map") { Console.WriteLine("用法：map 輸出.html [城名…]"); return 1; }
@@ -224,6 +226,41 @@ internal static class Program
             Console.WriteLine($"{level} 級 {times[k]:0.00} 倍：攻下 {p:P0}（±{Math.Sqrt(p * (1 - p) / n):P0}），自動結算說 {r.Average(x => x.Said):P0}，{r.Average(x => x.Time):0} 秒，勝方剩 {r.Average(x => x.Left):P0}；守軍餓著 {Rate(r.Where(x => x.Low))}、沒餓 {Rate(r.Where(x => !x.Low))}，有主將 {Rate(r.Where(x => x.Led))}、沒有 {Rate(r.Where(x => !x.Led))}");
         }
         return 0;
+    }
+
+    private static int Joins(string[] args)
+    {
+        int n = args.Length > 1 ? int.Parse(args[1]) : 120, seed = args.Length > 2 ? int.Parse(args[2]) : 1, fights = 0;
+        var found = new System.Collections.Concurrent.ConcurrentBag<(int G, int K, Clash C)>();
+        Parallel.For(0, 12, g =>
+        {
+            World w = World.Open("", (ulong)(seed * 100 + g), g % 2 == 0 ? 350 : 286); int k = 0;
+            while (w.End == Ending.None && w.Season < 100) { Clash c = w.Next(); if (c != null) { System.Threading.Interlocked.Increment(ref fights); if (c.Kind != ClashKind.Storm && (c.Sides[0].Aid != null || c.Sides[1].Aid != null)) found.Add((g, k++, Frozen(c))); } Regent.Step(w); }
+        });
+        // 勝算五五波附近的才看得出準不準
+        var all = found.Where(f => Odds.Chance(f.C) is double p && p > .03 && p < .97).OrderBy(f => f.G).ThenBy(f => f.K).ToArray();
+        Console.WriteLine($"{fights} 場仗，有援軍的野戰 {found.Count} 場（雙方都有 {found.Count(f => f.C.Sides.All(s => s.Aid != null))}），勝算在 3% 到 97% 之間的 {all.Length} 場");
+        if (all.Length == 0) return 0;
+        var rows = new (double Said, bool Won, int Who, double Share, double Time)[n];
+        Parallel.For(0, n, i =>
+        {
+            Clash c = all[(int)((uint)(i * 7919) % all.Length)].C; string me = c.Sides[i % 2].Realm;
+            var w = new Battle(c.Open(me, Skill.Hard), new Random(seed * 9000 + i).NextDouble); for (int s = 0; s < 2; s++) w.Appoint(s, w.General(s, Skill.Hard));
+            while (w.Won == null && w.T < 1000) { w.Step(); w.Events.Clear(); }
+            if (w.Won == null) w.Won = w.Alive[0] / (double)w.Total[0] > w.Alive[1] / (double)w.Total[1];
+            int who = c.Sides[0].Aid == null ? 1 : c.Sides[1].Aid == null ? 0 : 2;
+            rows[i] = (Odds.Chance(c), c.Read(w, me).Won, who, 0, w.T);
+        });
+        foreach (int who in new[] { 0, 1, 2 }) if (rows.Count(r => r.Who == who) is int m && m > 0) Console.WriteLine($"{new[] { "攻方有援軍", "守方有援軍", "雙方都有" }[who]} {m} 場：公式說攻方贏 {rows.Where(r => r.Who == who).Average(r => r.Said):P0}，真打 {rows.Where(r => r.Who == who).Average(r => r.Won ? 1.0 : 0):P0}（±{.5 / Math.Sqrt(m):P0}），{rows.Where(r => r.Who == who).Average(r => r.Time):0} 秒");
+        for (int b = 0; b < 4; b++) { var l = rows.Where(r => (int)(r.Said * 3.999) == b).ToArray(); if (l.Length > 0) Console.WriteLine($"公式說 {b * 25}%–{b * 25 + 25}%：{l.Length} 場，平均 {l.Average(r => r.Said):P0}，真打 {l.Average(r => r.Won ? 1.0 : 0):P0}"); }
+        return 0;
+    }
+
+    /// <summary>把這一場的兵力抄下來，之後大地圖怎麼走都不影響。</summary>
+    private static Clash Frozen(Clash c)
+    {
+        Side Copy(Side s) => s == null ? null : new Side { Realm = s.Realm, General = s.General, Hero = s.Hero, Guard = s.Guard, Fit = s.Fit, Drill = s.Drill, Low = s.Low, Late = s.Late, From = s.From, Aid = Copy(s.Aid), Troops = s.Troops.Select(t => new Troop { Id = t.Id, Type = t.Type, N = t.N }).ToList() };
+        return new Clash { Kind = c.Kind, Town = c.Town, Cell = c.Cell, Wall = c.Wall, Level = c.Level, Sides = c.Sides.Select(Copy).ToArray() };
     }
 
     private sealed class Game {
