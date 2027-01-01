@@ -29,6 +29,16 @@ namespace Zhanguo.Tests
         }
 
         [Test]
+        public void The_last_line_of_the_annals_is_always_how_things_stand_now()
+        {
+            int qin = System.Array.IndexOf(States.Order, "qin"); World w = Open("qin"); Peaceful(w, 4); w.Affair = null; Assert.That(w.Years.Last().Season, Is.EqualTo(4)); int had = w.Years.Last().Towns[qin];
+            Assert.That(w.Annals().Select(y => (y.Season, y.Towns[qin])), Is.EqualTo(w.Years.Select(y => (y.Season, y.Towns[qin])))); w.Capture(At(w, "宜陽"), "qin", null);
+            Assert.That(w.Annals().Select(y => y.Season), Is.EqualTo(new[] { 0, 4 })); Assert.That(w.Annals().Last().Towns[qin], Is.EqualTo(had + 1), "同一個春天打下來的也要算");
+            Peaceful(w, 1); Assert.That(w.Annals().Select(y => y.Season), Is.EqualTo(new[] { 0, 4, 5 })); foreach (Town t in w.TownsOf("qin").ToArray()) w.Capture(t, "wei", null); Assert.That((w.End, w.Annals().Last().Towns[qin]), Is.EqualTo((Ending.Fallen, 0)));
+            w = Open("qin"); int start = w.Years[0].Towns[qin]; w.Capture(At(w, "宜陽"), "qin", null); Assert.That((w.Annals().First().Towns[qin], w.Annals().Last().Towns[qin]), Is.EqualTo((start, start + 1)), "開局的樣子不能跟著變");
+        }
+
+        [Test]
         public void A_very_long_game_keeps_the_whole_curve_but_not_every_year()
         {
             World w = Open(); w.Years.Clear();

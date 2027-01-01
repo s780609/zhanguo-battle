@@ -25,7 +25,7 @@ namespace Zhanguo.Core.Campaign
             void Line(params object[] a) => s.Append(string.Join(" ", a)).Append('\n');
             void Troops(string kind, List<Troop> list) { foreach (Troop t in list) Line(kind, t.Id, t.Type, t.N); }
             Line(Head + Version);
-            Line("game", w.Season, w.NextId, w.Turn, w.Streak, S(w.Player), B(w.Onward), (int)w.Skill, w.Stage, w.Made, S(w.Son), w.SonAt, S(w.Feared), w.Won, w.Lost, w.Took, w.Gave, S(w.Star), w.StarMerit, S(w.Affair));
+            Line("game", w.Season, w.NextId, w.Turn, w.Streak, S(w.Player), B(w.Onward), (int)w.Skill, w.Stage, w.Made, S(w.Son), w.SonAt, S(w.Feared), w.Won, w.Lost, w.Took, w.Gave, S(w.Star), w.StarMerit, S(w.Affair), w.Chase);
             Line("luck", w.Luck.State);
             foreach (Realm r in w.Realms) Line("realm", r.Id, r.Gold, r.Grain, r.Tax, B(r.Minor), B(r.Dead), B(r.Broke), B(r.Hungry), r.Trust, r.Away, r.Done, r.Law, r.LawDue, S(r.Prey), r.Told, r.Yield);
             foreach (Hero h in w.Heroes)
@@ -96,7 +96,7 @@ namespace Zhanguo.Core.Campaign
                         w.Season = I(1, 0, 100000); w.NextId = I(2, 1); w.Turn = I(3, 0, Atlas.Start350.Count + 2);      // 各國加叛民；再多一是輪完最後一國、還沒換季
                         w.Streak = I(4, 0); w.Player = f[5] == "-" ? "" : Lord(5); w.Onward = Yes(6); w.Skill = (Skill)I(7, 0, 2); w.Stage = I(8, 0); w.Made = version > 2 ? I(9, 0) : w.Season * 7 + w.NextId % 97;
                         if (version > 3) { w.Son = Great(10); w.SonAt = I(11, 0, 200000); w.Feared = Great(12); }
-                        if (version > 4) { w.Won = I(13, 0); w.Lost = I(14, 0); w.Took = I(15, 0); w.Gave = I(16, 0); w.Star = f[17] == "-" ? null : f[17]; w.StarMerit = I(18, 0, 1000000); w.Affair = f[19] == "-" ? null : f[19]; }
+                        if (version > 4) { w.Won = I(13, 0); w.Lost = I(14, 0); w.Took = I(15, 0); w.Gave = I(16, 0); w.Star = f[17] == "-" ? null : f[17]; w.StarMerit = I(18, 0, 1000000); w.Affair = f[19] == "-" ? null : f[19]; w.Chase = I(20, -1); }
                         break;
                     case "offer": w.Asks.Add(new Deal { From = Lord(1), To = w.Player, Both = { new Term { Kind = Good.Truce } } }); break;      // 第三階段以前只有提議停戰
                     case "union": Must(w.Union == null); w.Union = new League { Target = Great(1), Since = I(2, 0, 200000), Calm = I(3, 0, World.Calmed) }; for (int i = 4; i < f.Length; i++) w.Union.Members.Add(Great(i)); break;

@@ -34,6 +34,9 @@ namespace Zhanguo.Core.Campaign
             return new Year { Season = Season, Towns = n };
         }
 
+        /// <summary>逐年的紀錄，最後一筆一定是現在的樣子：這個春天記過的，也換成現在的。第一筆是開局，不換。</summary>
+        public List<Year> Annals() => Years.Where((y, i) => i == 0 || y.Season != Season).Append(Census()).ToList();
+
         private void Chronicle()
         {
             Years.Add(Census());

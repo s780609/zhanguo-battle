@@ -80,7 +80,7 @@ namespace Zhanguo.Core.Campaign
             string old = t.Realm, to = Native(t) ? Lords.Rebels : Atlas.Natives[t.Place];
             Realm r = Of(to);
             bool back = r.Dead;
-            if (back) { r.Dead = r.Broke = r.Hungry = false; r.Gold = 300; r.Grain = r.Minor ? 0 : 300; r.Tax = 1; }
+            if (back) { r.Dead = r.Broke = r.Hungry = false; r.Gold = 300; r.Grain = r.Minor ? 0 : 300; r.Tax = 1; r.Done = 0; }
             if ((back || to == Lords.Rebels) && !AtWar(old, to)) { Pact p = Tie(to, old); p.War = p.Since = Season + 1; }
             Host[] inside = Inside(t).ToArray();      // 沒有兵的主將，只有親衛跟著，待不住
             Pass(t, to);

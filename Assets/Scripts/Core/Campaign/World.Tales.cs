@@ -17,7 +17,7 @@ namespace Zhanguo.Core.Campaign
         /// <summary>等玩家決定的那一件（Tale.Id），沒有是 null。</summary>
         public string Affair;
         /// <summary>等玩家決定的那一件。沒有，或局勢變了已經不成立（人走了、敵軍退了、城丟了），是 null。</summary>
-        public Tale Matter => Affair != null && Tales.Of(Affair) is Tale t && (t.Stays || t.When == null || t.When(this, Player)) ? t : null;
+        public Tale Matter => Affair != null && Tales.Of(Affair) is Tale t && ((t.Still ?? t.When)?.Invoke(this, Player) ?? true) ? t : null;
         /// <summary>發生過的史事，和是哪一季。</summary>
         public readonly Dictionary<string, int> Told = new Dictionary<string, int>();
         /// <summary>因為史事比名冊早來的人。時候到了不會再來一個。</summary>
@@ -142,11 +142,18 @@ namespace Zhanguo.Core.Campaign
         internal List<Town> Frontier(string realm, int n) => TownsOf(realm).Where(t => !Besieged(t) && Planned(t, Wall) < Works.Of(Wall).Most && Atlas.Next[t.Place].Any(x => Towns[x].Realm != realm))
             .OrderBy(t => t.Wall).ThenByDescending(t => Atlas.Next[t.Place].Count(x => Towns[x].Realm != realm && !Of(Towns[x].Realm).Minor)).ThenBy(t => t.Place).Take(n).ToList();
 
-        /// <summary>和那一國停戰；沒在打就四季內互不宣戰。</summary>
-        internal void Calm(string a, string b)
+        /// <summary>by 向 to 談停戰；已經帶著條件來問過玩家的，不用再空手問一次。沒在打就四季內互不宣戰。</summary>
+        internal void Calm(string by, string to)
         {
-            if (AtWar(a, b)) Peace(a, b);
-            else { Pact p = Tie(a, b); p.TruceUntil = Math.Max(p.TruceUntil, Season + Parting); }
+            if (!AtWar(by, to)) { Pact p = Tie(by, to); p.TruceUntil = Math.Max(p.TruceUntil, Season + Parting); }
+            else if (!Asks.Any(d => d.From == by && d.To == to && d.Has(Good.Truce))) OfferTruce(by, to);
+        }
+
+        /// <summary>這支軍隊中了別國的計，每隊少掉百分之幾。是玩家的就說是哪一支、怎麼了。</summary>
+        internal void Ruin(Host h, int percent, string how)
+        {
+            Cull(h, percent);
+            if (h.Realm == Player) Tell($"{(h.General is string who ? who + "的軍隊" : "我們的一支軍隊")}{how}，損失{Tenths(percent)}");
         }
 
         /// <summary>這支軍隊每隊少掉百分之幾，最少留一個人。</summary>
