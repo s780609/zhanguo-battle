@@ -26,12 +26,15 @@ namespace Zhanguo.Game
         /// <summary>電腦各國正在行動，這時不能下令。</summary>
         internal bool Thinking { get; private set; }
         /// <summary>這一場戰鬥是從大地圖打進來的。</summary>
-        internal bool InClash => clash != null;
+        internal bool InClash => clash != null || maling;
         internal bool OnMap => Phase == Phase.Map && !entering && leave == null;
 
         private Clash clash;
         private bool entering, lifting, seasonDone, unsaved;
-        private Action leave;
+        /// <summary>正在打的是大地圖上的馬陵之戰：現成的那一關，打完把結果帶回來。</summary>
+        private bool maling;
+        /// <summary>leave 在全暗時做；arrived 在大地圖亮起來以後做。</summary>
+        private Action leave, arrived;
         private float quiet;
 
         private void NeedView()
@@ -71,12 +74,14 @@ namespace Zhanguo.Game
                 Era = w;
                 seasonDone = w.Turn == 0 && w.Pending.Any(c => c.Kind == ClashKind.Last);      // 剛換季、糧盡決戰還沒打：打完要補換季的消息
                 clash = Asked = null;
+                maling = false;
                 PickedHost = PickedTown = -1;
                 View.Reset();
                 Thinking = !w.PlayerTurn || w.Pending.Count > 0;      // 存檔可能停在別國的回合，或有一場仗還沒打
                 Place seat = Atlas.Places[(w.TownsOf(w.Player).FirstOrDefault(t => Atlas.Places[t.Place].Kind == PlaceKind.Capital) ?? w.TownsOf(w.Player).First()).Place];
                 Bird.X = seat.X; Bird.Z = seat.Z; Bird.D = 330; Bird.Yaw = 0; Bird.Tilt = 0;
                 PickedHost = w.HostsOf(w.Player).FirstOrDefault()?.Id ?? -1;
+                arrived = () => { if (!Thinking && (w.Matter != null || w.Asks.Count > 0)) hud.SeasonNews(null); };      // 存檔時還沒決定的事
             }, w.Player, w.Date);
         }
 
@@ -100,7 +105,7 @@ namespace Zhanguo.Game
             leave = then;
         }
 
-        internal void ToMenu() => LeaveMap(() => { Era = null; clash = Asked = null; Thinking = false; Phase = Phase.Title; hud.Menu(); lifting = true; }, "戰國");
+        internal void ToMenu() => LeaveMap(() => { Era = null; clash = Asked = null; maling = false; Thinking = false; Phase = Phase.Title; hud.Menu(); lifting = true; }, "戰國");
 
         private void ShowMap(bool on)
         {
@@ -140,7 +145,16 @@ namespace Zhanguo.Game
             {
                 var clock = System.Diagnostics.Stopwatch.StartNew();
                 View.Prepare(() => clock.ElapsedMilliseconds > 40);
-                if (View.Ready && Veil.MayLift) { entering = false; Veil.Lift(); hud.RealmRefresh(); Reached(); }
+                if (View.Ready && Veil.MayLift)
+                {
+                    entering = false;
+                    Veil.Lift();
+                    hud.RealmRefresh();
+                    Reached();
+                    Action then = arrived;
+                    arrived = null;
+                    then?.Invoke();
+                }
             }
             Veil.Update(dt, entering ? View.Share * .98 + (View.Ready ? .02 : 0) : 1);
             hud.Resize();
@@ -251,10 +265,7 @@ namespace Zhanguo.Game
         internal void FightClash()
         {
             Clash c = Asked;
-            if (c == null || !c.ByHand || Veil.Busy) return;
-            string bad = Saves.Auto(Era);
-            if (bad != null && !unsaved) { unsaved = true; hud.RealmSay(bad + "。再按一次就不存檔，直接開打。"); return; }
-            unsaved = false;
+            if (c == null || !c.ByHand || Veil.Busy || !Kept()) return;
             Scenario sc = c.Open(Era.Player, Era.Skill);
             LeaveMap(() =>
             {
@@ -263,6 +274,39 @@ namespace Zhanguo.Game
                 Load(sc);
                 Starting = true;
             }, sc.Map.Name, c.Sides[0].Realm == Era.Player ? c.Sides[0].Realm : c.Sides[1].Realm, c.Sides[0].Realm == Era.Player ? c.Sides[1].Realm : c.Sides[0].Realm);
+        }
+
+        /// <summary>開打前自動存一份。存不成先說一聲，再按一次才不存檔直接打。</summary>
+        private bool Kept()
+        {
+            string bad = Saves.Auto(Era);
+            if (bad != null && !unsaved) { unsaved = true; hud.RealmSay(bad + "。再按一次就不存檔，直接開打。"); return false; }
+            unsaved = false;
+            return true;
+        }
+
+        /// <summary>馬陵之戰親自指揮：打現成的那一關，帶兵的換成現在的主將。</summary>
+        internal void FightMaling()
+        {
+            Trap t = Era?.Affair == "maling" ? Era.Maling() : null;
+            if (t == null || Thinking || Veil.Busy || !Kept()) return;
+            Scenario sc = Army.Maling();
+            foreach (Squad q in sc.Armies[0].Units.Where(q => q.General != null)) q.General = q.Name = t.Ambushers.General ?? Clash.Nameless;
+            LeaveMap(() =>
+            {
+                maling = true;
+                Load(sc);
+                Starting = true;
+            }, "馬陵", "qi", "wei");
+        }
+
+        private void FinishMaling(string text, List<(string, string)> rows)
+        {
+            bool Dead(int side) => W.Result(side).Any(u => u.General != null && !u.GeneralAlive);
+            bool win = W.Won == true;
+            string said = Era.Spring(win, Dead(1), Dead(0));
+            GoHome(win, win ? "得勝" : "敗退", said == null ? text : $"{text}\n{said}。", rows);
+            arrived = hud.Later;
         }
 
         internal void RollClash()
@@ -310,13 +354,19 @@ namespace Zhanguo.Game
             Era.Settle(c, o);
             text += Caught(c);
             Thinking = true;
+            GoHome(o.Won == (c.Sides[0].Realm == Era.Player), title, text, rows);
+        }
+
+        /// <summary>戰果頁，按了回大地圖。</summary>
+        private void GoHome(bool win, string title, string text, List<(string, string)> rows)
+        {
             hud.ClashResult(title, text, rows, () => EnterMap(() =>
             {
                 clash = null;
+                maling = false;
                 if (Era.Find(PickedHost) == null) PickedHost = -1;
                 Reached();
             }, Era.Player, Era.Date));
-            bool win = o.Won == (c.Sides[0].Realm == Era.Player);
             Sounds.End(win);
             if (win) Sounds.Horn(2);
             Sounds.Drums(win ? 3 : 1);

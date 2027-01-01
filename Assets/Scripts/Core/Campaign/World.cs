@@ -164,7 +164,8 @@ namespace Zhanguo.Core.Campaign
 
         private static Terrain T => Terrain.Shared;
 
-        public string Date => $"前 {350 - Season / 4} 年 {"春夏秋冬"[Season % 4]}";
+        public string Date => DateOf(Season);
+        public static string DateOf(int season) => $"前 {350 - season / 4} 年 {"春夏秋冬"[season % 4]}";
 
         /// <summary>魏為了防秦，在河西築過長城，這幾座城開局就有牆。</summary>
         private static readonly string[] Old = { "少梁", "雕陰", "安邑" };

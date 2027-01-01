@@ -15,6 +15,8 @@ namespace Zhanguo.Art
 
         /// <summary>國色，白字放在上面看得清楚。</summary>
         public static int Dye(string realm) => Minor.TryGetValue(realm, out int c) ? c : Palette.Of[realm].Ui;
+        /// <summary>畫在深漆底上的圖表用的顏色：七國和軍旗同一種布色，只有秦的黑布在深底上看不見，換成亮一階的。小國一律深棕。</summary>
+        public static int Band(string realm) => realm == "qin" ? 0x5c5c70 : Palette.Of.TryGetValue(realm, out Palette p) ? p.Cloth : 0x4a3a32;
 
         private const int Earth = 0xb59a70, Earth2 = 0xa0865e, Roof = 0x4c4640, Timber = 0x7a4634, Plaster = 0xcdbb98, Thatch = 0xa48a56, Bark = 0x6e5236;
 

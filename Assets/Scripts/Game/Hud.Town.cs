@@ -390,6 +390,7 @@ namespace Zhanguo.Game
         {
             var left = new List<(string, Action)>();
             string Some(IEnumerable<string> names) { string[] n = names.ToArray(); return string.Join("、", n.Take(4)) + (n.Length > 4 ? $"等 {n.Length} 座" : ""); }
+            if (Era.Matter is Tale affair) left.Add(($"「{affair.Title}」還沒決定。就這樣結束的話，朝臣會替你選：{affair.Options[Math.Max(0, Regent.Choose(Era, Me, affair))].Text}", ShowTale));
             Town[] mine = Era.TownsOf(Me).ToArray(), ringed = mine.Where(Era.Besieged).ToArray(), shaky = mine.Where(Era.Shaky).ToArray();
             if (ringed.Length > 0) left.Add(("被圍的城：" + Some(ringed.Select(t => $"{t.Name}（糧 {t.Stores} 季）")), () => LookAt(ringed[0])));
             if (shaky.Length > 0) left.Add(($"快叛變的城：{Some(shaky.Select(t => $"{t.Name}（民心 {t.Mood}）"))}。派軍隊去守，或是減稅、蓋官署", () => LookAt(shaky[0])));

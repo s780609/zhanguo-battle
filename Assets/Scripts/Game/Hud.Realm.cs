@@ -122,6 +122,7 @@ namespace Zhanguo.Game
             endSeason.style.fontSize = 20;
             endSeason.style.minHeight = 56;
             endSeason.style.width = 210;
+            MakePending();
 
             realmSay = Text(realm, "", 16, plain);
             realmSay.style.position = Position.Absolute;
@@ -354,6 +355,7 @@ namespace Zhanguo.Game
             purse.text = Era.Streak > 0 && !Era.Onward ? Tint($"霸業 {Era.Streak}／4 季") : "";
             Visible(note, false);
             side.Clear();
+            Pending();
             Host h = game.Chosen;
             Town t = game.ChosenTown;
             Visible(side, h != null || t != null);
@@ -460,6 +462,7 @@ namespace Zhanguo.Game
         private VisualElement Form(string title, float wide, params (string Text, Action Do)[] buttons)
         {
             Acts = buttons;
+            dismiss = CloseSheet;
             sheetBox.Clear();
             sheetBox.style.width = wide;
             Label h = Text(sheetBox, title, 30, serif);
@@ -487,12 +490,15 @@ namespace Zhanguo.Game
         /// <summary>最近一張表單的按鈕，發佈前的檢查拿來按。</summary>
         internal (string Text, Action Do)[] Acts;
 
+        /// <summary>按 Esc 等於按了哪一顆，平常是關掉。</summary>
+        private Action dismiss;
+
         public void CloseSheet() { Visible(sheetBack, false); confirmed = false; doomed = null; }
 
         /// <summary>Esc：先關表單，再取消選取，都沒有就開選單。有仗要決定時不能關。</summary>
         public void RealmEscape()
         {
-            if (Modal) { if (game.Asked == null && Era.End == Ending.None) CloseSheet(); }
+            if (Modal) { if (game.Asked == null && Era.End == Ending.None) dismiss(); }
             else if (game.PickedHost >= 0 || game.PickedTown >= 0) game.PickNone();
             else ShowRealmMenu();
         }
@@ -514,13 +520,6 @@ namespace Zhanguo.Game
                 l.style.flexGrow = 1; l.style.flexShrink = 1; l.style.flexBasis = 0; l.style.marginRight = 10;
                 Mini(r, "去看", true, () => { CloseSheet(); see(); });
             }
-        }
-
-        private void ShowNews()
-        {
-            VisualElement b = Form("大事", 560, ("關閉", CloseSheet));
-            foreach ((int season, string text) in Enumerable.Reverse(Era.News)) Para(b, $"{Tint($"前 {350 - season / 4} 年{"春夏秋冬"[season % 4]}")}　{text}", 15, 5);
-            if (Era.News.Count == 0) Para(b, "還沒有大事。", 15, 0);
         }
 
         internal void ShowRealmKeys()
@@ -575,10 +574,20 @@ namespace Zhanguo.Game
             if (!write && game.Saves.List().All(e => e.Empty)) Para(b, "還沒有存檔。", 16, 0);
         }
 
-        /// <summary>換季的消息：上一季發生了什麼、誰提議停戰。</summary>
+        /// <summary>換季的時候：先說找上門的史事，再說別國的提議，最後是一般的消息。</summary>
         public void SeasonNews(string bad)
         {
-            if (bad != null) { VisualElement x = Form("自動存檔沒有成功", 460, ("知道了", () => { CloseSheet(); SeasonNews(null); })); Para(x, bad, 16, 0); return; }
+            fresh = true;
+            Era.Moot();      // 換季那幾場決戰打完就不成立的，不用提了
+            if (bad == null) { ShowTale(); return; }
+            VisualElement x = Form("自動存檔沒有成功", 460, ("知道了", ShowTale));
+            Para(x, bad, 16, 0);
+            dismiss = ShowTale;
+        }
+
+        /// <summary>這一季的消息，和別國的提議。</summary>
+        private void Tidings()
+        {
             // 自己的事先說，其他的最多三條
             string[] all = Era.News.Where(n => n.Season >= Era.Season - 1).Select(n => n.Text).Reverse().ToArray(), names = Era.TownsOf(Me).Select(t => t.Name).Concat(Era.HeroesOf(Me).Select(h => h.Name)).Append(Lords.Name(Me)).ToArray();
             string[] news = all.Where(Ours).Take(4).Concat(all.Where(n => !Ours(n)).Take(3)).Take(5).ToArray();
@@ -652,17 +661,6 @@ namespace Zhanguo.Game
             VisualElement b = Page(title, text, false, ("回大地圖", back));
             Rows(b, rows);
             b.style.marginBottom = 6;
-        }
-
-        public void RealmEnd(Ending e)
-        {
-            string name = Lords.Name(Me);
-            (string title, string text) = e == Ending.Unified ? ("一統天下", $"六國已滅，天下歸{name}。") : e == Ending.Hegemon ? ("稱霸", $"{name}號令諸侯，列國不敢不從。") : e == Ending.Fallen ? ("亡國", $"{name}的社稷到此為止。") : ("三十年", $"三十年過去，天下還沒有共主。{name}排在第 {Math.Max(1, Era.Ranking().IndexOf(Me) + 1)}。");
-            var buttons = new List<(string, Action)> { ("回主選單", game.ToMenu) };
-            if (e == Ending.Hegemon || e == Ending.TimeUp) buttons.Add(("繼續打下去", () => { Era.Onward = true; CloseSheet(); game.Resume(); }));
-            VisualElement b = Form(title, 520, buttons.ToArray());
-            Para(b, text, 18, 8);
-            Rows(b, Era.Ranking().Select(id => (Lords.Name(id), $"{Era.TownsOf(id).Count()} 城")));
         }
 
         /* ---- 開新局 ---- */

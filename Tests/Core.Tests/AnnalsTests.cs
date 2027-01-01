@@ -105,5 +105,43 @@ namespace Zhanguo.Tests
             c = new Clash { Kind = ClashKind.Field, Host = p.Id, Foe = t.Id, Cell = t.Cell, Sides = new[] { w.SideOf(p), w.SideOf(t) } }; Outcome o = SiegeTests.Fight(c, true, .9, .5); o.LeadAlive[1] = false; w.Settle(c, o);
             Assert.That(w.Who("田忌"), Is.Null); Assert.That((w.Star, w.StarMerit), Is.EqualTo(("田忌", merit)));
         }
+
+        /* ---- 結語 ---- */
+
+        private static World Ended(string me, Ending how)
+        {
+            World w = Open(me); w.Season = 50;
+            switch (how)
+            {
+                case Ending.Fallen: foreach (Town t in w.TownsOf(me).ToArray()) w.Capture(t, me == "yan" ? "qi" : "yan", null); break;
+                case Ending.Unified: foreach (Town t in w.Towns.Where(t => t.Realm != me).ToArray()) w.Capture(t, me, null); break;
+                case Ending.Hegemon: w.Streak = 4; break;
+                case Ending.TimeUp: w.Season = 120; break;
+            }
+            Assert.That(w.End, Is.EqualTo(how)); return w;
+        }
+
+        [Test]
+        public void Every_realm_has_its_own_last_words_for_every_ending()
+        {
+            var all = new HashSet<string>();
+            foreach (Ending how in new[] { Ending.Fallen, Ending.Unified, Ending.Hegemon, Ending.TimeUp })
+                foreach (string me in States.Order)
+                {
+                    (string title, string text) = Epilogue.Of(Ended(me, how)); Assert.That(title.Length, Is.InRange(2, 4)); Assert.That(text.Length, Is.InRange(40, 130), text);
+                    Assert.That(text, Does.Contain(Lords.Name(me))); Assert.That(text, Does.Contain("真正的歷史").And.Contain("前 "), "都和真正的歷史對照"); Assert.That(all.Add(text), $"{me} {how} 和別的一樣");
+                }
+            World still = Open("qin"); Assert.That(Epilogue.Of(still), Is.EqualTo(((string)null, (string)null)), "還沒結束");
+        }
+
+        [Test]
+        public void The_last_words_count_the_years()
+        {
+            Assert.That(Epilogue.Of(Ended("qin", Ending.Unified)).Text, Does.Contain("早了 117 年"), "前 338 年統一，秦王政是前 221 年");      // 第 50 季是前 338 年
+            Assert.That(Epilogue.Of(Ended("han", Ending.Fallen)).Text, Does.Contain("前 230 年").And.Contain("早了 108 年"));
+            World late = Ended("han", Ending.Fallen); late.Season = 520; Assert.That(Epilogue.Of(late).Text, Does.Contain("晚了 10 年"), "繼續打下去，撐得比真正的韓國久");
+            World w = Ended("zhao", Ending.TimeUp); Assert.That(Epilogue.Of(w).Text, Does.Contain($"{w.TownsOf("zhao").Count()} 城").And.Contain($"第 {w.Ranking().IndexOf("zhao") + 1}"));
+            World tie = Ended("yan", Ending.Hegemon); tie.Onward = true; Assert.That(Epilogue.Of(tie).Title, Is.Null, "選了繼續打下去就還沒完");
+        }
     }
 }
