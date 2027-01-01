@@ -4,7 +4,7 @@ Shader "Zhanguo/RealmTree"
     Properties { _MainTex ("四種樹和一棵枯樹：上半顏色、下半法線", 2D) = "white" {} }
     SubShader
     {
-        Tags { "RenderType" = "TransparentCutout" "Queue" = "AlphaTest" }
+        Tags { "RenderType" = "TransparentCutout" "Queue" = "Geometry-1" }      // 比地面先畫：被樹擋住的地面就不用算了
         Cull Off
 
         Pass

@@ -14,8 +14,8 @@ namespace Zhanguo.Art
         /// <summary>近、中、遠各隔幾點取一點。</summary>
         public static readonly int[] Every = { 1, 2, 4 };
 
-        /// <summary>離鏡頭 far 公里的地面用第幾級，大約都是一格兩個像素以上。</summary>
-        public static int Level(double far) => far < 330 ? 0 : far < 850 ? 1 : 2;
+        /// <summary>離鏡頭 far 公里的地面用第幾級，大約都是一格五個像素以上：明暗另外照坡向貼圖算，格子粗一點看不出來，再細只是白畫。</summary>
+        public static int Level(double far) => far < 200 ? 0 : far < 600 ? 1 : 2;
 
         public static ushort[] Weave(int every)
         {

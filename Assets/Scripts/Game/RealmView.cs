@@ -264,19 +264,21 @@ namespace Zhanguo.Game
 
         private readonly Dictionary<(int, int), Patch> plots = new Dictionary<(int, int), Patch>();
         private GraphicsBuffer leafIndex;      // 一棵樹兩個三角形，四個角
+        private readonly bool leafy = SystemInfo.maxComputeBufferInputsVertex > 0;      // 很舊的顯示卡畫不了這種樹，就只靠地面上畫的樹冠
         private const float Hamlets = 300;     // 小村子再遠就只剩一粒點，不畫
 
         /// <summary>鏡頭附近的樹和村子都長好了沒，自動檢查截圖前等這個。</summary>
         public bool Grown { get; private set; }
 
-        /// <summary>只做看得到的，走遠了就收掉。一幀最多交兩塊給顯示卡；樹每塊照遠近只畫前面一部分。reach 是畫質高低的距離倍數。</summary>
-        private void Plant(Vector3 eye, float sight, float reach)
+        /// <summary>只做看得到的，走遠了就收掉。一幀最多交兩塊給顯示卡，畫得慢的電腦一幀本來就長，多交幾塊才不會等太久；樹每塊照遠近只畫前面一部分。reach 是畫質高低的距離倍數。</summary>
+        private void Plant(Vector3 eye, float sight, float reach, float dt)
         {
+            int hand = Mathf.Clamp(Mathf.RoundToInt(dt * 120), 2, 12);
             float ex = eye.x, ez = -eye.z, gone = RealmWoods.Gone * reach, most = Mathf.Min(sight, Mathf.Sqrt(Mathf.Max(0, gone * gone - eye.y * eye.y)));
             float Off(int i, int j) => new Vector2(Mathf.Max(0, Mathf.Max(i * Plot - ex, ex - (i + 1) * Plot)), Mathf.Max(0, Mathf.Max(j * Plot - ez, ez - (j + 1) * Plot))).magnitude;
             int growing = plots.Values.Count(o => o.Work != null), sent = 0, nx = Mathf.CeilToInt((float)Land.Wide / Plot), nz = Mathf.CeilToInt((float)Land.Deep / Plot);
             List<(int, int)> want = (from j in Enumerable.Range(0, nz) from i in Enumerable.Range(0, nx) let d = Off(i, j) where d < most && !plots.ContainsKey((i, j)) orderby d select (i, j)).ToList();
-            foreach ((int i, int j) in want.Take(3 - growing))
+            foreach ((int i, int j) in want.Take(hand + 1 - growing))
             {
                 double x = i * Plot, z = j * Plot;
                 plots[(i, j)] = new Patch { Work = Task.Run(() => (RealmWoods.Plant(Land, x, z, Plot), new Block(RealmHamlets.Build(Land, x, z, Plot)))) };
@@ -287,13 +289,13 @@ namespace Zhanguo.Game
                 (int i, int j) = e.Key;
                 if (o.Work != null)
                 {
-                    if (sent >= 2 || !o.Work.IsCompleted) continue;
+                    if (sent >= hand || !o.Work.IsCompleted) continue;
                     Block village = o.Work.Result.Village;
                     o.Trees = o.Work.Result.Trees;
                     o.Work = null;
                     if (o.Trees.Length + village.V.Length > 0) sent++;
                     if (village.V.Length > 0) (o.Village = Put(root, "Village", Kit.Still(village), thing)).transform.position = new Vector3(i * Plot, 0, -j * Plot);
-                    if (o.Trees.Length > 0)
+                    if (o.Trees.Length > 0 && leafy)
                     {
                         o.Leaves = Buffer(GraphicsBuffer.Target.Structured, o.Trees);
                         o.Box.SetMinMax(new Vector3(o.Trees.Min(t => t.X) - 1, o.Trees.Min(t => t.Y) - 1, -o.Trees.Max(t => t.Z) - 1), new Vector3(o.Trees.Max(t => t.X) + 1, o.Trees.Max(t => t.Y) + 2, -o.Trees.Min(t => t.Z) + 1));
@@ -543,7 +545,7 @@ namespace Zhanguo.Game
             float reach = high ? 1 : RealmWoods.Light;
             Shader.SetGlobalVector("_RTree", new Vector4(RealmWoods.Fade, RealmWoods.Gone, RealmWoods.Near, RealmWoods.Thin) * reach);
             Lay(eye, reach);
-            Plant(eye, (float)rig.Sight(fov, aspect) + Plot * .2f, reach);
+            Plant(eye, (float)rig.Sight(fov, aspect) + Plot * .2f, reach, dt);
             Flags(w, dt, Mathf.Clamp((float)rig.D / 420, .22f, 2.6f), eye);
             Shader.SetGlobalVector("_RSize", new Vector4(Land.W, Land.H, (float)RealmLand.Step, Time.unscaledTime));
             Shader.SetGlobalVector("_RHaze", new Vector4(Mathf.Max(900, (float)rig.D * 4.5f), 0));

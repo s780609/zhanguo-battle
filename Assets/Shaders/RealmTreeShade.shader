@@ -12,7 +12,8 @@ Shader "Zhanguo/RealmTreeShade"
             Cull Off
             ZWrite Off
             Offset -2, -2
-            Blend DstColor Zero
+            Blend DstColor Zero, Zero One
+            AlphaToMask On      // 影子的邊也靠多重取樣變柔
             Stencil { Ref 1 Comp NotEqual Pass Replace }
 
             CGPROGRAM
@@ -43,8 +44,9 @@ Shader "Zhanguo/RealmTreeShade"
 
             fixed4 frag(v2f i) : SV_Target
             {
-                clip(tex2D(_MainTex, i.uv.xy).a - .42 + i.uv.z * .14);
-                return 1 - (1 - RShadow(i.w, 240)) * .8;      // 枝葉透光，比房子的影子淡一點
+                float a = tex2D(_MainTex, i.uv.xy).a, cover = saturate((a - .42 + i.uv.z * .14) / max(fwidth(a), .001) + .5);
+                clip(cover - .02);
+                return fixed4(1 - (1 - RShadow(i.w, 240).rgb) * .8, cover);      // 枝葉透光，比房子的影子淡一點
             }
             ENDCG
         }

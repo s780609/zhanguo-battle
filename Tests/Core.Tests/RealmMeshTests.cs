@@ -67,7 +67,7 @@ namespace Zhanguo.Tests
         [Test]
         public void Far_ground_is_coarser()
         {
-            Assert.That(new[] { 0.0, 200, 500, 1400 }.Select(RealmMesh.Level), Is.EqualTo(new[] { 0, 0, 1, 2 }));
+            Assert.That(new[] { 0.0, 150, 300, 550, 1400 }.Select(RealmMesh.Level), Is.EqualTo(new[] { 0, 0, 1, 1, 2 }));
         }
 
         [Test]

@@ -548,6 +548,7 @@ namespace Zhanguo.Game
             Item("讀檔", () => ShowSaves(false));
             Item("音效：" + (game.Sounds.On ? "開" : "關"), () => { game.Sounds.On = !game.Sounds.On; game.Save(); ShowRealmMenu(); });
             Item("音樂：" + (game.Sounds.Music ? "開" : "關"), () => { game.Sounds.Music = !game.Sounds.Music; game.Save(); ShowRealmMenu(); });
+            Item("畫質：" + (game.High ? "高" : "低"), () => { game.SetQuality(!game.High); ShowRealmMenu(); });      // 低：樹和村子畫近一點、沒有樹影、地面粗一點
             Item(Screen.fullScreen ? "視窗" : "全螢幕", game.FullScreen);
             Item("回主選單", () =>
             {

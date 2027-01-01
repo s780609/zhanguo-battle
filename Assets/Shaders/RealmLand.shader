@@ -54,8 +54,10 @@ Shader "Zhanguo/RealmLand"
             // 春天是新綠和剛翻的土，夏天一片深綠，秋天金黃，冬天只剩麥茬；南方的冬天還有綠的
             float3 Crops(float4 f, float dry, float bare)
             {
-                float3 a = _RSeason.x * float3(.078, .108, .030) + _RSeason.y * float3(.052, .082, .024) + _RSeason.z * float3(.225, .160, .055) + _RSeason.w * lerp(float3(.080, .092, .040), float3(.150, .120, .080), bare);
-                float3 b = _RSeason.x * float3(.125, .125, .045) + _RSeason.y * float3(.088, .100, .030) + _RSeason.z * float3(.165, .135, .055) + _RSeason.w * lerp(float3(.110, .105, .055), float3(.185, .150, .102), bare);
+                float own = frac(f.a * 5.3), late = smoothstep(.62, .70, own), cut = 1 - smoothstep(.26, .34, own);      // 這塊地收得早還是晚
+                float3 ripe = lerp(lerp(float3(.228, .164, .058), float3(.215, .172, .102), cut), float3(.108, .112, .042), late);
+                float3 a = _RSeason.x * float3(.078, .108, .030) + _RSeason.y * float3(.052, .082, .024) + _RSeason.z * ripe + _RSeason.w * lerp(float3(.080, .092, .040), float3(.150, .120, .080), bare);
+                float3 b = _RSeason.x * float3(.125, .125, .045) + _RSeason.y * float3(.088, .100, .030) + _RSeason.z * ripe * float3(.78, .88, .96) + _RSeason.w * lerp(float3(.110, .105, .055), float3(.185, .150, .102), bare);
                 float3 c = lerp(a, b, f.r);
                 c = lerp(c, float3(.165, .118, .072), f.g * (1 - .6 * _RSeason.y));
                 return lerp(c, c * float3(1.22, 1.06, .84), dry) * (f.b * 2);

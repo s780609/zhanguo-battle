@@ -87,11 +87,14 @@ float3 RCast(float3 w)
     p = w.xz - along * max(0, w.y - RStand(p));
     return float3(p.x, RStand(p) + .03 + distance(w, REye()) * .0004, p.y);
 }
-// 影子乘上去的顏色：本來就在山影裡的不再加深，越遠越淡，near 是到多遠完全沒有
+// 影子乘上去的顏色，越遠越淡，near 是到多遠完全沒有。本來就在山影裡的不再加深；
+// 背著太陽的坡只照到一點陽光，影子也只有淡淡一層，不然陡坡上會像掛著一塊塊灰石板
 fixed4 RShadow(float3 w, float near)
 {
-    float lit = tex2D(_RShade, RUv(w.xz)).r * smoothstep(near, near * .55, distance(w, REye()));
-    return fixed4(lerp(1, float3(.50, .56, .68), lit), 1);
+    float2 lean = RLean(w.xz);
+    float facing = max(0, dot(normalize(float3(lean.x, 2 * _RSize.z, lean.y)), _RSun.xyz));
+    float lit = tex2D(_RShade, RUv(w.xz)).r * smoothstep(near, near * .55, distance(w, REye())) * saturate(1.386 * facing / (facing + .22));      // 平地剛好是 1
+    return fixed4(lerp(1, float3(.50, .54, .62), lit), 1);
 }
 
 float3 RTone(float3 c)
