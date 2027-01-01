@@ -57,6 +57,17 @@ namespace Zhanguo.Tests
             Assert.That(new[] { "nu", "jinnu", "qishe" }.Select(Own), Is.All.SameAs(Abilities.Evade));
         }
 
+        /// <summary>武卒「冠冑帶劍」：近了身換劍打，不像戟兵那樣被短兵剋死。</summary>
+        [Test]
+        public void Wei_infantry_carry_a_sword_and_do_not_fear_blades()
+        {
+            UnitType ji = Units.Types["ji"], dao = Units.Types["dao"], wuzu = Units.Types["wuzu"];
+            Assert.That(Counter.Edge(wuzu, dao), Is.EqualTo(1), "短兵近身，武卒照樣使得上力");
+            Assert.That(Counter.Edge(ji, dao), Is.LessThan(1), "戟兵就施展不開");
+            Assert.That(Counter.Edge(dao, wuzu), Is.InRange(1.01, Counter.Edge(dao, ji) - .3), "短兵對武卒還是佔一點便宜");
+            Assert.That(Counter.Edge(wuzu, Units.Types["qi"]), Is.EqualTo(Counter.Edge(ji, Units.Types["qi"])), "對騎兵和戟兵一樣");
+        }
+
         /// <summary>相剋要打得出來：同價的短兵和戟兵單挑，短兵要贏；架得住騎兵的還是戟兵。</summary>
         [Test]
         public void Swords_beat_halberds_at_the_same_price()

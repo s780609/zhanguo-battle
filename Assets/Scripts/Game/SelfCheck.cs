@@ -166,7 +166,7 @@ namespace Zhanguo.Game
             yield return Shot("12-skill");
             game.UseSkill(Abilities.Evade);
             // 盾牆、架戟：按下去要開、人要真的擺出來，再按一次要收起來
-            foreach ((string type, Ability a, string shot) in new[] { ("dun", Abilities.Wall, "17-wall"), ("ji", Abilities.Brace, "18-brace") })
+            foreach ((string type, Ability a, string shot) in new[] { ("dun", Abilities.Wall, "54-wall"), ("ji", Abilities.Brace, "55-brace") })
             {
                 Unit u = game.Mine.First(q => q.Type == type && q.General == null);
                 game.Only(new[] { u });
