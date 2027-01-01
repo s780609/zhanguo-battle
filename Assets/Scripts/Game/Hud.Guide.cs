@@ -47,6 +47,11 @@ namespace Zhanguo.Game
 
         private void Reteach() { CloseSheet(); Teach(0); }
 
+        /// <summary>教到第幾步，沒在教是 -1。自動檢查用。</summary>
+        internal int Lesson => guide?.Now == null ? -1 : guide.At;
+        /// <summary>金框現在框著的地方，沒有框是 null。自動檢查用。</summary>
+        internal Rect? Ringed => ring.resolvedStyle.display == DisplayStyle.Flex ? ring.worldBound : (Rect?)null;
+
         /// <summary>從第幾步開始教。</summary>
         internal void Teach(int from)
         {
@@ -70,7 +75,7 @@ namespace Zhanguo.Game
 
         private static void Remember(int at) { PlayerPrefs.SetInt(GuideKey, at); PlayerPrefs.Save(); }
 
-        private void Enough()
+        internal void Enough()
         {
             guide = null;
             Remember(Taught);
