@@ -28,7 +28,7 @@ namespace Zhanguo.Core.Campaign
         private const double Gloom = .0024;
 
         /// <summary>晚到的援軍，戰力算幾成。</summary>
-        internal const double LateShare = .85;
+        internal const double LateShare = .7;
 
         /// <summary>主將的統率和特性讓這一方的戰力變成幾倍，裨將是 1。i 是第幾方，0 是動手的；wall 不是 1 就是強攻。</summary>
         public static double Edge(Side s, int i, double wall)

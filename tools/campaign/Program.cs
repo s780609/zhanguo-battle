@@ -248,7 +248,7 @@ internal static class Program
         var r = rows.Where(x => x.Alone > 0).ToArray(); double P((double Alone, double Half, bool, Approach, double) x, double share) => 1 / (1 + Math.Pow(x.Alone + share * x.Half, -14.6));
         Console.WriteLine($"{r.Length} 場，有援軍的一方贏 {r.Average(x => x.Won ? 1.0 : 0):P0}，平均 {r.Average(x => x.Time):0} 秒");
         for (double k = 0; k < 1.35; k += .1) Console.WriteLine($"援軍算 {k:0.0}：公式說 {r.Average(x => P(x, k)):P0}，對數概似 {r.Sum(x => Math.Log(Math.Max(1e-3, x.Won ? P(x, k) : 1 - P(x, k)))):0.0}");
-        foreach (var g in r.GroupBy(x => x.From)) Console.WriteLine($"{g.Key}：{g.Count()} 場，贏 {g.Average(x => x.Won ? 1.0 : 0):P0}，算 0.85 是 {g.Average(x => P(x, .85)):P0}");
+        foreach (var g in r.GroupBy(x => x.From)) Console.WriteLine($"{g.Key}：{g.Count()} 場，贏 {g.Average(x => x.Won ? 1.0 : 0):P0}，算 {Odds.LateShare} 是 {g.Average(x => P(x, Odds.LateShare)):P0}");
         return 0;
     }
 
