@@ -13,7 +13,7 @@ namespace Zhanguo.Core
     }
 
     /// <summary>玩家對多支部隊同時下的命令。</summary>
-    public static class Orders
+    public static partial class Orders
     {
         private const double Gap = 3;
 
@@ -34,6 +34,7 @@ namespace Zhanguo.Core
         /// <summary>整群移動，保持彼此的相對位置，到了就面向去的方向；短距離後退則維持原本的朝向。queue 為真就排在現有目的地後面。</summary>
         public static void Move(Battle w, List<Unit> us, double x, double z, bool queue, bool run = false)
         {
+            if (w.Fort != null && !queue && ToWall(w, us, x, z, run)) return;
             var at = new List<Goal>();
             foreach (Unit u in us)
                 at.Add(queue && u.Queue.Count > 0 ? u.Queue[u.Queue.Count - 1] : queue && u.Goal != null && !u.Own ? u.Goal.Value : new Goal(u.Cx, u.Cz, u.A));
@@ -215,6 +216,7 @@ namespace Zhanguo.Core
         /// <summary>全軍出擊：馬陵的弩兵留在山上放箭，自由會戰的主將留在後面。</summary>
         public static void AllOut(Battle w)
         {
+            if (w.Fort != null) { Assault(w, 0); return; }
             foreach (Unit u in w.Units)
             {
                 if (u.Side != 0 || !u.Live || (w.Sc.Field ? u.General != null : u.T.Archer)) continue;

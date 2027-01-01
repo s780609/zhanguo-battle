@@ -50,6 +50,9 @@ namespace Zhanguo.Art
                     Camp(40, -OutZ - 34, 40, 24, 0x3c4a5c); Camp(-52, -OutZ - 34, 32, 20, 0x3c4a5c); Camp(170, -OutZ - 34, 34, 22, 0x3c4a5c);
                     foreach ((double x, double side, double turn) in new[] { (OutX + 20, 3.0, .25), (OutX + 31, -3.5, .1), (-OutX - 22, -3, -.2), (-OutX - 36, 2.5, .15), (OutX + 48, 2, 0) }) Boat(x, f.Map.River(x) + side, turn);
                     break;
+                case "siege":      // 攻方的大營在陣後
+                    foreach ((double x, double o, double w, double d) in new[] { (-62.0, 250.0, 40.0, 24.0), (64, 252, 34, 22), (-140, 244, 34, 22), (142, 246, 34, 22) }) Camp(x, f.Map.Fort.ZOf(o), w, d, 0x6a3a2c);
+                    break;
                 default:      // 馬陵：孫臏減灶，路旁留下的一圈圈舊灶
                     for (int i = 0; i < 26; i++)
                     {

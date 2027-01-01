@@ -46,15 +46,18 @@ namespace Zhanguo.Art
         public readonly List<Block> Land;
         public readonly Block Border, Ruts, Props, Marks, Clouds, Hills, Water, Sky;
         public readonly List<Chunk> Chunks = new List<Chunk>();
+        /// <summary>攻城地圖的城，一塊一塊；其他地圖是空的。</summary>
+        public readonly List<FortArt.Lot> City = new List<FortArt.Lot>();
 
-        /// <summary>threads 是最多同時用幾條執行緒。</summary>
-        public FieldPack(Map map, int threads = 1)
+        /// <summary>threads 是最多同時用幾條執行緒；read 讀攻城零件的檔，攻城地圖才需要。</summary>
+        public FieldPack(Map map, int threads = 1, Func<string, byte[]> read = null)
         {
             Art = new FieldArt(map, threads);
             Land = Split(Packing.Still(Art.Land), Size * 2); Border = new Block(Art.Border); Ruts = new Block(Art.Ruts);
             Props = new Block(MeshData.Merge(Art.Props)); Marks = new Block(Art.Marks);
             Clouds = new Block(Art.Clouds); Hills = new Block(Art.Hills); Sky = new Block(Art.Sky);
             if (Art.Water != null) Water = new Block(Art.Water);
+            if (Art.City != null) City = Art.City.Build(read, threads);
 
             var lots = new Dictionary<(int X, int Z, int Kind), List<(Planting P, Spot S)>>();
             foreach (Planting p in Art.Plants)

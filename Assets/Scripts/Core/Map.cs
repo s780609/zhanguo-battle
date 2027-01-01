@@ -48,6 +48,9 @@ namespace Zhanguo.Core
         public Func<double, double> Road = _ => 0;
         public Func<double, double, double> Height;
 
+        /// <summary>從上面看得到的那一層有多高：地面，或城牆、馬道的頂。</summary>
+        public double Surface(double x, double z) => Fort?.Deck(x, z) ?? Height(x, z);
+
         public static readonly Dictionary<string, Map> All = Make();
         public static readonly string[] Fields = { "plain", "pass", "river" };
 

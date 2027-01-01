@@ -116,6 +116,25 @@ namespace Zhanguo.Core
             return Math.Abs(o) < (Math.Abs(x - Gate) < GateHalf ? Block : Half) && !InDoor(x) ? Ward.Wall : o > 0 ? Ward.Out : Ward.In;
         }
 
+        /// <summary>從上面往下看，這一點的牆頂或馬道有多高；不在牆上就是 null。</summary>
+        public double? Deck(double x, double z)
+        {
+            double o = O(z);
+            if (Math.Abs(x) > Edge + 2) return null;
+            if (Math.Abs(o) <= (Math.Abs(x - Gate) < GateHalf ? Block : Half)) return Top;
+            if (o > 0) { if (o <= TowerOut) foreach (double t in Towers) if (Math.Abs(x - t) <= TowerHalf) return Top; return null; }
+            if (o < -RampOut) return null;
+            foreach (Stair r in Ramps)
+            {
+                double way = Math.Sign(r.X - r.Path[0].X), up = (x - r.Path[0].X) * way, far = Math.Abs(r.X - r.Path[0].X) + 1.5;
+                if (up >= 0 && up <= far) return Math.Min(Top, up / 2);
+            }
+            return null;
+        }
+
+        /// <summary>點在城門的正面或背面，不是城門臺上面。</summary>
+        public bool AtGate(double x, double z) => Math.Abs(x - Gate) < Door + 1.5 && Math.Abs(O(z)) > Block - .8 && Math.Abs(O(z)) < Block + .8;
+
         /// <summary>離 x 最近、可以架雲梯的地方：避開城門臺和敵樓。</summary>
         public double Hook(double x)
         {
