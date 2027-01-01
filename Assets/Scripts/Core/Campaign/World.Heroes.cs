@@ -208,7 +208,7 @@ namespace Zhanguo.Core.Campaign
         /* ---- 派差事 ---- */
 
         /// <summary>待命的人在哪座城：都城，丟了就是剩下的第一座。</summary>
-        private Town Seat(string realm) => TownsOf(realm).OrderByDescending(t => Capital(t) && Native(t)).First();
+        internal Town Seat(string realm) => TownsOf(realm).OrderByDescending(t => Capital(t) && Native(t)).First();
         /// <summary>人在哪一格。這一季才上路的，還在原來的地方。</summary>
         public int CellOf(Hero h) => HostOf(h)?.Cell ?? (TownOf(h) is Town t ? CellOf(t.Place) : h.From >= 0 ? h.From : CellOf(Seat(h.Envoy != null && h.Due < 0 ? h.Envoy : h.Realm).Place));
         /// <summary>卸下了別處的差事，正在回都城的路上，下一季到。</summary>

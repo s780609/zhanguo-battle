@@ -97,6 +97,7 @@ namespace Zhanguo.Game
                 Button b = Btn(crown, text, () => { if (game.OnMap) click(); });
                 b.style.minHeight = 36;
                 b.style.marginLeft = 6;
+                b.name = text;      // 新手引導照名字找要框起來的按鈕
             }
             Tool("武將", () => ShowHeroes());
             Tool("外交", () => ShowCourts());
@@ -123,6 +124,7 @@ namespace Zhanguo.Game
             endSeason.style.minHeight = 56;
             endSeason.style.width = 210;
             MakePending();
+            MakeGuide();
 
             realmSay = Text(realm, "", 16, plain);
             realmSay.style.position = Position.Absolute;
@@ -211,6 +213,7 @@ namespace Zhanguo.Game
         {
             if ((sayLeft -= Time.unscaledDeltaTime) <= 0) Visible(realmSay, false);
             Signs();
+            Teach();
             string h = point != null && game.OnMap && !Modal ? game.Hint(point.Value) : null;
             Visible(hint, h != null);
             if (h != null)
@@ -462,6 +465,7 @@ namespace Zhanguo.Game
         private VisualElement Form(string title, float wide, params (string Text, Action Do)[] buttons)
         {
             Acts = buttons;
+            sheetTitle = title;
             dismiss = CloseSheet;
             sheetBox.Clear();
             sheetBox.style.width = wide;
@@ -492,6 +496,7 @@ namespace Zhanguo.Game
 
         /// <summary>按 Esc 等於按了哪一顆，平常是關掉。</summary>
         private Action dismiss;
+        private string sheetTitle;
 
         public void CloseSheet() { Visible(sheetBack, false); confirmed = false; doomed = null; }
 
@@ -524,7 +529,7 @@ namespace Zhanguo.Game
 
         internal void ShowRealmKeys()
         {
-            VisualElement two = Row(Form("操作說明", 1080, ("關閉", CloseSheet)));
+            VisualElement two = Row(Form("操作說明", 1080, ("關閉", CloseSheet), ("從頭看新手引導", Reteach)));
             for (int i = 0, half = (RealmHow.Length + 1) / 2; i < 2; i++)
             {
                 VisualElement c = Quiet(two);

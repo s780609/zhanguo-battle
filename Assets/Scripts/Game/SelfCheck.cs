@@ -20,11 +20,12 @@ namespace Zhanguo.Game
         private bool broken;
         private string note = "";
 
-        public static void StartIfAsked(ZhanguoGame game)
+        /// <summary>要檢查的話就開始，回傳有沒有開始。</summary>
+        public static bool StartIfAsked(ZhanguoGame game)
         {
             string[] args = Environment.GetCommandLineArgs();
             int i = Array.IndexOf(args, "-check");
-            if (i < 0 || i + 1 >= args.Length) return;
+            if (i < 0 || i + 1 >= args.Length) return false;
             Application.runInBackground = true;
             var c = game.gameObject.AddComponent<SelfCheck>();
             c.game = game;
@@ -32,6 +33,7 @@ namespace Zhanguo.Game
             Directory.CreateDirectory(c.folder);
             Application.logMessageReceived += c.Listen;
             c.StartCoroutine(c.Run());
+            return true;
         }
 
         private void Listen(string text, string stack, LogType type)

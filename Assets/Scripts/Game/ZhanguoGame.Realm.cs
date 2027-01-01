@@ -27,6 +27,8 @@ namespace Zhanguo.Game
         internal bool Thinking { get; private set; }
         /// <summary>這一場戰鬥是從大地圖打進來的。</summary>
         internal bool InClash => clash != null || maling;
+        /// <summary>自動檢查在玩，不是人。</summary>
+        internal bool Checking { get; private set; }
         internal bool OnMap => Phase == Phase.Map && !entering && leave == null;
 
         private Clash clash;
@@ -51,7 +53,7 @@ namespace Zhanguo.Game
         {
             World w = World.Open(player, seed ?? (ulong)DateTime.UtcNow.Ticks);
             w.Skill = skill;
-            StartEra(w);
+            StartEra(w, true);
         }
 
         /// <summary>讀檔。成功是 null，失敗是原因。</summary>
@@ -62,11 +64,12 @@ namespace Zhanguo.Game
             if (w == null) return why;
             if (w.Player == "") return "這一局沒有玩家";
             hud.CloseSheet();
-            StartEra(w);
+            StartEra(w, false);
             return null;
         }
 
-        private void StartEra(World w)
+        /// <summary>opening：新開的一局，不是讀檔。</summary>
+        private void StartEra(World w, bool opening)
         {
             if (Veil.Busy && !Veil.Lifting) return;
             EnterMap(() =>
@@ -81,7 +84,11 @@ namespace Zhanguo.Game
                 Place seat = Atlas.Places[(w.TownsOf(w.Player).FirstOrDefault(t => Atlas.Places[t.Place].Kind == PlaceKind.Capital) ?? w.TownsOf(w.Player).First()).Place];
                 Bird.X = seat.X; Bird.Z = seat.Z; Bird.D = 330; Bird.Yaw = 0; Bird.Tilt = 0;
                 PickedHost = w.HostsOf(w.Player).FirstOrDefault()?.Id ?? -1;
-                arrived = () => { if (!Thinking && (w.Matter != null || w.Asks.Count > 0)) hud.SeasonNews(null); };      // 存檔時還沒決定的事
+                arrived = () =>
+                {
+                    hud.BeginGuide(opening);
+                    if (!Thinking && (w.Matter != null || w.Asks.Count > 0)) hud.SeasonNews(null);      // 存檔時還沒決定的事
+                };
             }, w.Player, w.Date);
         }
 
