@@ -680,6 +680,34 @@ namespace Zhanguo.Game
             if (yi.Realm != "han") Fail("棄了城，大地圖上卻還是我們的");
             game.Hud.PressBack();
             while (!game.OnMap || game.Veil.Busy) yield return null;
+            for (float t = 0; t < 30 && (game.Thinking || game.Asked != null || game.Hud.Modal); t += Time.unscaledDeltaTime) { game.Hud.CloseSheet(); yield return null; }
+            // 會師：秦軍打韓軍，旁邊還有一支秦軍會趕來
+            int plain = Core.Campaign.Terrain.Shared.At(1000, 800), south = Core.Campaign.Terrain.Shared.W;
+            Core.Campaign.Host Put(string realm, int cell, int n)
+            {
+                var h = new Core.Campaign.Host { Id = w.NextId++, Realm = realm, Cell = cell, Guard = 32, Supply = 100, Points = 100 };
+                for (int i = 0; i < n; i++) h.Troops.Add(new Core.Campaign.Troop { Id = w.NextId++, Type = i % 2 == 0 ? "ji" : "nu", N = 80 });
+                w.Hosts.Add(h); return h;
+            }
+            w.Hosts.Clear();
+            Core.Campaign.Host foe = Put("han", plain, 5), first = Put("qin", plain + south, 3), second = Put("qin", plain - 2, 4);
+            if (w.Attack(first.Id, foe.Id) is string why) Fail("不能進攻：" + why);
+            game.Did(null);
+            for (float t = 0; t < 10 && game.Asked == null; t += Time.unscaledDeltaTime) yield return null;
+            if (game.Asked?.Sides[0].Aid == null) { Fail("旁邊的秦軍沒有來會師"); yield break; }
+            yield return new WaitForSecondsRealtime(1);
+            yield return Shot("60-join");
+            game.FightClash();
+            while (game.Phase != Phase.Play || game.Veil.Busy) yield return null;
+            game.StopFlight();
+            if (game.W.Coming.Count != 1) Fail("戰場上沒有在等援軍");
+            game.W.Appoint(0, game.W.General(0, Skill.Hard));
+            for (int i = 0; i < 30 * 900 && game.W.Won == null; i++) { game.W.Step(); game.W.Events.Clear(); }
+            yield return Home();
+            yield return Shot("61-both");
+            if (w.Find(second.Id) is Core.Campaign.Host back && back.Troops.Count == 0) Fail("援軍打完剩下空的隊伍");
+            game.Hud.PressBack();
+            while (!game.OnMap || game.Veil.Busy) yield return null;
         }
 
         /// <summary>外交、談判、變法：真的簽一個約、派一個使者、號召一次合縱、推行一條法令，看每張表。</summary>
