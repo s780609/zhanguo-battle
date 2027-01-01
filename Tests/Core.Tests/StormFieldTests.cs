@@ -73,6 +73,24 @@ namespace Zhanguo.Tests
         }
 
         [Test]
+        public void A_town_full_of_the_same_troops_can_still_be_fought_over([Values("ji", "nu")] string type, [Values(8, 9, 10)] int n, [Values("qin", "han")] string player)
+        {
+            (World w, Clash c, _, Town y) = Ring(0, player); Host h = new Host { Id = w.NextId++, Realm = "han", Cell = World.CellOf(y.Place), Guard = 32 };
+            for (int i = 0; i < n; i++) h.Troops.Add(new Troop { Id = w.NextId++, Type = type, N = 80 });
+            w.Hosts.Add(h); c = w.Next(); Scenario s = c.Open(player, Skill.Normal);
+            Assert.That(s.Armies[player == "han" ? 0 : 1].Units.Where(u => u.Id < 0).Select(u => u.Name), Is.Not.Empty.And.All.EqualTo("百姓"));
+        }
+
+        [Test]
+        public void Giving_up_the_town_gets_only_half_of_them_out([Values(0, 2)] int wall)
+        {
+            (World w, Clash c, _, Town y) = Ring(wall, "han"); Host h = new Host { Id = w.NextId++, Realm = "han", Cell = World.CellOf(y.Place), Guard = 32 };
+            for (int i = 0; i < 4; i++) h.Troops.Add(new Troop { Id = w.NextId++, Type = "ji", N = 80 });
+            w.Hosts.Add(h); c = w.Next(); var b = new Battle(c.Open("han", Skill.Normal), new Random(3).NextDouble); b.Retreat(0);
+            w.Settle(c, c.Read(b, "han")); Assert.That((y.Realm, h.Troops.Sum(t => t.N), w.TownAt(h)?.Realm), Is.EqualTo(("qin", 160, "han"))); Assert.That(c.Stakes("han"), Is.True); Assert.That(c.Stakes("qin"), Is.False);
+        }
+
+        [Test]
         public void The_captain_brings_his_own_skills()
         {
             (_, Clash c, Host q, Town y) = Ring(2, "qin", (w, a, t) => { a.Hero.Skill[Hero.Lead] = 88; a.Hero.Skill[Hero.Valor] = 71; t.Keeper = null; });

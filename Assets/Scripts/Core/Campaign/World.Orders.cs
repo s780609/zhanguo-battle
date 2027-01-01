@@ -406,11 +406,12 @@ namespace Zhanguo.Core.Campaign
                 if (!(c.Army(s) is Side side)) continue;
                 bool won = s % 2 == 0 == o.Won;
                 bool care = side.Hero?.Trait == Trait.Care;
+                bool burst = !won && o.Fled && c.Stakes(side.Realm) && side.Town >= 0;      // 棄城：從圍城的軍隊裡殺出去，只有一半的人衝得出來
                 double back = won ? care ? .5 : .3 : o.Fled ? 0 : care ? .25 : .1;
                 for (int i = 0; i < side.Troops.Count; i++)
                 {
                     Troop t = side.Troops[i];
-                    int up = side.Up(t), left = o.Left[s][i];
+                    int up = side.Up(t), left = burst ? o.Left[s][i] / 2 : o.Left[s][i];
                     t.N = left + (int)Math.Floor((up - left) * back + 1e-9) + t.N - up;      // 沒上場的人還在
                 }
                 if (!o.LeadAlive[s] && side.Hero != null)

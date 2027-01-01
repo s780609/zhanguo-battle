@@ -52,6 +52,8 @@ namespace Zhanguo.Tests
             Side town = Mix(2, 0); double wall = World.Rampart[1];
             Assert.That(Odds.Chance(Mix(0, 8), town, wall), Is.LessThan(.01), "沒有步兵，上不了牆"); Assert.That(Odds.Chance(Mix(0, 8), town, World.Rampart[0]), Is.GreaterThan(.9), "沒有牆就沒有這回事");
             Assert.That(Odds.Chance(Mix(2, 3), town, wall), Is.GreaterThan(Odds.Chance(Mix(2, 0), town, wall))); Assert.That(Odds.Chance(Mix(2, 7), town, wall), Is.EqualTo(Odds.Chance(Mix(2, 8), town, wall)).Within(1e-9), "步兵不夠，再多的騎兵也幫不上忙");
+            Side bows = Mix(0, 0); bows.Troops = Mix(8, 0).Troops.Select(t => new Troop { Id = t.Id, Type = "nu", N = 80 }).ToList(); Assert.That(Odds.Chance(bows, town, wall), Is.GreaterThan(.9), "弩兵也爬得上去");
+            Assert.That(Odds.Chance(Mix(2, 6), Mix(3, 0), wall), Is.LessThan(.12), "真打 24 場全輸");
         }
 
         [Test]

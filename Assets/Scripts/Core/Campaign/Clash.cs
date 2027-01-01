@@ -54,6 +54,8 @@ namespace Zhanguo.Core.Campaign
         public string FieldFor(string player) => Kind == ClashKind.Storm && Level > 0 ? $"siege:{Town * 7919 % 99991 + 1}:{Level}{(Mine(player) == 1 ? ":0" : "")}" : FieldAt(Cell);
         /// <summary>第幾支軍隊：0、1 是雙方，2、3 是雙方的援軍，沒有是 null。</summary>
         public Side Army(int i) => i < 2 ? Sides[i] : Sides[i - 2].Aid;
+        /// <summary>這一仗輸了，城就沒了。</summary>
+        public bool Stakes(string realm) => Kind != ClashKind.Sally && Sides.Any(s => s.Realm == realm && s.Town >= 0);
         public bool Has(string realm) => Sides[0].Realm == realm || Sides[1].Realm == realm;
 
         /// <summary>戰線附近有多少樹（平方公尺）。</summary>
