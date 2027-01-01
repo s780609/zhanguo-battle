@@ -62,7 +62,7 @@ namespace Zhanguo.EditorTools
             Material grass = Material("Grass", "Zhanguo/Lit");
             grass.SetFloat("_Up", 1);
             grass.SetFloat("_Cull", (float)CullMode.Off);
-            Material("Cloth", "Zhanguo/Cloth");
+            Material("Flag", "Zhanguo/Flag");
             const BlendMode one = BlendMode.One, zero = BlendMode.Zero, src = BlendMode.SrcAlpha, rest = BlendMode.OneMinusSrcAlpha;
             Plain("Sky", one, zero, 1000, write: false, fog: false, cull: CullMode.Off);
             Plain("Far", one, zero, 2000, fog: false);
@@ -82,7 +82,7 @@ namespace Zhanguo.EditorTools
             Material("RealmTreeShade", "Zhanguo/RealmTreeShade");
             Material("RealmRoad", "Zhanguo/RealmRoad");
             Material("RealmThing", "Zhanguo/RealmThing");
-            Material("RealmCloth", "Zhanguo/RealmThing").SetFloat("_Cull", (float)CullMode.Off);
+            Material("RealmFlag", "Zhanguo/RealmFlag");
             Plain("RealmMark", src, rest, 2920, write: false, fog: false, offset: -3, cull: CullMode.Off).SetFloat("_Shape", 1);
             MakePanel();
             AssetDatabase.SaveAssets();

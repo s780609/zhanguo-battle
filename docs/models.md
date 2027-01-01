@@ -70,7 +70,7 @@ python tools/models/build_arrows.py <烘好的資料夾> Assets/Resources/Art
 | `qishe` | 騎射（趙） | 趙國胡服騎射與趙國戰馬整套（`zhao_qishe`、`horse_riding`）；自己戴毛邊皮帽，不記頭頂，遊戲就不加頭飾 | 9 |
 | `lead` | 主將 | 主將整套（`zhu_jiang`）＋披甲白馬，纓矛；黑甲是本色，披風、領巾、袍襬是衣色，袍是深衣色。秦的衣色太暗，主將改用朱紅配金緣（`ModelFile.Dyes`） | 3 |
 | `guard` | 親衛（將軍隊裡主將以外的人） | 主將騎兵整套（`jiang_qibing`）＋披甲馬，纓矛 | 3 |
-| `bearer` | 步兵的旗手 | 步卒＋披膊、冑，雙手握旗杆；旗杆和旗面由遊戲畫（`Standard.cs`、`FlagView.cs`） | 無，兩手都算身體 |
+| `bearer` | 步兵的旗手 | 步卒＋披膊、冑，雙手握旗杆；旗杆和旗面由遊戲畫（`FlagArt.cs`、`Standard.cs`、`FlagView.cs`、`Flag.cginc`） | 無，兩手都算身體 |
 | `bearerqi` | 騎馬的旗手 | 重騎兵＋披甲馬，右手握旗杆 | 無 |
 | `che` | 戰車 | 車、四匹馬（原作兩匹）、三個人，自製傘蓋 | 3、9，車輪 6 |
 

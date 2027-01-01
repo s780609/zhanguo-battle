@@ -540,7 +540,7 @@ namespace Zhanguo.Game
             Shader.SetGlobalFloat("_ZgTime", now);
             troops.Bear(flags.Standards);
             troops.Draw(cam, High, al, dt, W.T);
-            flags.Draw(troops.Of, W.Map, dt, now);
+            flags.Draw(troops.Of, dt, now);
             marks.Clear();
             glow.Clear();
             float half = Mathf.Tan(cam.fieldOfView * Mathf.Deg2Rad / 2) / 2;      // 火光大小用和網頁版相同的算法

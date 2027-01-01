@@ -144,7 +144,7 @@ namespace Zhanguo.Game
         {
             Rect? Named(string name) => realm.Q(name) is VisualElement e && e.worldBound.width > 1 && (!side.Contains(e) || side.worldBound.Contains(e.worldBound.center)) ? e.worldBound : (Rect?)null;      // 面板捲到看不見的不框
             Rect? Home() => guide.Home is Town t && townSigns.TryGetValue(t.Place, out Sign s) && s.On ? s.Box.worldBound : (Rect?)null;
-            Rect? Flag() => game.View.Banners.Where(b => Era.Find(b.Host)?.Realm == Me).Select(b => game.FlagBox(b.Foot, b.High)).FirstOrDefault(f => f != null);
+            Rect? Flag() => game.View.Banners.Where(b => Era.Find(b.Host)?.Realm == Me).Select(b => game.FlagBox(b.Foot, b.Top)).FirstOrDefault(f => f != null);
             bool town = game.ChosenTown?.Realm == Me;
             switch (what)
             {

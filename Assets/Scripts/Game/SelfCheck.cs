@@ -137,6 +137,11 @@ namespace Zhanguo.Game
             game.Look(post.X, post.Z, 5, Math.PI);
             yield return new WaitForSecondsRealtime(.6f);
             yield return Shot("14-idle");
+            // 軍旗：近看主將的旗和旁邊幾隊，字、旗徽、飄帶、羽毛都要看得清楚
+            Unit lead = game.Mine.First(u => u.General != null);
+            game.Look(lead.Cx, lead.Cz, 18, .35);
+            yield return new WaitForSecondsRealtime(.6f);
+            yield return Shot("53-flag");
             // 目的地的框和箭頭
             var some = game.Mine.Where(u => u.General == null).Take(4).ToList();
             game.Only(some);
@@ -408,8 +413,8 @@ namespace Zhanguo.Game
             Core.Campaign.Host stand = w.HostsOf("qin").First();
             stand.Cell = Core.Campaign.Terrain.Shared.At(sx, sz);
             yield return new WaitForSecondsRealtime(4);
-            (int _, Vector3 foot, float high) = game.View.Banners.First(b => b.Host == stand.Id);
-            if (!game.OnScreen(foot + Vector3.up * high * .7f, out Vector2 flag)) Fail("看不到站在鐵山上的軍隊");
+            (int _, Vector3 foot, Vector3 top) = game.View.Banners.First(b => b.Host == stand.Id);
+            if (!game.OnScreen(Vector3.Lerp(foot, top, .7f), out Vector2 flag)) Fail("看不到站在鐵山上的軍隊");
             else { game.MapPick(flag); if (game.PickedHost != stand.Id) Fail("點旗子選不到站在鐵山上的軍隊"); }
             if (!Enumerable.Range(-60, 160).Any(k => game.Hud.YieldAt(sign + new Vector2(0, k)) == yong && game.HostUnder(sign + new Vector2(0, k)) == null)) Fail("軍隊站上去以後，點不到鐵山的牌子");
             game.PickNone();
