@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using Zhanguo.Core;
 
 namespace Zhanguo.Art
 {
@@ -81,6 +82,55 @@ namespace Zhanguo.Art
                     o[at] = (ushort)(soft / Top * 65535 + .5); o[at + 1] = (ushort)(sharp / Top * 65535 + .5);
                 }
             });
+            return o;
+        }
+
+        /// <summary>
+        /// 田：一排排的地，每塊再切成長條，一張蓋 Span 公里、可以無縫接起來。
+        /// R 是不是另一種作物、G 是不是剛翻的土、B 明暗（田埂暗、作物一行一行）、A 每塊地的亂數，拿來決定這塊有沒有開墾。
+        /// </summary>
+        public static byte[] Fields()
+        {
+            var o = new byte[Size * Size * 4];
+            var d = new Random(77);
+            // 從 0 切到 Size，每份 low 到 high 個像素
+            List<int> Cut(int low, int high)
+            {
+                var at = new List<int> { 0 };
+                while (Size - at[at.Count - 1] > high * 2) at.Add(at[at.Count - 1] + d.Next(low, high + 1));
+                int left = Size - at[at.Count - 1];
+                if (left > high) at.Add(at[at.Count - 1] + left / 2);
+                at.Add(Size);
+                return at;
+            }
+            List<int> rows = Cut(22, 46);
+            for (int r = 0; r + 1 < rows.Count; r++)
+            {
+                List<int> cols = Cut(36, 92);
+                int push = d.Next(Size), z0 = rows[r], tall = rows[r + 1] - z0;
+                for (int c = 0; c + 1 < cols.Count; c++)
+                {
+                    int x0 = cols[c], wide = cols[c + 1] - x0, own = d.Next(256);
+                    bool along = d.NextDouble() < .6 ? wide > tall : wide <= tall;      // 長條順著哪一邊
+                    int across = along ? tall : wide, n = Math.Max(2, (int)Math.Round(across / (6.5 + d.NextDouble() * 5)));
+                    double first = d.NextDouble(), lean = d.NextDouble();      // 這塊地多半種什麼
+                    var crop = new (double Other, double Soil, double Lit)[n];
+                    for (int k = 0; k < n; k++)
+                    {
+                        double roll = d.NextDouble() * .55 + lean * .45;
+                        crop[k] = (roll > .6 ? .75 + .25 * d.NextDouble() : .2 * d.NextDouble(), d.NextDouble() < .1 + .22 * first ? .8 : 0, .5 + (d.NextDouble() - .5) * .22);
+                    }
+                    for (int z = 0; z < tall; z++)
+                        for (int x = 0; x < wide; x++)
+                        {
+                            double at = (along ? z + .5 : x + .5) * n / across, off = Math.Abs(at - Math.Round(at)) * across / n, rim = Math.Min(Math.Min(x + .5, wide - x - .5), Math.Min(z + .5, tall - z - .5));
+                            (double other, double soil, double lit) = crop[Math.Min(n - 1, (int)at)];
+                            lit += .05 * Math.Sin((along ? z : x) * 2.1) - .16 * Math.Max(0, 1 - off / 1.1) - .2 * Math.Max(0, 1 - rim / 1.7);
+                            int i = ((z0 + z) * Size + (x0 + x + push) % Size) * 4;
+                            o[i] = (byte)(other * 255); o[i + 1] = (byte)(soil * 255); o[i + 2] = (byte)(M.Clamp(lit, 0, 1) * 255); o[i + 3] = (byte)own;
+                        }
+                }
+            }
             return o;
         }
 

@@ -13,11 +13,12 @@ using Zhanguo.Core.Campaign;
 internal sealed class Relief
 {
     /// <summary>一格幾公里；高度也用公里當單位，但山刻意拉高約十倍，遠看才有起伏。</summary>
-    public const double Step = 2;
+    public const double Step = 1;
     public readonly int W, H;
     public readonly float[] High;
-    /// <summary>樹林、農田、乾旱、路各佔多少，0 到 1。Flow 是離水多近，只在算的時候用。</summary>
-    public readonly float[] Wood, Farm, Dry, Way, Flow;
+    /// <summary>樹林、農田、乾旱、路、多濕，0 到 1，一格兩個點。Flow 是離水多近，只在算的時候用。</summary>
+    public readonly float[] Wood, Farm, Dry, Way, Damp, Flow;
+    private readonly int cw, ch;
 
     private readonly Terrain t = Terrain.Shared;
 
@@ -41,7 +42,8 @@ internal sealed class Relief
     public Relief()
     {
         W = (int)(t.W * Terrain.Cell / Step) + 1; H = (int)(t.H * Terrain.Cell / Step) + 1;
-        High = new float[W * H]; Wood = new float[W * H]; Farm = new float[W * H]; Dry = new float[W * H]; Way = new float[W * H]; Flow = new float[W * H];
+        cw = (W + 1) / 2; ch = (H + 1) / 2;
+        High = new float[W * H]; Flow = new float[W * H]; Wood = new float[cw * ch]; Farm = new float[cw * ch]; Dry = new float[cw * ch]; Way = new float[cw * ch]; Damp = new float[cw * ch];
         var ridges = Atlas.Ridges.Select(r => (r.Half, Line: r.Line.Select(q => Atlas.Km(q.Lon, q.Lat)).ToArray())).ToArray();
         var hills = Atlas.Hills.Select(h => (At: Atlas.Km(h.Lon, h.Lat), h.R)).ToArray();
         var wets = new List<Wet>();
@@ -55,36 +57,62 @@ internal sealed class Relief
         var roads = Atlas.Roads.Select(r => (A: Atlas.Places[r.A], B: Atlas.Places[r.B])).ToArray();
         (double X, double Z)[] sea = Atlas.Sea.Select(q => Atlas.Km(q.Lon, q.Lat)).ToArray(), shore = Atlas.Liaodong.Select(q => Atlas.Km(q.Lon, q.Lat)).ToArray();
 
-        Parallel.For(0, H, j =>
+        // 每一點抬多快、坡多陡、土多軟、是不是水。三種粗細都要算，所以寫成函式
+        (float Rise, float Steep, float Soft, float Weak, float Still) Site(double x, double z, double step)
         {
-            for (int i = 0; i < W; i++)
+            // 座標先扭一扭，山脈和海岸才不會是直直的一條
+            double wx = x + 15 * Noise(x * .017, z * .017, 1) + 6 * Noise(x * .06, z * .06, 2), wz = z + 15 * Noise(x * .017, z * .017, 3) + 6 * Noise(x * .06, z * .06, 4);
+            double coast = Shore(sea, shore, wx * .5 + x * .5, wz * .5 + z * .5);
+            if (coast <= 0) return (0, 1, 1, 1, 0);
+            double peak = 0;
+            foreach (var r in ridges) { double d = Near(r.Line, wx, wz); if (d < r.Half * 5) { double k = 1 - d / (r.Half * 5); peak = Math.Max(peak, (.35 * k * k + .65 * Ease(1 - d / (r.Half * 2.4))) * (.66 + r.Half / 44)); } }
+            double hill = 0;
+            foreach (var h in hills) { double d = M.Hyp(wx - h.At.X, wz - h.At.Z) / (h.R * 1.15); if (d < 1) hill = Math.Max(hill, Ease(Math.Min(1, (1 - d) * 2.2))); }
+            double west = Ease(M.Clamp((260 - x) / 260, 0, 1)), loess = Math.Min(1, Bump(x, z, 108.6, 36.6, 330) + .7 * Bump(x, z, 112, 37.4, 230));
+            double big = M.Clamp(.5 + .9 * Fbm(x * .014, z * .014, 3, 17), 0, 1), mid = M.Clamp(.5 + .9 * Fbm(x * .045, z * .045, 3, 23), 0, 1), crest = Ridged(x * .03 + 7, z * .03, 3, 27);
+            double rise = .05 + .30 * mid * mid * big + peak * peak * (.6 + 1.6 * big + 4.2 * crest) + peak * .3 + hill * (.22 + 1.5 * big * mid) + loess * (.14 + .8 * mid * mid) + west * .4;
+            double weak = Math.Exp(1.3 * Fbm(x * .028, z * .028, 2, 31) + 1.5 * Fbm(x * .085, z * .085, 2, 33));
+            // 路經過的地方抬得慢，水自己切出一條谷，就成了山口
+            double road = 1e9, sx = x + 4 * Noise(x * .035, z * .035, 71) + 2 * Noise(x * .09, z * .09, 72), sz = z + 4 * Noise(x * .035, z * .035, 73) + 2 * Noise(x * .09, z * .09, 74);
+            foreach (var r in roads) { double d = Segment(sx, sz, r.A.X, r.A.Z, r.B.X, r.B.Z); if (d < road) road = d; }
+            double free = Ease(M.Clamp((road - 2.5) / 13, 0, 1));
+            foreach (Place p in Atlas.Places) if (p.Town) free = Math.Min(free, Ease(M.Clamp((M.Hyp(x - p.X, z - p.Z) - 7) / 19, 0, 1)));
+            rise = M.Mix(Math.Min(rise, .05), rise, free);
+            double water = 1e9;
+            foreach (Wet r in wets)
             {
-                double x = i * Step, z = j * Step;
-                // 座標先扭一扭，山脈和海岸才不會是直直的一條
-                double wx = x + 11 * Noise(x * .021, z * .021, 1) + 4 * Noise(x * .07, z * .07, 2), wz = z + 11 * Noise(x * .021, z * .021, 3) + 4 * Noise(x * .07, z * .07, 4);
-                double peak = 0;
-                foreach (var r in ridges) { double d = Near(r.Line, wx, wz); if (d < r.Half * 5) { double k = 1 - d / (r.Half * 5); peak = Math.Max(peak, (.45 * k * k + .55 * Ease(1 - d / (r.Half * 2.4))) * (.72 + r.Half / 50)); } }
-                double hill = 0;
-                foreach (var h in hills) { double d = M.Hyp(wx - h.At.X, wz - h.At.Z) / (h.R * 1.15); if (d < 1) hill = Math.Max(hill, Ease(Math.Min(1, (1 - d) * 2.2))); }
-                double west = Ease(M.Clamp((260 - x) / 260, 0, 1)), loess = Bump(x, z, 108.6, 36.6, 330) + .7 * Bump(x, z, 112, 37.4, 230);
-                double high = .8 + .5 * Fbm(x * .02, z * .02, 5, 7) + 2.2 * Math.Min(1, loess) + 3 * west;
-                high += hill * (1.2 + 5.2 * Ridged(x * .031, z * .031, 5, 11));
-                high += peak * (3 + 27 * (.65 * Ridged(wx * .024, wz * .024, 6, 17) + .35 * Ridged(x * .062, z * .062, 5, 19)));
-                high += .9 * Math.Max(0, Fbm(x * .035, z * .035, 5, 37) + .1) * (1 + 1.2 * west);      // 平原上的緩坡
-                high += Math.Min(1, loess) * 1.6 * Ridged(x * .06, z * .06, 4, 23);      // 黃土高原的溝壑
-                // 路壓過的山口：兩山之間的低口
-                double road = 1e9, sx = x + 4 * Noise(x * .035, z * .035, 71) + 2 * Noise(x * .09, z * .09, 72), sz = z + 4 * Noise(x * .035, z * .035, 73) + 2 * Noise(x * .09, z * .09, 74);
-                foreach (var r in roads) { double d = Segment(sx, sz, r.A.X, r.A.Z, r.B.X, r.B.Z); if (d < road) road = d; }
-                double gap = Ease(M.Clamp((road - 3) / 15, 0, 1));
-                high = Math.Min(high, 1.3 + west + loess * .8 + .25 * Fbm(x * .05, z * .05, 3, 29) + (high - 1.3) * gap);
-                foreach (Place p in Atlas.Places) { double d = M.Hyp(x - p.X, z - p.Z); if (p.Town && d < 26) high = M.Mix(1.2 + west + loess * .8, high, Ease(M.Clamp((d - 7) / 19, 0, 1))); }
-                // 海岸
-                double coast = Shore(sea, shore, wx * .5 + x * .5, wz * .5 + z * .5);
-                high = coast > 0 ? high * M.Clamp(coast / 26, .25, 1) + .12 : M.Clamp(coast * .16, -4, -.12);
-                High[j * W + i] = (float)high;
+                if (Math.Min(r.X0, r.X1) - 20 > wx || Math.Max(r.X0, r.X1) + 20 < wx || Math.Min(r.Z0, r.Z1) - 20 > wz || Math.Max(r.Z0, r.Z1) + 20 < wz) continue;
+                water = Math.Min(water, Segment(x + 5 * Noise(x * .045, z * .045, 41) + 2 * Noise(x * .13, z * .13, 43), z + 5 * Noise(x * .045, z * .045, 42) + 2 * Noise(x * .13, z * .13, 44), r.X0, r.Z0, r.X1, r.Z1) - r.Wide);
             }
+            bool edge = x < step || z < step || x > (W - 1) * Step - step || z > (H - 1) * Step - step;
+            return ((float)rise, (float)(.3 + .95 * Math.Min(1, peak * 1.2) + .35 * hill), (float)(1 - .85 * Math.Min(1, peak * 1.6)), (float)weak, water < step * .5 ? 0 : edge ? (float)(.8 + 2 * west) : 99);
+        }
+        Uplift up = null;
+        foreach ((double step, int rounds, double dt) in new[] { (8.0, 30, .8), (4, 24, .5), (2, 14, .4), (1, 8, .4) })
+        {
+            int w = (int)((W - 1) * Step / step) + 1, h = (int)((H - 1) * Step / step) + 1;
+            var rise = new float[w * h]; var steep = new float[w * h]; var soft = new float[w * h]; var weak = new float[w * h]; var high = new float[w * h]; var still = new bool[w * h];
+            Parallel.For(0, h, j =>
+            {
+                for (int i = 0; i < w; i++)
+                {
+                    int c = j * w + i;
+                    double x = i * step, z = j * step;
+                    float fix;
+                    (rise[c], steep[c], soft[c], weak[c], fix) = Site(x, z, step);
+                    still[c] = fix < 90;
+                    high[c] = still[c] ? fix : up == null ? .4f + (float)(.35 * Noise(x * .05, z * .05, 90)) : Of(up, x, z) + (float)(.05 * Noise(x * .31, z * .31, 91));
+                }
+            });
+            up = new Uplift(w, h, step, high, rise, steep, soft, weak, still);
+            up.Age(rounds, dt);
+        }
+        Parallel.For(0, High.Length, c =>
+        {
+            double x = c % W * Step, z = c / W * Step;
+            double wx = x + 15 * Noise(x * .017, z * .017, 1) + 6 * Noise(x * .06, z * .06, 2), wz = z + 15 * Noise(x * .017, z * .017, 3) + 6 * Noise(x * .06, z * .06, 4), coast = Shore(sea, shore, wx * .5 + x * .5, wz * .5 + z * .5);
+            High[c] = coast > 0 ? up.High[c] + .15f : (float)M.Clamp(coast * .16, -4, -.12);
         });
-        Erode(900000);
         Parallel.For(0, H, j =>
         {
             for (int i = 0; i < W; i++)
@@ -106,33 +134,51 @@ internal sealed class Relief
                 High[c] = (float)M.Mix(High[c], Math.Max(High[c], Math.Min(land, .7)), dry);
             }
         });
-        Cover();
+        Cover(up);
     }
 
-    /// <summary>樹林、農田和乾旱的分佈。</summary>
-    private void Cover()
+    /// <summary>樹林、農田、乾旱和濕地的分佈。</summary>
+    private void Cover(Uplift up)
     {
-        for (int j = 0; j < H; j++)
-            for (int i = 0; i < W; i++)
+        Parallel.For(0, ch, j2 =>
+        {
+            for (int i2 = 0; i2 < cw; i2++)
             {
-                int c = j * W + i;
+                int o = j2 * cw + i2, i = i2 * 2, j = j2 * 2, c = j * W + i;
                 double x = i * Step, z = j * Step, slope = Slope(i, j), h = High[c];
+                (double lon, double lat) = (Atlas.West + x / 90.93, Atlas.North - z / 111);
+                double dry = M.Clamp((lat - 33.2) / 6 + (111 - lon) / 13 + .25 * Fbm(x * .012, z * .012, 3, 61), 0, 1);
                 double jag = Terrain.Cell * .9, wood = 0;
                 for (int k = 0; k < 6; k++) { double a = k * Math.PI / 3 + Noise(x * .2, z * .2, 50) * 3; int at = t.At(Math.Max(0, x + jag * Math.Cos(a)), Math.Max(0, z + jag * Math.Sin(a))); if (t.Wood[at]) wood += 1 / 6.0; }
-                wood = M.Clamp(wood * 1.5 + .9 * Fbm(x * .09, z * .09, 4, 53) - .35, 0, 1);
+                wood = M.Clamp(wood * 1.45 + 1.25 * Fbm(x * .09, z * .09, 4, 53) - .3, 0, 1);
                 wood = Math.Max(wood, M.Clamp((Fbm(x * .06, z * .06, 4, 57) - .27) * 2.2, 0, .55));      // 別處零星的小樹叢
+                // 山上：南方和谷裡整片都是，北方只長在背陽的坡和溝裡；太高太陡的地方長不住
+                double shade = M.Clamp(.5 - (High[Math.Min(H - 1, j + 2) * W + i] - High[Math.Max(0, j - 2) * W + i]) / (4 * Step) * -.6, 0, 1);
+                double green = Ease((h - 2.2) / 3.5) * M.Clamp((1.25 - .55 * dry) - .62 * dry * (1 - shade) + .9 * Fbm(x * .07, z * .07, 4, 63), 0, 1);
+                wood = Math.Max(wood, green);
                 double road = 1e9, sx = x + 4 * Noise(x * .035, z * .035, 71) + 2 * Noise(x * .09, z * .09, 72), sz = z + 4 * Noise(x * .035, z * .035, 73) + 2 * Noise(x * .09, z * .09, 74);
                 foreach (var r in Atlas.Roads) road = Math.Min(road, Segment(sx, sz, Atlas.Places[r.A].X, Atlas.Places[r.A].Z, Atlas.Places[r.B].X, Atlas.Places[r.B].Z));
                 double farm = 0; foreach (Place p in Atlas.Places) if (p.Town) farm = Math.Max(farm, 1 - M.Hyp(x - p.X, z - p.Z) / (p.Kind == PlaceKind.Capital ? 95 : 68));
                 farm = Math.Max(farm, Flow[c] * .5);
                 farm = M.Clamp(farm * 1.5 + 1.1 * Fbm(x * .05, z * .05, 4, 59), 0, 1) * M.Clamp(1 - slope * 2.6, 0, 1) * M.Clamp(1 - (h - 3) / 3, 0, 1);
-                Way[c] = (float)M.Clamp(1 - road / 3.2, 0, 1);
+                double yard = 0; foreach (Place p in Atlas.Places) if (p.Town) yard = Math.Max(yard, M.Clamp(((p.Kind == PlaceKind.Capital ? 8.2 : 6.2) - M.Hyp(x - p.X, z - p.Z)) / 3.4, 0, 1));
+                Way[o] = (float)Math.Max(M.Clamp(1 - road / 3.2, 0, 1), yard * .9);
                 if (h < .15 || road < 1.6) wood = 0;
-                Wood[c] = (float)(wood * M.Clamp(2.4 - slope * 1.2, 0, 1) * M.Clamp((17 - h) / 5, 0, 1));
-                Farm[c] = (float)(h < .12 ? 0 : farm * (1 - Wood[c]));
-                (double lon, double lat) = (Atlas.West + x / 90.93, Atlas.North - z / 111);
-                Dry[c] = (float)M.Clamp((lat - 33.2) / 6 + (111 - lon) / 13 + .25 * Fbm(x * .012, z * .012, 3, 61), 0, 1);
+                Wood[o] = (float)(wood * M.Clamp(3.3 - slope * 2, 0, 1) * M.Clamp((21 + 3 * Noise(x * .1, z * .1, 65) - h) / 5, 0, 1));
+                Farm[o] = (float)(h < .12 ? 0 : farm * (1 - Wood[o]));
+                Dry[o] = (float)dry;
+                Damp[o] = (float)M.Clamp(Math.Log10(Math.Max(1, Of(up, up.Flow, x, z))) / 3.2, 0, 1);
             }
+        });
+    }
+
+    private static float Of(Uplift u, double x, double z) => Of(u, u.High, x, z);
+    private static float Of(Uplift u, float[] v, double x, double z)
+    {
+        x = M.Clamp(x / u.Step, 0, u.W - 1.001); z = M.Clamp(z / u.Step, 0, u.H - 1.001);
+        int i = (int)x, j = (int)z, c = j * u.W + i;
+        double a = x - i, b = z - j;
+        return (float)((v[c] * (1 - a) + v[c + 1] * a) * (1 - b) + (v[c + u.W] * (1 - a) + v[c + u.W + 1] * a) * b);
     }
 
     private double Slope(int i, int j)
@@ -172,13 +218,40 @@ internal sealed class Relief
         }
     }
 
-    /// <summary>檔案：寬、高（各兩位元組），接著每點高度（ushort，-6 到 44）、樹林、農田、乾旱、路各一位元組。</summary>
+    /// <summary>檔案：寬、高（各兩位元組），接著每點高度（ushort，-6 到 44），再來一格兩個點的樹林、農田、乾旱、路、多濕，各一位元組；最後是每條路的點（1/32 公里）。</summary>
     public void Write(string path)
     {
         using var w = new BinaryWriter(File.Create(path));
         w.Write((ushort)W); w.Write((ushort)H);
         foreach (float h in High) w.Write((ushort)Math.Round(M.Clamp((h + 6) / 50, 0, 1) * 65535));
-        foreach (float[] m in new[] { Wood, Farm, Dry, Way }) foreach (float v in m) w.Write((byte)Math.Round(M.Clamp(v, 0, 1) * 255));
+        foreach (float[] m in new[] { Wood, Farm, Dry, Way, Damp }) foreach (float v in m) w.Write((byte)Math.Round(M.Clamp(v, 0, 1) * 255));
+        List<(double X, double Z)[]> roads = Roads();
+        w.Write((ushort)roads.Count);
+        foreach (var r in roads) { w.Write((ushort)r.Length); foreach ((double x, double z) in r) { w.Write((ushort)Math.Round(M.Clamp(x, 0, 2040) * 32)); w.Write((ushort)Math.Round(M.Clamp(z, 0, 2040) * 32)); } }
+    }
+
+    /// <summary>路的樣子，一公里一點。地形上的路是把座標扭一扭再量直線，這裡倒過來找扭過以後的線在哪裡，兩邊才對得上。</summary>
+    private static List<(double X, double Z)[]> Roads()
+    {
+        var all = new List<(double, double)[]>();
+        foreach (var r in Atlas.Roads)
+        {
+            Place a = Atlas.Places[r.A], b = Atlas.Places[r.B];
+            int n = (int)M.Hyp(b.X - a.X, b.Z - a.Z) + 1;
+            var line = new (double, double)[n + 1];
+            for (int k = 0; k <= n; k++)
+            {
+                double tx = M.Mix(a.X, b.X, k / (double)n), tz = M.Mix(a.Z, b.Z, k / (double)n), x = tx, z = tz;
+                for (int i = 0; i < 24; i++)
+                {
+                    double nx = tx - 4 * Noise(x * .035, z * .035, 71) - 2 * Noise(x * .09, z * .09, 72), nz = tz - 4 * Noise(x * .035, z * .035, 73) - 2 * Noise(x * .09, z * .09, 74);
+                    x = (x + nx) / 2; z = (z + nz) / 2;
+                }
+                line[k] = (x, z);
+            }
+            all.Add(line);
+        }
+        return all;
     }
 
     /* ---- 數學 ---- */

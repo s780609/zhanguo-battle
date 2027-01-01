@@ -19,7 +19,7 @@ namespace Zhanguo.Game
     internal sealed class RealmView
     {
         public const int Layer = 8;
-        private const int QuadsX = 46, QuadsZ = 60;      // 一塊地幾格，剛好整除 920 × 780
+        private const int QuadsX = 92, QuadsZ = 120;      // 一塊地幾格，剛好整除 1840 × 1560
         private const float Plot = 92, TreeNear = 300, TreeFar = 420;
 
         public RealmLand Land { get; private set; }
@@ -134,7 +134,7 @@ namespace Zhanguo.Game
             if (step == 1)
             {
                 Land = got.Land;
-                Texture2D high = Picture(Land.W, Land.H, TextureFormat.RFloat, Land.High, false), shade = Picture(Land.W, Land.H, TextureFormat.RGBA32, got.Shade, true), cover = Picture(Land.W, Land.H, TextureFormat.RGBA32, Land.Cover, true);
+                Texture2D high = Picture(Land.W, Land.H, TextureFormat.RFloat, Land.High, false), shade = Picture(Land.W, Land.H, TextureFormat.RGBA32, got.Shade, true), cover = Picture(Land.CoverW, Land.CoverH, TextureFormat.RGBA32, Land.Cover, true);
                 Texture2D noise = Picture(256, 256, TextureFormat.R8, got.Noise, true);
                 noise.wrapMode = TextureWrapMode.Repeat;
                 Texture2D trees = Picture(1280, 512, TextureFormat.RGBA32, Resources.Load<TextAsset>("Art/realmtree").bytes, true);

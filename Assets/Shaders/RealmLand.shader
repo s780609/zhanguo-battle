@@ -38,29 +38,22 @@ Shader "Zhanguo/RealmLand"
             // 岩壁上照片的明暗，一張蓋 k 公里
             float Wall(float2 p, float2 dx, float2 dy, float k) { return tex2Dgrad(_RDetail, float2(p.x, -p.y) / k, float2(dx.x, -dx.y) / k, float2(dy.x, -dy.y) / k).g - .5; }
 
-            // 一塊一塊大小不一的田
-            float3 Fields(float2 p, float2 bend, float px, float dry, float fine, float bare)
+            // 田：事先切好的長條，兩個方向各查一次，一大片一大片地換方向，才不會整個平原都朝同一邊
+            float4 Plots(float2 p, float4 some, float which)
             {
-                float2 q = p * .62 + bend * 1.6, ip = floor(q), fp = frac(q), id = ip;
-                float d1 = 9, d2 = 9;
-                for (int y = -1; y <= 1; y++)
-                    for (int x = -1; x <= 1; x++)
-                    {
-                        float2 c = float2(x, y), o = c + .5 + (float2(RHash(ip + c + .7), RHash(ip + c + 5.3)) - .5) * .62 - fp;
-                        float d = max(abs(o.x), abs(o.y)) * .7 + length(o) * .3;
-                        if (d < d1) { d2 = d1; d1 = d; id = ip + c; } else if (d < d2) d2 = d;
-                    }
-                float r = RHash(id + 3), r2 = RHash(id + 8), turn = r2 * 3.1;
-                float3 crop = r < .28 ? float3(.200, .175, .060) : r < .62 ? float3(.085, .120, .034) : r < .82 ? float3(.235, .185, .085) : float3(.135, .090, .050);
-                // 春天是新綠和剛翻的土，夏天一片深綠，秋天金黃，冬天只剩麥茬；南方的冬天還有綠的
-                crop = lerp(crop, r < .7 ? float3(.115, .165, .042) : float3(.150, .105, .060), _RSeason.x * .85);
-                crop = lerp(crop, float3(.068, .112, .028), _RSeason.y * .6);
-                crop = lerp(crop, r < .8 ? float3(.310, .225, .070) : float3(.170, .120, .060), _RSeason.z * .8);
-                crop = lerp(crop, r < .3 ? float3(.115, .125, .055) : float3(.190, .150, .098), _RSeason.w * (.35 + .5 * bare));
-                crop *= .8 + .4 * r2;
-                crop = lerp(crop, crop * float3(1.25, 1.05, .8), dry);
-                crop *= .84 + .3 * lerp(.5, .5 + .5 * sin(dot(p, float2(cos(turn), sin(turn))) * 34), saturate(1 - px * 9));
-                return lerp(float3(.060, .075, .024), crop * (.8 + .4 * fine), smoothstep(.01, .03 + max(.05, px * .5), d2 - d1));
+                float2 q = p + (some.ba - .5) * 5;
+                float4 a = tex2D(_RField, q / 32), b = tex2D(_RField, float2(q.x * .82 - q.y * .57, q.x * .57 + q.y * .82) / 32 + .37);
+                return lerp(a, b, smoothstep(.485, .515, which));
+            }
+
+            // 春天是新綠和剛翻的土，夏天一片深綠，秋天金黃，冬天只剩麥茬；南方的冬天還有綠的
+            float3 Crops(float4 f, float dry, float bare)
+            {
+                float3 a = _RSeason.x * float3(.078, .108, .030) + _RSeason.y * float3(.052, .082, .024) + _RSeason.z * float3(.225, .160, .055) + _RSeason.w * lerp(float3(.080, .092, .040), float3(.150, .120, .080), bare);
+                float3 b = _RSeason.x * float3(.125, .125, .045) + _RSeason.y * float3(.088, .100, .030) + _RSeason.z * float3(.165, .135, .055) + _RSeason.w * lerp(float3(.110, .105, .055), float3(.185, .150, .102), bare);
+                float3 c = lerp(a, b, f.r);
+                c = lerp(c, float3(.165, .118, .072), f.g * (1 - .6 * _RSeason.y));
+                return lerp(c, c * float3(1.22, 1.06, .84), dry) * (f.b * 2);
             }
 
             fixed4 frag(v2f i) : SV_Target
@@ -68,13 +61,13 @@ Shader "Zhanguo/RealmLand"
                 float3 w = i.w;
                 float2 p = w.xz, uv = RUv(p);
                 float px = distance(w, REye()) * .0011;
-                float4 m = tex2D(_RCover, uv), s = tex2D(_RShade, uv);
+                float4 m = tex2D(_RCover, RCv(p)), s = tex2D(_RShade, uv);
                 float2 lean = RLean(p);
                 float3 n = normalize(float3(lean.x, 2 * _RSize.z, lean.y));
                 // 每種雲紋各轉一個角度查，才看不出是同一張圖
                 float4 vast = RWave(p, .009), some = RWave(float2(p.x * .8 - p.y * .6, p.x * .6 + p.y * .8) + 90, .075), tiny = RWave(float2(p.x * .6 - p.y * .8, p.x * .8 + p.y * .6) + 20, .55);
                 float big = vast.r, mid = some.r, fine = tiny.r;
-                float rock = smoothstep(.10, .30, 1 - n.y + (mid - .5) * .12 + (s.b - .5) * .10 + (w.y - 8) * .006), slope = 1 - n.y;
+                float slope = 1 - n.y, rock = smoothstep(.20, .40, slope + (mid - .5) * .14 + (s.b - .5) * .12 + (w.y - 10) * .005 + m.b * .05);
 
                 float d = max(.12, px * .9), b0 = Bump(p, rock), bx = Bump(p + float2(d, 0), rock), bz = Bump(p + float2(0, d), rock);
                 float3 nn = normalize(n + float3(b0 - bx, 0, b0 - bz) * lerp(.4, 2.3, rock) * saturate(.55 / d) * 1.1);
@@ -82,8 +75,8 @@ Shader "Zhanguo/RealmLand"
                 // 真照片的明暗：兩種大小疊起來才看不出重複，遠了 mip 自己淡成不加不減
                 float4 t1 = tex2D(_RDetail, p / 9) - .5, t2 = tex2D(_RDetail, float2(p.x * .8 - p.y * .6, p.x * .6 + p.y * .8) / 31) - .5, photo = 1 + t1 * 1.5 + t2 * 1.5;
 
-                float dry = saturate(m.b * 1.15 + (big - .5) * .7), bare = RWither(p), pale = saturate(dry + bare * .62 - _RSeason.y * .14 - _RSeason.x * .03);
-                float3 grass = lerp(float3(.080, .112, .030), float3(.225, .185, .090), pale);
+                float dry = saturate(m.b * 1.15 + (big - .5) * .7 - (s.a - .32) * .9), bare = RWither(p), pale = saturate(dry + bare * .62 - _RSeason.y * .14 - _RSeason.x * .03);
+                float3 grass = lerp(float3(.066, .086, .030), float3(.190, .158, .084), pale);
                 grass *= lerp(1, float3(.98, 1.08, .80), _RSeason.x * (1 - dry * .6)) * lerp(1, float3(1.10, .98, .78), _RSeason.z * bare) * lerp(1, float3(.94, .90, .98), _RSeason.w * bare);
                 grass = lerp(grass, grass * float3(1.3, 1.17, .95), smoothstep(.45, .75, mid)) * (.78 + .5 * fine) * lerp(photo.r, photo.a, smoothstep(.02, .12, slope) * .7);
                 float3 soil = lerp(float3(.23, .165, .10), float3(.42, .325, .20), dry) * photo.b;
@@ -92,20 +85,29 @@ Shader "Zhanguo/RealmLand"
                 grass = lerp(dot(grass, float3(.3, .6, .1)), grass, .84);
                 float3 col = grass;
 
-                float farm = smoothstep(.28, .62, m.g + (fine - .5) * .5) * (1 - rock) * .92;
-                float2 bend = (some.ba - .5) * 2 + .5;
-                UNITY_BRANCH
-                if (farm > .01) col = lerp(col, Fields(p, bend, px, dry, fine, bare) * lerp(1, photo.b, .8), farm);
+                float4 field = Plots(p, some, vast.b);
+                float soft = .05 + saturate(px * 2) * .4, farm = smoothstep(-soft, soft, m.g * 1.25 - .08 - field.a) * (1 - rock);
+                col = lerp(col, Crops(field, dry, bare) * lerp(1, photo.b, .6) * (.85 + .3 * fine), farm);
+                // 江南的水田：春天灌滿水映著天，夏天長滿秧，秋冬放乾
+                float paddy = farm * smoothstep(.56, .68, RSouth(p)) * smoothstep(.35, .5, frac(field.a * 7.3)) * smoothstep(.30, .42, field.b) * (1 - step(.3, field.g)) * (_RSeason.x * .85 + _RSeason.y * .3);
+                col = lerp(col, float3(.055, .085, .090) + .05 * field.r, paddy * .8);
 
-                // 樹林：秋天紅黃交雜，冬天是光禿的枝子，跟近處一棵棵的樹對得起來
-                float3 wood = lerp(float3(.040, .066, .022), float3(.075, .085, .032), dry);
-                wood *= lerp(1, float3(1.25, 1.35, .95), _RSeason.x);
-                wood = lerp(wood, lerp(float3(.150, .085, .024), float3(.130, .110, .030), some.g), _RSeason.z * bare * 1.25);
-                wood = lerp(wood, float3(.088, .073, .055), _RSeason.w * bare * .75) * (.7 + .6 * fine);
-                col = lerp(col, wood, smoothstep(.2, .6, m.r + (fine - .5) * .4));
+                // 樹林：一棵棵的樹只種在近處，遠的靠這裡畫出一球一球的樹冠。秋天紅黃交雜，冬天是光禿的枝子
+                float woods = smoothstep(.2, .6, m.r + (fine - .5) * .4);
+                UNITY_BRANCH
+                if (woods > .01)
+                {
+                    float e = max(.14, px * .8), c0 = tex2D(_RBump, p / 21).r, cx = tex2D(_RBump, (p + float2(e, 0)) / 21).r, cz = tex2D(_RBump, (p + float2(0, e)) / 21).r;
+                    nn = normalize(lerp(nn, n + float3(c0 - cx, 0, c0 - cz) * (1.5 / max(e, .14)), woods));
+                    float3 wood = lerp(float3(.030, .050, .018), float3(.055, .064, .026), dry) * lerp(1, float3(.8, .95, 1.15), smoothstep(.4, .65, mid));
+                    wood *= lerp(1, float3(1.25, 1.35, .95), _RSeason.x);
+                    wood = lerp(wood, lerp(float3(.150, .085, .024), float3(.130, .110, .030), some.g), _RSeason.z * bare * 1.25);
+                    wood = lerp(wood, float3(.088, .073, .055), _RSeason.w * bare * .75) * (.25 + 1.5 * c0);
+                    col = lerp(col, wood, woods);
+                }
 
                 // 路：黃土壓出來的一條，中間淺、兩旁雜草
-                float way = smoothstep(.62, .86, m.a + (fine - .5) * .16);
+                float way = smoothstep(.62, .86, m.a + (fine - .5) * .16) * lerp(.35, 1, smoothstep(.3, .6, px));      // 近處另外有一條一條的路（RealmRoad），這裡只留路邊踩禿的地
                 col = lerp(col, soil * (.75 + .5 * fine), way * .8 * (1 - rock * .5));
 
                 float near = saturate(1 - px * 2.2);
@@ -128,7 +130,7 @@ Shader "Zhanguo/RealmLand"
                     float crack = 1 - abs(2 * tex2Dgrad(_RNoise, float2(w.x + w.z * .444, w.y) * split + mid / 128, float2(wx.x + wx.z * .444, wx.y) * split, float2(wy.x + wy.z * .444, wy.y) * split).r - 1);
                     rk *= .90 + .16 * smoothstep(0, .9, 1 - crack * crack);
                     rk = lerp(rk, grass * .8, smoothstep(.62, .85, n.y + (fine - .5) * .35) * .6);
-                    col = lerp(col, rk, rock * (1 - .45 * m.r));
+                    col = lerp(col, rk, rock * (1 - .75 * woods));
                 }
 
                 float snow = RSnow(p, w.y + (mid - .5) * 9 + (fine - .5) * 9 * _RSeason.w + (1 - slope * 3) * 2) * (1 - .45 * _RSeason.w * smoothstep(.2, .6, m.r));
@@ -140,18 +142,18 @@ Shader "Zhanguo/RealmLand"
                 col = lerp(col, float3(.19, .158, .098) * (.7 + .6 * fine), shore * (1 - farm * .6) * .75);
                 col *= lerp(.74, 1.26, s.b) * (.82 + .34 * smoothstep(.3, .7, vast.g));
 
-                float3 light = R_SUN * max(dot(nn, _RSun.xyz), 0) * lerp(s.r, 1, .04) + lerp(float3(.30, .26, .21), float3(.52, .66, .90), nn.y * .5 + .5) * s.g * .95;
+                float3 light = R_SUN * max(dot(nn, _RSun.xyz), 0) * lerp(s.r, 1, .04) * RCloud(p) + lerp(float3(.30, .26, .21), float3(.52, .66, .90), nn.y * .5 + .5) * s.g * .95;
                 col *= light;
 
-                // 國界：邊上一條國色的線，往裡慢慢淡掉。拉得越遠越濃，拉近看風景時幾乎看不到
-                float4 own = tex2D(_RBorder, p / ((_RSize.xy - 1) * _RSize.z));
-                float3 dye = pow(own.rgb, 2.2);
-                float edge = smoothstep(.86, .97, own.a), fill = own.a * own.a * .55 + .16 * step(.003, own.a);
+                // 國界：一條細線，兩邊各是自己的國色，往裡慢慢淡掉。拉得越遠越濃，拉近看風景時只剩線
+                float2 at = p / ((_RSize.xy - 1) * _RSize.z);
+                float4 own = tex2D(_RBorder, at);
                 float grey = dot(col, float3(.3, .6, .1));
-                col = lerp(col, dye * (.35 + grey * 1.6), saturate(fill * _RTint.x + edge * (.10 + .75 * _RTint.x)));
+                UNITY_BRANCH
+                if (own.a > .004) col = Realm(col, at, own, px, grey);
 
                 // 移動範圍：裡面微亮，邊上一條金線；會被敵人攔下的地方偏紅
-                float2 go = tex2D(_RReach, p / ((_RSize.xy - 1) * _RSize.z)).rg;
+                float2 go = tex2D(_RReach, at).rg;
                 float wide = max(fwidth(go.r) * 2.6, .05), rim = saturate(1 - abs(go.r - .5) / wide), inside = smoothstep(.42, .58, go.r);
                 float3 glow = lerp(float3(1.5, 1.05, .42), float3(1.6, .30, .14), smoothstep(.35, .6, go.g));
                 col = lerp(col, glow * (.25 + grey * .8), _RTint.y * saturate(inside * .38 + rim));
