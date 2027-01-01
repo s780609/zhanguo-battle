@@ -108,7 +108,11 @@ internal sealed class Relief
                     float fix;
                     (rise[c], steep[c], soft[c], weak[c], fix) = Site(x, z, step);
                     still[c] = fix < 90;
-                    high[c] = still[c] ? fix : up == null ? .4f + (float)(.35 * Noise(x * .05, z * .05, 90)) : Of(up, x, z) + (float)(.05 * Noise(x * .31, z * .31, 91));
+                    if (still[c]) { high[c] = fix; continue; }
+                    if (up == null) { high[c] = .4f + (float)(.35 * Noise(x * .05, z * .05, 90)); continue; }
+                    // 水只會往八個方向流，粗格子切出來的溝多半橫平豎直；換到細格子時把座標扭一扭，溝就彎了
+                    double k = up.Step, bx = k * (1.1 * Noise(x / k * .21, z / k * .21, 92) + .7 * Noise(x / k * .47, z / k * .47, 93)), bz = k * (1.1 * Noise(x / k * .21, z / k * .21, 94) + .7 * Noise(x / k * .47, z / k * .47, 95));
+                    high[c] = Of(up, x + bx, z + bz) + (float)(.05 * Noise(x * .31, z * .31, 91));
                 }
             });
             up = new Uplift(w, h, step, high, rise, steep, soft, weak, still);
@@ -168,7 +172,7 @@ internal sealed class Relief
                 int o = j2 * cw + i2, i = i2 * 2, j = j2 * 2, c = j * W + i;
                 double x = i * Step, z = j * Step, slope = Slope(i, j), h = High[c];
                 (double lon, double lat) = (Atlas.West + x / 90.93, Atlas.North - z / 111);
-                double dry = M.Clamp((lat - 33.2) / 6 + (111 - lon) / 13 + .25 * Fbm(x * .012, z * .012, 3, 61), 0, 1);
+                double arid = (lat - 33.2) / 6 + (111 - lon) / 13, dry = M.Clamp(arid + .25 * Fbm(x * .012, z * .012, 3, 61), 0, 1);
                 // 規則裡的樹林是一格一格的：邊緣扭一扭、往外散開，裡面有疏有密，還有幾塊空地
                 double jag = Terrain.Cell * .9, wood = 0, fx = x + 11 * Noise(x * .034, z * .034, 54) + 5 * Noise(x * .09, z * .09, 55), fz = z + 11 * Noise(x * .034, z * .034, 56) + 5 * Noise(x * .09, z * .09, 58);
                 for (int k = 0; k < 6; k++) { double a = k * Math.PI / 3 + Noise(x * .2, z * .2, 50) * 3; int at = t.At(Math.Max(0, fx + jag * Math.Cos(a)), Math.Max(0, fz + jag * Math.Sin(a))); if (t.Wood[at]) wood += 1 / 6.0; }
@@ -182,7 +186,7 @@ internal sealed class Relief
                 foreach (var r in Atlas.Roads) road = Math.Min(road, Segment(sx, sz, Atlas.Places[r.A].X, Atlas.Places[r.A].Z, Atlas.Places[r.B].X, Atlas.Places[r.B].Z));
                 double farm = 0; foreach (Place p in Atlas.Places) if (p.Town) farm = Math.Max(farm, 1 - M.Hyp(x - p.X, z - p.Z) / (p.Kind == PlaceKind.Capital ? 95 : 68));
                 farm = Math.Max(farm, Flow[c] * .5);
-                farm = M.Clamp(farm * 1.5 + 1.1 * Fbm(x * .05, z * .05, 4, 59), 0, 1) * M.Clamp(1 - slope * 2.6, 0, 1) * M.Clamp(1 - (h - 3) / 3, 0, 1);
+                farm = M.Clamp(farm * 1.5 + 1.1 * Fbm(x * .05, z * .05, 4, 59), 0, 1) * M.Clamp(1 - slope * 2.6, 0, 1) * M.Clamp(1 - (h - 3) / 3, 0, 1) * (1 - Ease((arid - .95) / .35));      // 西北是牧人的草原，沒有田
                 double yard = 0; foreach (Place p in Atlas.Places) if (p.Town) yard = Math.Max(yard, M.Clamp(((p.Kind == PlaceKind.Capital ? 8.2 : 6.2) - M.Hyp(x - p.X, z - p.Z)) / 3.4, 0, 1));
                 Way[o] = (float)Math.Max(M.Clamp(1 - road / 3.2, 0, 1), yard * .9);
                 if (h < .15 || road < 1.6) wood = 0;

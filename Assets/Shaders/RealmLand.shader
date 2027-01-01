@@ -1,5 +1,5 @@
 // 大地圖的地面：草、土、田、樹林、岩壁、雪、沙灘、路和國界。顏色算出來，近看的紋理是空照的明暗（tools/campaign/detail.py）。
-// 整個螢幕都是它，一個像素少查幾次貼圖就差很多：雜訊、起伏、坡向都先算好放在貼圖裡，現在平地查十四次、岩石上十九次。
+// 整個螢幕都是它，一個像素少查幾次貼圖就差很多：雜訊、起伏、坡向都先算好放在貼圖裡，現在平地查十四次、岩石上十九次，遠處多一次。
 Shader "Zhanguo/RealmLand"
 {
     SubShader
@@ -149,8 +149,17 @@ Shader "Zhanguo/RealmLand"
                 col = lerp(col, float3(.19, .158, .098) * (.7 + .6 * fine), shore * (1 - farm * .6) * .75);
                 col *= lerp(.74, 1.26, s.b) * (.82 + .34 * smoothstep(.3, .7, vast.g));
 
-                float3 light = R_SUN * max(dot(nn, _RSun.xyz), 0) * lerp(s.r, 1, .04) * RCloud(p) + lerp(float3(.30, .26, .21), float3(.52, .66, .90), nn.y * .5 + .5) * s.g * .95;
+                float cloud = RCloud(p);
+                float3 light = R_SUN * max(dot(nn, _RSun.xyz), 0) * lerp(s.r, 1, .04) * cloud + lerp(float3(.30, .26, .21), float3(.52, .66, .90), nn.y * .5 + .5) * s.g * .95;
                 col *= light;
+
+                // 遠處的地面兩、四公里才一點，窄的河床會被跳過，河就斷成一截一截：照真正的高度，該是水的地方直接塗成水
+                UNITY_BRANCH
+                if (px > .18)
+                {
+                    float deep = -tex2Dlod(_RHigh, float4(uv, 0, 0)).r;
+                    col = lerp(col, RBlue(RBrine(p, deep, .5) * RLitten(s.r, cloud) + float3(.024, .030, .037), px, deep), smoothstep(-.02, .08, deep));
+                }
 
                 // 國界：一條細線，兩邊各是自己的國色，往裡慢慢淡掉。拉得越遠越濃，拉近看風景時只剩線
                 float2 at = p / ((_RSize.xy - 1) * _RSize.z);

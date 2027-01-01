@@ -42,17 +42,13 @@ Shader "Zhanguo/RealmWater"
                 float3 v = normalize(REye() - w), n = normalize(float3(tilt.x, 1, tilt.y)), r = reflect(-v, n);
                 r.y = abs(r.y);
                 float glance = .035 + .8 * pow(1 - saturate(dot(n, v)), 4.5), sun = max(dot(r, _RSun.xyz), 0);
-                // 水色：北方的河帶泥沙，越往南越清；海邊混濁，越深越藍
-                float sea = smoothstep(.95, 2.2, deep), silt = (1 - smoothstep(.40, .60, RSouth(p))) * (1 - sea);
-                float3 body = lerp(lerp(float3(.034, .066, .054), float3(.078, .070, .046), silt), float3(.010, .040, .060), sea) * (.75 + .5 * c.b);
-                body = lerp(body, body * float3(1.6, 1.5, 1.25), smoothstep(.5, .1, deep) * (1 - sea));
                 // 倒影：沿著反射的方向看看有沒有山擋住天空
                 float hide = 0;
                 for (float k = 1.0; k < 4.5; k += 1.0) { float far = k * k * 1.3; hide = max(hide, saturate((RHigh(clamp(p + r.xz * far, 0, size)) - r.y * far) * .8)); }
                 float3 sky = lerp(lerp(float3(.50, .62, .78), float3(.95, .80, .58), pow(sun, 4) * .7), float3(.10, .13, .09), hide * .8);
                 float lit = RCloud(p);
-                float3 col = body * (R_SUN * .62 * lit * lerp(tex2D(_RShade, RUv(clamp(p, 0, size))).r, 1, .3) + float3(.30, .38, .50)) + sky * glance * 1.15 + (pow(sun, 10) * .09 + pow(sun, 90) * .16 * saturate(1 - px * 3)) * lit * (1 - hide) * float3(1, .86, .62);
-                col = lerp(col, float3(.085, .135, .165), smoothstep(.35, 1.1, px) * .55 * (1 - sea));      // 拉遠了河只剩一條線，帶一點藍才認得出是水
+                float3 col = RBrine(p, deep, c.b) * RLitten(tex2D(_RShade, RUv(clamp(p, 0, size))).r, lit) + sky * glance * 1.15 + (pow(sun, 10) * .09 + pow(sun, 90) * .16 * saturate(1 - px * 3)) * lit * (1 - hide) * float3(1, .86, .62);
+                col = RBlue(col, px, deep);
                 col += smoothstep(.16, 0, deep) * smoothstep(.50, .62, a.b) * .05 * lit;
                 float2 at = p / size;
                 float4 own = tex2D(_RBorder, at);

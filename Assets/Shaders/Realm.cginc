@@ -78,6 +78,18 @@ float3 RHaze(float3 c, float3 w)
     return c;
 }
 
+// 水色：北方的河帶泥沙，越往南越清；海邊混濁，越深越藍。sea 是有多像海，small 是水波的雲紋
+float RSea(float deep) { return smoothstep(.95, 2.2, deep); }
+float3 RBrine(float2 p, float deep, float small)
+{
+    float sea = RSea(deep), silt = (1 - smoothstep(.40, .60, RSouth(p))) * (1 - sea);
+    float3 body = lerp(lerp(float3(.034, .066, .054), float3(.078, .070, .046), silt), float3(.010, .040, .060), sea) * (.75 + .5 * small);
+    return lerp(body, body * float3(1.6, 1.5, 1.25), smoothstep(.5, .1, deep) * (1 - sea));
+}
+// 水面受的光；拉遠了河只剩一條線，帶一點藍才認得出是水
+float3 RLitten(float shade, float cloud) { return R_SUN * .62 * cloud * lerp(shade, 1, .3) + float3(.30, .38, .50); }
+float3 RBlue(float3 c, float px, float deep) { return lerp(c, float3(.085, .135, .165), smoothstep(.35, 1.1, px) * .55 * (1 - RSea(deep))); }
+
 // 樹和房子的影子：順著陽光壓到地面上，稍微抬高才不會和地面打架
 float RStand(float2 p) { return max(0, tex2Dlod(_RHigh, float4(RUv(p), 0, 0)).r); }
 float3 RCast(float3 w)
