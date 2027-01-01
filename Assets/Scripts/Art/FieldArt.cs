@@ -124,10 +124,10 @@ namespace Zhanguo.Art
         private double PathX(double z) => Map.Track(z);
 
         /// <summary>城裡和牆腳：夯實的泥土，不長野草。</summary>
-        private double Trodden(double x, double z) => fort == null ? 0 : 1 - M.Smooth(Fort.Half + 1, Fort.Half + 11, fort.O(z) + Wobble(x, z) * 2);
+        private double Trodden(double x, double z) => fort == null ? 0 : 1 - M.Smooth(Fort.Half + 1, Fort.Half + 11, City.Beyond(x, z) + Wobble(x, z) * 2);
 
         /// <summary>城裡或緊貼著牆，野外的東西不放在這裡。</summary>
-        private bool Inner(double x, double z) => fort != null && fort.O(z) < Fort.Half + 12;
+        private bool Inner(double x, double z) => fort != null && City.Beyond(x, z) < Fort.Half + 12;
 
         private double Steep(double x, double z) => M.Hyp(Rise(x + 1, z) - Rise(x - 1, z), Rise(x, z + 1) - Rise(x, z - 1)) / 2;
 

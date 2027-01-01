@@ -45,13 +45,14 @@ namespace Zhanguo.Art
                 double up = Math.Sign(s.X - s.Path[0].X);
                 Puts.Add(new Put("siege-ramp" + f.Level, s.Path[0].X, f.Z, f.Facing, up * f.Out > 0));
             }
+            Round();
             Puts.Add(new Put("siege-drum", f.FlagX, f.FlagZ, f.Facing));
             Town();
         }
 
         /// <summary>這座城要用到的檔，包括會動的那些。遊戲讀檔要在主執行緒，所以先列出來。</summary>
         public static IEnumerable<string> Files(Fort f) =>
-            new[] { "wall", "wallgap", "gate", "tower", "ramp", "ladder" }.Select(k => $"siege-{k}{f.Level}")
+            new[] { "wall", "wallgap", "gate", "tower", "corner", "ramp", "ladder" }.Select(k => $"siege-{k}{f.Level}")
             .Concat(new[] { "leaf", "leafworn", "gatewreck", "laddercart", "ram", "ramlog", "ramrope", "housea", "houseb", "granary", "hall", "drum" }.Select(k => "siege-" + k));
 
         /// <summary>會動的零件這一刻擺在哪裡。位置是 Unity 的座標；先繞自己的 z 轉 Roll，再繞 y 轉 Yaw（弧度）。</summary>
@@ -120,11 +121,57 @@ namespace Zhanguo.Art
         /// <summary>o 是離牆多遠，turn 是從朝城外的方向再轉多少個直角。</summary>
         private void House(string part, double x, double o, int turn) => Puts.Add(new Put("siege-" + part, x, f.ZOf(o), f.Facing + turn * Math.PI / 2 + Any(-.03, .03)));
 
+        /// <summary>兩側和後面的牆，四個城角接起來。只是背景，打不到那裡。</summary>
+        private void Round()
+        {
+            double w0 = f.Pieces.Min(p => p.X) - Joint(f.Pieces.OrderBy(p => p.X).First().Kind), w1 = f.Pieces.Max(p => p.X) + Joint(f.Pieces.OrderBy(p => p.X).Last().Kind);
+            string wall = "siege-wall" + f.Level, tower = "siege-tower" + f.Level, corner = "siege-corner" + f.Level;
+            double back = 0;
+            foreach (int way in new[] { -1, 1 })
+            {
+                double x = (way < 0 ? w0 : w1) + Corner * way, side = way > 0 ? 0 : Math.PI;
+                bool flip = way * f.Out > 0;
+                Puts.Add(new Put(corner, x, f.Z, f.Facing, flip));
+                back = Row(-Corner, 13, (o, kind) => Puts.Add(new Put(kind, x, f.ZOf(o), side)), wall, tower) - Corner;
+                Puts.Add(new Put(corner, x, f.ZOf(back), f.Facing + Math.PI, !flip));
+            }
+            west = w0 - Corner; east = w1 + Corner; rear = back;
+            double at = w1;
+            while (at > w0 + .01)      // 後牆和正面一樣寬，照正面的零件倒著排回來，接縫才對得上
+            {
+                (string kind, double x) = f.Pieces.First(p => Math.Abs(p.X + Joint(p.Kind) - at) < .01);
+                at -= 2 * Joint(kind);
+                if (kind == "gate") { Puts.Add(new Put(tower, x + Fort.TowerHalf, f.ZOf(back), f.Facing + Math.PI)); Puts.Add(new Put(tower, x - Fort.TowerHalf, f.ZOf(back), f.Facing + Math.PI)); }
+                else Puts.Add(new Put(kind == "tower" ? tower : wall, x, f.ZOf(back), f.Facing + Math.PI));
+            }
+        }
+
+        /// <summary>在四面牆的外面多遠，負的是城裡。正面就是 Fort.O。</summary>
+        public double Beyond(double x, double z) => Math.Max(f.O(z), Math.Max(Math.Max(west - x, x - east), rear - f.O(z)));
+        private double west, east, rear;
+
+        /// <summary>城角中心到接縫多遠。</summary>
+        private const double Corner = 5;
+        private static double Joint(string kind) => kind == "gate" ? Fort.GateHalf : kind == "tower" ? Fort.TowerHalf : 6;
+
+        /// <summary>從 o 往城後排 n 個零件，每三段牆一座敵樓，傳回排到哪裡。</summary>
+        private static double Row(double o, int n, Action<double, string> put, string wall, string tower)
+        {
+            for (int i = 0; i < n; i++)
+            {
+                bool t = i % 4 == 3;
+                double half = t ? Fort.TowerHalf : 6;
+                put(o - half, t ? tower : wall);
+                o -= half * 2;
+            }
+            return o;
+        }
+
         /// <summary>廣場兩側一坊一坊的民居，廣場盡頭是官署。</summary>
         private void Town()
         {
             for (int side = -1; side <= 1; side += 2)
-                for (int i = 0; i < 4; i++)
+                for (int i = 0; i < 3; i++)
                     for (int j = 0; j < 4; j++)
                         Block(side, Fort.Plaza + 1 + i * (Ward + Lane), -Fort.Half - Fort.Street - 1 - j * (Ward + Lane));
             House("hall", f.Gate, -130, 0);
