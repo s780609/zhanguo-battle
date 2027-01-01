@@ -44,8 +44,8 @@ namespace Zhanguo.Core.Campaign
         public readonly int[] Level = new int[World.Kinds];
         /// <summary>Building：正在蓋哪一種，0 是沒有；Began、Due 是哪一季開工、哪一季蓋好，Paid 是付了多少金。</summary>
         public int Place, Building, Began = -1, Due, Paid;
-        /// <summary>Stores：圍城還撐得住幾季。Taken：哪一季被攻下。Hired：這一季招了幾隊，就是 Coming 的最後幾隊。</summary>
-        public int Stores, Taken = -99, Hired;
+        /// <summary>Stores：圍城還撐得住幾季。Taken：哪一季被攻下。Rumor：哪一季被人傳過流言。Hired：這一季招了幾隊，就是 Coming 的最後幾隊。</summary>
+        public int Stores, Taken = -99, Rumor = -99, Hired;
         /// <summary>人口（戶）和民心（0 到 100）。</summary>
         public int People, Mood = 60;
         public string Realm;
@@ -71,6 +71,8 @@ namespace Zhanguo.Core.Campaign
         public int Trust = World.Fair;
         /// <summary>退出過合縱：到這一季才能再加入。</summary>
         public int Away;
+        /// <summary>抓到過別國的說客：到這一季以前都查得緊。</summary>
+        public int Wary;
         /// <summary>上一次遇到史事或天災是哪一季。</summary>
         public int Told = -99;
         /// <summary>這一年的秋收多或少百分之幾：蝗災、豐年。收成以後歸零。</summary>

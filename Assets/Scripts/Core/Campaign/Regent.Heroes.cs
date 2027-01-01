@@ -58,13 +58,13 @@ namespace Zhanguo.Core.Campaign
 
         /// <summary>
         /// 所有人配所有差事，從最值錢的開始排。本來就在那裡的算多一點，才不會換來換去；
-        /// 來求見的人要扣掉俸祿和費用還划算、手上又留得住 200 金才用。
+        /// 來求見的人要扣掉俸祿和費用還划算、手上又留得住 200 金才用。去別國用計也是一件差事，一次只派一個；帶兵的走不開。
         /// </summary>
         private static void Assign(World w, Realm r)
         {
             Host[] hosts = w.HostsOf(r.Id).Where(h => h.Troops.Count > 0).ToArray();
             Town[] towns = w.TownsOf(r.Id).ToArray();
-            var jobs = new List<(Hero Hero, int Host, int Town, double Value)>();
+            var jobs = new List<(Hero Hero, int Host, int Town, double Value)>(); var ploys = new Dictionary<Hero, (string At, int Plot, string Aim, double Worth)>();
             foreach (Hero h in w.Heroes)
             {
                 bool guest = h.Visit == r.Id;
@@ -73,11 +73,15 @@ namespace Zhanguo.Core.Campaign
                 void Add(int host, int town, bool here, double value) { value = here ? value * 1.25 + 4 : value - cost; if (value > 0) jobs.Add((h, host, town, value)); }
                 foreach (Host a in hosts) Add(a.Id, -1, a.Hero == h || h.ToHost == a.Id, Leads(h.Skill, h.Trait, World.Worth(a.Troops)));
                 foreach (Town t in towns) Add(-1, t.Place, t.Keeper == h || h.ToTown == t.Place, Governs(w, h.Skill, h.Trait, t));
+                if (guest || w.HostOf(h) != null || h.ToHost >= 0) continue;
+                ploys[h] = Ploy(w, r, h);
+                if (ploys[h].Worth > 0) Add(-1, -1, w.TownOf(h) == null && h.ToTown < 0, ploys[h].Worth / Absent);
             }
             var busy = new HashSet<Hero>(); var full = new HashSet<(int, int)>();
             foreach ((Hero h, int host, int town, double _) in jobs.OrderByDescending(j => j.Value).ThenBy(j => j.Hero.Name, StringComparer.Ordinal).ThenBy(j => j.Host).ThenBy(j => j.Town))
             {
                 if (busy.Contains(h) || full.Contains((host, town))) continue;
+                if (host < 0 && town < 0) { if (Plot(w, h, ploys[h].At, ploys[h].Plot, ploys[h].Aim)) { busy.Add(h); full.Add((host, town)); } continue; }
                 bool here = host >= 0 ? w.Find(host).Hero == h || h.ToHost == host : w.Towns[town].Keeper == h || h.ToTown == town;
                 if (h.Visit == r.Id && (r.Gold < World.Fee(h) + 200 || w.Recruit(r.Id, h) != null)) { busy.Add(h); continue; }
                 if (!here && w.Appoint(h, host, town) != null) continue;      // 城被圍著，進不去也出不來

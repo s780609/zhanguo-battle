@@ -51,15 +51,19 @@ namespace Zhanguo.Core.Campaign
             return list;
         }
 
+        private static int Next(int mood, int goal) => goal == mood ? mood : mood + Math.Sign(goal - mood) * Math.Max(1, Math.Min(6, Math.Abs(goal - mood) / 4));
+        /// <summary>這座城的民心現在少 by 點，下一季會不會就叛變。</summary>
+        internal bool Topples(Town t, int by) => Loose(t) && Next(Math.Max(0, t.Mood - by), Goal(t)) < Breaking(Of(t.Realm));
+
         /// <summary>每季往目標走四分之一，至少 1、最多 6；全部走完再看哪座城叛變。</summary>
         private void Stir()
         {
             int[] goals = Towns.Select(Goal).ToArray();
             foreach (Town t in Towns)
             {
-                int d = goals[t.Place] - t.Mood, was = t.Mood;
-                if (d == 0 || Of(t.Realm).Minor) continue;
-                t.Mood += Math.Sign(d) * Math.Max(1, Math.Min(6, Math.Abs(d) / 4));
+                int was = t.Mood;
+                if (Of(t.Realm).Minor) continue;
+                t.Mood = Next(was, goals[t.Place]);
                 if (t.Realm == Player && was >= Unrest && t.Mood < Unrest) Tell($"{t.Name}鬧盜賊");
             }
             foreach (Town t in Towns)
@@ -68,8 +72,10 @@ namespace Zhanguo.Core.Campaign
 
         /// <summary>民心掉到底就會叛變，沒有東西攔著：不是都城，沒有軍隊守著，也沒被圍；最後一座城不會叛。</summary>
         private bool Loose(Town t) => !Of(t.Realm).Minor && !(Capital(t) && Native(t)) && !Besieged(t) && !Held(t) && TownsOf(t.Realm).Skip(1).Any();
-        /// <summary>照現在這樣下去，再過幾季就會叛變。</summary>
-        public bool Shaky(Town t) => Breaking(Of(t.Realm)) is int low && t.Mood < low + 20 && Loose(t) && Goal(t) < low;
+        /// <summary>這一季結束就會叛變。剛中了流言的城，民心就算在往上走也來不及。</summary>
+        public bool Rises(Town t) => Topples(t, 0);
+        /// <summary>這一季結束就會叛變，或照現在這樣下去，再過幾季就會。</summary>
+        public bool Shaky(Town t) => Rises(t) || Breaking(Of(t.Realm)) is int low && t.Mood < low + 20 && Loose(t) && Goal(t) < low;
 
         /// <summary>
         /// 叛變：別國的故土回到原來的主人，那一國亡了就復國；自己的城就變成「叛民」。

@@ -114,6 +114,7 @@ namespace Zhanguo.Game
         private string Heart(Town t)
         {
             int goal = Era.Goal(t);
+            if (Era.Rises(t)) return Alarm($"{t.Mood}，這一季就會叛變");      // 說它會升到多少只會誤導
             string text = goal == t.Mood ? $"{t.Mood}" : $"{t.Mood}，會{(goal > t.Mood ? "升" : "掉")}到 {goal}";
             return Era.Shaky(t) ? Alarm(text + "，快叛變") : Era.Bandits(t) ? Alarm(text + "，鬧盜賊") : text;
         }
@@ -395,8 +396,9 @@ namespace Zhanguo.Game
             var left = new List<(string, Action)>();
             string Some(IEnumerable<string> names) { string[] n = names.ToArray(); return string.Join("、", n.Take(4)) + (n.Length > 4 ? $"等 {n.Length} 座" : ""); }
             if (Era.Matter is Tale affair) left.Add(($"「{affair.Title}」還沒決定。就這樣結束的話，朝臣會替你選：{affair.Options[Math.Max(0, Regent.Choose(Era, Me, affair))].Text}", ShowTale));
-            Town[] mine = Era.TownsOf(Me).ToArray(), ringed = mine.Where(Era.Besieged).ToArray(), shaky = mine.Where(Era.Shaky).ToArray();
+            Town[] mine = Era.TownsOf(Me).ToArray(), ringed = mine.Where(Era.Besieged).ToArray(), rising = mine.Where(Era.Rises).ToArray(), shaky = mine.Where(Era.Shaky).Except(rising).ToArray();
             if (ringed.Length > 0) left.Add(("被圍的城：" + Some(ringed.Select(t => $"{t.Name}（糧 {t.Stores} 季）")), () => LookAt(ringed[0])));
+            if (rising.Length > 0) left.Add(($"這一季結束就會叛變的城：{Some(rising.Select(t => $"{t.Name}（民心 {t.Mood}）"))}。要派軍隊去守，減稅多半來不及", () => LookAt(rising[0])));
             if (shaky.Length > 0) left.Add(($"快叛變的城：{Some(shaky.Select(t => $"{t.Name}（民心 {t.Mood}）"))}。派軍隊去守，或是減稅、蓋官署", () => LookAt(shaky[0])));
             List<(string What, int Gold, int Grain)> book = Era.Ledger(Me);
             if (book.Any(l => l.What == "欠餉")) left.Add(("這一季付不出維護費，士兵會逃掉一成", ShowBooks));

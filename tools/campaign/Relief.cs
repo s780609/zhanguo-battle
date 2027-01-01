@@ -39,6 +39,14 @@ internal sealed class Relief
 
     private struct Wet { public double X0, Z0, X1, Z1, Wide; }
 
+    /// <summary>河不是筆直的，左右彎來彎去。函谷關在黃河南岸，河到那一帶往北讓開，關才不會立在水裡。</summary>
+    private static (double X, double Z) Stray(double x, double z)
+    {
+        double near = M.Hyp(x - Gate.X, z - Gate.Z) / 17;
+        return (x + 5 * Noise(x * .045, z * .045, 41) + 2 * Noise(x * .13, z * .13, 43), z + 5 * Noise(x * .045, z * .045, 42) + 2 * Noise(x * .13, z * .13, 44) + 9 * Math.Exp(-near * near));
+    }
+    private static readonly Place Gate = Atlas.Of("函谷");
+
     public Relief()
     {
         W = (int)(t.W * Terrain.Cell / Step) + 1; H = (int)(t.H * Terrain.Cell / Step) + 1;
@@ -85,11 +93,11 @@ internal sealed class Relief
             foreach (Place p in Atlas.Places) if (p.Town) free = Math.Min(free, Ease(M.Clamp((M.Hyp(x - p.X, z - p.Z) - 7) / 19, 0, 1)));
             foreach (var s in Atlas.Sites.Values) free = Math.Min(free, Ease(M.Clamp((M.Hyp(x - s.X, z - s.Z) - 4) / 9, 0, 1)));
             rise = M.Mix(Math.Min(rise, .05), rise, free);
-            double water = 1e9;
+            double water = 1e9; (double mx, double mz) = Stray(x, z);
             foreach (Wet r in wets)
             {
                 if (Math.Min(r.X0, r.X1) - 20 > wx || Math.Max(r.X0, r.X1) + 20 < wx || Math.Min(r.Z0, r.Z1) - 20 > wz || Math.Max(r.Z0, r.Z1) + 20 < wz) continue;
-                water = Math.Min(water, Segment(x + 5 * Noise(x * .045, z * .045, 41) + 2 * Noise(x * .13, z * .13, 43), z + 5 * Noise(x * .045, z * .045, 42) + 2 * Noise(x * .13, z * .13, 44), r.X0, r.Z0, r.X1, r.Z1) - r.Wide);
+                water = Math.Min(water, Segment(mx, mz, r.X0, r.Z0, r.X1, r.Z1) - r.Wide);
             }
             bool edge = x < step || z < step || x > (W - 1) * Step - step || z > (H - 1) * Step - step;
             return ((float)rise, (float)(.3 + .95 * Math.Min(1, peak * 1.2) + .35 * hill), (float)(1 - .85 * Math.Min(1, peak * 1.6)), (float)weak, water < step * .5 ? 0 : edge ? (float)(.8 + 2 * west) : 99);
@@ -128,9 +136,9 @@ internal sealed class Relief
             for (int i = 0; i < W; i++)
             {
                 int c = j * W + i;
-                double x = i * Step, z = j * Step, mx = x + 5 * Noise(x * .045, z * .045, 41) + 2 * Noise(x * .13, z * .13, 43), mz = z + 5 * Noise(x * .045, z * .045, 42) + 2 * Noise(x * .13, z * .13, 44);
-                double dry = 0;      // 城的周圍不讓河淹到
-                foreach (Place p in Atlas.Places) if (p.Town) dry = Math.Max(dry, Ease((9 - M.Hyp(x - p.X, z - p.Z)) / 4));
+                double x = i * Step, z = j * Step; (double mx, double mz) = Stray(x, z);
+                double dry = 0;      // 城和關的周圍不讓河淹到
+                foreach (Place p in Atlas.Places) dry = Math.Max(dry, Ease(((p.Town ? 9 : 5) - M.Hyp(x - p.X, z - p.Z)) / (p.Town ? 4 : 2)));
                 float land = High[c];
                 foreach (Wet r in wets)
                 {

@@ -63,6 +63,15 @@ namespace Zhanguo.Tests
             }
         }
 
+        /// <summary>函谷關曾經立在黃河裡。</summary>
+        [Test]
+        public void Passes_stand_on_dry_ground()
+        {
+            Place[] passes = Atlas.Places.Where(p => !p.Town).ToArray();
+            Assert.That(passes, Is.Not.Empty);
+            foreach (Place p in passes) Assert.That(Enumerable.Range(0, 8).Select(k => L.Height(p.X + 2 * Math.Cos(k * Math.PI / 4), p.Z + 2 * Math.Sin(k * Math.PI / 4))).Append(L.Height(p.X, p.Z)).Min(), Is.GreaterThan(0), p.Name + "泡在水裡");
+        }
+
         [Test]
         public void Woods_on_the_map_have_trees()
         {

@@ -73,7 +73,7 @@ float3 RHaze(float3 c, float3 w)
         float2 q = w.xz - _RSize.w * float2(.9, .3);
         float4 a = tex2Dlod(_RWave, float4(q * .011 / 64, 0, 1)), b = tex2Dlod(_RWave, float4(float2(q.x * .8 - q.y * .6, q.x * .6 + q.y * .8) * .034 / 64, 0, 1));
         float puff = a.r * .68 + b.g * .32;
-        c = lerp(c, lerp(float3(.40, .47, .56), float3(.98, .94, .86), smoothstep(.34, .62, puff + (b.r - .484) * .25)), 1 - smoothstep(-6, 46, off + (puff - .484) * 210));
+        c = lerp(c, lerp(float3(.40, .47, .56), float3(.98, .94, .86), smoothstep(.34, .62, puff + (b.r - .484) * .25)), 1 - min(smoothstep(-6, 46, off + (puff - .484) * 210), smoothstep(2, 40, off)));      // 雲再薄，最外面四十公里也要蓋住，不然會看到地圖被切齊
     }
     return c;
 }

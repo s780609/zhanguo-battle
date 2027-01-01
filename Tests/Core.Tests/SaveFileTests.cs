@@ -38,6 +38,8 @@ namespace Zhanguo.Tests
             w.Who("江乙").Turned = 0; First(w, "qi").Supply = 41; q.Guard = World.GuardMost(q);
             // 戰績、年表、逐年的紀錄
             w.Won = 3; w.Lost = 1; w.Took = 2; w.Gave = 1; w.Star = "商鞅"; w.StarMerit = 180; w.Epic.Add((1, "秦攻下魏的都城 大梁")); w.Years.Add(new Year { Season = 1, Towns = w.Census().Towns });
+            // 說客在路上、剛傳過流言的城、剛抓過說客的國
+            Assert.That(w.Scheme(w.Who("公孫壯"), "zhao", Plots.Rumor, At(w, "離石").Place.ToString()), Is.Null); At(w, "陳").Rumor = 1; w.Of("qi").Wary = 5;
             // 等玩家決定的事、發生過的史事、提早來的人
             w.Affair = "drought"; w.Of("qin").Told = 1; w.Told["mirror"] = 1; w.Early.Add("張儀");
             return w;
@@ -51,7 +53,7 @@ namespace Zhanguo.Tests
             World r = SaveFile.Read(text, out string why);
             Assert.That(why, Is.Null);
             Assert.That(SaveFile.Write(r), Is.EqualTo(text));
-            Assert.That(text, Does.StartWith("ZHANGUO 5\n"));
+            Assert.That(text, Does.StartWith("ZHANGUO 6\n"));
             Assert.That(At(r, "商").Queue, Is.EqualTo(new[] { World.Wall, World.Wall })); Assert.That((At(r, "商").Building, At(r, "商").Paid), Is.EqualTo((World.Site, 150)));
             Assert.That(r.Pending.Single().Kind, Is.EqualTo(ClashKind.Storm));
             Assert.That(r.Next().Sides[1].Troops.Count, Is.EqualTo(2));
@@ -67,6 +69,7 @@ namespace Zhanguo.Tests
             Assert.That(r.Between("qi", "han").Gifts.Sum(), Is.EqualTo(5));
             Assert.That((r.Feared, r.Union.Target, r.Union.Since, r.Union.Calm, string.Join(" ", r.Union.Members), r.Of("yan").Away), Is.EqualTo(("wei", "wei", 1, 2, "han qi", 9))); Assert.That((r.Of("yan").Prey, r.Of("chu").Prey), Is.EqualTo(("zhao", (string)null)));
             Assert.That((r.Won, r.Lost, r.Took, r.Gave, r.Star, r.StarMerit), Is.EqualTo((3, 1, 2, 1, "商鞅", 180))); Assert.That(r.Epic, Is.EqualTo(w.Epic)); Assert.That(r.Years.Select(y => (y.Season, string.Join(" ", y.Towns))), Is.EqualTo(w.Years.Select(y => (y.Season, string.Join(" ", y.Towns)))));
+            Hero spy = r.Who("公孫壯"); Assert.That((spy.Envoy, spy.Due, spy.Plot, At(r, "離石").Place.ToString(), spy.Purse), Is.EqualTo(("zhao", 2, Plots.Rumor, spy.Aim, 150))); Assert.That((At(r, "陳").Rumor, At(r, "離石").Rumor, r.Of("qi").Wary, r.Of("zhao").Wary), Is.EqualTo((1, -99, 5, 0)));
             Assert.That(First(r, "chu").General, Is.Null); Assert.That(First(r, "wei").Route, Is.EqualTo(First(w, "wei").Route)); Assert.That(r.Skill, Is.EqualTo(Skill.Hard));
         }
 
@@ -136,7 +139,7 @@ namespace Zhanguo.Tests
             }
             Assert.That(w.Realms.Last().Id, Is.EqualTo(Lords.Rebels)); Assert.That(w.Realms.Where(r => !r.Minor).Select(r => (r.Grain, r.Tax)), Is.All.EqualTo((300, 1)));
             string text = SaveFile.Write(w);
-            Assert.That(text, Does.StartWith("ZHANGUO 5\n"));
+            Assert.That(text, Does.StartWith("ZHANGUO 6\n"));
             Assert.That(SaveFile.Write(SaveFile.Read(text, out _)), Is.EqualTo(text));
             Lawful(w); PlaysOn(w);
         }
@@ -172,7 +175,7 @@ namespace Zhanguo.Tests
             Assert.That(w.Who("太子申").Realm, Is.Empty, "該出現的都出現了，等人用"); Assert.That(w.Who("公孫衍"), Is.Null, "還沒到他的年代");
             Assert.That(w.AgeOf(w.Who("龐涓")), Is.EqualTo(51)); Assert.That(w.Hosts.Select(h => h.Supply), Is.All.EqualTo(100));
             string text = SaveFile.Write(w);
-            Assert.That(text, Does.StartWith("ZHANGUO 5\n")); Assert.That(SaveFile.Write(SaveFile.Read(text, out _)), Is.EqualTo(text));
+            Assert.That(text, Does.StartWith("ZHANGUO 6\n")); Assert.That(SaveFile.Write(SaveFile.Read(text, out _)), Is.EqualTo(text));
             Lawful(w); PlaysOn(w);
         }
 
@@ -190,7 +193,7 @@ namespace Zhanguo.Tests
             Assert.That((w.AtWar("qin", "han"), w.AtWar("wei", "qin"), w.Breaks("zhao", "yan")), Is.EqualTo((true, false, "停戰（還有 3 季）")));
             Deal offer = w.Asks.Single(); Assert.That((offer.From, offer.To, offer.Both.Single().Kind), Is.EqualTo(("han", "qin", Good.Truce))); Assert.That(w.Bars(offer), Is.Null);
             string text = SaveFile.Write(w);
-            Assert.That(text, Does.StartWith("ZHANGUO 5\n")); Assert.That(SaveFile.Write(SaveFile.Read(text, out _)), Is.EqualTo(text));
+            Assert.That(text, Does.StartWith("ZHANGUO 6\n")); Assert.That(SaveFile.Write(SaveFile.Read(text, out _)), Is.EqualTo(text));
             Lawful(w); PlaysOn(w);
         }
 
@@ -207,7 +210,23 @@ namespace Zhanguo.Tests
             Assert.That(w.Years.Select(y => (y.Season, y.Towns.Sum())), Is.EqualTo(new[] { (75, 40) }), "從讀進來的這一季記起"); Assert.That(w.Epic, Is.Empty);
             Hero best = w.HeroesOf("zhao").OrderByDescending(h => h.Merit).First(); Assert.That(best.Merit, Is.GreaterThan(0)); Assert.That((w.Star, w.StarMerit, w.Won, w.Took), Is.EqualTo((best.Name, best.Merit, 0, 0)));
             string text = SaveFile.Write(w);
-            Assert.That(text, Does.StartWith("ZHANGUO 5\n")); Assert.That(SaveFile.Write(SaveFile.Read(text, out _)), Is.EqualTo(text));
+            Assert.That(text, Does.StartWith("ZHANGUO 6\n")); Assert.That(SaveFile.Write(SaveFile.Read(text, out _)), Is.EqualTo(text));
+            PlaysOn(w);
+        }
+
+        /// <summary>第六階段第一小版（v2.0.38）的規則玩了 75 季存下來的檔：秦燕魏合縱對付齊，韓楚稱臣，四位使者在外，玩家還有一件大疫沒決定。</summary>
+        internal static string Fifth => System.IO.File.ReadAllText(System.IO.Path.Combine(TestContext.CurrentContext.TestDirectory, "save-v5.txt"));
+
+        [Test]
+        public void Saves_from_the_fifth_release_have_nobody_plotting_yet()
+        {
+            World w = SaveFile.Read(Fifth, out string why);
+            Assert.That(w, Is.Not.Null, why);
+            Assert.That((w.Season, w.Player, w.Feared, w.Affair, w.Calls.Count, w.Heroes.Count(h => h.Envoy != null), w.Pacts.Count(p => p.Vassal != null)), Is.EqualTo((75, "wei", "qi", "plague", 1, 4, 2)));
+            Assert.That((w.Union.Target, string.Join(" ", w.Union.Members), w.Told.Count, w.Years.Count, w.Epic.Count), Is.EqualTo(("qi", "yan qin wei", 16, 19, 32)));
+            Assert.That(w.Heroes.All(h => h.Plot == 0 && h.Aim == null && h.Purse == 0) && w.Towns.All(t => t.Rumor == -99) && w.Realms.All(r => r.Wary == 0));
+            string text = SaveFile.Write(w);
+            Assert.That(text, Does.StartWith("ZHANGUO 6\n")); Assert.That(SaveFile.Write(SaveFile.Read(text, out _)), Is.EqualTo(text));
             PlaysOn(w);
         }
 
@@ -226,18 +245,20 @@ namespace Zhanguo.Tests
         {
             string good = SaveFile.Write(Busy());
             string Swap(string from, string to) { string t = System.Text.RegularExpressions.Regex.Replace(good, from, to, System.Text.RegularExpressions.RegexOptions.Multiline); Assert.That(t, Is.Not.EqualTo(good), from); return t; }
-            var bad = new List<string> { null, "", "隨便寫的東西", good.Replace("ZHANGUO 5", "ZHANGUO 99"), good.Replace(" ji ", " xx "), good.Replace("realm qin", "realm qqq"), good.Replace("\nluck ", "\nluck x"),
+            var bad = new List<string> { null, "", "隨便寫的東西", good.Replace("ZHANGUO 6", "ZHANGUO 99"), good.Replace(" ji ", " xx "), good.Replace("realm qin", "realm qqq"), good.Replace("\nluck ", "\nluck x"),
                 good.Replace("\nqueue ", "\nqueue 3 3 3 3 3 "), good.Replace("\nqueue ", "\nqueue 12 "), good.Replace("\nworks 0", "\nworks 4"), good.Replace("\nworks 0", "\nworks"),
                 Swap(@"^town 0 qin \d+", "town 0 qin -5"), Swap(@"^(town 0 qin \d+) \d+", "$1 101"), Swap("^hero 公子虔 qin qin", "hero 商鞅 qin qin"), Swap("^hero 景監 qin qin", "hero 景監 qin wei"), Swap("^hero 甘龍 qin -", "hero 甘龍 qin qqq"), Swap("^hero 孫臏 qi qi 60", "hero 孫臏 qi qi 160"),
                 Swap("^(host [0-9]+ qin) 商鞅", "$1 景監"), Swap("^(host [0-9]+ qin) 商鞅", "$1 沒有這人"), Swap("^(hero 公子虔 .* )2 -1 1 ", "${1}2 -1 39 "), Swap("^(host [0-9]+ qi 田忌 .* )41$", "${1}101"), Swap("^realm rebel 0 0 1 1 1", "realm rebel 0 0 1 1 0"), Swap("^realm rebel", "realm qin"), Swap("^(realm qin [0-9]+ [0-9]+) 2", "$1 3"),
-                Swap("^(realm chu .*) 28 0 1024 0 0 - -99 0$", "$1 101 0 1024 0 0 - -99 0"), Swap("^(realm chu .*) 1024 0 0 - -99 0$", "$1 8192 0 0 - -99 0"), Swap("^(realm chu .*) 1024 0 0 - -99 0$", "$1 1024 10 4 - -99 0"), Swap("^(realm lu .*) 0 0 0 - -99 0$", "$1 2 0 0 - -99 0"), Swap("^(realm yan .*) zhao -99 0$", "$1 yan -99 0"), Swap("^(realm yan .*) zhao -99 0$", "$1 lu -99 0"), Swap("^pact qi yan", "pact qi qi"), Swap("^pact qi yan", "pact yan qqq"), Swap("^(pact .*) zhao 0 0$", "$1 han 0 0"), Swap("^(pact wei zhao .*)$", "$1\n$1"), Swap(@"^(pact qi yan -1 0 0) \S+ \S+", "$1 0 101"), Swap("^(pact qi yan .*) - 0 0$", "$1 yan 0 0"), Swap("^(pact qi yan .*) 0$", "$1 16"), Swap(@"^pact (han qin \S+ \S+ \S+ \S+ \S+) 0", "pact $1 1"),
-                Swap("^(hero 許息 .*) chu (.*) 1$", "$1 - $2 1"), Swap("^(hero 許息 .*) chu (.*) 1$", "$1 han $2 1"), Swap("^(hero 田盼 .*) chu 0$", "$1 qi 0"), Swap("^(hero 許息 .*) - 1$", "$1 qi 1"), Swap("^call qi chu yan", "call qi qi yan"), Swap("^call qi chu yan", "call qi - yan"),
+                Swap("^(realm chu .*) 28 0 1024 0 0 - -99 0 0$", "$1 101 0 1024 0 0 - -99 0 0"), Swap("^(realm chu .*) 1024 0 0 - -99 0 0$", "$1 8192 0 0 - -99 0 0"), Swap("^(realm chu .*) 1024 0 0 - -99 0 0$", "$1 1024 10 4 - -99 0 0"), Swap("^(realm lu .*) 0 0 0 - -99 0 0$", "$1 2 0 0 - -99 0 0"), Swap("^(realm yan .*) zhao -99 0 0$", "$1 yan -99 0 0"), Swap("^(realm yan .*) zhao -99 0 0$", "$1 lu -99 0 0"), Swap("^pact qi yan", "pact qi qi"), Swap("^pact qi yan", "pact yan qqq"), Swap("^(pact .*) zhao 0 0$", "$1 han 0 0"), Swap("^(pact wei zhao .*)$", "$1\n$1"), Swap(@"^(pact qi yan -1 0 0) \S+ \S+", "$1 0 101"), Swap("^(pact qi yan .*) - 0 0$", "$1 yan 0 0"), Swap("^(pact qi yan .*) 0$", "$1 16"), Swap(@"^pact (han qin \S+ \S+ \S+ \S+ \S+) 0", "pact $1 1"),
+                Swap("^(hero 許息 .*) chu (.*) 1 0 - 0$", "$1 - $2 1 0 - 0"), Swap("^(hero 許息 .*) chu (.*) 1 0 - 0$", "$1 han $2 1 0 - 0"), Swap("^(hero 田盼 .*) chu 0 0 - 0$", "$1 qi 0 0 - 0"), Swap("^(hero 許息 .*) - 1 0 - 0$", "$1 qi 1 0 - 0"), Swap("^call qi chu yan", "call qi qi yan"), Swap("^call qi chu yan", "call qi - yan"),
                 Swap("^union wei 1 2 han qi$", "union wei 1 2 han"), Swap("^union wei 1 2 han qi$", "union wei 1 2 han han"), Swap("^union wei 1 2 han qi$", "union wei 1 2 han wei"), Swap("^union wei 1 2 han qi$", "union wei 1 2 han song"), Swap("^union wei 1 2 han qi$", "union wei 1 2 han zhao"), Swap("^(union .*)$", "$1\n$1"),
                 Swap("^deal chu qin$", "deal chu chu"), Swap("^deal chu qin$", "deal qin qin"), Swap("^term 0 4 ", "term 3 4 "), Swap("^term 0 4 ", "term 0 12 "),
                 Swap("^year 1 ", "year 0 "), Swap("^year 1 ", "year 7 "), Swap(@"^(year 0 \d+) \d+", "$1 39"), Swap(@"^(year 0 .*) \d+$", "$1"), Swap("^year .*\n", ""), Swap("^(game .*) 商鞅 180 drought -1$", "$1 商鞅 0 drought -1"), Swap("^(game .*) 商鞅 180 drought -1$", "$1 - 180 drought -1"), Swap("^epic 1 ", "epic x "),
                 Swap("^(game .*) qin ", "$1 rebel "), Swap("^(game .*) qin ", "$1 song "), Overbuilt(World.Site, 0), Overbuilt(0, World.Site), Overbuilt(World.Farm, World.Camp),
                 Swap("^(game .*) drought -1$", "$1 nosuch -1"), Swap("^(game .*) drought -1$", "$1 mirror -1"), Swap("^(game .*) drought -1$", "$1 drought -2"), Swap("^(game .*) drought -1$", "$1 drought"), Swap("^told mirror 1$", "told nosuch 1"), Swap("^told mirror 1$", "told drought 1"), Swap("^told mirror 1$", "told mirror 2"), Swap("^(told mirror 1)$", "$1\n$1"),
-                Swap("^early 張儀$", "early 沒有這人"), Swap("^early 張儀$", "early 商鞅"), Swap("^(early 張儀)$", "$1\n$1"), Swap("^(realm qin .*) 1 0$", "$1 2 0"), Swap("^(realm qin .*) 1 0$", "$1 1 101") };
+                Swap("^early 張儀$", "early 沒有這人"), Swap("^early 張儀$", "early 商鞅"), Swap("^(early 張儀)$", "$1\n$1"), Swap("^(realm qin .*) 1 0 0$", "$1 2 0 0"), Swap("^(realm qin .*) 1 0 0$", "$1 1 101 0"),
+                Swap(@"^(hero 公孫壯 .*) zhao 0 3 (\d+) 150$", "$1 zhao 0 5 $2 150"), Swap(@"^(hero 公孫壯 .*) zhao 0 3 (\d+) 150$", "$1 zhao 0 3 99 150"), Swap(@"^(hero 公孫壯 .*) zhao 0 3 (\d+) 150$", "$1 zhao 0 3 - 150"), Swap(@"^(hero 公孫壯 .*) zhao 0 3 (\d+) 150$", "$1 zhao 0 3 $2 -1"), Swap(@"^(hero 公孫壯 .*) zhao 0 3 (\d+) 150$", "$1 zhao 0 0 $2 150"), Swap(@"^(hero 公孫壯 .*) zhao 0 3 (\d+) 150$", "$1 zhao 0 0 - 150"),
+                Swap(@"^(hero 公孫壯 .*) zhao 0 3 (\d+) 150$", "$1 - 0 3 $2 150"), Swap(@"^(hero 公孫壯 .*) zhao 0 3 (\d+) 150$", "$1 zhao 0 4 nowhere 150"), Swap(@"^(hero 公孫壯 .*) zhao 0 3 (\d+) 150$", "$1 zhao 0"), Swap("^(hero 田盼 .*) chu 0 0 - 0$", "$1 chu 0 0 - 7"), Swap("^(realm qi .*) 5$", "$1 -5"), Swap("^(realm qi .*) 5$", "$1"), Swap("^(town 2[0-9] chu .*) 1$", "$1 -100") };
             for (int i = 1; i < 20; i++) bad.Add(good.Substring(0, good.Length * i / 20));
             var r = new Random(4);
             foreach (string text in bad)

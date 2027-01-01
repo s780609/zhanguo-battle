@@ -290,7 +290,10 @@ namespace Zhanguo.Game
             Hero mine = Era.Heroes.Find(h => h.Realm == Me && h.Envoy == id), theirs = Era.EnvoyOf(id, Me);
             VisualElement l = Row(body);
             l.style.alignItems = Align.Center;
-            Fact(l, "使者", mine == null ? "我們沒有人在那裡" : $"{mine.Name}{(mine.Due >= 0 ? "在路上，下一季到" : $"在{name}，{Sent(mine)}")}").style.flexGrow = 1;
+            bool busy = mine != null && mine.Plot != 0;
+            Fact(l, "使者", mine == null ? "我們沒有人在那裡" : busy ? $"{mine.Name}去{Era.Deed(id, mine.Plot, mine.Aim)}，下一季見分曉" : $"{mine.Name}{(mine.Due >= 0 ? "在路上，下一季到" : $"在{name}，{Sent(mine)}")}").style.flexGrow = 1;
+            if (busy) Mini(l, "取消", MyTurn, () => { int gold = mine.Purse; if (game.Did(Era.CallOff(mine))) RealmSay($"計不做了，{mine.Name}帶著的 {gold:N0} 金拿回來了。"); ShowCourts(id); }).style.marginRight = 6;
+            else if (Shady(id)) Mini(l, Era.AtWar(Me, id) ? "派人潛入" : "用計", MyTurn, () => ShowPlots(id)).style.marginRight = 6;
             if (mine != null) Mini(l, "召回", MyTurn, () => { if (game.Did(Era.Appoint(mine, -1, -1))) RealmSay($"{mine.Name}動身回來。"); ShowCourts(id); });
             else if (!Era.AtWar(Me, id)) Mini(l, "派人", MyTurn, () => ShowEnvoys(id));
             if (theirs != null) Fact(body, "", $"他們派{theirs.Name}在我國");

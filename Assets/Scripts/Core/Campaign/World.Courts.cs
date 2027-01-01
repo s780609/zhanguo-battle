@@ -288,11 +288,17 @@ namespace Zhanguo.Core.Campaign
             if (AtWar(h.Realm, to)) return "正在打仗，使者進不去";
             if (Heroes.Any(x => x.Envoy == to && x.Realm == h.Realm)) return $"已經有使者去{Lords.Name(to)}了";
             if (Stuck(h)) return "城被圍著，他出不來";
+            Depart(h, to);
+            return null;
+        }
+
+        /// <summary>放下手上的差事，動身去 to，下一季到。</summary>
+        private void Depart(Hero h, string to)
+        {
             int from = CellOf(h);
             Strip(h);
             Leave(h, from == CellOf(Seat(h.Realm).Place) ? -1 : from);
             h.Envoy = to; h.Due = Season + 1;
-            return null;
         }
 
         /// <summary>這個人為什麼不能送去 at 當質子；null 是可以。</summary>
@@ -318,12 +324,12 @@ namespace Zhanguo.Core.Campaign
             return null;
         }
 
-        /// <summary>by 對 on 開戰：兩邊的使者回國；by 送出去的質子變成俘虜，on 送來的放回去。</summary>
+        /// <summary>by 對 on 開戰：兩邊的使者回國，正要潛入用計的照去；by 送出去的質子變成俘虜，on 送來的放回去。</summary>
         private void Recall(string by, string on)
         {
             foreach (Hero h in Heroes)
             {
-                if (h.Envoy != null && (h.Realm == by && h.Envoy == on || h.Realm == on && h.Envoy == by)) Leave(h, CellOf(h));
+                if (h.Envoy != null && !(h.Plot != 0 && h.Due >= 0) && (h.Realm == by && h.Envoy == on || h.Realm == on && h.Envoy == by)) Leave(h, CellOf(h));
                 if (!h.Pledge) continue;
                 if (h.Realm == on && h.Holder == by) Free(h);
                 else if (h.Realm == by && h.Holder == on) { h.Pledge = false; h.Since = Season; }

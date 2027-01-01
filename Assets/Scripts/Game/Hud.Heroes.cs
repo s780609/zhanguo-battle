@@ -66,7 +66,7 @@ namespace Zhanguo.Game
 
         private static string Skilled(Hero h) => string.Join("　", Hero.Skills.Select((n, i) => $"{n} {h.Skill[i]}"));
         private static string Native(Hero h) => (h.Home == "zhou" ? "周" : Lords.Name(h.Home) + "國") + "人";
-        private string Loyalty(Hero h) => h.Loyal < 40 ? Alarm($"{h.Loyal}") : $"{h.Loyal}";
+        private string Loyalty(Hero h) => h.Loyal <= World.Restless ? Alarm($"{h.Loyal}") : $"{h.Loyal}";
 
         /// <summary>這個人現在在做什麼。</summary>
         private string Post(Hero h)
@@ -74,6 +74,7 @@ namespace Zhanguo.Game
             if (h.Pledge) return h.Holder == Me ? $"{Lords.Name(h.Realm)}國的質子" : $"在{Lords.Name(h.Holder)}當質子";
             if (h.Holder != null) return h.Holder == Me ? $"關著，{Lords.Name(h.Realm)}國的" : $"被{Lords.Name(h.Holder)}關著";
             if (h.Realm != Me) return "來求見";
+            if (h.Plot != 0) return Era.Deed(h.Envoy, h.Plot, h.Aim) + "，下一季見分曉";
             if (h.Envoy != null) return $"出使{Lords.Name(h.Envoy)}" + (h.Due >= 0 ? "，下一季到" : "");
             if (h.Due >= 0) return h.ToHost >= 0 ? "去接軍隊，下一季到" : $"去{Era.Towns[h.ToTown].Name}，下一季到";
             if (Era.HostOf(h) is Host a) return "帶兵，" + (Era.TownAt(a) is Town at ? $"在{at.Name}" : a.Siege >= 0 ? $"在圍{Era.Towns[a.Siege].Name}" : "在外面");
@@ -197,7 +198,7 @@ namespace Zhanguo.Game
             if (mine)
             {
                 int goal = Era.Faith(h);
-                Fact(body, "忠誠", Loyalty(h) + (goal == h.Loyal ? "" : $"，會{(goal > h.Loyal ? "升" : "掉")}到 {goal}") + (h.Loyal < World.Leaves ? Alarm("。春天可能會走") : ""));
+                Fact(body, "忠誠", Loyalty(h) + (goal == h.Loyal ? "" : $"，會{(goal > h.Loyal ? "升" : "掉")}到 {goal}") + (h.Loyal < World.Leaves ? Alarm("。春天可能會走，別國也可能來招攬") : h.Loyal <= World.Restless ? Alarm("。別國可能來招攬") : ""));
                 Para(body, string.Join("、", Era.Bonds(h).Select(b => $"{b.Why} {Signed(b.Points)}")), 13, 4).style.opacity = .75f;
             }
 
@@ -260,9 +261,9 @@ namespace Zhanguo.Game
         /// <summary>替這個人挑差事。</summary>
         private void ShowPosts(Hero h)
         {
-            VisualElement b = Form($"派{h.Name}去哪裡？", 720, ("返回", () => ShowHeroes(h.Name)));
+            VisualElement b = Form($"派{h.Name}去哪裡？", 780, ("返回", () => ShowHeroes(h.Name)));
             Para(b, Skilled(h) + (h.Trait == Trait.None ? "" : $"　{Tint(Traits.Name(h.Trait))}，{Traits.Gives(h.Trait)}"), 15, 4);
-            void Line(string name, string now, string gain, bool here, Action go)
+            VisualElement Line(string name, string now, string gain, bool here, Action go)
             {
                 VisualElement r = Row(b);
                 r.style.alignItems = Align.Center;
@@ -270,7 +271,8 @@ namespace Zhanguo.Game
                 Text(r, name, 15, bold).style.width = 200;
                 Text(r, now, 14, plain).style.width = 190;
                 Text(r, gain, 14, plain).style.flexGrow = 1;
-                Mini(r, here ? "在這裡" : "派去", !here && MyTurn, go);
+                if (go != null) Mini(r, here ? "在這裡" : "派去", !here && MyTurn, go);
+                return r;
             }
             Heading(b, "帶兵");
             foreach (Host x in Era.HostsOf(Me))
@@ -279,12 +281,15 @@ namespace Zhanguo.Game
                 Line((Era.TownAt(a) is Town at ? $"在{at.Name}" : ZhanguoGame.LandName(a.Cell)) + $"，{a.Troops.Sum(t => t.N) + a.Guard} 人", a.Hero == null ? "裨將帶著" : $"{a.General}帶著", Gain(h, a, null), a.Hero == h || h.ToHost == a.Id, () => Send(h, a, null));
             }
             Heading(b, "出使");
+            string[] bars = Era.Great.Where(Shady).Select(o => Era.NoSpy(h, o)).ToArray();
+            if (bars.Length > 0 && bars.All(n => n != null)) Para(b, $"現在不能派{h.Name}去用計：{bars[0]}。", 13, 2).style.opacity = .75f;
             foreach (string x in Era.Great.Where(o => o != Me))
             {
                 string to = x;
                 Hero there = Era.Heroes.Find(o => o.Envoy == to && o.Realm == Me);
                 bool war = Era.AtWar(Me, to);
-                Line($"{Lords.Name(to)}　對我們 {Mood(Era.Regard(to, Me))}", war ? "在打仗，進不去" : there == null ? "沒有使者" : $"{there.Name}在那裡", war ? "" : Sent(h), there == h, () => { if (game.Did(Era.Dispatch(h, to))) { CloseSheet(); RealmSay($"{h.Name}出使{Lords.Name(to)}，下一季到。"); } });
+                VisualElement r = Line($"{Lords.Name(to)}　對我們 {Mood(Era.Regard(to, Me))}", war ? "在打仗，只能潛入" : there == null ? "沒有使者" : $"{there.Name}在那裡", war ? "" : Sent(h), there == h, war ? (Action)null : () => { if (game.Did(Era.Dispatch(h, to))) { CloseSheet(); RealmSay($"{h.Name}出使{Lords.Name(to)}，下一季到。"); } });
+                if (Shady(to)) Mini(r, "用計", MyTurn && Era.NoSpy(h, to) == null, () => ShowPlots(to, h.Name)).style.marginLeft = 6;
             }
             Heading(b, "守城");
             foreach (Town x in Era.TownsOf(Me).OrderByDescending(t => Era.IncomeOf(t, h) - Era.IncomeOf(t, null)).ThenBy(t => t.Place))
@@ -356,7 +361,7 @@ namespace Zhanguo.Game
             VisualElement bar = Row(body);
             bar.style.marginLeft = 62; bar.style.marginBottom = 3;
             Gauge(bar, 0, h.Supply / 100f, h.Supply < World.Thin ? Warn : Gilt);
-            Explain(r, "補給", null, $"在城裡一季補滿，在自己的地界一季加 50。到了外面一季少 15，冬天再少 10；糧送不到，一季少 30。低於 {World.Thin}，有人餓得上不了場；見底了，每季逃掉一成人。\n糧道是地圖上那條點線，最長 {World.Haul:0} 公里。敵軍站到旁邊就斷；派軍隊貼住牠，或把牠趕走，才會再通。");
+            Explain(r, "補給", null, $"在城裡一季補滿，在自己的地界一季加 50。到了外面一季少 15，冬天再少 10；糧送不到，一季少 30。低於 {World.Thin}，有人餓得上不了場；見底了，每季逃掉一成人。\n糧道是地圖上那條點線，最長 {World.Haul:0} 公里。敵軍站到旁邊就斷；派軍隊貼住他們，或把他們趕走，才會再通。");
         }
 
         /// <summary>城外的軍隊，糧從哪裡來；第二個是糧送不送得到。</summary>

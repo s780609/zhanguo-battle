@@ -68,9 +68,11 @@ namespace Zhanguo.Core.Campaign
             if (jobs > 1 || post && h.Due < 0 || h.Due >= 0 && !post && h.Envoy == null || h.Pledge && h.Holder == null) return false;
             bool busy = jobs > 0;
             if (h.From >= 0 && (hosts.Length + towns.Length > 0 || h.Envoy != null && h.Due < 0 || h.Realm == "" || h.Holder != null)) return false;
-            if (h.Realm == "") return !busy && h.Holder == null && (h.Visit == null || !Of(h.Visit).Dead);
+            if (h.Realm == "") return !busy && Sane(h) && h.Holder == null && (h.Visit == null || !Of(h.Visit).Dead);
             if (h.Pledge && (AtWar(h.Realm, h.Holder) || Of(h.Realm).Dead)) return false;
-            if (h.Envoy != null && (h.Envoy == h.Realm || Of(h.Envoy).Dead || AtWar(h.Realm, h.Envoy) || Heroes.Any(x => x != h && x.Envoy == h.Envoy && x.Realm == h.Realm))) return false;
+            if (!Sane(h)) return false;
+            bool slips = h.Plot != 0 && h.Due >= 0;      // 打仗時只有潛入用計的人，而且還在路上
+            if (h.Envoy != null && (h.Envoy == h.Realm || Of(h.Envoy).Dead || AtWar(h.Realm, h.Envoy) && !slips || Heroes.Any(x => x != h && x.Envoy == h.Envoy && x.Realm == h.Realm))) return false;
             if (h.Visit != null || h.Holder != null && (busy || h.Holder == h.Realm || Of(h.Holder).Dead) || h.Holder == null && Of(h.Realm).Dead) return false;
             return hosts.All(x => x.Realm == h.Realm) && towns.All(t => t.Realm == h.Realm) && (h.ToHost < 0 || Find(h.ToHost)?.Realm == h.Realm) && (h.ToTown < 0 || Towns[h.ToTown].Realm == h.Realm);
         }
@@ -253,12 +255,13 @@ namespace Zhanguo.Core.Campaign
             if (a != null) Give(a, h); else t.Keeper = h;
         }
 
-        /// <summary>這一季該回到都城、該到任的人都到了；要去的地方正被圍著就回來。</summary>
+        /// <summary>這一季該回到都城、該到任的人都到了，用計的見分曉；要去的地方正被圍著就回來。</summary>
         private void Report()
         {
             foreach (Hero h in Heroes) if (h.Due < 0) h.From = -1;
             foreach (Hero h in Heroes)
             {
+                if (h.Plot != 0 && h.Due <= Season) { Carry(h); continue; }
                 if (h.Due < 0 || h.Due > Season) continue;
                 if (h.Envoy != null) { h.Due = h.From = -1; if (Ours(h)) Tell($"{h.Name}到了{Lords.Name(h.Envoy)}"); continue; }
                 Host a = h.ToHost < 0 ? null : Find(h.ToHost); Town t = h.ToTown < 0 ? null : Towns[h.ToTown];
@@ -387,7 +390,7 @@ namespace Zhanguo.Core.Campaign
         /* ---- 人的去處 ---- */
 
         /// <summary>手上沒有差事，在都城待命。</summary>
-        private void Idle(Hero h) { h.Due = h.ToHost = h.ToTown = h.From = -1; h.Envoy = null; h.Since = Season; }
+        private void Idle(Hero h) { Abort(h); h.Due = h.ToHost = h.ToTown = h.From = -1; h.Envoy = null; h.Since = Season; }
         /// <summary>手上沒有差事，從 from 這一格動身回都城，下一季到。</summary>
         private void Leave(Hero h, int from) { Idle(h); h.From = from; }
 
@@ -426,7 +429,7 @@ namespace Zhanguo.Core.Campaign
         }
 
         /// <summary>這個人從世上消失：戰死、處死、老死。</summary>
-        internal void Bury(Hero h) { Strip(h); Heroes.Remove(h); }
+        internal void Bury(Hero h) { Strip(h); Abort(h); Heroes.Remove(h); }
 
         /// <summary>交出手上的軍隊和城。</summary>
         private void Strip(Hero h)

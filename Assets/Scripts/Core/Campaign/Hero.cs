@@ -54,6 +54,9 @@ namespace Zhanguo.Core.Campaign
         public int From = -1;
         /// <summary>出使哪一國，沒有就是 null。Due 不是 -1 就是還在路上。</summary>
         public string Envoy;
+        /// <summary>出使時要用的計（Plots 的編號，0 是沒有）、對誰用（人名、城的編號或國）、帶了多少金。下一季見分曉。</summary>
+        public int Plot, Purse;
+        public string Aim;
         /// <summary>被哪一國關著，沒有就是 null；Pledge 是在那裡當質子，不是俘虜。Since：從哪一季起在那裡，或從哪一季起閒著。</summary>
         public string Holder;
         public bool Pledge;
