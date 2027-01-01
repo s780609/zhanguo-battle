@@ -57,7 +57,8 @@ namespace Zhanguo.Core.Campaign
         internal static Deed Embers(int n)
         {
             Town[] All(World w, string r) => w.Towns.Where(t => t.Realm != r && Atlas.Natives[t.Place] == r && w.Hostile(r, t.Realm)).ToArray();
-            return new Deed((w, r) => All(w, r).Length > 0 ? $"被佔走的城，民心 −{n}" : null, (w, r) => { foreach (Town t in All(w, r)) t.Mood = Math.Max(0, t.Mood - n); }, (w, r) => All(w, r).Length * 120);
+            return new Deed((w, r) => All(w, r).Length > 0 ? $"被佔走的城，民心 −{n}" : null, (w, r) => { Town[] all = All(w, r); foreach (Town t in all) t.Mood = Math.Max(0, t.Mood - n);
+                string[] ours = all.Where(t => t.Realm == w.Player).Select(t => t.Name).ToArray(); if (ours.Length > 0) w.Tell($"{Lords.Name(r)}國人看到火牛，又有了指望：{string.Join("、", ours)}的民心 −{n}"); }, (w, r) => All(w, r).Length * 120);
         }
 
         /// <summary>把缺的兵補上，每隊最多補滿編的百分之幾。都滿了就沒有作用。</summary>
@@ -93,7 +94,7 @@ namespace Zhanguo.Core.Campaign
         /// <summary>把城還給亡了的國家：那一國復國，和我們停戰八季。</summary>
         internal static Deed Restored(string town, string to)
         {
-            string No(World w, string r) => At(w, town).Realm != r ? $"{town}不在我們手上" : w.Besieged(At(w, town)) ? $"{town}被圍著" : !w.Of(to).Dead ? $"{Lords.Name(to)}還在" : null;
+            string No(World w, string r) => At(w, town).Realm != r ? $"{town}不在我們手上" : w.Besieged(At(w, town)) ? $"{town}被圍著" : !w.Of(to).Dead ? $"{Lords.Name(to)}還在" : w.TownsOf(r).Count() < 2 ? $"{town}是最後一座城，不能給" : null;
             return new Deed((w, r) => No(w, r) == null ? $"把{town}還給{Lords.Name(to)}人，{Lords.Name(to)}復國" : null, (w, r) => w.Restore(At(w, town), to), (w, r) => -Regent.Prize(w, At(w, town), r) * .3, No);
         }
         /// <summary>小國的城都歸我們，這一國就沒了。</summary>
@@ -111,10 +112,12 @@ namespace Zhanguo.Core.Campaign
         /// <summary>這個人投奔那一國；那一國不在了就只是離開。</summary>
         internal static Deed Turned(string who, string to, int loyal) => new Deed(
             (w, r) => w.Aide(r, who) == null || to == r ? null : w.Of(to).Dead ? $"{who}離開" : $"{who}投奔{Lords.Name(to)}",
-            (w, r) => { w.LetGo(w.Aide(r, who)); if (!w.Of(to).Dead) w.Hail(who, to, loyal); }, (w, r) => -World.Price(w.Aide(r, who)) * 1.2);
+            (w, r) => { w.LetGo(w.Aide(r, who)); if (!w.Of(to).Dead) w.Hail(who, to, loyal); Came(w, who, to); }, (w, r) => -World.Price(w.Aide(r, who)) * 1.2);
+        /// <summary>來投奔玩家的，跟玩家說一聲。</summary>
+        private static void Came(World w, string who, string to) { if (to == w.Player && w.Aide(to, who) != null) w.Tell($"{who}投奔我們"); }
         /// <summary>還沒有人用的這個人，去了那一國。</summary>
         internal static Deed Flees(string who, string to, int loyal) => new Deed(
-            (w, r) => w.Unserved(who) && !w.Of(to).Dead ? $"{who}逃到{Lords.Name(to)}" : null, (w, r) => w.Hail(who, to, loyal), (w, r) => -World.Price(w.Epoch.Who(who).Skill) * .2);
+            (w, r) => w.Unserved(who) && !w.Of(to).Dead ? $"{who}逃到{Lords.Name(to)}" : null, (w, r) => { w.Hail(who, to, loyal); Came(w, who, to); }, (w, r) => -World.Price(w.Epoch.Who(who).Skill) * .2);
         /// <summary>替 from 做事的這個人（還沒有人用也行）跟著過來。玩家的人不會就這樣被叫走。</summary>
         internal static Deed Brought(string who, string from, int loyal) => new Deed(
             (w, r) => w.Aide(from, who) != null && from != w.Player || w.Unserved(who) ? $"{who}替我們做事" : null, (w, r) => { if (w.Aide(from, who) is Hero h) w.LetGo(h); w.Hail(who, r, loyal); }, (w, r) => World.Price(w.Epoch.Who(who).Skill) * .8);
@@ -130,7 +133,7 @@ namespace Zhanguo.Core.Campaign
         internal static Deed Falls(string realm, string who, Func<World, string, Host[]> among)
         {
             Hero Now(World w, string r) => w.Aide(realm, who) is Hero h && among(w, r).Any(x => x.Hero == h) ? h : null;
-            return new Deed((w, r) => Now(w, r) == null ? null : $"{who}戰死", (w, r) => w.Bury(Now(w, r)), (w, r) => World.Price(Now(w, r)) * .4);
+            return new Deed((w, r) => Now(w, r) == null ? null : $"{who}戰死", (w, r) => { w.Bury(Now(w, r)); if (realm == w.Player) w.Tell($"{who}戰死"); }, (w, r) => World.Price(Now(w, r)) * .4);
         }
 
         /* ---- 糧 ---- */

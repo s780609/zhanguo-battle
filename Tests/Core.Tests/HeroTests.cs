@@ -74,7 +74,7 @@ namespace Zhanguo.Tests
             foreach (Hero h in w.Heroes) Assert.That(w.Fits(h), h.Name);
             foreach (Host h in w.Hosts) h.Troops.Clear();
             while (w.Date != "前 270 年 春") w.EndSeason();
-            Assert.That((Who(w, "范雎").Home, Who(w, "范雎").Visit ?? Who(w, "范雎").Realm, w.AgeOf(Who(w, "范雎"))), Is.EqualTo(("wei", "qin", 40)), "魏國人，先到秦國求見；受辱那件事先發生的話，已經在秦國做事了");
+            Assert.That((Who(w, "范雎").Home, later.Who("范雎").At, w.AgeOf(Who(w, "范雎"))), Is.EqualTo(("wei", "qin", 40)), "魏國人，先到秦國求見；受辱那件事先發生的話，可能留在魏國");
         }
 
         [Test]

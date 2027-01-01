@@ -99,7 +99,8 @@ namespace Zhanguo.Core.Campaign
             if (option < 0) return;
             Answered?.Invoke(t, realm, option);
             Option o = t.Options[option];
-            if (t.Realm != null) Mark(o.News); else if (realm == Player) Tell(o.News);
+            string said = o.Words(this, realm);
+            if (t.Realm != null) Mark(said); else if (realm == Player) Tell(said);
             foreach (Deed d in o.Deeds) d.Do(this, realm);
         }
 
@@ -124,6 +125,9 @@ namespace Zhanguo.Core.Campaign
             }
             Join(h, realm, loyal);
         }
+
+        /// <summary>這個人還活著：在做事、在野，或名冊上時候還沒到。</summary>
+        internal bool Living(string name) => Who(name) != null || Unserved(name);
 
         /// <summary>讓這個人走，不管他在哪裡。</summary>
         internal void LetGo(Hero h) { Strip(h); Idle(h); h.Realm = ""; }

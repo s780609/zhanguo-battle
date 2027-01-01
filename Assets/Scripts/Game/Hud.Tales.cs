@@ -156,7 +156,7 @@ namespace Zhanguo.Game
 
         private void Decide(int option)
         {
-            string news = Era.Matter?.Options[option].News, epic = Era.Epic.LastOrDefault().Text;
+            string news = Era.Matter?.Options[option].Words(Era, Me), epic = Era.Epic.LastOrDefault().Text;
             string no = Era.Answer(option);
             if (no != null) { RealmSay(no); return; }
             CloseSheet();
