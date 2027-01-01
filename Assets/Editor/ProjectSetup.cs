@@ -37,7 +37,7 @@ namespace Zhanguo.EditorTools
     {
         private const string ScenePath = "Assets/Scenes/Main.unity", Generated = "Assets/Resources/Generated";
         /// <summary>產生的東西有變就加一，開專案時才會重做，不會留著舊材質。</summary>
-        private const int Edition = 9;
+        private const int Edition = 10;
         private const string Stamp = Generated + "/edition.txt";
         private const string DefaultOutputPath = "build/StandaloneWindows64/ZhanguoBattle.exe";
 
@@ -79,6 +79,8 @@ namespace Zhanguo.EditorTools
             Material("RealmLand", "Zhanguo/RealmLand");
             Material("RealmWater", "Zhanguo/RealmWater").renderQueue = 2910;
             Material("RealmTree", "Zhanguo/RealmTree");
+            Material("RealmTreeShade", "Zhanguo/RealmTreeShade");
+            Material("RealmRoad", "Zhanguo/RealmRoad");
             Material("RealmThing", "Zhanguo/RealmThing");
             Material("RealmFlag", "Zhanguo/RealmFlag");
             Plain("RealmMark", src, rest, 2920, write: false, fog: false, offset: -3, cull: CullMode.Off).SetFloat("_Shape", 1);

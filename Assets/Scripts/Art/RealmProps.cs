@@ -18,7 +18,7 @@ namespace Zhanguo.Art
         /// <summary>畫在深漆底上的圖表用的顏色：七國和軍旗同一種布色，只有秦的黑布在深底上看不見，換成亮一階的。小國一律深棕。</summary>
         public static int Band(string realm) => realm == "qin" ? 0x5c5c70 : Palette.Of.TryGetValue(realm, out Palette p) ? p.Cloth : 0x4a3a32;
 
-        private const int Earth = 0xb59a70, Earth2 = 0xa0865e, Roof = 0x4c4640, Timber = 0x7a4634, Plaster = 0xcdbb98, Thatch = 0xa48a56, Bark = 0x6e5236;
+        private const int Earth = 0xb59a70, Earth2 = 0xa0865e, Roof = 0x4c4640, Timber = 0x7a4634, Plaster = 0xcdbb98, Thatch = 0x917f5b, Bark = 0x6e5236;
 
         private static double Wall(bool capital) => capital ? 5.4 : 3.7;
         /// <summary>城連同城外的屋舍，從中心到邊多遠。樹不能長進來。</summary>
@@ -30,8 +30,16 @@ namespace Zhanguo.Art
         private static void House(List<Piece> o, double x, double z, double w, double l, double tall, double turn, int roof = Roof)
         {
             o.Add(Piece.Box(w, tall + .3, l, x, tall / 2 - .15, z, Plaster, 0, 0, turn));
-            o.Add(Piece.Box(w * 1.25, .13, l * 1.2, x, tall + .06, z, roof, 0, 0, turn));
-            o.Add(Piece.Box(w * .8, .16, l * 1.1, x, tall + .2, z, roof, 0, 0, turn));
+            o.Add(Top(w * 1.3, w * .55, l * 1.16, roof == Thatch ? 0 : l * .12, x, tall - .02, z, roof, turn));
+        }
+
+        /// <summary>斜屋頂：長 l 的一邊是屋脊，兩頭各縮 hip（0 是人字頂，大一點是四面坡）。底在 y。</summary>
+        private static Piece Top(double w, double h, double l, double hip, double x, double y, double z, int color, double turn = 0)
+        {
+            w /= 2; l /= 2;
+            double k = Math.Min(hip, l * .95);
+            V3 a = new V3(w, 0, l), b = new V3(w, 0, -l), c = new V3(0, h, k - l), d = new V3(0, h, l - k), e = new V3(-w, 0, -l), f = new V3(-w, 0, l);
+            return new Piece { Shape = new Shape(new[] { a, b, c, a, c, d, e, f, d, e, d, c, f, a, d, b, e, c }).RotY(turn).Move(x, y, z), Color = color };
         }
 
         /// <summary>
@@ -54,11 +62,10 @@ namespace Zhanguo.Art
                 }
                 o.Add(Piece.Box(side ? 1.5 : t * 1.5, h + 2.15, side ? t * 1.5 : 1.5, c * r, h / 2 - .92, n * r, Earth2));
                 o.Add(Piece.Box(side ? 1.3 : t * 1.3, .5, side ? t * 1.3 : 1.3, c * r, h + .4, n * r, Timber));
-                o.Add(Piece.Box(side ? 1.8 : t * 2.2, .14, side ? t * 2.2 : 1.8, c * r, h + .72, n * r, Roof));
-                o.Add(Piece.Box(side ? 1.2 : t * 1.3, .16, side ? t * 1.3 : 1.2, c * r, h + .86, n * r, Roof));
+                o.Add(Top(t * 2.5, .42, 2, .42, c * r, h + .64, n * r, Roof, side ? Math.PI / 2 : 0));
                 double q = r * (s < 2 ? 1 : -1), z = r * (s == 0 || s == 3 ? 1 : -1);      // 角樓
                 o.Add(Piece.Box(t * 1.8, h + 2.3, t * 1.8, q, h / 2 - .85, z, Earth2));
-                o.Add(Piece.Box(t * 2.2, .16, t * 2.2, q, h + .38, z, Roof));
+                o.Add(Top(t * 2.4, .36, t * 2.4, t * 1.1, q, h + .3, z, Roof));
             }
             const double step = .98;
             for (double x = -r + .95; x <= r - .9; x += step)
@@ -72,8 +79,7 @@ namespace Zhanguo.Art
                 o.Add(Piece.Box(2.9, .7, 2.9, 0, .35, 0, Earth));
                 o.Add(Piece.Box(2.1, .6, 2.1, 0, .95, 0, Earth2));
                 o.Add(Piece.Box(1.5, .55, 1.2, 0, 1.5, 0, Timber));
-                o.Add(Piece.Box(2.1, .18, 1.8, 0, 1.86, 0, Roof));
-                o.Add(Piece.Box(1.5, .3, .9, 0, 2.08, 0, Roof));
+                o.Add(Top(1.9, .62, 2.3, .55, 0, 1.76, 0, Roof, Math.PI / 2));
             }
             Suburb(o, r, size, new Random(seed * 131 + 9), free);
             return MeshData.Merge(o);
@@ -114,7 +120,7 @@ namespace Zhanguo.Art
             return MeshData.Merge(new[]
             {
                 Piece.Box(1.1, 3.4, 1.5, -1.3, .2, 0, earth), Piece.Box(1.1, 3.4, 1.5, 1.3, .2, 0, earth), Piece.Box(1.7, 1.1, 1.1, 0, 1.35, 0, earth),
-                Piece.Box(2.8, .75, 1.1, 0, 2.25, 0, Timber), Piece.Box(3.6, .16, 1.9, 0, 2.7, 0, Roof), Piece.Box(2.8, .34, 1.1, 0, 2.92, 0, Roof),
+                Piece.Box(2.8, .75, 1.1, 0, 2.25, 0, Timber), Top(1.9, .6, 3.7, .6, 0, 2.62, 0, Roof, Math.PI / 2),
             });
         }
     }

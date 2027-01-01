@@ -19,6 +19,7 @@ namespace Zhanguo.Tests
 
         private static readonly Lazy<RealmLand> Lazy = new Lazy<RealmLand>(() => new RealmLand(File.ReadAllBytes(File_())));
         internal static RealmLand L => Lazy.Value;
+        internal static RealmLand Fresh() => new RealmLand(File.ReadAllBytes(File_()));
         private static readonly Terrain T = Terrain.Shared;
 
         [Test]
@@ -98,7 +99,7 @@ namespace Zhanguo.Tests
                     worst = Math.Max(worst, Math.Max(Math.Abs(Read(c * 2) - dx), Math.Abs(Read(c * 2 + 1) - dz)));
                     most = Math.Max(most, Math.Max(Math.Abs(dx), Math.Abs(dz)));
                 }
-            Assert.That(most, Is.InRange(4, RealmLand.Lean / 2), "最陡的地方要裝得下");
+            Assert.That(most, Is.InRange(2.5, RealmLand.Lean / 2), "最陡的地方要裝得下");
             Assert.That(worst, Is.LessThan(.002));
         }
 
@@ -110,8 +111,12 @@ namespace Zhanguo.Tests
             byte[] p = RealmBorder.Paint(owner, 20, 10, new[] { 0xff0000, 0x00ff00 }, out int w, out int h);
             Assert.That((w, h), Is.EqualTo((80, 40)));
             int At(int x, int k) => p[(20 * w + x) * 4 + k];
-            Assert.That(At(4, 0), Is.EqualTo(255)); Assert.That(At(50, 1), Is.EqualTo(255)); Assert.That(At(76, 3), Is.EqualTo(0), "荒野沒有顏色");
+            Assert.That(At(4, 0), Is.EqualTo(255)); Assert.That(At(50, 1), Is.EqualTo(255)); Assert.That(At(76, 0) + At(76, 1) + At(76, 2), Is.Zero, "荒野沒有顏色");
             Assert.That(At(39, 3), Is.GreaterThan(At(30, 3)), "越靠近國界越濃");
+            // 兩邊的距離接起來要剛好在國界上變成零，著色器才畫得出一樣寬的線；旁邊是荒野也一樣
+            double Km(int x) => (255 - At(x, 3)) / 254.0 * 30;
+            Assert.That(Km(39) + Km(40), Is.EqualTo(2.5).Within(.3)); Assert.That(Km(38) - Km(39), Is.EqualTo(2.5).Within(.3));
+            Assert.That(Km(59) + Km(60), Is.EqualTo(2.5).Within(.3), "荒野那邊也有距離"); Assert.That(Km(61) - Km(60), Is.EqualTo(2.5).Within(.3));
         }
 
         [Test]

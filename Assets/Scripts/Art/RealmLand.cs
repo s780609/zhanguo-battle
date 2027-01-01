@@ -13,12 +13,20 @@ namespace Zhanguo.Art
     /// </summary>
     public sealed class RealmLand
     {
-        public const double Step = 2;
+        public const double Step = 1;
         public readonly int W, H;
+        /// <summary>樹林、農田這些一格兩個點就夠，寬和高各幾格。</summary>
+        public readonly int CoverW, CoverH;
         /// <summary>每點的高度，水面是 0。</summary>
         public readonly float[] High;
-        /// <summary>每點四個位元組：樹林、農田、乾旱、路。</summary>
+        /// <summary>每格四個位元組：樹林、農田、乾旱、路。</summary>
         public readonly byte[] Cover;
+        /// <summary>每格多濕：水匯過來的谷底高，山脊低。</summary>
+        public readonly byte[] Damp;
+        /// <summary>每條路的線，一公里一點。</summary>
+        public readonly List<(float X, float Z)[]> Roads = new List<(float X, float Z)[]>();
+        /// <summary>鄉間的小村子在哪裡。</summary>
+        public readonly List<(double X, double Z)> Hamlets;
         public double Wide => (W - 1) * Step;
         public double Deep => (H - 1) * Step;
 
@@ -28,14 +36,36 @@ namespace Zhanguo.Art
         public RealmLand(byte[] file)
         {
             W = file[0] | file[1] << 8; H = file[2] | file[3] << 8;
-            int n = W * H;
-            if (file.Length != 4 + n * 6) throw new ArgumentException("大地圖地形檔的長度不對");
-            High = new float[n]; Cover = new byte[n * 4];
-            for (int i = 0; i < n; i++)
+            CoverW = (W + 1) / 2; CoverH = (H + 1) / 2;
+            int n = W * H, m = CoverW * CoverH, at = 4 + n * 2;
+            if (file.Length < at + m * 5 + 2) throw new ArgumentException("大地圖地形檔的長度不對");
+            High = new float[n]; Cover = new byte[m * 4]; Damp = new byte[m];
+            for (int i = 0; i < n; i++) High[i] = (file[4 + i * 2] | file[5 + i * 2] << 8) / 65535f * 50 - 6;
+            for (int i = 0; i < m; i++) for (int k = 0; k < 4; k++) Cover[i * 4 + k] = file[at + m * k + i];
+            Array.Copy(file, at + m * 4, Damp, 0, m);
+            at += m * 5;
+            int Next() { at += 2; return file[at - 2] | file[at - 1] << 8; }
+            for (int r = Next(); r > 0; r--)
             {
-                High[i] = (file[4 + i * 2] | file[5 + i * 2] << 8) / 65535f * 50 - 6;
-                for (int k = 0; k < 4; k++) Cover[i * 4 + k] = file[4 + n * (2 + k) + i];
+                var line = new (float X, float Z)[Next()];
+                for (int i = 0; i < line.Length; i++) line[i] = (Next() / 32f, Next() / 32f);
+                Roads.Add(line);
             }
+            if (at != file.Length) throw new ArgumentException("大地圖地形檔的長度不對");
+            Hamlets = RealmHamlets.Spots(this);
+            foreach ((double x, double z) in Hamlets) Tread(x, z);
+        }
+
+        /// <summary>村子裡的地踩得光禿禿的：在路那一層蓋上去，樹也不會長進來。</summary>
+        private void Tread(double x, double z)
+        {
+            int i0 = (int)(x / Step / 2), j0 = (int)(z / Step / 2);
+            for (int j = j0 - 1; j <= j0 + 2; j++)
+                for (int i = i0 - 1; i <= i0 + 2; i++)
+                {
+                    int c = (j * CoverW + i) * 4 + 3;
+                    Cover[c] = (byte)Math.Max(Cover[c], 255 * M.Clamp(1.8 - M.Hyp(i * 2 * Step - x, j * 2 * Step - z) / 1.5, 0, 1));
+                }
         }
 
         private float At(int i, int j) => High[(j < 0 ? 0 : j >= H ? H - 1 : j) * W + (i < 0 ? 0 : i >= W ? W - 1 : i)];
@@ -71,10 +101,10 @@ namespace Zhanguo.Art
             return o;
         }
 
-        /// <summary>每點四個位元組：照不照得到太陽、凹處多暗、比四周高還是低、255。</summary>
+        /// <summary>每點四個位元組：照不照得到太陽、凹處多暗、比四周高還是低、多濕。</summary>
         public byte[] Shade()
         {
-            float[] near = Blur(High, 3), wide = Blur(High, 10);
+            float[] near = Blur(High, 5), wide = Blur(High, 20);
             var o = new byte[W * H * 4];
             double flat = M.Hyp(Sun.X, Sun.Z), dx = Sun.X / flat, dz = Sun.Z / flat, rise = Sun.Y / flat;
             Parallel.For(0, H, j =>
@@ -83,15 +113,16 @@ namespace Zhanguo.Art
                 {
                     int c = j * W + i;
                     double lit = 1, y = High[c] + .05;
-                    for (int s = 1; s < 34 && lit > 0; s++)
+                    for (int s = 1; s < 42 && lit > 0; s++)
                     {
-                        double t = s * .9, high = At((int)Math.Round(i + dx * t), (int)Math.Round(j + dz * t));
+                        double t = s * .9 + s * s * .013, high = At((int)Math.Round(i + dx * t), (int)Math.Round(j + dz * t));
                         lit = Math.Min(lit, 1 + (y + t * Step * rise - high) * 1.1);
                     }
                     o[c * 4] = B(lit);
                     o[c * 4 + 1] = B(M.Clamp(1 - (near[c] - High[c]) * .16 - (wide[c] - High[c]) * .05, .25, 1));
                     o[c * 4 + 2] = B(.5 + (High[c] - near[c]) * .25);
-                    o[c * 4 + 3] = 255;
+                    int a = i / 2, b = j / 2, a1 = Math.Min(CoverW - 1, a + i % 2), b1 = Math.Min(CoverH - 1, b + j % 2);
+                    o[c * 4 + 3] = (byte)((Damp[b * CoverW + a] + Damp[b * CoverW + a1] + Damp[b1 * CoverW + a] + Damp[b1 * CoverW + a1]) / 4);
                 }
             });
             return o;
@@ -134,11 +165,13 @@ namespace Zhanguo.Art
                 for (double x = x0; x < x0 + size && x < Wide; x += gap)
                 {
                     double px = M.Clamp(x + (d.NextDouble() - .5) * gap * 1.6, 0, Wide), pz = M.Clamp(z + (d.NextDouble() - .5) * gap * 1.6, 0, Deep), roll = d.NextDouble(), seed = d.NextDouble();
-                    int c = (int)Math.Round(pz / Step) * W + (int)Math.Round(px / Step);
+                    int c = (int)Math.Round(pz / Step / 2) * CoverW + (int)Math.Round(px / Step / 2);
                     double wood = Cover[c * 4] / 255.0;
-                    if ((wood < .3 || roll > wood * 1.2) && !(roll < .004 && High[c] > .4 && High[c] < 8)) continue;
+                    if ((wood < .2 || roll > wood * 1.2) && !(roll < .003)) continue;
                     if (Cover[c * 4 + 3] > 150 || bare.Any(b => Math.Abs(px - b.X) < b.R && Math.Abs(pz - b.Z) < b.R)) continue;
-                    o.Add(new Tree { X = (float)px, Y = (float)Height(px, pz) - .06f, Z = (float)pz, Seed = (float)seed });
+                    double y = Height(px, pz);
+                    if (y < .25) continue;
+                    o.Add(new Tree { X = (float)px, Y = (float)y - .06f, Z = (float)pz, Seed = (float)seed });
                 }
             return o;
         }
@@ -153,11 +186,12 @@ namespace Zhanguo.Art
         public const int Fine = 4;
         private const double Fade = 30;      // 顏色從邊界往裡淡掉的距離（公里）
 
-        /// <summary>owner 是每格歸哪一國的編號，-1 是荒野；color 是各國的顏色。回傳每點 RGBA，A 是離國界多近，0 是荒野。</summary>
+        /// <summary>owner 是每格歸哪一國的編號，-1 是荒野；color 是各國的顏色。回傳每點 RGBA，A 是離國界多近；荒野的顏色是全黑。</summary>
         public static byte[] Paint(int[] owner, int w, int h, int[] color, out int wide, out int high)
         {
             int W = wide = w * Fine, H = high = h * Fine, n = color.Length;
             var who = new sbyte[W * H];
+            var lead = new float[W * H];      // 贏第二名多少，剛好在國界上是 0
             Parallel.For(0, H, () => new double[n + 1], (y, _, sum) =>
             {
                 for (int x = 0; x < W; x++)
@@ -174,7 +208,9 @@ namespace Zhanguo.Art
                         }
                     int best = 0;
                     for (int k = 1; k <= n; k++) if (sum[k] > sum[best]) best = k;
-                    who[y * W + x] = (sbyte)(best - 1);
+                    double next = 0;
+                    for (int k = 0; k <= n; k++) if (k != best && sum[k] > next) next = sum[k];
+                    who[y * W + x] = (sbyte)(best - 1); lead[y * W + x] = (float)((sum[best] - next) / (sum[best] + next));
                 }
                 return sum;
             }, _ => { });
@@ -186,7 +222,7 @@ namespace Zhanguo.Art
                 int a = x + dx, b = y + dy;
                 if (a < 0 || b < 0 || a >= W || b >= H) return;
                 int o = b * W + a;
-                float v = who[o] != who[c] ? step * .5f : far[o] + step;
+                float v = who[o] != who[c] ? step * lead[c] / Math.Max(1e-4f, lead[c] + lead[o]) : far[o] + step;
                 if (v < far[c]) far[c] = v;
             }
             for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { int c = y * W + x; Look(c, x, y, -1, 0, 1); Look(c, x, y, 0, -1, 1); Look(c, x, y, -1, -1, 1.414f); Look(c, x, y, 1, -1, 1.414f); }
@@ -194,21 +230,20 @@ namespace Zhanguo.Art
             var o4 = new byte[W * H * 4];
             for (int c = 0; c < far.Length; c++)
             {
-                if (who[c] < 0) continue;
-                int col = color[who[c]];
+                int col = who[c] < 0 ? 0 : color[who[c]];
                 o4[c * 4] = (byte)(col >> 16); o4[c * 4 + 1] = (byte)(col >> 8); o4[c * 4 + 2] = (byte)col;
                 o4[c * 4 + 3] = (byte)(1 + 254 * M.Clamp(1 - far[c] * Zhanguo.Core.Campaign.Terrain.Cell / Fine / Fade, 0, 1));
             }
             return o4;
         }
 
-        /// <summary>河的格子不歸任何城，照畫會變成夾在兩岸中間的空白帶：分給最近的那一岸（三格以內）。</summary>
-        public static int[] Banks(int[] owner, bool[] river, int w, int h)
+        /// <summary>河和海的格子不歸任何城：照畫的話河會變成夾在兩岸中間的空白帶，海岸會多一條國界。分給最近的那一岸（三格以內）。</summary>
+        public static int[] Banks(int[] owner, bool[] water, int w, int h)
         {
             var o = (int[])owner.Clone();
             for (int c = 0; c < o.Length; c++)
             {
-                if (owner[c] >= 0 || !river[c]) continue;
+                if (owner[c] >= 0 || !water[c]) continue;
                 int x = c % w, y = c / w, best = 10;
                 for (int j = Math.Max(0, y - 3); j <= Math.Min(h - 1, y + 3); j++)
                     for (int i = Math.Max(0, x - 3); i <= Math.Min(w - 1, x + 3); i++)
