@@ -248,7 +248,7 @@ namespace Zhanguo.Core.Campaign
         /// <summary>都城四隊守軍，其他城兩隊。</summary>
         private int WatchSize(Town t) => Capital(t) || Of(t.Realm).Minor && t.Watch.Count > 2 ? 4 : 2;
 
-        private void Tell(string text) { News.Add((Season, text)); if (News.Count > 60) News.RemoveAt(0); }
+        internal void Tell(string text) { News.Add((Season, text)); if (News.Count > 60) News.RemoveAt(0); }
 
         /* ---- 控制範圍 ---- */
 

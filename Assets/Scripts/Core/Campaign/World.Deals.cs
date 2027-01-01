@@ -104,6 +104,7 @@ namespace Zhanguo.Core.Campaign
             Town t = Towns[place];
             if (Capital(t)) return $"{t.Name}是都城，不能給";
             if (Besieged(t)) return $"{t.Name}被圍著，不能給";
+            if (TownsOf(by).Count() < 2) return $"{t.Name}是{Lords.Name(by)}最後一座城，不能給";
             return Atlas.Next[place].Any(n => Towns[n].Realm == to) ? null : $"{t.Name}和{Lords.Name(to)}不接壤";
         }
 

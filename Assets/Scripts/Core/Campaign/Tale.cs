@@ -39,6 +39,10 @@ namespace Zhanguo.Core.Campaign
         public string Text, News;
         public bool Past;
         public Deed[] Deeds = new Deed[0];
+        /// <summary>有一部分這次做不到（人死了、要看玩家答不答應）的時候，改寫哪一行；回傳 null 就照 News。</summary>
+        internal Func<World, string, string> Instead;
+        /// <summary>這次要寫的那一行。做之前問，做了以後局面就變了。</summary>
+        public string Words(World w, string realm) => Instead?.Invoke(w, realm) ?? News;
     }
 
     /// <summary>

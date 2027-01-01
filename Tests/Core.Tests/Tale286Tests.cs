@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using Zhanguo.Core.Campaign;
+using static Zhanguo.Core.Campaign.Deeds;
 using static Zhanguo.Tests.WorldTests;
 
 namespace Zhanguo.Tests
@@ -24,7 +25,8 @@ namespace Zhanguo.Tests
             switch (t.Id)
             {
                 case "qijie": case "ox": War("yan", "qi"); break;
-                case "teeth": case "seal": case "eyu": case "mianchi": case "dowager": case "paper": case "awl": War("qin", "zhao"); break;
+                case "raid": War("qin", "yan"); break;
+                case "teeth": case "duyou": case "seal": case "eyu": case "mianchi": case "dowager": case "paper": case "awl": War("qin", "zhao"); break;
                 case "anyi": case "fuel": case "kaifeng": War("qin", "wei"); break;
                 case "fold": War("qin", "chu"); break;
                 case "errand": War("zhao", "han"); break;
@@ -107,6 +109,54 @@ namespace Zhanguo.Tests
             Tale ox = Tales.Of("ox"); World w = Stage(ox); w.Capture(At(w, "臨淄"), "qi", null); First(w, "yan").Siege = -1; Assert.That(w.Ripe(ox, "qi"), Is.False, "一座都沒丟，也沒有被圍");
             First(w, "yan").Siege = At(w, "即墨").Place; Assert.That(w.Ripe(ox, "qi")); Assert.That(ox.Story(w, "qi"), Does.StartWith("即墨被圍住了")); First(w, "yan").Siege = -1;
             w.Capture(At(w, "平陰"), "yan", null); First(w, "yan").Cell = World.CellOf(At(w, "即墨").Place) + 1; Assert.That(w.Ripe(ox, "qi")); Assert.That(ox.Story(w, "qi"), Does.StartWith("平陰丟了"));
+        }
+
+        /// <summary>只留這座城，其他都給別人。</summary>
+        private static void Only(World w, string realm, string town, string to) { foreach (Town t in w.TownsOf(realm).Where(t => t.Name != town).ToArray()) t.Realm = to; }
+
+        [Test]
+        public void Nobody_gives_away_the_last_town()
+        {
+            World w = Stage(Tales.Of("gift")); Assert.That(w.Ripe(Tales.Of("gift"), "zhao")); Only(w, "han", "上黨", "qin");
+            Assert.That(w.Ripe(Tales.Of("gift"), "zhao"), Is.False, "韓國只剩上黨"); Assert.That(Given("上黨").Say(w, "zhao"), Is.Null); Assert.That(w.NoCede("han", "zhao", At(w, "上黨").Place), Does.Contain("最後一座城"));
+            w = Stage(Tales.Of("huxuan")); Only(w, "qi", "睢陽", "zhao"); Assert.That(w.Bar(Pick("huxuan", 2), "qi"), Does.Contain("最後一座城"));
+        }
+
+        [TestCase("anyi", "qin", "想把安邑")] [TestCase("fuel", "qin", "想割地")] [TestCase("errand", "qin", "求救")] [TestCase("dowager", "qi", "請齊國出兵")] [TestCase("awl", "chu", "求救")]
+        public void What_waits_for_the_player_is_not_told_as_done(string id, string me, string words)
+        {
+            (_, World w) = Do(id, 0, null, me); Assert.That(w.Asks, Is.Not.Empty); Assert.That(w.Epic.Last(e => e.Text.Contains(words)).Text, Is.Not.EqualTo(Pick(id, 0).News));
+            string who = Tales.Of(id).Realm; if (me != "qin" || id == "errand") (_, w) = Do(id, 0, null, who); Assert.That(Pick(id, 0).News, Does.Not.Contain(words));
+        }
+
+        [Test]
+        public void The_dead_do_not_give_advice()
+        {
+            foreach ((string id, string who) in new[] { ("clam", "蘇代"), ("fuel", "蘇代"), ("seal", "平原君"), ("gift", "平原君"), ("awl", "平原君"), ("eyu", "廉頗"), ("mianchi", "廉頗"), ("dowager", "觸龍"), ("gift", "馮亭") })
+            {
+                Tale t = Tales.Of(id); World w = Stage(t, "yan"); if (w.Who(who) == null) w.Hail(who, t.Realm, 70); Assert.That(w.Ripe(t, t.Realm), $"{id} {who}");
+                w.Bury(w.Who(who)); Assert.That(w.Ripe(t, t.Realm), Is.False, $"{id}：{who}死了");
+            }
+        }
+
+        [Test]
+        public void Stories_say_only_what_happened()
+        {
+            // 莊辛回不來的時候，不說請回了他
+            (_, World w) = Do("fold", 0, x => Serve(x, "zhao", "莊辛"), "zhao"); Assert.That(w.Epic.Last().Text, Is.EqualTo("楚王在東邊收兵十幾萬，重新站穩")); (_, w) = Do("fold", 0, x => Serve(x, "zhao", "莊辛")); Assert.That(w.Epic.Last().Text, Does.StartWith("楚王請回莊辛"));
+            // 秦國沒在打燕國，就沒有人邀韓國；玩家當秦王，也不替他邀
+            Tale raid = Tales.Of("raid"); w = Stage(raid); Assert.That(w.Ripe(raid, "han")); w.Between("qin", "yan").War = -1; Assert.That(w.Ripe(raid, "han"), Is.False); Assert.That(Stage(raid, "qin").Ripe(raid, "han"), Is.False);
+            // 秦、趙沒在打，白起不用去打邯鄲
+            Tale sword = Tales.Of("duyou"); w = Stage(sword); Assert.That(w.Ripe(sword, "qin")); w.Between("qin", "zhao").War = -1; Assert.That(w.Ripe(sword, "qin"), Is.False);
+            // 沒有火牛陣這回事，就不說是田單把國家拿回來的
+            Tale nine = Tales.Of("diaobo"); w = Stage(nine); Assert.That(nine.Story(w, "qi"), Does.Not.Contain("逃到山裡")); w.Told["ox"] = 1; Assert.That(nine.Story(w, "qi"), Does.Contain("逃到山裡"));
+        }
+
+        [Test]
+        public void The_player_hears_what_others_do_to_him()
+        {
+            (_, World w) = Do("ox", 0, null, "yan"); Assert.That(w.News.Select(n => n.Text), Has.Some.Contains("騎劫戰死")); Assert.That(w.News.Select(n => n.Text), Has.Some.Contains("齊國人看到火牛"));
+            (_, w) = Do("qijie", 0, null, "zhao"); Assert.That(w.News.Select(n => n.Text), Has.Some.EqualTo("樂毅投奔我們"));
         }
 
         [Test]
