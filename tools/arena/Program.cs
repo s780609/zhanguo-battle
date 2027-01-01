@@ -146,8 +146,8 @@ internal static class Arena
         {
             string a = ids[i % 7], d = ids[(i % 7 + 1 + i / 7 % 6) % 7];
             int holder = i % 2;
-            var mine = Army.AutoPicks(a, gold); var theirs = Army.AutoPicks(d, (int)(gold / times));
             var r = new Random(seed + i);
+            var mine = Army.SiegePicks(a, gold, r.NextDouble); var theirs = Army.SiegePicks(d, (int)(gold / times), r.NextDouble);      // 和遊戲裡電腦帶的一樣
             var w = new Battle(Army.Siege(holder == 1 ? a : d, holder == 1 ? d : a, $"siege:{seed + i}:{level}:{holder}", gold, holder == 1 ? mine : theirs, holder == 1 ? theirs : mine), r.NextDouble);
             for (int s = 0; s < 2; s++) w.Appoint(s, w.General(s, Skill.Hard));
             int up = 0;

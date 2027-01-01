@@ -165,5 +165,15 @@ namespace Zhanguo.Tests
             });
             Assert.That(opened, Is.GreaterThan(0)); Assert.That(near, Is.GreaterThan(80), "門沒開以前離遠一點"); Assert.That(inside, Is.InRange(opened, opened + 90), "門開了要衝進去");
         }
+
+        /// <summary>爬牆的步兵打光了，剩下的弩兵又射不掉守軍，就收兵，不要在城外站到時限。</summary>
+        [Test]
+        public void Besiegers_with_no_one_left_to_climb_withdraw()
+        {
+            var w = new Battle(Army.Siege("wei", "yan", "siege:510:2:0", 1800, Army.AutoPicks("wei", 1000), Army.AutoPicks("yan", 1800)), new Random(510).NextDouble);
+            for (int s = 0; s < 2; s++) w.Appoint(s, w.General(s, Skill.Hard));
+            while (w.Won == null) { w.Step(); w.Events.Clear(); }
+            Assert.That(w.T, Is.LessThan(450));
+        }
     }
 }

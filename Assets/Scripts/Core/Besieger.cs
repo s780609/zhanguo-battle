@@ -29,6 +29,7 @@ namespace Zhanguo.Core
         private readonly Dictionary<Unit, Post> posts = new Dictionary<Unit, Post>();
         private List<Unit> mine = new List<Unit>(), foes = new List<Unit>();
         private double freed = -1, able;
+        private int toll;
 
         public Besieger(Battle battle, int side, Skill skill) { w = battle; f = battle.Fort; this.side = side; this.skill = skill; }
 
@@ -46,8 +47,11 @@ namespace Zhanguo.Core
             if (posts.Count == 0) Plan();
             if (freed < 0 && w.Gate.Free) freed = w.T;
             // 能爬牆、撞門的都沒了，門還關著：再耗下去也進不去，收兵
-            if (w.Gate.Free || mine.Any(u => !u.T.Cav && u.Men.Count > 8 || w.Place(u) != Ward.Out)) able = w.T;
-            if (w.T - able > 20 && !w.Awaits(side)) { w.Retreat(side); return; }
+            if (w.Gate.Free || mine.Any(u => !u.T.Cav && !(u.T.Archer && u.Ammo > 0) && u.Men.Count > 8 || w.Place(u) != Ward.Out)) able = w.T;
+            int held = foes.Sum(u => u.Men.Count);
+            bool shots = mine.Any(u => u.T.Archer && u.Ammo > 0 && u.Men.Count > 8);
+            if (toll == 0 || shots && held <= toll - 8) { toll = held; able = w.T; }      // 弓弩還射得倒守軍，就再射一陣
+            if (w.T - able > (shots ? 45 : 20) && !w.Awaits(side)) { w.Retreat(side); return; }
             foreach (Unit u in mine)
             {
                 if (!posts.TryGetValue(u, out Post p)) posts[u] = p = new Post { Role = RoleOf(u), X = u.Cx };
