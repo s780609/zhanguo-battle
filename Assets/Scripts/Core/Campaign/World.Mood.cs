@@ -72,8 +72,10 @@ namespace Zhanguo.Core.Campaign
 
         /// <summary>民心掉到底就會叛變，沒有東西攔著：不是都城，沒有軍隊守著，也沒被圍；最後一座城不會叛。</summary>
         private bool Loose(Town t) => !Of(t.Realm).Minor && !(Capital(t) && Native(t)) && !Besieged(t) && !Held(t) && TownsOf(t.Realm).Skip(1).Any();
-        /// <summary>照現在這樣下去，再過幾季就會叛變。</summary>
-        public bool Shaky(Town t) => Breaking(Of(t.Realm)) is int low && t.Mood < low + 20 && Loose(t) && Goal(t) < low;
+        /// <summary>這一季結束就會叛變。剛中了流言的城，民心就算在往上走也來不及。</summary>
+        public bool Rises(Town t) => Topples(t, 0);
+        /// <summary>這一季結束就會叛變，或照現在這樣下去，再過幾季就會。</summary>
+        public bool Shaky(Town t) => Rises(t) || Breaking(Of(t.Realm)) is int low && t.Mood < low + 20 && Loose(t) && Goal(t) < low;
 
         /// <summary>
         /// 叛變：別國的故土回到原來的主人，那一國亡了就復國；自己的城就變成「叛民」。
