@@ -21,12 +21,15 @@ namespace Zhanguo.Core.Campaign
         {
             if (Kind != ClashKind.Storm || Level > 0) yield break;
             double more = Odds.Might(Sides[1]) * (Wall - 1);
+            // 哪一種少就補哪一種：同一種超過十隊，戰場上排不出名字
+            var had = Sides[1].Troops.GroupBy(t => t.Type).ToDictionary(g => g.Key, g => g.Count());
+            int Of(string type) => had.TryGetValue(type, out int k) ? k : 0;
             for (int i = 1; i <= Army.MaxUnits; i++)
             {
-                string type = i % 2 == 1 ? "ji" : "nu"; double one = Odds.Might(type);
+                string type = Of("ji") <= Of("nu") ? "ji" : "nu"; double one = Odds.Might(type);
                 int n = (int)Math.Round(Math.Min(1, more / one) * Army.Foot);
                 if (n < 1) yield break;
-                yield return (-i, type, n);
+                yield return (-i, type, n); had[type] = Of(type) + 1;
                 more -= one;
             }
         }
@@ -40,7 +43,7 @@ namespace Zhanguo.Core.Campaign
             {
                 int k = side == 0 ? mine : 1 - mine;
                 ArmyPlan p = Army.Deploy(look, side, s.Troops.Select(t => (t.Id, t.Type, s.Up(t))).Concat(k == 1 ? People() : Array.Empty<(int, string, int)>()).ToList(), s.General ?? Nameless, s.Guard + Extra(k));
-                foreach (Squad u in p.Units) u.Spirit = s.Low;
+                foreach (Squad u in p.Units) { u.Spirit = s.Low; if (u.Id < 0) u.Name = "百姓"; }
                 Squad lead = p.Units.Last(); lead.Command = s.Hero?.Skill[Hero.Lead] ?? Hero.Plain; lead.Valor = s.Hero?.Skill[Hero.Valor] ?? Hero.Plain;
                 return p;
             }
