@@ -540,6 +540,15 @@ namespace Zhanguo.Game
             yield return Shot("44-union");
             game.Did(w.Quit("qin"));
             w.Union = null; w.Feared = null; w.Calls.Clear();
+            // 到魏國用計：看表單，真的派出去，再取消把金拿回來
+            game.Hud.ShowPlots("wei");
+            yield return new WaitForSecondsRealtime(.5f);
+            yield return Shot("53-plots");
+            int purse = qin.Gold;
+            game.Hud.Acts[0].Do();
+            Core.Campaign.Hero spy = w.HeroesOf("qin").FirstOrDefault(h => h.Plot != 0);
+            if (spy == null || spy.Envoy != "wei" || qin.Gold != purse - spy.Purse) Fail("派不了人去用計");
+            else if (!game.Did(w.CallOff(spy)) || qin.Gold != purse) Fail("取消用計，金沒有拿回來");
             // 變法
             if (!game.Did(w.Enact("qin", Core.Campaign.Laws.Fields)) || qin.Law != Core.Campaign.Laws.Fields) Fail("變不了法");
             game.Hud.ShowLaws();
