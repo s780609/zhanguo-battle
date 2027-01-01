@@ -100,7 +100,7 @@ namespace Zhanguo.Core.Campaign
         {
             switch (at)
             {
-                case 0: return new Step("看看天下", $"這是前 {350 - w.Season / 4} 年的天下，七國爭雄。按 WASD 移動，滾輪拉近拉遠，Q、E 轉方向，先四處看看。", null);
+                case 0: return new Step("看看天下", $"這是前 {w.Year} 年的天下，七國爭雄。按 WASD 移動，滾輪拉近拉遠，Q、E 轉方向，先四處看看。", null);
                 case 1: return new Step("點你的都城", $"金框裡的{(Home == null ? "城" : Home.Name)}是你的{(Home == null || Atlas.Places[Home.Place].Kind != PlaceKind.Capital ? "城" : "都城")}。左鍵點它，左邊會打開這座城的面板，人口、民心、收入都在上面。", "capital");
                 case 2: return new Step("蓋一樣東西", "面板裡一格一格的牌子是城裡的房子。點空的那一格，挑一樣來蓋：農田多收糧，市多收錢，官署讓民心變好。", "build");
                 case 3: return new Step("招一隊兵", "把面板翻到「招募」，點一張兵牌就招一隊，下一季編進城裡的軍隊。招兵要花錢，也會用掉城裡的人口。", "hire");
@@ -109,7 +109,7 @@ namespace Zhanguo.Core.Campaign
                 case 6: return new Step("看看武將", "按上面的「武將」。誰帶兵、誰守城都在這裡安排；每年春天還有人來求見，可以花錢留下來。看完關掉。", "heroes");
                 case 7: return new Step("看看外交", "按上面的「外交」。各國怎麼看你、為什麼，都寫在裡面；簽約、談判、宣戰也在這裡。看完關掉。", "courts");
                 case 8: return new Step("結束這一季", "都安排好了，就按右下角的「結束這一季」，或按 Enter。別國接著行動，然後換下一季。一年四季，秋天收糧。", "end");
-                default: return new Step("怎麼算贏", "佔 16 座城，其中有自己和另外兩國的都城，連續四季就稱霸；滅掉其他六國，就是一統天下。這些在「操作說明」都查得到。", null);
+                default: return new Step("怎麼算贏", $"佔 {w.Crown(w.Player)} 座城，其中有自己和另外兩國的都城，連續四季就稱霸；滅掉其他六國，就是一統天下。這些在「操作說明」都查得到。", null);
             }
         }
     }

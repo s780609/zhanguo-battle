@@ -13,7 +13,7 @@ namespace Zhanguo.Core.Campaign
     public static class SaveFile
     {
         private const string Head = "ZHANGUO ";
-        private const int Version = 6;
+        private const int Version = 7;
 
         private static string N(double v) => v.ToString("R", CultureInfo.InvariantCulture);
         private static string S(string s) => string.IsNullOrEmpty(s) ? "-" : s;
@@ -25,7 +25,7 @@ namespace Zhanguo.Core.Campaign
             void Line(params object[] a) => s.Append(string.Join(" ", a)).Append('\n');
             void Troops(string kind, List<Troop> list) { foreach (Troop t in list) Line(kind, t.Id, t.Type, t.N); }
             Line(Head + Version);
-            Line("game", w.Season, w.NextId, w.Turn, w.Streak, S(w.Player), B(w.Onward), (int)w.Skill, w.Stage, w.Made, S(w.Son), w.SonAt, S(w.Feared), w.Won, w.Lost, w.Took, w.Gave, S(w.Star), w.StarMerit, S(w.Affair), w.Chase);
+            Line("game", w.Season, w.NextId, w.Turn, w.Streak, S(w.Player), B(w.Onward), (int)w.Skill, w.Stage, w.Made, S(w.Son), w.SonAt, S(w.Feared), w.Won, w.Lost, w.Took, w.Gave, S(w.Star), w.StarMerit, S(w.Affair), w.Chase, w.Began);
             Line("luck", w.Luck.State);
             foreach (Realm r in w.Realms) Line("realm", r.Id, r.Gold, r.Grain, r.Tax, B(r.Minor), B(r.Dead), B(r.Broke), B(r.Hungry), r.Trust, r.Away, r.Done, r.Law, r.LawDue, S(r.Prey), r.Told, r.Yield, r.Wary);
             foreach (Hero h in w.Heroes)
@@ -97,6 +97,7 @@ namespace Zhanguo.Core.Campaign
                         w.Streak = I(4, 0); w.Player = f[5] == "-" ? "" : Lord(5); w.Onward = Yes(6); w.Skill = (Skill)I(7, 0, 2); w.Stage = I(8, 0); w.Made = version > 2 ? I(9, 0) : w.Season * 7 + w.NextId % 97;
                         if (version > 3) { w.Son = Great(10); w.SonAt = I(11, 0, 200000); w.Feared = Great(12); }
                         if (version > 4) { w.Won = I(13, 0); w.Lost = I(14, 0); w.Took = I(15, 0); w.Gave = I(16, 0); w.Star = f[17] == "-" ? null : f[17]; w.StarMerit = I(18, 0, 1000000); w.Affair = f[19] == "-" ? null : f[19]; w.Chase = I(20, -1); }
+                        if (version > 6) { w.Began = I(21); Must(w.Epoch != null); }
                         break;
                     case "offer": w.Asks.Add(new Deal { From = Lord(1), To = w.Player, Both = { new Term { Kind = Good.Truce } } }); break;      // 第三階段以前只有提議停戰
                     case "union": Must(w.Union == null); w.Union = new League { Target = Great(1), Since = I(2, 0, 200000), Calm = I(3, 0, World.Calmed) }; for (int i = 4; i < f.Length; i++) w.Union.Members.Add(Great(i)); break;
@@ -162,8 +163,8 @@ namespace Zhanguo.Core.Campaign
                     case "clash": w.Pending.Add(new Clash { Kind = (ClashKind)I(1, 0, 3), Host = I(2), Foe = I(3), Town = I(4, -1, 39), Cell = Ground(5) }); break;
                     case "news": w.News.Add((I(1, 0), line.Substring(6 + f[1].Length))); break;
                     case "epic": w.Epic.Add((I(1, 0, w.Season), line.Substring(6 + f[1].Length))); break;
-                    case "told": Must(Tales.Of(f[1])?.Realm != null); w.Told.Add(f[1], I(2, 0, w.Season)); break;
-                    case "early": Must(Roster.Of(f[1])?.From > 0 && !w.Early.Contains(f[1])); w.Early.Add(f[1]); break;
+                    case "told": Must(w.Epoch.Stories.Any(t => t.Id == f[1])); w.Told.Add(f[1], I(2, 0, w.Season)); break;
+                    case "early": Must(w.Epoch.Who(f[1])?.From > 0 && !w.Early.Contains(f[1])); w.Early.Add(f[1]); break;
                     case "year":
                         Must(f.Length == States.Order.Length + 3);
                         w.Years.Add(new Year { Season = I(1, w.Years.Count == 0 ? 0 : w.Years[w.Years.Count - 1].Season + 1, w.Season), Towns = Enumerable.Range(2, f.Length - 2).Select(i => I(i, 0)).ToArray() });
@@ -197,7 +198,7 @@ namespace Zhanguo.Core.Campaign
             Must(w.Union == null || w.Union.Target != null && w.Union.Members.All(m => m != null) && w.Fits(w.Union));
             Must(w.Feared == null || !w.Of(w.Feared).Dead);
             Must(w.Years.Count > 0 && w.Years.Count <= World.MostYears && w.Epic.Count <= World.MostEpics && w.Star == null == (w.StarMerit == 0));
-            Must(w.Affair == null || w.Player != "" && Tales.Of(w.Affair) is Tale t0 && (t0.Realm == null || t0.Realm == w.Player));
+            Must(w.Affair == null || w.Player != "" && (Tales.Mishaps.Any(t => t.Id == w.Affair) || w.Epoch.Stories.Any(t => t.Id == w.Affair && t.Realm == w.Player)));
             foreach (Call c in w.Calls) Must(c.Who != null && c.Foe != null && c.For != null && c.Who != c.Foe && c.Foe != c.For && c.For != c.Who);
             return w;
         }

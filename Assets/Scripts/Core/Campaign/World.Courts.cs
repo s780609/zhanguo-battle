@@ -82,6 +82,7 @@ namespace Zhanguo.Core.Campaign
             Add("他們的使者", EnvoyOf(b, a) is Hero envoy ? envoy.Skill[Hero.Wit] / 5 : 0);
             Add("天子之怒", Son == b ? -Math.Max(0, 30 - 2 * (Season - SonAt)) : 0);
             Add("信用", (Of(b).Trust - Fair) / 2);
+            foreach (Feud f in Epoch.Feuds) if (f.By == a && f.On == b && Year >= f.Until && (f.Over == null || Of(f.Over).Dead)) Add(f.Why, -f.Points);
             return list;
         }
 

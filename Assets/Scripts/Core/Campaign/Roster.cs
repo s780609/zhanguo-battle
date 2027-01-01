@@ -18,9 +18,11 @@ namespace Zhanguo.Core.Campaign
             /// <summary>At：替哪一國做事，或先到哪一國求見。Year：前幾年出現。Age：那一年幾歲。</summary>
             public string Name, Home, At, Post, Note;
             public int Year, Age;
+            /// <summary>這份名冊從前幾年開始。</summary>
+            public int Base = 350;
             public int[] Skill;
             public Trait Trait;
-            public int From => (350 - Year) * 4;
+            public int From => (Base - Year) * 4;
         }
 
         private static Entry E(string name, string home, string at, int year, int age, int lead, int valor, int wit, int rule, Trait trait, string post, string note) =>

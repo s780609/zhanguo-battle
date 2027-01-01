@@ -144,9 +144,11 @@ namespace Zhanguo.Core.Campaign
         }
 
         private const int Reigning = 16, Long = 120;
+        /// <summary>稱霸要幾座城：16 座，開局就很大的要比開局多 8 座。</summary>
+        public int Crown(string realm) => Math.Max(Reigning, Epoch.Towns[realm].Length + 8);
 
-        /// <summary>稱霸的條件：16 城，含自己和另外兩國的都城。都城在臣服的國家手上也算。</summary>
-        private bool Rules(string realm) => TownsOf(realm).Count() >= Reigning && Atlas.Start350.Count(s => !Lords.IsMinor(s.Key) && Towns[Atlas.Of(s.Value[0]).Id].Realm is string holds && (holds == realm || LordOf(holds) == realm)) >= 3
+        /// <summary>稱霸的條件：城夠多，含自己和另外兩國的都城。都城在臣服的國家手上也算。</summary>
+        private bool Rules(string realm) => TownsOf(realm).Count() >= Crown(realm) && Atlas.Start350.Count(s => !Lords.IsMinor(s.Key) && Towns[Atlas.Of(s.Value[0]).Id].Realm is string holds && (holds == realm || LordOf(holds) == realm)) >= 3
             && Towns[Atlas.Of(Atlas.Start350[realm][0]).Id].Realm == realm;
 
         private void Reign() => Streak = Player != "" && !Of(Player).Dead && Rules(Player) ? Streak + 1 : 0;
@@ -157,7 +159,7 @@ namespace Zhanguo.Core.Campaign
         public string Giant(int least)
         {
             string top = Ranking().FirstOrDefault();
-            return top != null && TownsOf(top).Count() >= Math.Max(least, Atlas.Start350[top].Length + 1) ? top : null;
+            return top != null && TownsOf(top).Count() >= Math.Max(least, Epoch.Towns[top].Length + 1) ? top : null;
         }
         /// <summary>國力：收入加兵力。</summary>
         public double Power(string realm) => Income(realm) + HostsOf(realm).Sum(h => Worth(h.Troops, h.Guard)) * .5;

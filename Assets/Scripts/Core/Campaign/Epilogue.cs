@@ -48,7 +48,7 @@ namespace Zhanguo.Core.Campaign
         public static (string Title, string Text) Of(World w)
         {
             string me = w.Player, name = me == "" ? "" : Lords.Name(me);
-            int year = 350 - w.Season / 4;
+            int year = w.Year;
             switch (w.End)
             {
                 case Ending.Fallen:

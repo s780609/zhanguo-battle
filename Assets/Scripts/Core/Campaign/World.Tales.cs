@@ -39,7 +39,7 @@ namespace Zhanguo.Core.Campaign
             foreach (Realm r in Realms)
             {
                 if (r.Minor || r.Dead || Season - r.Told < Lull) continue;
-                Tale t = Tales.All.FirstOrDefault(x => x.Realm == r.Id && Ripe(x, r.Id) && Luck.Next() < (x.Fleeting ? Chance : 1.0 / Math.Max(1, Slack(x)))) ?? Mishap(r.Id);
+                Tale t = Epoch.Stories.FirstOrDefault(x => x.Realm == r.Id && Ripe(x, r.Id) && Luck.Next() < (x.Fleeting ? Chance : 1.0 / Math.Max(1, Slack(x)))) ?? Mishap(r.Id);
                 if (t == null) continue;
                 r.Told = Season;
                 if (t.Realm != null) Told[t.Id] = Season;
@@ -109,7 +109,7 @@ namespace Zhanguo.Core.Campaign
         internal Hero Aide(string realm, string name) => Who(name) is Hero h && h.Realm == realm && h.Holder == null ? h : null;
 
         /// <summary>沒有人用這個人：在野的，或名冊上時候還沒到的。</summary>
-        internal bool Unserved(string name) => Who(name) is Hero h ? h.Realm == "" : Roster.Of(name) is Roster.Entry e && e.From > Season && !Early.Contains(name);
+        internal bool Unserved(string name) => Who(name) is Hero h ? h.Realm == "" : Epoch.Who(name) is Roster.Entry e && e.From > Season && !Early.Contains(name);
 
         /// <summary>這個人來替 realm 做事。名冊上還沒到的，年紀照名冊倒推。</summary>
         internal void Hail(string name, string realm, int loyal)
@@ -118,7 +118,7 @@ namespace Zhanguo.Core.Campaign
             if (h?.Realm == realm) { h.Loyal = Math.Max(h.Loyal, loyal); return; }
             if (h == null)
             {
-                Roster.Entry e = Roster.Of(name);
+                Roster.Entry e = Epoch.Who(name);
                 Heroes.Add(h = Make(e, e.From));
                 Early.Add(name);
             }

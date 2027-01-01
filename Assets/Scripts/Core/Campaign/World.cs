@@ -167,25 +167,33 @@ namespace Zhanguo.Core.Campaign
         private static Terrain T => Terrain.Shared;
 
         public string Date => DateOf(Season);
-        public static string DateOf(int season) => $"前 {350 - season / 4} 年 {"春夏秋冬"[season % 4]}";
+        public string DateOf(int season) => $"前 {Began - season / 4} 年 {"春夏秋冬"[season % 4]}";
+        /// <summary>現在是前幾年。</summary>
+        public int Year => Began - Season / 4;
 
-        /// <summary>魏為了防秦，在河西築過長城，這幾座城開局就有牆。</summary>
-        private static readonly string[] Old = { "少梁", "雕陰", "安邑" };
+        /// <summary>前幾年開局的，要是 Epoch.All 裡有的。</summary>
+        public int Began = 350;
+        /// <summary>這一局是哪一個開局：有哪些人、哪些史事、哪些舊怨。</summary>
+        public Epoch Epoch => Epoch.Of(Began);
 
-        public static World Open(string player, ulong seed)
+        public static World Open(string player, ulong seed, int began = 350)
         {
-            var w = new World { Player = player, Luck = new Dice(seed), Made = (int)(new Dice(seed ^ 0x5A5A).Next() * 690) };
+            Epoch epoch = Epoch.Of(began);
+            var w = new World { Began = began, Player = player, Luck = new Dice(seed), Made = (int)(new Dice(seed ^ 0x5A5A).Next() * 690) };
             foreach (Place p in Atlas.Places) if (p.Town) w.Towns.Add(new Town { Place = p.Id, Stores = Food[0], People = p.Kind == PlaceKind.Capital ? 4000 : 1920 });
-            foreach (KeyValuePair<string, string[]> s in Atlas.Start350)
+            foreach (KeyValuePair<string, string[]> s in epoch.Towns)
             {
                 bool minor = Lords.IsMinor(s.Key);
-                w.Realms.Add(new Realm { Id = s.Key, Minor = minor, Gold = minor ? 300 : 1000, Grain = minor ? 0 : 300, Done = Laws.Start(s.Key) });
+                if (s.Value.Length == 0) { w.Realms.Add(new Realm { Id = s.Key, Minor = minor, Dead = true }); continue; }
+                w.Realms.Add(new Realm { Id = s.Key, Minor = minor, Gold = minor ? 300 : 1000, Grain = minor ? 0 : 300, Done = epoch.Reforms.TryGetValue(s.Key, out int laws) ? laws : 0 });
                 for (int i = 0; i < s.Value.Length; i++)
                 {
                     Town t = w.Towns[Atlas.Of(s.Value[i]).Id];
                     t.Realm = s.Key;
                     if (i == 0 && !minor) t.Camp = 2;
-                    if (Old.Contains(s.Value[i])) { t.Wall = 2; t.Stores = Food[2]; }
+                    if (epoch.Ramparts.TryGetValue(s.Value[i], out int wall)) { t.Wall = wall; t.Stores = Food[wall]; }
+                    if (epoch.Homes.TryGetValue(s.Value[i], out int homes)) t.People = homes;
+                    if (epoch.Fresh.TryGetValue(s.Value[i], out int ago)) t.Taken = -ago;
                     for (int k = i == 0 ? 4 : 2; k > 0; k--) t.Watch.Add(w.Fresh(k % 2 == 0 ? "ji" : "nu"));
                 }
                 var h = new Host { Id = w.NextId++, Realm = s.Key, Cell = CellOf(Atlas.Of(s.Value[0]).Id) };
@@ -194,7 +202,7 @@ namespace Zhanguo.Core.Campaign
                 w.Hosts.Add(h);
             }
             w.Realms.Add(new Realm { Id = Lords.Rebels, Minor = true, Dead = true });
-            foreach ((string realm, string town, string types) in Outposts)
+            foreach ((string realm, string town, string types) in epoch.Outposts)
             {
                 var h = new Host { Id = w.NextId++, Realm = realm, Cell = CellOf(Atlas.Of(town).Id) };
                 foreach (string type in types.Split(' ')) h.Troops.Add(w.Fresh(type));
@@ -202,17 +210,12 @@ namespace Zhanguo.Core.Campaign
             }
             w.Enroll();
             foreach (Host h in w.Hosts) h.Points = w.StepsOf(h, 0);
+            if (epoch.Feuds.Length > 0)      // 不是今天才認識的：一開局就是那個態度，不用慢慢走過去
+                foreach (string x in States.Order) foreach (string y in States.Order)
+                    if (string.CompareOrdinal(x, y) < 0) { Pact p = w.Tie(x, y); p.Mind[0] = w.Leaning(p.A, p.B); p.Mind[1] = w.Leaning(p.B, p.A); }
             w.Chronicle();
             return w;
         }
-
-        /// <summary>地方散、鄰國多的三國，開局另有一支邊軍：魏的武卒守河西，趙守代郡，楚守陳。人數是讓各國互打幾百局調出來的（tools/campaign 的 play）。</summary>
-        private static readonly (string Realm, string Town, string Types)[] Outposts =
-        {
-            ("wei", "安邑", "wuzu wuzu wuzu ji ji nu nu dun che"),
-            ("zhao", "代", "qishe qishe ji ji nu dun"),
-            ("chu", "陳", "xijia ji ji nu nu dun"),
-        };
 
         private Troop Fresh(string type) => new Troop { Id = NextId++, Type = type, N = Army.UnitSize(type) };
 

@@ -21,10 +21,10 @@ namespace Zhanguo.Core.Campaign
 
         private static Hero Make(Roster.Entry e, int season) => new Hero { Name = e.Name, Home = e.Home, Skill = (int[])e.Skill.Clone(), Trait = e.Trait, Born = season - e.Age * 4 };
 
-        /// <summary>開局：名冊裡前 350 年就在的人各就各位。</summary>
+        /// <summary>開局：名冊裡一開始就在的人各就各位。</summary>
         private void Enroll()
         {
-            foreach (Roster.Entry e in Roster.All)
+            foreach (Roster.Entry e in Epoch.People)
             {
                 if (e.From > 0) continue;
                 Hero h = Make(e, 0);
@@ -168,7 +168,7 @@ namespace Zhanguo.Core.Campaign
         }
 
         /// <summary>名冊裡這一季該出現的人。</summary>
-        private void Arrive() { foreach (Roster.Entry e in Roster.All) if (e.From == Season && Who(e.Name) == null && !Early.Contains(e.Name)) { Hero h = Make(e, Season); h.Since = Season; Heroes.Add(h); } }
+        private void Arrive() { foreach (Roster.Entry e in Epoch.People) if (e.From == Season && Who(e.Name) == null && !Early.Contains(e.Name)) { Hero h = Make(e, Season); h.Since = Season; Heroes.Add(h); } }
 
         /// <summary>
         /// 每年春天各大國有一兩個人來求見，隔年換人。先是名冊寫明這一年到這一國的，再來是本國人，再來是在別處等了一年還沒有人用的；
@@ -180,12 +180,12 @@ namespace Zhanguo.Core.Campaign
             foreach (Hero h in last.Keys) h.Visit = null;
             string[] open = Realms.Where(r => !r.Dead && !r.Minor).Select(r => r.Id).ToArray();
             int[] want = open.Select((r, i) => 1 + (Season / 4 + i) % 2).ToArray();
-            bool Fresh(Hero h) => Roster.Of(h.Name) is Roster.Entry e && e.From == Season && Season > 0;
+            bool Fresh(Hero h) => Epoch.Who(h.Name) is Roster.Entry e && e.From == Season && Season > 0;
             void Take(int i, Func<Hero, bool> fits, int most)
             {
                 foreach (Hero h in Heroes.Where(h => h.Realm == "" && h.Visit == null && !(last.TryGetValue(h, out string was) && was == open[i]) && fits(h)).OrderBy(h => h.Since).Take(most).ToList()) { h.Visit = open[i]; want[i]--; }
             }
-            for (int i = 0; i < open.Length; i++) Take(i, h => Fresh(h) && Roster.Of(h.Name).At == open[i], 99);
+            for (int i = 0; i < open.Length; i++) Take(i, h => Fresh(h) && Epoch.Who(h.Name).At == open[i], 99);
             for (int i = 0; i < open.Length; i++) Take(i, h => !Fresh(h) && h.Home == open[i], want[i]);
             for (int i = 0; i < open.Length; i++) Take(i, h => Season - h.Since >= 4, want[i]);
             for (int i = 0; i < open.Length; i++) for (; want[i] > 0; want[i]--) Invent(open[i]).Visit = open[i];

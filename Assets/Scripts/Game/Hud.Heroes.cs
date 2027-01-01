@@ -174,7 +174,7 @@ namespace Zhanguo.Game
             Label name = Text(top, h.Name, 28, serif);
             name.style.color = Gilt; name.style.marginRight = 12;
             Text(top, $"{Native(h)}，{Era.AgeOf(h)} 歲{(h.Level > 0 ? $"，{h.Level} 級" : "")}", 15, plain).style.marginBottom = 4;
-            Label note = Para(body, Roster.Of(h.Name)?.Note ?? "虛構的人物。", 14, 8);
+            Label note = Para(body, Era.Epoch.Who(h.Name)?.Note ?? "虛構的人物。", 14, 8);
             note.style.opacity = .85f;
 
             for (int i = 0; i < 4; i++)

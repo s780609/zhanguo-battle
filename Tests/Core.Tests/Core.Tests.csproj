@@ -25,6 +25,7 @@
     <Content Include="save-v3.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="save-v4.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="save-v5.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="save-v6.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../Assets/Resources/Art/*.bytes" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

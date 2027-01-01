@@ -95,11 +95,11 @@ namespace Zhanguo.Game
             Add(row, plot);
             plot.style.width = wide; plot.style.height = tall + 22; plot.style.flexShrink = 0;
             int step = new[] { 1, 2, 5, 10, 20, 50, 100 }.First(s => span / 4 / s <= 7 || s == 100);
-            for (int year = (350 - first / 4) / step * step; year > 0 && (350 - year) * 4 < first + span; year -= step)
+            for (int year = (Era.Began - first / 4) / step * step; year > 0 && (Era.Began - year) * 4 < first + span; year -= step)
             {
                 Label l = Text(plot, $"前 {year}", 12, plain);
                 l.style.position = Position.Absolute;
-                l.style.left = X((350 - year) * 4) + each / 2 - 30; l.style.width = 60; l.style.top = tall + 4;
+                l.style.left = X((Era.Began - year) * 4) + each / 2 - 30; l.style.width = 60; l.style.top = tall + 4;
                 l.style.unityTextAlign = TextAnchor.UpperCenter;
                 l.style.opacity = .7f;
             }
@@ -146,7 +146,7 @@ namespace Zhanguo.Game
             {
                 look = i;
                 Year y = years[i < 0 ? years.Count - 1 : i];
-                when.text = Wide($"{(i >= 0 ? "" : Era.End == Ending.None ? "現在　" : "最後　")}{World.DateOf(y.Season)}");
+                when.text = Wide($"{(i >= 0 ? "" : Era.End == Ending.None ? "現在　" : "最後　")}{Era.DateOf(y.Season)}");
                 foreach ((string r, Label n) in counts) n.text = Of(y, r) == 0 && r != Lords.Rebels ? "亡國" : $"{Of(y, r)} 城";
                 plot.MarkDirtyRepaint();
             }
@@ -194,14 +194,14 @@ namespace Zhanguo.Game
         private void Dated(VisualElement parent, IEnumerable<(int Season, string Text)> lines, string none)
         {
             bool any = false;
-            foreach ((int season, string text) in lines) { any = true; Para(parent, $"{Tint(World.DateOf(season))}　{text}", 15, 5); }
+            foreach ((int season, string text) in lines) { any = true; Para(parent, $"{Tint(Era.DateOf(season))}　{text}", 15, 5); }
             if (!any) Para(parent, none, 15, 0);
         }
 
         /// <summary>這一局打得怎麼樣。</summary>
         private void Record(VisualElement parent)
         {
-            Fact(parent, "歷時", $"{World.DateOf(0)}到{World.DateOf(Era.Season)}");
+            Fact(parent, "歷時", $"{Era.DateOf(0)}到{Era.DateOf(Era.Season)}");
             Fact(parent, "打仗", $"贏 {Era.Won} 場，輸 {Era.Lost} 場");
             Fact(parent, "城", $"得到 {Era.Took} 座，失去 {Era.Gave} 座");
             Fact(parent, "變法", $"推行了 {World.LawsOf(Era.Of(Me)).Count()} 條");

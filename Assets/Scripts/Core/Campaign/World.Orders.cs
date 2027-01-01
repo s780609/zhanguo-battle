@@ -377,7 +377,7 @@ namespace Zhanguo.Core.Campaign
                 if (!o.LeadAlive[s] && side.Hero != null)
                 {
                     string died = $"{Lords.Name(side.Realm)}的{(side.Hero == Find(side.Host)?.Hero ? "主將" : "郡守")}{side.General}戰死";
-                    if (Roster.Fictional(side.General)) Tell(died); else Mark(died);
+                    if (Epoch.Fictional(side.General)) Tell(died); else Mark(died);
                     Bury(side.Hero);
                 }
                 else Laurel(side.Hero, won ? merit : 10);

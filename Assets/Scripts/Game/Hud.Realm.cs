@@ -196,7 +196,7 @@ namespace Zhanguo.Game
             foreach (VisualElement e in veil.Children()) e.style.visibility = Visibility.Visible;
         }
 
-        private static readonly (string, string)[] RealmHow =
+        private (string, string)[] RealmHow => new (string, string)[]
         {
             ("左鍵", "選城或軍隊"), ("右鍵", "選到的軍隊走過去；點敵軍進攻，點敵城圍城，圍住後再點是強攻"), ("金線", "這一季走得到的範圍，偏紅的地方一進去就會被敵人纏住"),
             ("WASD、QE", "移動、旋轉視角，滾輪縮放，中鍵轉動"), ("Tab", "下一支還沒動的軍隊"), ("Enter", "結束這一季"), ("宣戰", "要等下一季才能動手。沒有開戰不能進大國的地界"),
@@ -205,7 +205,7 @@ namespace Zhanguo.Game
             ("外交", "看各國對我們的態度和原因，簽約、派使者、送質子。約還在就宣戰是毀約，信用會掉，別國就不敢和我們簽"), ("談判", "每一條都折成金，對方心裡的帳不小於 0 就答應。賠錢、割城、稱臣都能換停戰；要他們出大價錢，先把軍隊開進他們的地界。信用越低，我們答應的事越不值錢"),
             ("用計", "派閒著的人去別國離間、招攬武將，傳流言、挑撥兩國，下一季見分曉。要防別國，武將的忠誠要高，都城留一個有智的人"),
             ("合縱", $"國力到第二名的 {World.Looms} 倍，又有 {World.Vast} 座城，就是一國獨大，別國會聯手對付它。輪到自己獨大時，可以花錢請其中一國退出"), ("變法", "花錢推行法令，一次一條，一年生效。各有好處和代價，推行了就不能反悔"),
-            ("稱霸", "佔 16 座城，其中有自己和另外兩國的都城，連續四季"),
+            ("稱霸", $"佔 {(Era == null ? 16 : Era.Crown(Me))} 座城，其中有自己和另外兩國的都城，連續四季"),
         };
 
         /* ---- 每幀 ---- */
@@ -423,7 +423,7 @@ namespace Zhanguo.Game
         {
             bool mine = h.Realm == Me;
             string general = h.General ?? Clash.Nameless;
-            VisualElement body = Head(h.Realm, general + (h.General != null && Roster.Fictional(h.General) ? "（虛構）" : ""), $"{Lords.Name(h.Realm)}　{h.Troops.Sum(t => t.N) + h.Guard} 人");
+            VisualElement body = Head(h.Realm, general + (h.General != null && Era.Epoch.Fictional(h.General) ? "（虛構）" : ""), $"{Lords.Name(h.Realm)}　{h.Troops.Sum(t => t.N) + h.Guard} 人");
             Leader(body, "主將", h.Hero, "沒有主將，裨將帶著");
             Fact(body, "位置", (Era.TownAt(h) is Town at ? at.Name + "城裡" : ZhanguoGame.LandName(h.Cell)) + (h.Siege >= 0 ? $"，正在圍{Era.Towns[h.Siege].Name}" : ""));
             if (mine)

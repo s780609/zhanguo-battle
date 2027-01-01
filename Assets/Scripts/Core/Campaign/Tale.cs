@@ -13,6 +13,8 @@ namespace Zhanguo.Core.Campaign
         public string Id, Title, Realm, Source;
         /// <summary>前幾年到前幾年（含）會發生；0 是整局都可能。</summary>
         public int From, Until;
+        /// <summary>這件事是哪一個開局的。</summary>
+        public int Base = 350;
         /// <summary>只在哪幾季發生，0 春到 3 冬；null 是都可以。</summary>
         public int[] Seasons;
         /// <summary>還要什麼條件，null 是沒有。</summary>
@@ -26,9 +28,9 @@ namespace Zhanguo.Core.Campaign
         public Option[] Options;
 
         /// <summary>第幾季會不會發生，只看年份和季節。</summary>
-        internal bool Dated(int season) => (From == 0 || season >= (350 - From) * 4 && season <= Last) && (Seasons == null || Seasons.Contains(season % 4));
+        internal bool Dated(int season) => (From == 0 || season >= (Base - From) * 4 && season <= Last) && (Seasons == null || Seasons.Contains(season % 4));
         /// <summary>最晚第幾季。</summary>
-        internal int Last => (350 - Until) * 4 + 3;
+        internal int Last => (Base - Until) * 4 + 3;
     }
 
     /// <summary>一種做法。Text 是怎麼做，News 是消息和大事年表上寫的那一行，Past 是史書上就這樣做，Deeds 是結果，空的就是沒有影響。</summary>
@@ -129,7 +131,7 @@ namespace Zhanguo.Core.Campaign
         /// <summary>這個人來替我們做事，忠誠 loyal。名冊上還沒到的，提早來；已經在我們這裡的，忠誠至少到這個數；別國在用、已經死了，就沒有作用。</summary>
         public static Deed Come(string who, int loyal) => new Deed(
             (w, r) => w.Aide(r, who) is Hero h ? h.Loyal < loyal ? $"{who}的忠誠升到 {loyal}" : null : w.Unserved(who) ? $"{who}替我們做事" : null,
-            (w, r) => w.Hail(who, r, loyal), (w, r) => w.Aide(r, who) is Hero h ? World.Price(h) * (loyal - h.Loyal) / 100.0 : World.Price(Roster.Of(who).Skill) * .8);
+            (w, r) => w.Hail(who, r, loyal), (w, r) => w.Aide(r, who) is Hero h ? World.Price(h) * (loyal - h.Loyal) / 100.0 : World.Price(w.Epoch.Who(who).Skill) * .8);
         /// <summary>n 位能人來求見，隔年春天才走。</summary>
         public static Deed Lure(int n) => new Deed((w, r) => $"{"零一兩三四五"[n]}位能人來求見", (w, r) => { for (int i = 0; i < n; i++) w.Lure(r); }, (w, r) => 120 * n);
 

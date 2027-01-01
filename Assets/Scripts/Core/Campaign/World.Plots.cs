@@ -219,7 +219,7 @@ namespace Zhanguo.Core.Campaign
                     if (cell != CellOf(Seat(h.Realm).Place)) man.From = cell;      // 還在原來的地方，下一季才到
                     Nudge(at, h.Realm, -Poached);
                     string news = $"{Lords.Name(at)}的{man.Name}被{h.Name}說動，投奔{Lords.Name(h.Realm)}";
-                    if (Roster.Fictional(man.Name)) Tell(news); else Mark(news);
+                    if (Epoch.Fictional(man.Name)) Tell(news); else Mark(news);
                     break;
                 case Plots.Rumor:
                     Town t = Street(aim);
