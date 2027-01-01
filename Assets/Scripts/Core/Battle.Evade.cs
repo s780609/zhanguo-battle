@@ -12,7 +12,7 @@ namespace Zhanguo.Core
             if (u.T.Cav) { Kite(u); return; }
             if (u.Kiting && u.Goal != null && M.Hyp(u.Goal.Value.X - u.X, u.Goal.Value.Z - u.Z) > 5) return;      // 先退完這一段
             Unit f = Menace(u);
-            if (f == null || !(f.T.Cav ? Hide(u, f, out double x, out double z) : Slip(u, f, out x, out z))) return;
+            if (f == null || !(f.T.Cav ? Hide(u, f, out double x, out double z) : Slip(u, f, Pace.ShyStep, out x, out z))) return;
             OrderMove(u, x, z, null, 0, false, true);
             u.Kiting = true;
         }
@@ -31,14 +31,14 @@ namespace Zhanguo.Core
             return best;
         }
 
-        /// <summary>步兵追來：往離所有敵人都遠的方向退一段，盡量直直往後；不出界、不下深水，也不把自己逼到邊上。</summary>
-        private bool Slip(Unit u, Unit f, out double x, out double z)
+        /// <summary>步兵追來：往離所有敵人都遠的方向退 step 公尺，盡量直直往後；不出界、不下深水，也不把自己逼到邊上。</summary>
+        private bool Slip(Unit u, Unit f, double step, out double x, out double z)
         {
             double away = M.Atan2(u.Cz - f.Cz, u.Cx - f.Cx), best = -1e9;
             x = z = 0;
             for (int k = 0; k < 11; k++)
             {
-                double turn = (k + 1) / 2 * .35 * (k % 2 == 0 ? 1 : -1), tx = u.Cx + M.Cos(away + turn) * Pace.ShyStep, tz = u.Cz + M.Sin(away + turn) * Pace.ShyStep;
+                double turn = (k + 1) / 2 * .35 * (k % 2 == 0 ? 1 : -1), tx = u.Cx + M.Cos(away + turn) * step, tz = u.Cz + M.Sin(away + turn) * step;
                 double edge = Sc.Bounds.Outside(tx, tz);
                 if (edge > -8 || Map.Deep(tx, tz) > .3) continue;
                 double s = -Math.Abs(turn) * 12 - Math.Max(0, 50 + edge) * .6;

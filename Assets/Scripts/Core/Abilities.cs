@@ -30,7 +30,7 @@ namespace Zhanguo.Core
             Seal = "跑", Name = "跑步", Key = 'R',
             Tip = u => "移動和進攻都用跑的，比較快，可是會累。",
             Fits = t => true,
-            On = u => u.Haste || u.Run && !u.Own && !u.Kiting && (u.Goal != null || u.Foe != null),
+            On = u => u.Haste || u.Run && !u.Own && !u.Kiting && u.Prey == null && (u.Goal != null || u.Foe != null),
             Set = (w, u, on) => { u.Haste = on; Orders.Run(u, on); },
         };
 
@@ -41,7 +41,12 @@ namespace Zhanguo.Core
             Tip = u => "停在原地不動，敵人來了才打，不會自己追出去。",
             Fits = t => true,
             On = u => u.Stand,
-            Set = (w, u, on) => { if (on) Orders.Hold(w, new List<Unit> { u }); else u.Stand = false; },
+            Set = (w, u, on) =>
+            {
+                if (on) { Orders.Hold(w, new List<Unit> { u }); return; }
+                u.Stand = false;
+                if (u.T.Knack == Knack.Brace) w.Form(u, false);      // 架戟就是站著不動，不守了也就收起來
+            },
         };
 
         /// <summary>避敵：敵人靠近就自己退開。固守的時候不算開著，因為固守就是不准退。</summary>
@@ -58,7 +63,57 @@ namespace Zhanguo.Core
             },
         };
 
-        public static readonly Ability[] All = { Rush, Stand, Evade };
+        /// <summary>盾牆：慢慢走也能維持，跑不起來。</summary>
+        public static readonly Ability Wall = new Ability
+        {
+            Seal = "牆", Name = "盾牆", Key = 'T',
+            Tip = u => "肩並肩，盾擋在前面：正面的箭幾乎射不進來，也很難打倒。走得慢、不能跑，殺傷變低。",
+            Fits = t => t.Knack == Knack.Wall,
+            On = u => u.Form && u.T.Knack == Knack.Wall,
+            Set = (w, u, on) => w.Form(u, on),
+        };
+
+        /// <summary>架戟：停下來、固守，過幾秒才架好。下了新命令就收起來。</summary>
+        public static readonly Ability Brace = new Ability
+        {
+            Seal = "架", Name = "架戟", Key = 'G',
+            Tip = u => "停下來把長兵器架好，要三秒。騎兵和戰車從正面衝過來，自己撞在戟尖上。架著不能動，側面和背後照樣怕。",
+            Fits = t => t.Knack == Knack.Brace,
+            On = u => u.Form && u.T.Knack == Knack.Brace,
+            Set = (w, u, on) =>
+            {
+                if (on) Orders.Hold(w, new List<Unit> { u }); else u.Stand = false;
+                w.Form(u, on);
+            },
+        };
+
+        /// <summary>輪衝：開著時，進攻都是衝進去、拉開、再衝。</summary>
+        public static readonly Ability Wheel = new Ability
+        {
+            Seal = "輪", Name = "輪衝", Key = 'V',
+            Tip = u => "衝進去砍幾下就拉開，跑遠了再回頭衝，不留在人堆裡磨。跑來跑去很累。",
+            Fits = t => t.Knack == Knack.Wheel,
+            On = u => u.Form && u.T.Knack == Knack.Wheel,
+            Set = (w, u, on) =>
+            {
+                Unit back = u.Prey;
+                w.Form(u, on);
+                if (!on && back != null && back.Live) w.OrderAttack(u, back, true);      // 正在拉開時關掉：回頭去打，不再拉開
+            },
+        };
+
+        /// <summary>奮擊：打到沒力氣就自己停，喘過來才能再開。</summary>
+        public static readonly Ability Fury = new Ability
+        {
+            Seal = "奮", Name = "奮擊", Key = 'B',
+            Tip = u => "不管防守，全力砍殺：出手又快又狠，自己也容易受傷。半分鐘左右就會力竭，喘過來才能再用。",
+            Fits = t => t.Knack == Knack.Fury,
+            On = u => u.Form && u.T.Knack == Knack.Fury,
+            Set = (w, u, on) => w.Form(u, on && u.Tired < Pace.Spent),
+        };
+
+        /// <summary>特色放最後，一個兵種只有一種。</summary>
+        public static readonly Ability[] All = { Rush, Stand, Evade, Wall, Brace, Wheel, Fury };
 
         /// <summary>這幾隊加起來有哪些技能。</summary>
         public static List<Ability> Of(List<Unit> us) => All.Where(a => us.Any(u => a.Fits(u.T))).ToList();

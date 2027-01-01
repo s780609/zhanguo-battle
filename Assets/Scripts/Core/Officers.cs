@@ -46,7 +46,8 @@ namespace Zhanguo.Core
             if (!idle && !u.Own) { p.Set = false; p.Rest = w.T + Pace.Settle; return; }      // 玩家的命令還沒做完
             if (idle) u.Own = false;
             if (!p.Set) { p.Set = true; p.X = u.Cx; p.Z = u.Cz; p.A = u.A; p.Quiet = w.T; }
-            if (u.Break > 0) return;
+            if (u.Break > 0 || u.Prey != null) return;      // 輪衝時正拉開，等一下會自己回頭
+            if (w.Habits(u) && u.Habit) { p.Quiet = w.T; u.Aim = Aim.Brace; return; }
             bool shoots = u.T.Archer && (u.Ammo > 0 || u.Evade);
             if (u.Busy > 2)
             {

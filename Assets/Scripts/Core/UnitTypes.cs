@@ -5,6 +5,9 @@ namespace Zhanguo.Core
 {
     public enum Arm { None, Pole, Blade, Bow }
 
+    /// <summary>每個兵種自己的特色選項：弓弩避敵、大盾結盾牆、長兵器架戟、車騎輪衝、輕步兵奮擊。見 Abilities 和 Battle.Knacks。</summary>
+    public enum Knack { Evade, Wall, Brace, Wheel, Fury }
+
     /// <summary>兵種數值。Arm 是兵器類別；騎兵和戰車看 Cav。</summary>
     public sealed class UnitType
     {
@@ -33,6 +36,11 @@ namespace Zhanguo.Core
         public double Charge = 2;
         /// <summary>一次能打倒幾個人。</summary>
         public int Sweep;
+        /// <summary>出手的間隔是平常的幾倍；跑不跑得起來。特色打開時才會變。</summary>
+        public double Swing = 1;
+        public bool Plods;
+
+        public Knack Knack => Archer ? Knack.Evade : Cav ? Knack.Wheel : Arm == Arm.Pole ? Knack.Brace : Block >= .3 ? Knack.Wall : Knack.Fury;
 
         public UnitType Copy() => (UnitType)MemberwiseClone();
     }
@@ -70,6 +78,14 @@ namespace Zhanguo.Core
         public const double ShyFoot = 36, ShyCav = 80, ShyTied = 14, ShyStep = 30, ShyWall = 45;
         /// <summary>部隊長要那附近的贏面有幾倍才主動出手（人數乘上兵種相剋）。落單的敵人放寬成 Lone；敵人被友軍纏住、可以打側背時不受這個限制。</summary>
         public const double Odds = 1.5, Lone = .8;
+        /// <summary>架戟：站定幾秒才架好；撞上戟尖受兵種傷害的幾倍（戰車更重，再乘 ImpaleBig）；馬衝著自己來、離多近要架。</summary>
+        public const double Couch = 3, Impale = 3.5, ImpaleBig = 3.2, Hoofs = 62;
+        /// <summary>輪衝：撞進去砍幾秒就拉開，拉開多遠再衝；比這還累就留下來打。</summary>
+        public const double Hack = 4, Wheel = 50, WheelTired = .75;
+        /// <summary>奮擊：一直打幾秒會把力氣用光，用到幾成就停。</summary>
+        public const double Rage = 55, RageMost = .9;
+        /// <summary>沒事了，部隊長過幾秒把自己架的戟、結的盾牆收起來。</summary>
+        public const double Ease = 8;
         /// <summary>武卒離敵隊多近就收弩換戈（隊伍中心的距離）。</summary>
         public const double Drop = 22;
         /// <summary>武卒進攻時，有幾成的人射過這一輪就往前衝。</summary>
@@ -135,12 +151,13 @@ namespace Zhanguo.Core
     /// </summary>
     public static class Counter
     {
-        public const double CavBlade = 2, CavBow = 2, PoleCav = 1.8, BladePole = 1.35, Brace = .3;
+        /// <summary>長兵器有兩排打得到人，所以短兵剋長兵要兩邊都算：砍得更重（BladePole），近了身長兵器施展不開（PoleBlade）。</summary>
+        public const double CavBlade = 2, CavBow = 2, PoleCav = 1.8, BladePole = 2, PoleBlade = .65, Brace = .3;
 
         public static double Edge(UnitType a, UnitType d)
         {
             if (a.Cav) return d.Arm == Arm.Blade ? CavBlade : d.Arm == Arm.Bow ? CavBow : 1;
-            if (a.Arm == Arm.Pole && d.Cav) return PoleCav;
+            if (a.Arm == Arm.Pole) return d.Cav ? PoleCav : d.Arm == Arm.Blade ? PoleBlade : 1;
             return a.Arm == Arm.Blade && d.Arm == Arm.Pole ? BladePole : 1;
         }
 
@@ -169,6 +186,29 @@ namespace Zhanguo.Core
             ["che"] = new UnitType { Name = "戰車", Hp = 640, Atk = 42, Def = 34, Armor = .25, Dmg = 70, Reach = 4.2, Speed = 7.4, Gap = 5.1, Deep = 6.2, Body = 2.4, Cav = true, Charge = 2.4, Sweep = 3, Big = true },
             ["qi"] = new UnitType { Name = "騎兵", Hp = 150, Atk = 37, Def = 28, Armor = .12, Dmg = 42, Reach = 2.7, Speed = 8.5, Gap = 1.65, Deep = 3.2, Body = .8, Cav = true, Charge = 2 },
         };
+
+        /// <summary>結盾牆時的數值：肩並肩，正面的箭幾乎射不進來、很難打倒；走得慢、跑不起來、打不死人。</summary>
+        public static readonly Dictionary<string, UnitType> Walled = Turned(Knack.Wall, t =>
+        {
+            t.Block = Math.Min(.92, t.Block + .5); t.Def += 14; t.Atk -= 14; t.Swing = 1.25; t.Speed *= .7; t.Plods = true;
+            t.Gap = .82; t.Deep = .9; t.Body = .39;
+        });
+
+        /// <summary>奮擊時的數值：出手又快又狠，不管防守。</summary>
+        public static readonly Dictionary<string, UnitType> Raging = Turned(Knack.Fury, t => { t.Atk += 16; t.Def -= 12; t.Swing = .6; t.Speed *= 1.06; });
+
+        private static Dictionary<string, UnitType> Turned(Knack knack, Action<UnitType> change)
+        {
+            var all = new Dictionary<string, UnitType>();
+            foreach (KeyValuePair<string, UnitType> e in Types)
+            {
+                if (e.Value.Knack != knack) continue;
+                UnitType t = e.Value.Copy();
+                change(t);
+                all[e.Key] = t;
+            }
+            return all;
+        }
 
         /// <summary>將軍隊的親衛：騎兵的樣子，但生命、防、甲都高。</summary>
         public static readonly UnitType Guard = MakeGuard();

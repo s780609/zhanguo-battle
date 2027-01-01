@@ -26,6 +26,8 @@ namespace Zhanguo.Core
         public double PushX, PushZ, Fly;
         /// <summary>衝鋒的衝勁：全速衝過來時是 1，每撞倒一個人就少一點，用完就停下來砍殺。</summary>
         public double Rush;
+        /// <summary>上一次撞在架好的戟上是什麼時候。</summary>
+        internal double Speared = -99;
         public bool Lead, Gone;
         /// <summary>接戰時站定了，站位離得夠遠才會再踏步。</summary>
         public bool Set;
@@ -82,6 +84,15 @@ namespace Zhanguo.Core
         public bool Evade;
         /// <summary>跑步的開關（Abilities.Rush）：玩家之後下的命令都用跑的。</summary>
         public bool Haste;
+        /// <summary>特色打開了（盾牆、架戟、輪衝、奮擊，看 T.Knack）；Poise 是擺好了幾成，架戟要滿了才算數；Habit 是部隊長自己開的，沒事了會自己收。</summary>
+        public bool Form, Habit;
+        public double Poise;
+        /// <summary>結盾牆前後各站幾路，散開時才能站回原樣。</summary>
+        internal int Loose, Packed;
+        /// <summary>輪衝時正拉開，等一下要回頭再衝的那一隊。</summary>
+        public Unit Prey;
+        /// <summary>這一次接戰從什麼時候開始，沒在打是 -1；上一次有箭落在這一隊、有馬衝過來是什麼時候。</summary>
+        internal double Since = -1, Fought = -99, Pelted = -99, Alarm = -99;
         /// <summary>要打的敵隊前面被自己人佔了，在後面當後備。Stay 是還要維持幾秒，免得一格一格切換。</summary>
         public bool Queued => Stay > 0;
         public double Stay;
@@ -323,6 +334,7 @@ namespace Zhanguo.Core
             if (!u.Rout && u.Low > Pace.RoutHold)
             {
                 u.Rout = true; u.RoutT = 0; u.March = false; u.Goal = null; u.Foe = null;
+                Form(u, false);
                 Events.Add(new BattleEvent { Kind = EventKind.Rout, U = u });
                 foreach (Unit v in Units) if (v != u && v.Side == u.Side && u.Dist(v) < 45) v.Stress += 8 * v.T.Steady;
             }
@@ -341,6 +353,7 @@ namespace Zhanguo.Core
                 }
                 return;
             }
+            Keep(u, busy);
             Advance(u, busy);
         }
 

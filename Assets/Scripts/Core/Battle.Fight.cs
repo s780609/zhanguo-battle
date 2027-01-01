@@ -88,7 +88,7 @@ namespace Zhanguo.Core
             double ranks = Math.Min(6, n / (double)files), one = (u.T.Big ? 5 : u.T.Cav ? 1.5 : 1) * (1 + u.T.Armor) * (.6 + (u.T.Atk + u.T.Def) / 180);
             double hp = 0;
             for (int i = 0; i < files; i++) hp += u.Men[i].Hp / u.T.Hp / files;
-            return Math.Max(1, u.Touch) * one * (1 + ranks * .12) * (.6 + .4 * hp) * (1 - .35 * u.Tired) * (.5 + u.Morale / 200) * (u.Stand ? 1.15 : 1);
+            return Math.Max(1, u.Touch) * one * (1 + ranks * .12) * (.6 + .4 * hp) * (1 - .35 * u.Tired) * (.5 + u.Morale / 200) * Root(u);
         }
 
         /// <summary>前方敵人（不只一隊）橫向佔到哪裡。</summary>
@@ -182,9 +182,9 @@ namespace Zhanguo.Core
             double ch = M.Clamp(35 + a.Atk + merit - m.U.Tired * Pace.TiredHit - (Map.Deep(m.X, m.Z) * 10 - Map.Deep(o.X, o.Z) * 14) + up + (m.Lead ? 25 : 0) - d.Def * DefByDir[dir], 8, 92);
             bool rush = a.Cav && m.V > 4.5;
             double trees = rush ? Math.Max(Map.Wood(m.X, m.Z), Map.Wood(o.X, o.Z)) : 0;
-            double charge = rush ? Map.WoodCharge(Counter.ChargeOf(a, d, dir), trees) : 1;
+            double charge = !rush || Pointed(o, dir) ? 1 : Map.WoodCharge(Counter.ChargeOf(a, d, dir), trees);
             bool braced = rush && charge < a.Charge - .2;
-            m.Swing = 1; m.Reload = 0; m.Cd = Pace.Swing * (.8 + random() * .4) * (1 + m.U.Tired * Pace.TiredSlow) * (m.U.Break > 0 ? 1.6 : 1);
+            m.Swing = 1; m.Reload = 0; m.Cd = Pace.Swing * a.Swing * (.8 + random() * .4) * (1 + m.U.Tired * Pace.TiredSlow) * (m.U.Break > 0 ? 1.6 : 1);
             if (random() * 100 > ch && (!rush || braced))      // 衝鋒必中，除非撞上正面架好的槍矛，或在樹林裡
             {
                 if (dir == 0 && o.Down <= 0) o.Guard = 1;
@@ -231,6 +231,7 @@ namespace Zhanguo.Core
                     {
                         if (o.U.Side == u.Side || o.Hp <= 0) continue;
                         double dx = o.X - m.X, dz = o.Z - m.Z, on = dx * c + dz * s, off = -dx * s + dz * c;
+                        if (on > 0 && on < nose + o.U.T.Reach && Math.Abs(off) < (big ? 1.7 : .9) && Pointed(o, SideOf(o, m.X, m.Z))) { Spear(m, o); m.Rush = 0; return false; }      // 戟比馬頭長，還沒撞到人就先被扎到
                         if (on < -.3 || !Near2(on - M.Clamp(on, 0, nose), off, (big ? 1.7 : Barrel + .2) + o.U.T.Body)) continue;
                         hit = true;
                         if (Holds(m, o)) { m.Rush = 0; return false; }
@@ -334,6 +335,7 @@ namespace Zhanguo.Core
             if (best == null) { Events.Add(new BattleEvent { Kind = EventKind.Stick, Arrow = r }); return; }
             UnitType d = best.U.T;
             int dir = SideOf(best, r.X0, r.Z0);
+            best.U.Pelted = T;
             if (dir == 0 && random() < d.Block) { best.Guard = 1; Events.Add(new BattleEvent { Kind = EventKind.Block, X = best.X, Z = best.Z, H = best.H }); return; }
             if (Sc.Trap != null && best.H > 8 && random() < .35) { Events.Add(new BattleEvent { Kind = EventKind.Stick, Arrow = r }); return; }      // 山上有林木掩護
             Hits++;
