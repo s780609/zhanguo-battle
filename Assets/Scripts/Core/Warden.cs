@@ -109,6 +109,12 @@ namespace Zhanguo.Core
             if (u.Busy > 2 && !(shoots && u.Foe == null)) return;
             if (shoots && Shoot(u)) return;
             Ward at = w.Place(u);
+            if (at == Ward.Out && u.Army > 0 && !shoots)
+            {
+                // 來解圍的援軍在城外：從背後打圍城的人，城外沒人了才進城
+                Unit near = w.NearestFoe(u);
+                if (near != null && w.Beside(u, near)) { if (u.Foe != near) w.OrderAttack(u, near, u.T.Cav); return; }
+            }
             if (chase && !shoots && u.General == null)
             {
                 Unit v = w.NearestFoe(u);

@@ -65,6 +65,8 @@ namespace Zhanguo.Core
             }
             if (mine.Count == 0 || foes.Count == 0) return;
             if (posts.Count == 0) Plan();
+            foreach (Unit u in mine)
+                if (!posts.ContainsKey(u)) { posts[u] = new Post { X = u.Cx, Role = RoleOf(u) }; go ??= w.T; }      // 援軍到了，不必再等
             if (go == null) { FormUp(); if (go == null) return; }
             foreach (Unit u in mine)
             {
@@ -74,6 +76,8 @@ namespace Zhanguo.Core
                 Think(u, p);
             }
         }
+
+        private static Role RoleOf(Unit u) => u.General != null ? Role.Lead : u.T.Archer ? (u.T.Cav ? Role.Kite : Role.Shot) : u.T.Cav ? Role.Wing : Role.Line;
 
         private Post At(Unit u)
         {
@@ -104,9 +108,16 @@ namespace Zhanguo.Core
             };
             Style = given ?? s.OrderByDescending(e => e.Value + w.Roll() * (skill == Skill.Easy ? 3 : .9)).First().Key;
             patience = Style == Style.Shoot ? 110 + w.Roll() * 30 : 70 + w.Roll() * 40;
+            Relief help = w.Coming.Where(r => r.Side == side).OrderBy(r => r.At).FirstOrDefault();
+            if (Smart && help != null && given == null)
+            {
+                // 還有一支軍隊要來：先守著，等人到了一起打
+                Style = Style.Hold;
+                patience = Math.Max(patience, help.At + 15);
+            }
 
             foreach (Unit u in mine)
-                posts[u] = new Post { X = u.Cx, Role = u.General != null ? Role.Lead : u.T.Archer ? (u.T.Cav ? Role.Kite : Role.Shot) : u.T.Cav ? Role.Wing : Role.Line };
+                posts[u] = new Post { X = u.Cx, Role = RoleOf(u) };
             if (Smart && feet.Count >= (Style == Style.Hold ? 4 : 5))
             {
                 // 留一隊預備：離中央最近、最耐打的
@@ -239,8 +250,16 @@ namespace Zhanguo.Core
         /// <summary>主將跟在步兵後面。</summary>
         private void Follow(Unit u)
         {
-            List<Unit> line = mine.Where(v => !v.T.Cav && !v.T.Archer).ToList();
+            List<Unit> line = mine.Where(v => v.Army == u.Army && !v.T.Cav && !v.T.Archer).ToList();
             if (line.Count == 0) return;
+            if (u.Army > 0)
+            {
+                // 援軍可能從側面、背後來：跟在自己那一支的後面，也就是離敵人遠的那一側
+                double lx = line.Average(v => v.Cx), lz = line.Average(v => v.Cz), dx = lx - foes.Average(v => v.Cx), dz = lz - foes.Average(v => v.Cz), far = Math.Max(1, M.Hyp(dx, dz));
+                lx += dx / far * 34; lz += dz / far * 34;
+                if (M.Hyp(u.Cx - lx, u.Cz - lz) > 8) w.OrderMove(u, lx, lz, M.Atan2(-dz, -dx));
+                return;
+            }
             double x = line.Average(v => v.Cx), q = line.Average(Fwd) - 34;
             if (M.Hyp(u.Cx - x, u.Cz - q * f) > 8) w.OrderMove(u, x, q * f, face);
         }

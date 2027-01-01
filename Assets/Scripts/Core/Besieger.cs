@@ -50,19 +50,21 @@ namespace Zhanguo.Core
             if (w.T - able > 20) { w.Retreat(side); return; }
             foreach (Unit u in mine)
             {
-                if (!posts.TryGetValue(u, out Post p)) posts[u] = p = new Post { Role = Role.Wave, X = u.Cx };
+                if (!posts.TryGetValue(u, out Post p)) posts[u] = p = new Post { Role = RoleOf(u), X = u.Cx };
                 if (w.T < p.Next) continue;
                 p.Next = w.T + (skill == Skill.Easy ? 4 : skill == Skill.Normal ? 2.2 : 1) * (.8 + w.Roll() * .4);
                 Think(u, p);
             }
         }
 
+        private static Role RoleOf(Unit u) => u.General != null ? Role.Lead : u.Engine != null ? Role.Crew : u.T.Archer && !u.T.Cav ? Role.Shot : u.T.Cav && !u.T.Archer ? Role.Horse : u.T.Archer ? Role.Shot : Role.Wave;
+
         /* ---- 開戰前 ---- */
 
         private void Plan()
         {
             foreach (Unit u in mine)
-                posts[u] = new Post { X = u.Cx, Role = u.General != null ? Role.Lead : u.Engine != null ? Role.Crew : u.T.Archer && !u.T.Cav ? Role.Shot : u.T.Cav && !u.T.Archer ? Role.Horse : u.T.Archer ? Role.Shot : Role.Wave };
+                posts[u] = new Post { X = u.Cx, Role = RoleOf(u) };
             List<Unit> crews = mine.Where(u => u.Engine != null && !u.Engine.Ram).OrderBy(u => u.Cx).ToList();
             if (crews.Count == 0) return;
             double mid = crews.Average(u => u.Cx);

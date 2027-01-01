@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Zhanguo.Core
 {
@@ -53,6 +54,8 @@ namespace Zhanguo.Core
     public sealed class Unit
     {
         public int Side, N0, Files, Busy, Ammo;
+        /// <summary>這一方的第幾支軍隊，0 是一開始就在場上的。主將潰逃只影響自己那一支。</summary>
+        public int Army;
         /// <summary>Id：大地圖上的隊伍編號。Saved：下令全軍撤退時帶得回來的人數，-1 是沒撤退。</summary>
         public int Id, Saved = -1;
         public string Type, Name, State, General;
@@ -150,7 +153,7 @@ namespace Zhanguo.Core
         public bool Done;
     }
 
-    public enum EventKind { Shot, Hit, Parry, Block, Crash, Death, Stick, Spring, Rout, Rally, General, Over, Ram, Breach }
+    public enum EventKind { Shot, Hit, Parry, Block, Crash, Death, Stick, Spring, Rout, Rally, General, Over, Ram, Breach, Arrive }
 
     public struct BattleEvent
     {
@@ -205,9 +208,12 @@ namespace Zhanguo.Core
             this.random = random ??= new Random().NextDouble;
             Sc = sc; Map = sc.Map; Sprung = sc.Field;
             if ((Fort = Map.Fort) != null) Gate = new Gate(Storm.Gate[Fort.Level]);
+            var nth = new int[2];
             foreach (ArmyPlan army in sc.Armies)
             {
                 double z = army.Head;
+                int k = nth[army.Side]++;
+                var fresh = new List<Unit>();
                 foreach (Squad s in army.Units)
                 {
                     UnitType t = s.General != null ? Core.Units.GuardOf(s.Valor) : Core.Units.Types[s.Type];
@@ -216,7 +222,7 @@ namespace Zhanguo.Core
                     else { z = s.Z; x = (sc.Field ? 0 : Map.Road(z)) + s.Dx; a = s.Face; }
                     var u = new Unit
                     {
-                        Side = army.Side, Id = s.Id, Type = s.Type, T = t, Base = t, Name = s.Name, N0 = s.N, Files = s.Files, X = x, Z = z, A = a, Cx = x, Cz = z,
+                        Side = army.Side, Army = k, Id = s.Id, Type = s.Type, T = t, Base = t, Name = s.Name, N0 = s.N, Files = s.Files, X = x, Z = z, A = a, Cx = x, Cz = z,
                         State = s.State ?? sc.States[army.Side], Hidden = !sc.Field && army.Side == 0, March = army.Column, Fire = sc.Field || army.Side == 1,
                         Ai = !sc.Field && army.Side == 1, Cmd = sc.Field && army.Side == 1, Slow = s.State != null ? States.All[s.State].Slow : 1,
                         Ammo = t.Ammo * s.N, General = s.General, MarchZ = z, Evade = t.Kite, Tired = s.Tired, Gloom = s.Spirit * Pace.Hunger, Morale = 100 - s.Spirit * Pace.Hunger,
@@ -226,14 +232,17 @@ namespace Zhanguo.Core
                     {
                         SlotPos(i, s.N, x, z, a, s.Files, t, out double mx, out double mz);
                         double h = Map.Height(mx, mz);
-                        var m = new Man { U = u, Id = Men.Count, X = mx, Z = mz, H = h, Px = mx, Pz = mz, Ph = h, A = a, Hp = t.Hp, Cd = random() * 1.5, Lead = s.General != null && i == 1 };
+                        var m = new Man { U = u, Id = born++, X = mx, Z = mz, H = h, Px = mx, Pz = mz, Ph = h, A = a, Hp = t.Hp, Cd = random() * 1.5, Lead = s.General != null && i == 1 };
                         if (m.Lead) m.Hp = Pace.LeadHp(s.Valor);
-                        u.Men.Add(m); Men.Add(m);
+                        u.Men.Add(m);
                     }
-                    Units.Add(u);
+                    fresh.Add(u);
+                    if (army.Arrive > 0) continue;
+                    Units.Add(u); Men.AddRange(u.Men);
                     if (s.Up) Mount(u, x);
                     if (army.Column) z -= depth / 2 + army.Space;
                 }
+                if (army.Arrive > 0) Coming.Add(new Relief { Side = army.Side, At = army.Arrive, From = army.From, Units = fresh });
             }
             foreach (Man m in Men) Total[m.U.Side]++;
             for (int s = 0; s < 2; s++) { Alive[s] = Total[s]; power[s] = Strength(s); }
@@ -349,7 +358,7 @@ namespace Zhanguo.Core
             foreach (Unit g in Units)
             {
                 if (g.General == null || g.Side != u.Side || g == u) continue;
-                if (!g.Live) k = -Pace.Forsaken;
+                if (!g.Live) { if (g.Army == u.Army) k = -Pace.Forsaken; }
                 else if (g.Inspire > u.Cheer && u.Dist(g) < g.Aura && Leads(g)) u.Cheer = g.Inspire;
             }
             return k + u.Cheer;
@@ -422,6 +431,7 @@ namespace Zhanguo.Core
         public void Step()
         {
             T += Dt; Tick++;
+            if (Coming.Count > 0) Arrivals();
             foreach (int k in used) cells[k].Clear();
             used.Clear();
             Alive[0] = Alive[1] = 0;
@@ -450,7 +460,7 @@ namespace Zhanguo.Core
                 for (int s = 0; s < 2; s++)
                 {
                     double me = s == 0 ? p0 : p1, foe = s == 0 ? p1 : p0;
-                    broken[s] = me < power[s] * .25 && foe > me * 2 ? broken[s] + 4 : Math.Max(0, broken[s] - 4);
+                    broken[s] = me < power[s] * .25 && foe > me * 2 && !Awaits(s) ? broken[s] + 4 : Math.Max(0, broken[s] - 4);
                 }
             }
             if (!Sprung) LookOut();
@@ -489,7 +499,7 @@ namespace Zhanguo.Core
             if (Won != null) return;
             bool l0 = false, l1 = false;
             foreach (Unit u in Units) if (u.Live) { if (u.Side == 0) l0 = true; else l1 = true; }
-            if (l0 && l1) return;
+            if ((l0 || Awaits(0)) && (l1 || Awaits(1))) return;
             Won = l0;
             Events.Add(new BattleEvent { Kind = EventKind.Over });
         }
@@ -597,7 +607,7 @@ namespace Zhanguo.Core
         public List<UnitResult> Result(int side)
         {
             var list = new List<UnitResult>();
-            foreach (Unit u in Units)
+            foreach (Unit u in Units.Concat(Coming.SelectMany(r => r.Units)))
                 if (u.Side == side)
                     list.Add(new UnitResult { Id = u.Id, Type = u.Type, Name = u.Name, General = u.General, Start = u.N0, Left = u.Saved >= 0 ? u.Saved : u.Men.Count, Routed = u.Rout, GeneralAlive = u.General != null && u.HasLead() });
             return list;

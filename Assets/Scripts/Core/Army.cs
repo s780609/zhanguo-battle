@@ -22,8 +22,14 @@ namespace Zhanguo.Core
         internal double X, W, D;
     }
 
+    /// <summary>援軍從哪一邊進場，以這一方面向敵人來說。</summary>
+    public enum Approach { Same, Left, Right, Behind }
+
     public sealed class ArmyPlan
     {
+        /// <summary>開戰後第幾秒進場，0 是一開始就在場上；從哪一邊進來。一方最多兩支軍隊。</summary>
+        public double Arrive;
+        public Approach From;
         public int Side;
         public List<Squad> Units = new List<Squad>();
         /// <summary>縱隊行軍：從 Head 往北排，間隔 Space。</summary>
@@ -261,6 +267,20 @@ namespace Zhanguo.Core
             Bounds = new Bounds2(-Map.FieldX, Map.FieldX, -Map.FieldZ, Map.FieldZ),
             Armies = new[] { Deploy(a, 0, mine ?? AutoPicks(a, budget)), Deploy(b, 1, theirs ?? AutoPicks(b, budget)) },
         };
+
+        /// <summary>替這一方加一支晚到的軍隊。state 是哪一國的兵，general 是主將的名字。</summary>
+        public static void Reinforce(Scenario s, int side, string state, Dictionary<string, int> picks, double arrive, Approach from, string general)
+        {
+            var troops = Roster(state).SelectMany(t => Enumerable.Repeat((0, t, UnitSize(t)), Count(picks, t))).Take(MaxUnits).ToList();
+            Reinforce(s, side, Deploy(state, side, troops, general, 32), arrive, from);
+        }
+
+        /// <summary>大地圖用：排好的軍隊（見 Deploy）改成晚一點才進場。</summary>
+        public static void Reinforce(Scenario s, int side, ArmyPlan army, double arrive, Approach from)
+        {
+            army.Arrive = arrive; army.From = from;
+            s.Armies = s.Armies.Append(army).ToArray();
+        }
 
         /// <summary>攻城時電腦帶什麼兵：馬爬不了牆，步兵和弓弩至少佔六成。</summary>
         public static Dictionary<string, int> SiegePicks(string id, int budget, Func<double> random)
