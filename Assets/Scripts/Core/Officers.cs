@@ -62,7 +62,7 @@ namespace Zhanguo.Core
                 double low = 1e9;
                 foreach (Unit v in w.Units)
                 {
-                    if (v.Side == side || !v.Live || v.Hidden) continue;
+                    if (v.Side == side || !v.Live || v.Hidden || !w.Beside(u, v)) continue;      // 要爬牆、過門的，等玩家下令
                     double s = Score(u, p, v);
                     if (w.Full(u, v)) s += 30;      // 前面被自己人佔滿了，有別的好打就換
                     else if (v == u.Foe) s -= 15;      // 已經選了就別三心二意

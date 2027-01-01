@@ -80,13 +80,12 @@ namespace Zhanguo.Art
             Hold = s;
             Bend = Lerp(.22, .34, f) * s * Lerp(.3, 1, low);
             Step(d, .22 * Lerp(.6, 1, f), s);
-            if (f >= 1) return;
-            // 盾在頭上，劍垂在身側，才不會戳到前面的人和上面的盾
+            // 盾在頭上時劍垂在身側，才不會戳到前面的人和上面的盾；盾在身前時劍豎在右肩旁，從盾的後上方露出來，不會穿過盾面
             Idle.Limb l = Idle.Blade;
-            double a = 1.12 + .14 * h1, k = s * (1 - f);
-            V3 at = d.RightHand.X == 0 ? l.G : d.RightHand;
-            d.RightHand = Lerp(at, new V3(.13, .92, .28), k);
-            d.Weapon = Turn.Mix(d.Weapon, Turn.Between(l.A, new V3(Math.Cos(a), -Math.Sin(a), .1).Normalized), k);
+            double a = 1.12 + .14 * h1, b = .3 + .16 * (h1 - .5);
+            V3 at = d.RightHand.X == 0 ? l.G : d.RightHand, axis = Lerp(new V3(Math.Cos(a), -Math.Sin(a), .1), new V3(Math.Sin(b), Math.Cos(b), .1 + .1 * (h2 - .5)), f).Normalized;
+            d.RightHand = Lerp(at, Lerp(new V3(.13, .92, .28), new V3(.06 + .03 * (h3 - .5), 1.1 + .04 * (h2 - .5) + .005 * sway, .33), f), s);
+            d.Weapon = Turn.Mix(d.Weapon, Turn.Between(l.A, axis), s);
         }
 
         private void Points(Idle d, double s, double sway)

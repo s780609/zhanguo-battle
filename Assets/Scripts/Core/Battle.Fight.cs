@@ -22,7 +22,7 @@ namespace Zhanguo.Core
             {
                 u.Front = null; u.Touch = u.Within = 0; u.Push = 0; u.Locked = false; u.Close = false;
                 if (!u.Rout && !u.March) foreach (Unit v in Units) if (v.Side != u.Side && v.Live && u.Dist(v) < 50) { u.Close = true; break; }
-                if (!u.Live || u.March || u.Hidden) continue;
+                if (!u.Live || u.March || u.Hidden || u.Up || u.Via != null) continue;      // 牆上窄，沒有陣線，各打各的
                 touching.Clear();
                 int front = Math.Min(u.Files * 2, u.Men.Count);
                 double c = M.Cos(u.A), s = M.Sin(u.A);
@@ -131,7 +131,7 @@ namespace Zhanguo.Core
                     if (c == null) continue;
                     foreach (Man o in c)
                     {
-                        if (o.U.Side == m.U.Side || o.Hp <= 0) continue;
+                        if (o.U.Side == m.U.Side || o.Hp <= 0 || Split(m, o)) continue;
                         double d = M.Hyp(o.X - m.X, o.Z - m.Z) - Bulk(o.U.T);
                         if (d > sight || (o.U.Rout && d > m.U.T.Reach + .5)) continue;
                         double s = d + o.Att * .6;
@@ -179,7 +179,7 @@ namespace Zhanguo.Core
             UnitType a = m.U.T, d = o.U.T;
             int dir = SideOf(o, m.X, m.Z);
             double up = M.Clamp((m.H - o.H) * 7, -12, 12), merit = m.U.State == "qin" ? Math.Min(10, Merit[m.U.Side] / 16.0) : 0;
-            double ch = M.Clamp(35 + a.Atk + merit - m.U.Tired * Pace.TiredHit - (Map.Deep(m.X, m.Z) * 10 - Map.Deep(o.X, o.Z) * 14) + up + (m.Lead ? 25 : 0) - d.Def * DefByDir[dir], 8, 92);
+            double ch = M.Clamp(35 + a.Atk + merit - m.U.Tired * Pace.TiredHit - (Map.Deep(m.X, m.Z) * 10 - Map.Deep(o.X, o.Z) * 14) + up + (m.Lead ? 25 : 0) - (m.On != null && m.On.Ladder ? 15 : 0) - d.Def * DefByDir[dir], 8, 92);
             bool rush = a.Cav && m.V > 4.5;
             double trees = rush ? Math.Max(Map.Wood(m.X, m.Z), Map.Wood(o.X, o.Z)) : 0;
             double charge = !rush || Pointed(o, dir) ? 1 : Map.WoodCharge(Counter.ChargeOf(a, d, dir), trees);
@@ -202,7 +202,7 @@ namespace Zhanguo.Core
                 List<Man> c = Near(o.X, o.Z);
                 if (c != null)
                     foreach (Man q in c)
-                        if (k > 0 && q != o && q.U.Side != m.U.Side && q.Hp > 0 && M.Hyp(q.X - m.X, q.Z - m.Z) < a.Reach + 1.2) { k--; Strike(m, q, true); }
+                        if (k > 0 && q != o && q.U.Side != m.U.Side && q.Hp > 0 && !Split(m, q) && M.Hyp(q.X - m.X, q.Z - m.Z) < a.Reach + 1.2) { k--; Strike(m, q, true); }
             }
             Events.Add(new BattleEvent { Kind = EventKind.Hit, X = o.X, Z = o.Z, H = o.H, U = o.U, By = m.U });
         }
@@ -229,7 +229,7 @@ namespace Zhanguo.Core
                     if (l == null) continue;
                     foreach (Man o in l)
                     {
-                        if (o.U.Side == u.Side || o.Hp <= 0) continue;
+                        if (o.U.Side == u.Side || o.Hp <= 0 || Split(m, o)) continue;
                         double dx = o.X - m.X, dz = o.Z - m.Z, on = dx * c + dz * s, off = -dx * s + dz * c;
                         if (on > 0 && on < nose + o.U.T.Reach && Math.Abs(off) < (big ? 1.7 : .9) && Pointed(o, SideOf(o, m.X, m.Z))) { Spear(m, o); m.Rush = 0; return false; }      // 戟比馬頭長，還沒撞到人就先被扎到
                         if (on < -.3 || !Near2(on - M.Clamp(on, 0, nose), off, (big ? 1.7 : Barrel + .2) + o.U.T.Body)) continue;
@@ -256,7 +256,7 @@ namespace Zhanguo.Core
             List<Man> l = Near(o.X + c, o.Z + s);
             if (l == null) return;
             foreach (Man q in l)
-                if (q != o && q.U.Side != m.U.Side && q.Hp > 0 && q.Down <= 0 && !Holds(m, q) && Near2(q.X - o.X, q.Z - o.Z, 1.5) && random() < .5)
+                if (q != o && q.U.Side != m.U.Side && q.Hp > 0 && q.Down <= 0 && !Holds(m, q) && !Split(m, q) && Near2(q.X - o.X, q.Z - o.Z, 1.5) && random() < .5)
                     Trample(m, q, c, s, (q.Z - m.Z) * c - (q.X - m.X) * s, .5);
         }
 
@@ -296,7 +296,7 @@ namespace Zhanguo.Core
                     if (c == null) continue;
                     foreach (Man q in c)
                     {
-                        if (q.U.Side == m.U.Side || q.U.T.Cav || q.Down > 0 || !Near2(q.X - o.X, q.Z - o.Z, r)) continue;
+                        if (q.U.Side == m.U.Side || q.U.T.Cav || q.Down > 0 || Split(m, q) || !Near2(q.X - o.X, q.Z - o.Z, r)) continue;
                         if (q != o && random() > (big ? .75 : .55)) continue;
                         Aimed(q, m.X, m.Z);
                         q.Down = 1.1 + random() * .7;
@@ -308,11 +308,18 @@ namespace Zhanguo.Core
         private void Shoot(Man m, Unit v)
         {
             Man o = v.Men[(int)Math.Floor(random() * v.Men.Count)];
-            double d = M.Hyp(o.X - m.X, o.Z - m.Z), life = d / 48 + .12, s = (.45 + d * .026) * m.U.T.Sharp;
-            double tx = o.X + (o.X - o.Px) / Dt * life * .8 + M.Gauss(random) * s, tz = o.Z + (o.Z - o.Pz) / Dt * life * .8 + M.Gauss(random) * s;
-            Arrows.Add(new Arrow { X0 = m.X, Z0 = m.Z, H0 = m.H + 1.5, X = tx, Z = tz, H = Map.Height(tx, tz), Life = life, Arc = .4 + d * .045, Side = m.U.Side, From = m.U.Type, Dmg = m.U.T.Bolt * Pace.Bolt });
+            Loose(o, m.X, m.Z, m.H + 1.5, m.U.Side, m.U.Type, m.U.T);
             m.U.Ammo--; m.Swing = 1; m.Reload = m.Cd = Pace.Reload * (.85 + random() * .3); m.A = M.Atan2(o.Z - m.Z, o.X - m.X); Shots++;
             Events.Add(new BattleEvent { Kind = EventKind.Shot, X = m.X, Z = m.Z, H = m.H, U = m.U });
+        }
+
+        /// <summary>從這裡射一箭到 o 身上，越遠越散。</summary>
+        private void Loose(Man o, double x, double z, double h, int side, string from, UnitType t)
+        {
+            double d = M.Hyp(o.X - x, o.Z - z), life = d / 48 + .12, s = (.45 + d * .026) * t.Sharp;
+            double tx = o.X + (o.X - o.Px) / Dt * life * .8 + M.Gauss(random) * s, tz = o.Z + (o.Z - o.Pz) / Dt * life * .8 + M.Gauss(random) * s;
+            double end = o.Up || o.On != null ? o.H + (o.H - o.Ph) / Dt * life * .8 : Map.Height(tx, tz);
+            Arrows.Add(new Arrow { X0 = x, Z0 = z, H0 = h, X = tx, Z = tz, H = end, Life = life, Arc = .4 + d * .045, Side = side, From = from, Dmg = t.Bolt * Pace.Bolt });
         }
 
         private void Land(Arrow r)
@@ -327,7 +334,7 @@ namespace Zhanguo.Core
                     if (c == null) continue;
                     foreach (Man o in c)
                     {
-                        if (o.U.Side == r.Side || o.Hp <= 0) continue;
+                        if (o.U.Side == r.Side || o.Hp <= 0 || Fort != null && Math.Abs(o.H - r.H) > Storm.Level) continue;
                         double q = M.Hyp(o.X - r.X, o.Z - r.Z) / (o.U.T.Big ? 2.1 : o.U.T.Cav ? 1 : .55);      // 和間距成比例，站得密不會更容易中箭
                         if (q < bd) { bd = q; best = o; }
                     }
@@ -336,6 +343,7 @@ namespace Zhanguo.Core
             UnitType d = best.U.T;
             int dir = SideOf(best, r.X0, r.Z0);
             best.U.Pelted = T;
+            if (best.Up && Fort.O(r.Z0) > Fort.Half && r.H0 < Fort.Top + .5 && random() < Storm.Merlon) { Events.Add(new BattleEvent { Kind = EventKind.Stick, Arrow = r }); return; }      // 射在女牆上
             if (dir == 0 && random() < d.Block) { best.Guard = 1; Events.Add(new BattleEvent { Kind = EventKind.Block, X = best.X, Z = best.Z, H = best.H }); return; }
             if (Sc.Trap != null && best.H > 8 && random() < .35) { Events.Add(new BattleEvent { Kind = EventKind.Stick, Arrow = r }); return; }      // 山上有林木掩護
             Hits++;

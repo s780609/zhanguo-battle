@@ -19,14 +19,15 @@ namespace Zhanguo.Core
             Unset(u);
             u.Kiting = false;
             if (!next) u.Queue.Clear();
-            Center(u, 5);
+            if (u.Via == null) Center(u, 5);
             Bounds2 b = Sc.Bounds;
             x = M.Clamp(x, b.X0 + 4, b.X1 - 4); z = M.Clamp(z, b.Z0 + 4, b.Z1 - 4);
+            if (Fort != null) Settle(u, ref x, ref z, ref a, ref files);
             double d = M.Hyp(x - u.X, z - u.Z), way = d < .5 ? u.A : M.Atan2(z - u.Z, x - u.X), face = a ?? way;
             u.Foe = null; u.March = false; u.Run = run;
             u.Goal = new Goal(x, z, face);
-            u.Back = !u.T.Cav && !run && d < 12 && Off(way, face) > Quarter && Off(u.A, face) < 1;
-            if (files <= 0) return;
+            u.Back = !u.T.Cav && !u.Up && !run && d < 12 && Off(way, face) > Quarter && Off(u.A, face) < 1;
+            if (files <= 0 || u.Via != null) return;
             u.Files = (int)M.Clamp(files, 3, Math.Max(3, (u.Men.Count + 1) / 2));
             AssignSlots(u);
         }
@@ -37,20 +38,23 @@ namespace Zhanguo.Core
             if (u.Busy > 2 && !Fighting(u, foe)) Leave(u);
             if (foe != u.Foe) u.Stay = u.Waited = 0;
             Unset(u);
-            u.Goal = null; u.Queue.Clear(); u.Kiting = u.Back = false; u.Foe = foe; u.March = false; u.Run = run;
+            u.Goal = null; u.Queue.Clear(); u.Kiting = u.Back = u.Breach = false; u.Foe = foe; u.March = false; u.Run = run; u.Hook = null;
+            if (u.Engine != null && Beside(u, foe)) Drop(u);      // 要在平地上打，先放下車
         }
 
         public void OrderHold(Unit u)
         {
             if (u.Rout) return;
-            u.Queue.Clear(); u.Kiting = u.Run = u.Back = false; u.Break = 0; u.Goal = null; u.Foe = u.Prey = null; u.X = u.Cx; u.Z = u.Cz;
+            u.Queue.Clear(); u.Kiting = u.Run = u.Back = u.Breach = false; u.Break = 0; u.Goal = null; u.Foe = u.Prey = null;
+            if (u.Via != null) return;      // 正在上牆，先過完
+            u.X = u.Cx; u.Z = u.Cz;
             AssignSlots(u);
         }
 
         /// <summary>原地轉向，差得夠多才重新排位。</summary>
         public void Face(Unit u, double way)
         {
-            if (u.Rout || Off(way, u.A) < .45) return;
+            if (u.Rout || u.Up || u.Via != null || Off(way, u.A) < .45) return;      // 牆上的永遠朝城外，要打後面的人自己會轉
             u.X = u.Cx; u.Z = u.Cz; u.A = way;
             if (u.T.Knack == Knack.Brace) u.Poise = 0;      // 轉過去要重新架
             AssignSlots(u);
@@ -73,7 +77,7 @@ namespace Zhanguo.Core
         /// <summary>正在肉搏的隊伍不能說走就走：先面向敵人邊擋邊退，拉開了才能轉身。旁邊有友軍也在打，會快一些。</summary>
         private void Leave(Unit u)
         {
-            if (u.Busy < 3 && u.Touch < 3 || u.Break > 0) return;
+            if (u.Busy < 3 && u.Touch < 3 || u.Break > 0 || u.Up || u.Via != null) return;
             u.Break = u.T.Cav ? Pace.BreakCav : Pace.BreakFoot;
             foreach (Unit v in Units)
                 if (v != u && v.Side == u.Side && v.Live && v.Busy > 2 && v.Break <= 0 && u.Dist(v) < 35) { u.Break *= Pace.Cover; break; }
@@ -134,6 +138,7 @@ namespace Zhanguo.Core
                 return;
             }
             if (u.Foe != null && (u.Foe.Rout || u.Foe.Men.Count == 0)) OrderHold(u);
+            if (u.Via != null && u.Goal == null && u.Foe == null && Across(u) >= 1) { u.Via = null; AssignSlots(u); }
             if ((u.Ai || u.Auto) && Sprung && (u.Think -= Dt) < 0)
             {
                 u.Think = 1;
@@ -162,9 +167,9 @@ namespace Zhanguo.Core
             if (attack)
             {
                 gx = u.Foe.Cx; gz = u.Foe.Cz;
-                if (InRange(u))
+                if (InRange(u) && Sees(u, u.Foe) && u.Via == null)
                 {
-                    if (busy < 3) Steer(u, M.Atan2(gz - u.Cz, gx - u.Cx));
+                    if (busy < 3 && !u.Up) Steer(u, M.Atan2(gz - u.Cz, gx - u.Cx));
                     Center(u, 2.5);
                     Tire(u, busy, false);
                     return;
@@ -172,11 +177,11 @@ namespace Zhanguo.Core
             }
             else if (u.Goal != null) { gx = u.Goal.Value.X; gz = u.Goal.Value.Z; }
             else { Tire(u, busy, false); return; }
-            bool round = attack && GoRound(u, ref gx, ref gz);
-            bool via = !u.Locked && Map.Detour(u.X, u.Z, gx, gz, out double vx, out double vz) && Set(ref gx, vx) && Set(ref gz, vz);
+            bool round = attack && !u.Up && u.Via == null && Beside(u, u.Foe) && GoRound(u, ref gx, ref gz);
+            bool via = Fort != null ? !u.Locked && Route(u, ref gx, ref gz) : !u.Locked && Map.Detour(u.X, u.Z, gx, gz, out double vx, out double vz) && Set(ref gx, vx) && Set(ref gz, vz);
             double dx = gx - u.X, dz = gz - u.Z, d = M.Hyp(dx, dz), lag = M.Hyp(u.X - u.Cx, u.Z - u.Cz), way = attack && !via && !round ? M.Atan2(gz - u.Cz, gx - u.Cx) : M.Atan2(dz, dx);
             bool ahead = d < .5 || Off(way, u.A) < 1.2, rush = attack && u.Dist(u.Foe) < (t.Cav ? Pace.ChargeCav : Pace.ChargeFoot);
-            u.Running = (u.Run || rush) && !t.Plods && !u.Spent && !u.Queued && !(u.Touch > 0 && ahead && !was);
+            u.Running = (u.Run || rush) && !t.Plods && u.Engine == null && u.Via == null && !u.Spent && !u.Queued && !(u.Touch > 0 && ahead && !was);
             Tire(u, busy, !u.Queued);      // 在後面待命就是站著休息
             if (u.Spent) u.Running = false;
             if (u.Burst)
@@ -204,8 +209,8 @@ namespace Zhanguo.Core
                 return;
             }
             u.Drive = !u.Running ? 0 : t.Cav && busy > 2 && u.Drive < 1 ? u.Drive : 1;      // 騎兵要離開敵陣重新跑起來，才有下一次衝勁
-            if (!u.Back && d > .5) { if (attack && busy > 2 && ahead) Slow(u, way); else Steer(u, way); }
-            double step = Stride(u) * (u.Back ? Pace.BackStep : 1) * (lag > (t.Big ? 7 : t.Cav ? 5 : 3) ? .3 : 1) * u.Slow * Map.WoodSpeed(t, u.X, u.Z) * Dt;
+            if (!u.Back && !u.Up && u.Via == null && d > .5) { if (attack && busy > 2 && ahead) Slow(u, way); else Steer(u, way); }
+            double step = Stride(u) * (u.Back ? Pace.BackStep : 1) * (lag > (t.Big ? 7 : t.Cav ? 5 : 3) ? .3 : 1) * u.Slow * (u.Engine != null ? Storm.Heavy : 1) * Map.WoodSpeed(t, u.X, u.Z) * Dt;
             if (d > step)
             {
                 dx /= d; dz /= d;
@@ -218,7 +223,7 @@ namespace Zhanguo.Core
             double face = u.Goal.Value.A;
             u.Goal = null; u.Back = false;
             if (u.Queue.Count > 0) { Goal q = u.Queue[0]; u.Queue.RemoveAt(0); OrderMove(u, q.X, q.Z, q.A, 0, true, u.Run); return; }
-            bool turn = Off(face, u.A) > .35;
+            bool turn = Off(face, u.A) > .35 && u.Via == null;
             u.A = face; u.Run = false;
             if (turn) AssignSlots(u);
         }
@@ -237,7 +242,7 @@ namespace Zhanguo.Core
         private void Kite(Unit u)
         {
             Unit f = NearestFoe(u);
-            if (f == null || f.T.Cav || u.Dist(f) >= 25) return;
+            if (f == null || f.T.Cav || u.Dist(f) >= 25 || !Beside(u, f)) return;
             Bounds2 b = Sc.Bounds;
             double k = M.Hyp(u.Cx - f.Cx, u.Cz - f.Cz);
             if (k == 0) k = 1;
@@ -279,7 +284,7 @@ namespace Zhanguo.Core
                 else if (off > 1) v = Math.Min(v, .5 * Dt);
             }
             if (m.U.Close && !Blocked(m, ref dx, ref dz, firm ? .3 : .01)) { m.Set = firm; return d; }
-            double nh = Map.Height(m.X + dx * v, m.Z + dz * v), slope = (nh - m.H) / v;
+            double nh = m.Up ? m.H : Map.Height(m.X + dx * v, m.Z + dz * v), slope = (nh - m.H) / v;
             double f = M.Clamp(1 - slope * .75, .4, 1.15) * m.U.Slow * (Map.HasRiver ? 1 - .6 * Map.Deep(m.X, m.Z) : 1) * Map.WoodSpeed(t, m.X, m.Z);
             m.X += dx * v * f; m.Z += dz * v * f;
             return d;
@@ -296,7 +301,7 @@ namespace Zhanguo.Core
                     if (c == null) continue;
                     foreach (Man o in c)
                     {
-                        if (o.U.Side == m.U.Side || o.U.Rout || o.Hp <= 0 || m.Rush > 0 && !Holds(m, o)) continue;      // 帶著衝勁就撞過去
+                        if (o.U.Side == m.U.Side || o.U.Rout || o.Hp <= 0 || m.Rush > 0 && !Holds(m, o) || Fort != null && (o.On != null || Split(m, o))) continue;      // 帶著衝勁就撞過去
                         double ex = o.X - m.X, ez = o.Z - m.Z, q = ex * ex + ez * ez, touch = body + o.U.T.Body, r = touch + M.Clamp(m.U.T.Reach + Bulk(o.U.T) - touch - .25, .05, m.U.T.Big ? .55 : 1.1);      // 短兵器要站得更近，不然永遠打不到
                         if (q > r * r || q < 1e-6) continue;
                         q = Math.Sqrt(q); ex /= q; ez /= q;
@@ -318,7 +323,8 @@ namespace Zhanguo.Core
         {
             int n = u.Men.Count;
             UnitType t = u.T;
-            bool moving = u.Goal != null || u.Break > 0, ranged = t.Range > 0 && u.Ammo > 0 && !(t.SideArm && (u.Form || u.Touch > 0 || u.Run && u.Foe != null));
+            bool cross = u.Via != null;      // 正在上牆或下牆：過去的人在那一頭站好，不算在走
+            bool moving = u.Goal != null && !cross || u.Break > 0, ranged = t.Range > 0 && u.Ammo > 0 && !(t.SideArm && (u.Form || u.Touch > 0 || u.Run && u.Foe != null));
             double sight = u.March || u.Hidden ? 0 : t.Reach, ex = 0, ez = 0;
             if (u.Rout)
             {
@@ -333,13 +339,13 @@ namespace Zhanguo.Core
             if (ranged && u.Fire && (!moving || t.Kite) && !march && u.Break <= 0 && Sprung && u.Wait <= 0 && u.Busy < Math.Max(3, n * .12))
             {
                 // 被近身纏住（一成多的人在肉搏）就放不了箭
-                if (u.Foe != null && u.Dist(u.Foe) < t.Range) mark = u.Foe;
-                else { Unit f = NearestFoe(u); if (f != null && u.Dist(f) < t.Range) mark = f; }
+                if (u.Foe != null && u.Dist(u.Foe) < t.Range && Sees(u, u.Foe)) mark = u.Foe;
+                else { Unit f = NearestFoe(u); if (f != null && u.Dist(f) < t.Range && Sees(u, f)) mark = f; }
                 if (mark != null && t.SideArm && u.Dist(mark) < Pace.Drop) mark = null;
                 if (mark != null && u.Foe == null && !moving && u.Busy < 3)
                 {
                     double want = M.Atan2(mark.Cz - u.Cz, mark.Cx - u.Cx);
-                    if (Off(want, u.A) > 1.15) { u.A = want; AssignSlots(u); }
+                    if (Off(want, u.A) > 1.15 && !u.Up && !cross) { u.A = want; AssignSlots(u); }
                 }
             }
             double pace = Stride(u) * 1.25 + .3;
@@ -358,6 +364,8 @@ namespace Zhanguo.Core
                     m.X += m.PushX * m.Fly * Dt; m.Z += m.PushZ * m.Fly * Dt; m.Fly = Math.Max(0, m.Fly - 16 * Dt);
                     continue;
                 }
+                if (m.On != null) { Ride(m); continue; }
+                if (u.Rout && Fort != null) { Flee(m); continue; }
                 if (u.Rout)
                 {
                     double ox = m.X + ex * 9, oz = m.Z + ez * 9;
@@ -368,7 +376,8 @@ namespace Zhanguo.Core
                 if (t.Cav && Charging(m)) continue;
                 int rank = i / u.Files;
                 double reach = t.Reach + (rank == 1 && t.Arm == Arm.Pole && u.Touch > 0 ? Pace.SecondRank : 0), side = u.Front != null && !moving ? SideOfSlot(u, i) : 0;
-                bool wrap = u.Front != null && !moving && t.Arm != Arm.Bow && !u.Stand && (side < u.SideMin - 1 || side > u.SideMax + 1);      // 前面沒有敵人的幾路去包側面
+                bool wall = u.Up && m.Up && !moving && t.Arm != Arm.Bow;
+                bool wrap = wall || u.Front != null && !moving && t.Arm != Arm.Bow && !u.Stand && (side < u.SideMin - 1 || side > u.SideMax + 1);      // 前面沒有敵人的幾路去包側面
                 if (m.Foe != null && (m.Foe.Hp <= 0 || m.Foe.Gone)) m.Foe = null;
                 if ((m.Id + Tick) % 7 == 0)
                 {
@@ -382,6 +391,8 @@ namespace Zhanguo.Core
                     }
                 }
                 SlotPos(i, n, u.X, u.Z, u.A, u.Files, t, out double tx, out double tz);
+                bool apart = Fort != null && Place(m) != Place(u);      // 人和陣形不在同一邊
+                if (apart && Pass(m, u, ref tx, ref tz)) continue;
                 if (m.Foe != null && t.SideArm && m.Reload > 0) { m.Reload = 0; m.Cd = Math.Min(m.Cd, Pace.Swing * (m.Id * 37 % 100 / 100.0)); }      // 武卒收弩換戈，不必等弩裝好
                 double? look = null;
                 double sp = pace;
@@ -407,7 +418,8 @@ namespace Zhanguo.Core
                     sp = t.Speed * (t.Cav ? Pace.Run : .62);
                 }
                 else if (mark != null && m.Cd <= 0 && still) { Shoot(m, mark); if (plant) continue; }
-                if (!u.March)
+                if (Fort != null) Fit(m, ref tx, ref tz);
+                if (!u.March && !m.Up)
                 {
                     // 站位落在石頭裡就站到石頭邊，靠到就好，不跟旁邊的人搶位子；石頭擋在前面就繞
                     if (Map.Clear(ref tx, ref tz, t.Body) && Near2(tx - m.X, tz - m.Z, 1.5 + t.Body)) { tx = m.X; tz = m.Z; }
@@ -423,7 +435,7 @@ namespace Zhanguo.Core
                 }
                 double d = m.Set ? 0 : MoveMan(m, tx, tz, sp, facing || u.Touch > 0 && !t.Cav && !moving, firm);
                 if (moving && !facing) look = null;      // 走開的時候看路，不回頭
-                Turn(m, look ?? (d > Slip(t) && !facing && (u.Touch == 0 || t.Cav) ? M.Atan2(tz - m.Z, tx - m.X) : mark != null ? M.Atan2(mark.Cz - m.Z, mark.Cx - m.X) : u.A));
+                Turn(m, look ?? (d > Slip(t) && !facing && (u.Touch == 0 || t.Cav) ? M.Atan2(tz - m.Z, tx - m.X) : mark != null ? M.Atan2(mark.Cz - m.Z, mark.Cx - m.X) : apart && cross ? u.Side0.A : u.A));
             }
         }
 

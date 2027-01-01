@@ -87,7 +87,7 @@ namespace Zhanguo.Core
             double low = Pace.Hoofs;
             foreach (Unit v in Units)
             {
-                if (v.Side == u.Side || !v.Live || v.Hidden || !v.T.Cav || v.T.Archer) continue;
+                if (v.Side == u.Side || !v.Live || v.Hidden || !v.T.Cav || v.T.Archer || !Beside(u, v)) continue;
                 double d = u.Dist(v);
                 if (d < low && (v.Front == u || v.Running && !(v.Locked && v.Front != u) && Off(M.Atan2(u.Cz - v.Cz, u.Cx - v.Cx), v.A) < .5)) { low = d; best = v; }
             }

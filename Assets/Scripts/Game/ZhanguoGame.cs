@@ -63,6 +63,7 @@ namespace Zhanguo.Game
         private Camera cam;
         private FieldView field;
         private TroopView troops;
+        internal TroopView Troops => troops;
         private FlagView flags;
         private Quads marks, glow;
         private ArrowView arrows;

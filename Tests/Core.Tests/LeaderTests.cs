@@ -101,7 +101,7 @@ namespace Zhanguo.Tests
                 Drill.Clear(w);
                 Drill.Put(head, 0, 60, -Math.PI / 2);
                 Drill.Put(near, 0, 60 - Pace.Aura * .5, -Math.PI / 2);
-                Drill.Put(rim, 0, 60 - Pace.Aura * 1.15, -Math.PI / 2);
+                Drill.Put(rim, 0, 60 - Pace.Aura * 1.1, -Math.PI / 2);
                 Drill.Put(far, 0, 60 - Pace.Aura * 2.5, -Math.PI / 2);
                 Thin(w, near, 40); Thin(w, far, 40);
                 w.Step();
@@ -144,7 +144,7 @@ namespace Zhanguo.Tests
             for (int i = 0; i < 2; i++)
             {
                 Unit a = Drill.Of(fed, "ji"), b = Drill.Of(hungry, "ji");
-                Assert.That(a.Morale - b.Morale, Is.EqualTo(20).Within(1), i == 0 ? "一開始" : "十秒後");
+                Assert.That(a.Morale - b.Morale, Is.EqualTo(20 * Pace.Hunger).Within(1), i == 0 ? "一開始" : "十秒後");
                 Thin(fed, a, 50); Thin(hungry, b, 50);      // 有折損才低於上限，看得出能力圈和開戰時的狀況各算各的
                 Drill.Run(fed, 10); Drill.Run(hungry, 10);
             }

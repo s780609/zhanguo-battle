@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Zhanguo.Core
 {
@@ -34,6 +35,8 @@ namespace Zhanguo.Core
         public int Seed;
         public Grove[] Woods;
         public bool HasRiver;
+        /// <summary>攻城地圖的城；其他地圖沒有。</summary>
+        public Fort Fort;
         /// <summary>淺灘在哪裡，近的在前。</summary>
         public double[] Fords;
         /// <summary>狹道兩側遠處的缺口。</summary>
@@ -50,11 +53,14 @@ namespace Zhanguo.Core
 
         private static readonly ConcurrentDictionary<string, Map> Drawn = new ConcurrentDictionary<string, Map>();
 
-        /// <summary>依名字找地圖：plain 是固定的平原，plain:12 是 12 號種子產生的平原，any:12 連地形也由種子決定。同名的永遠是同一個物件。</summary>
+        /// <summary>
+        /// 依名字找地圖：plain 是固定的平原，plain:12 是 12 號種子產生的平原，any:12 連地形也由種子決定。同名的永遠是同一個物件。
+        /// siege:12:2 是 12 號種子、二級城牆的攻城地圖，守方在北；siege:12:2:0 是同一座城，守方在南。
+        /// </summary>
         public static Map Of(string key)
         {
             int cut = key.IndexOf(':');
-            return cut < 0 ? All[key] : Drawn.GetOrAdd(key, k => MapMaker.Make(k.Substring(0, cut), int.Parse(k.Substring(cut + 1))));
+            return cut < 0 ? All[key] : Drawn.GetOrAdd(key, k => MapMaker.Make(k.Substring(0, cut), k.Substring(cut + 1).Split(':').Select(int.Parse).ToArray()));
         }
 
         private static double Wave(double x, double z) => M.Sin(x * .07 + z * .05) + M.Sin(x * .13 - z * .09 + 2) * .6 + M.Sin(z * .21 + x * .03) * .3;

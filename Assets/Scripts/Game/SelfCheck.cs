@@ -175,7 +175,9 @@ namespace Zhanguo.Game
                 game.Look(u.Cx, u.Cz - 2, 10, Math.PI + .55);
                 for (int i = 0; i < 30 * 4; i++) game.W.Step();      // 檢查機畫得很慢，等真實時間的話戰場上才過一秒
                 if (u.Poise < 1) Fail($"{a.Name}四秒了還沒擺好");
-                yield return new WaitForSecondsRealtime(.6f);
+                // 畫面上的人一排一排擺好，每一幀最多算 .1 秒，所以等到真的擺好再拍
+                for (float t = 0; t < 60 && u.Men.Any(m => game.Troops.Of(m).Stance.Set < 1); t += Time.unscaledDeltaTime) yield return null;
+                if (u.Men.Any(m => game.Troops.Of(m).Stance.Set < 1)) Fail($"{a.Name}的姿勢一直沒有擺好");
                 yield return Shot(shot);
                 game.UseSkill(a);
                 if (a.On(u)) Fail($"再按一次{a.Name}沒有收起來");
