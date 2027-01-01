@@ -311,8 +311,9 @@ namespace Zhanguo.Game
             cards.Clear();
             cardViews.Clear();
             List<Unit> mine = game.Mine.ToList();
-            // 有援軍時隊伍多，牌縮小一點才排得進一列
-            float wide = Mathf.Min(CardWide, (Screen.width / Scale - 90) / mine.Count - 4);
+            // 有援軍時隊伍多，牌縮小一點才排得進一列；縮到看不清就改排兩列
+            float wide = Mathf.Clamp((Screen.width / Scale - 90) / mine.Count - 4, 58, CardWide);
+            cards.style.flexWrap = Wrap.Wrap;
             Button all = Btn(cards, "全", () =>
             {
                 List<Unit> live = game.Mine.Where(u => u.Live).ToList();
