@@ -1,4 +1,4 @@
-"""攻城零件：城牆、城門、敵樓、馬道、雲梯、衝車。尺寸照 docs/siege/models.md。
+"""攻城零件：城牆、城門、敵樓、城角、馬道、雲梯、衝車。尺寸照 docs/siege/models.md。
 
 每個零件是一個函式，吃級數（1 到 3，器械沒有）和精細度（0 近、1 中、2 遠），回傳還沒算遮蔽的 Mesh。
 PARTS 列出全部零件；finish() 算遮蔽，接縫上的遮蔽一律用城牆的，兩邊才一樣。
@@ -218,7 +218,7 @@ def tower(n, lod):
 
 def _lookout(m, xs, zs, H, lod):
     """小城的望棚：六根原木柱子撐一個茅草頂。"""
-    y1, mid = H + 3.1, sum(xs) / 2
+    y1, mid, cz = H + 3.1, sum(xs) / 2, (zs[0] + zs[-1]) / 2
     for x in xs:
         for z in zs if lod < 2 else zs[::2]:
             column(m, x, z, H, y1 + (.1 if lod < 2 else .35), lod, .12, WOOD * 1.15, base=False, sides=(6, 4, 3))
@@ -232,18 +232,77 @@ def _lookout(m, xs, zs, H, lod):
             m.beam((x, y1 - .08, zs[0] - .5), (x, y1 - .08, zs[-1] + .5), .15, .17, BEAM * 1.2, ends=PALE * .8)
         for z in zs:
             m.beam((xs[0] - .5, y1 - .06, z), (xs[1] + .5, y1 - .06, z), .13, .15, BEAM * 1.15, ends=PALE * .8)
-    hay(m, xs[0] - 1.1, xs[1] + 1.2, zs[0] - 1.2, zs[-1] + 1.2, y1 + .12, (mid - 1.9, y1 + 2.15, 0), (mid + 1.9, y1 + 2.15, 0), lod, 'tower1', inner=1.1)
+    hay(m, xs[0] - 1.1, xs[1] + 1.2, zs[0] - 1.2, zs[-1] + 1.2, y1 + .12, (mid - 1.9, y1 + 2.15, cz), (mid + 1.9, y1 + 2.15, cz), lod, 'tower1', inner=1.1)
 
 
-def _upper(m, px, pz, x0, x1, y1, lod, n):
-    i, mid = .8, (px[0] + px[-1]) / 2
+def _upper(m, px, pz, x0, x1, y1, lod, n, gap=.5, rafter=1.3, wide=.5, sparse=False):
+    i, mid, cz = .8, (px[0] + px[-1]) / 2, (pz[0] + pz[-1]) / 2
     a0, a1, c0, c1 = px[0] + i, px[-1] - i, pz[0] + i, pz[-1] - i
-    skirt(m, x0, x1, pz[0] - 1.35, pz[-1] + 1.35, y1 - .1, a0 - .1, a1 + .1, c0 - .1, c1 + .1, y1 + 1.0, lod, f'tower{n}s')
+    skirt(m, x0, x1, pz[0] - 1.35, pz[-1] + 1.35, y1 - .1, a0 - .1, a1 + .1, c0 - .1, c1 + .1, y1 + 1.0, lod, f'tower{n}s', wide=wide)
     base = y1 + 1.15
     top = base + 2.6
-    frame(m, [a0, a1], [c0, 0.0, c1], base, top, lod, r=.14, trim='', bare=(a0, a1), few=[(a0, 0.0), (a1, 0.0)], rise=.4, sides=(6, 4, 3))
+    frame(m, [a0, a1], [c0, cz, c1], base, top, lod, r=.14, trim='', bare=(a0, a1), few=[(a0, cz), (a1, cz)], rise=.4, sides=(6, 4, 3), sparse=[(a0, cz), (a1, cz)] if sparse else ())
     balcony(m, a0 - .58, a1 + .58, c0 - .58, c1 + .58, base, lod)
-    roof(m, a0 - 1.45, a1 + 1.45, c0 - 1.35, c1 + 1.35, top - .1, (mid, top + 2.2, -1.1), (mid, top + 2.2, 1.1), lod, f'tower{n}t', gap=.5, rafter=1.3, inner=1.3)
+    roof(m, a0 - 1.45, a1 + 1.45, c0 - 1.35, c1 + 1.35, top - .1, (mid, top + 2.2, cz - 1.1), (mid, top + 2.2, cz + 1.1), lod, f'tower{n}t', gap=gap, rafter=rafter, inner=1.3)
+
+
+# ---------------------------------------------------------------- 城角
+
+CROSS = ((0, 0, 1), (0, 1, 0), (-1, 0, 0))      # 和 mirror 一起用：x、z 對調
+
+
+def corner(n, lod):
+    """城角：一座轉角敵樓。正面的牆從 z = -5 接進來（朝 +x），側面的牆從 x = -5 接出去（朝 +z）；往 +x、+z 兩邊都凸出去。
+    以 x = z 為軸左右對稱，女牆、矮欄做一邊再對調成另一邊。"""
+    lv, m = Level(n), Mesh()
+    B, T, H, L = lv.BASE, lv.TOP, lv.H, 5.0
+    b0, t0, far, top = 4.4, 4.0, 7.0, 6.2     # 同敵樓
+    half = [(B, -L, T, -L), (B, -b0, T, -t0), (far, -b0, top, -t0)]
+    path = half + [(far, far, top, top)] + [(b, a, d, c) for a, b, c, d in half[::-1]]
+    earth(m, lv, corners(path) if lod == 0 else path, lod, f'corner{n}', holes=.5 if n < 3 else .2, logs=.05 if n < 3 else .02, plank=(3.0, 4.0, 5.6)[n - 1])
+    earth(m, lv, [(-L, -B, -L, -T), (-B, -B, -T, -T), (-B, -L, -T, -L)], lod, f'corner{n}i')
+    for flip in (False, True):
+        k, e = Mesh(), .04
+        parapet(k, lv, (T, H, -L), (T, H, -t0), (-1, 0, 0), [('m', 1.0)], lod, f'corner{n}a', seams=(True, False), slit=False)
+        side = [('m', 1.0), ('g', .8), ('m', top - T - 1.8)] if lod < 2 else [('m', top - T)]
+        parapet(k, lv, (T - .5, H, -t0), (top - .5, H, -t0), (0, 0, 1), side, lod, f'corner{n}c', closed=(True, lod == 2))
+        end = top - .5 if flip else top       # 外面那個轉角歸正面這一道，側面那一道頂上去
+        parapet(k, lv, (top, H, -t0), (top, H, end), (-1, 0, 0), crenels(end + t0, 1.3, 1.3, *((1.9, 1.2) if lod == 2 else ())), lod, f'corner{n}e{flip}', closed=(True, not flip or lod == 2))
+        band(k, (T, H, -L), (T, H, -t0), (1, 0, 0), lod, joists=False)
+        band(k, (T, H, -t0), (top + e, H, -t0), (0, 0, -1), lod)
+        band(k, (top, H, -t0 - e), (top, H, top + e), (1, 0, 0), lod)
+        curb(k, lv, -L, -T if flip else -2.7, -T, -2.7, lod, closed=(False, not flip))
+        m.add(k, CROSS if flip else None, mirror=flip)
+    _turn(m, H, top - .45, -t0 + .45, lod, n)
+    p = [-2.86, 2.76, 5.42]                   # 柱子：走道兩邊，和最外緣
+    if n == 1:
+        _lookout(m, [p[0], p[2]], p, H, lod)
+        return m
+    y1, x0, x1, mid = H + 3.35, p[0] - 1.25, p[-1] + 1.5, (p[0] + p[-1]) / 2
+    frame(m, p, p, H, y1, lod, r=.15, trim='h', bare=p[:2], few=[(p[0], p[1]), (p[1], p[0]), (p[1], p[1]), (p[1], p[2]), (p[2], p[1])], rise=.28, sparse=[(p[0], p[1]), (p[1], p[0]), (p[1], p[1])] if n == 3 else ())
+    if n < 3:
+        roof(m, x0, x1, x0, x1, y1 - .1, (mid, y1 + 2.45, mid - .9), (mid, y1 + 2.45, mid + .9), lod, f'corner{n}', gap=.5, rafter=1.1, inner=1.3)
+    else:
+        _upper(m, p, p, x0, x1, y1, lod, n, gap=.8 if lod == 1 else .76, rafter=2.2, wide=.85 if lod == 1 else .72, sparse=True)
+    return m
+
+
+def _turn(m, H, far, near, lod, n):
+    """城角的地面：踩得亮的那一條從正面轉到側面。靠接縫的格線同 floor_x，兩邊才對得上；轉進來以後中、遠看鋪得大塊一點。"""
+    r, xs, pairs = random.Random(f'corner{n}-f'), floor_x(lod), lambda v: list(zip(v, v[1:]))
+    worn = lambda x, z: x <= 1.4 and z <= 1.4 and max(x, z) >= -1.6
+    edge, bays = pairs(xs), pairs(([*xs, far], [xs[0], -1.6, 1.4, far], [xs[0], far])[lod])
+    for rows, cols in (([(-5.0, near)], edge), ([(near, xs[0])], bays)):      # 兩條走道各伸進來的一段
+        cells = [(*a, *b) for a in cols for b in rows] + [(*b, *a) for a in cols for b in rows]
+        _tiles(m, H, cells, worn, r)
+    _tiles(m, H, [(*a, *b) for a in bays for b in bays], worn, r)
+
+
+def _tiles(m, H, cells, worn, r):
+    for x0, x1, z0, z1 in cells:
+        k = 1.0 if min(x0, z0) < -4.9 else 1 + r.uniform(-.03, .03)
+        q = [(x0, z0), (x1, z0), (x1, z1), (x0, z1)]
+        m.face([(x, H, z) for x, z in q], [PATH * k * (1.05 if worn(x, z) else .97) for x, z in q], (0, 1, 0))
 
 
 # ---------------------------------------------------------------- 馬道
@@ -728,12 +787,12 @@ def _level(f, **kw):
 
 
 PARTS = {}
-for _k, _f in (('wall', _level(wall)), ('wallgap', _level(wall, gap=True)), ('gate', _level(gate)), ('tower', _level(tower)), ('ramp', _level(ramp)), ('ladder', _level(ladder))):
+for _k, _f in (('wall', _level(wall)), ('wallgap', _level(wall, gap=True)), ('gate', _level(gate)), ('tower', _level(tower)), ('corner', _level(corner)), ('ramp', _level(ramp)), ('ladder', _level(ladder))):
     for _n, _g in _f.items():
         PARTS[f'{_k}{_n}'] = _g
 TOWN = dict(housea=housea, houseb=houseb, granary=granary, hall=hall, drum=drum)
 PARTS.update(leaf=leaf, leafworn=leafworn, gatewreck=gatewreck, laddercart=laddercart, ram=ram, ramlog=ramlog, ramrope=ramrope, **TOWN)
-SCALE = {**{k: 2.0 for k in PARTS}, **{k: 8.0 for k in PARTS if k[:-1] in (*HALF, 'ramp')}, **{f'ladder{n}': 4.0 for n in LADDER}, 'hall': 4.0, 'ramrope': 1.0, 'laddercart': 1.0}
+SCALE = {**{k: 2.0 for k in PARTS}, **{k: 8.0 for k in PARTS if k[:-1] in (*HALF, 'corner', 'ramp')}, **{f'ladder{n}': 4.0 for n in LADDER}, 'hall': 4.0, 'ramrope': 1.0, 'laddercart': 1.0}
 
 
 def shifted(m, z):
@@ -750,6 +809,10 @@ def finish(name, lod):
         plain = PARTS['wall' + level](lod)
         near = [shifted(plain, half + 6), shifted(plain, -half - 6)]
         return shade(m, near, fixed=lambda p, n: seam.get(_key(p, n)) if abs(abs(p[2]) - half) < 1e-6 else None)
+    if kind == 'corner':                      # 兩面都接著牆；側面那一道是 x、z 對調
+        seam, swap = _seam(level, lod), [2, 1, 0]
+        plain = shifted(PARTS['wall' + level](lod), -11)
+        return shade(m, [plain, plain[..., swap]], fixed=lambda p, n: seam.get(_key(p, n)) if abs(p[2] + 5) < 1e-6 else seam.get(_key(p[swap], n[swap])) if abs(p[0] + 5) < 1e-6 else None)
     if kind == 'ramp':                        # 旁邊是城牆
         plain = PARTS['wall' + level](lod)
         return shade(m, [shifted(plain, z) for z in (-6, 6, 18, 30)][:3 if level != '3' else 4])

@@ -216,11 +216,16 @@ def _rays(n, seed=1):
     return np.array(out)
 
 
+FLAT = -1      # Face.ao 填這個：貼在面上的黑色小片（遠看的孔），不算遮蔽，也不擋別人的光，不然孔旁邊整塊牆會變暗
+
+
 def shade(mesh, around=(), near=1.6, far=14.0, dim=.62, deep=.42, rays=72, ground=True, fixed=None):
     """把環境遮蔽乘進顏色。near 公尺內的遮蔽讓縫隙和牆腳變暗；far 是看不看得到天，讓門洞和屋簷下變暗。
     around 是鄰居（只擋光）；fixed(點, 法線) 回傳接縫上規定的遮蔽，兩邊的零件才會一樣。
     每個角量三個地方再平均，由角往面的中間各挪一點：大塊的面只有四個角，只量角上，牆角的暗會拖得太長。"""
-    tris = [mesh.triangles()[0]] + [o.triangles()[0] if isinstance(o, Mesh) else o for o in around]
+    solid = Mesh()
+    solid.faces = [f for f in mesh.faces if f.ao != FLAT]
+    tris = [solid.triangles()[0]] + [o.triangles()[0] if isinstance(o, Mesh) else o for o in around]
     if ground:
         g = 60.0
         tris.append(np.array([[(-g, 0, -g), (-g, 0, g), (g, 0, g)], [(-g, 0, -g), (g, 0, g), (g, 0, -g)]], float))
@@ -426,7 +431,7 @@ def earth(m, lv, path, lod, seed, seams=(True, True), openings=(), holes=0.0, lo
                 m.face([a, b, d, e], col, out)
                 if spot and spot[0] == 'hole':   # 高的地方看不出深淺，畫一塊黑的就好
                     p, x, y, o = (a + b + d + e) / 4 + (b - a) * ((spot[1] - u) / (w - u) - .5), unit(b - a) * .075, unit(e - a) * .075, unit(out) * .012
-                    m.face([p - x - y + o, p + x - y + o, p + x + y + o, p - x + y + o], EARTH * .3, out, ao=0)
+                    m.face([p - x - y + o, p + x - y + o, p + x + y + o, p - x + y + o], EARTH * .3, out, ao=FLAT)
                 elif spot:
                     f, o = (spot[1] - u) / (w - u), unit(out)
                     p = a + (b - a) * f + (e - a) * .5
@@ -436,7 +441,7 @@ def earth(m, lv, path, lod, seed, seams=(True, True), openings=(), holes=0.0, lo
                 if i <= row < j and kind == 'hole':
                     p, o = point(x, (lv.edges[row] + lv.edges[row + 1]) / 2 / lv.H)
                     u, w, o = np.cross(o, (0, 1, 0)) * .08, v3(0, .08, 0), o * .025
-                    m.face([p - u - w + o, p + u - w + o, p + u + w + o, p - u + w + o], EARTH * .32, o, ao=0)
+                    m.face([p - u - w + o, p + u - w + o, p + u + w + o, p - u + w + o], EARTH * .32, o, ao=FLAT)
         before = s, high
 
 
@@ -526,7 +531,7 @@ def parapet(m, lv, a, b, inward, pieces, lod, seed, closed=(False, False), seams
             lean = lambda y: k * (y - low) / (hi - low)
             for at, o, q in ((lambda y: lean(y) - f, -n, .3), (lambda y: T - lean(y) + f, n, .36)):
                 if lod == 0 or q < .33:
-                    m.face([P(z - h, y0, at(y0)), P(z + h, y0, at(y0)), P(z + h, y1, at(y1)), P(z - h, y1, at(y1))], EARTH * q, o, ao=0)
+                    m.face([P(z - h, y0, at(y0)), P(z + h, y0, at(y0)), P(z + h, y1, at(y1)), P(z - h, y1, at(y1))], EARTH * q, o, ao=FLAT)
         s = e
     assert abs(s - L) < 1e-6, (s, L)
 
