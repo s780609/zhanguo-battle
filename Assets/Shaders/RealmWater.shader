@@ -36,9 +36,9 @@ Shader "Zhanguo/RealmWater"
                 float2 p = w.xz, size = (_RSize.xy - 1) * _RSize.z;
                 float out1 = min(min(p.x, p.y), min(size.x - p.x, size.y - p.y));      // 地圖外面一律是深水，遠處用霧蓋掉
                 float h = lerp(RHigh(clamp(p, 0, size)), -4, smoothstep(0, -1, out1)), deep = clamp(-h, 0, 4), px = distance(w, REye()) * .0011, t = _RSize.w * .25;
-                // 波紋：三層，往不同方向走；遠了 mip 自己抹平
-                float4 a = RWave(p + float2(t, t * .4), .9), b = RWave(float2(p.x * .8 - p.y * .6, p.x * .6 + p.y * .8) - t * .7, 2.3), c = RWave(p + float2(-t, t) * .5, .11);
-                float2 tilt = (a.rg - .484) * .34 + (b.rg - .484) * .45 + (c.rg - .484) * .08;
+                // 波紋：四層，往不同方向走，最細的一格一百多公尺；遠了 mip 自己抹平
+                float4 a = RWave(p + float2(t, t * .4), .9), b = RWave(float2(p.x * .8 - p.y * .6, p.x * .6 + p.y * .8) - t * .7, 2.3), c = RWave(p + float2(-t, t) * .5, .11), e = RWave(float2(p.x * .6 - p.y * .8, p.x * .8 + p.y * .6) + t * .6, 7.3);
+                float2 tilt = (a.rg - .484) * .16 + (b.rg - .484) * .30 + (e.rg - .484) * .55 + (c.rg - .484) * .06;
                 float3 v = normalize(REye() - w), n = normalize(float3(tilt.x, 1, tilt.y)), r = reflect(-v, n);
                 r.y = abs(r.y);
                 float glance = .035 + .8 * pow(1 - saturate(dot(n, v)), 4.5), sun = max(dot(r, _RSun.xyz), 0);
@@ -51,7 +51,7 @@ Shader "Zhanguo/RealmWater"
                 for (float k = 1.0; k < 4.5; k += 1.0) { float far = k * k * 1.3; hide = max(hide, saturate((RHigh(clamp(p + r.xz * far, 0, size)) - r.y * far) * .8)); }
                 float3 sky = lerp(lerp(float3(.50, .62, .78), float3(.95, .80, .58), pow(sun, 4) * .7), float3(.10, .13, .09), hide * .8);
                 float lit = RCloud(p);
-                float3 col = body * (R_SUN * .62 * lit * lerp(tex2D(_RShade, RUv(clamp(p, 0, size))).r, 1, .3) + float3(.30, .38, .50)) + sky * glance * 1.15 + (pow(sun, 60) * .30 + pow(sun, 500) * 1.1 * saturate(1 - px * 3)) * lit * (1 - hide) * float3(1, .86, .62);
+                float3 col = body * (R_SUN * .62 * lit * lerp(tex2D(_RShade, RUv(clamp(p, 0, size))).r, 1, .3) + float3(.30, .38, .50)) + sky * glance * 1.15 + (pow(sun, 24) * .16 + pow(sun, 300) * .45 * saturate(1 - px * 3)) * lit * (1 - hide) * float3(1, .86, .62);
                 col = lerp(col, float3(.085, .135, .165), smoothstep(.35, 1.1, px) * .55 * (1 - sea));      // 拉遠了河只剩一條線，帶一點藍才認得出是水
                 col += smoothstep(.16, 0, deep) * smoothstep(.50, .62, a.b) * .05 * lit;
                 float2 at = p / size;

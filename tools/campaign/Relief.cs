@@ -8,7 +8,7 @@ using Zhanguo.Core.Campaign;
 
 /// <summary>
 /// 算大地圖的立體地形，存成 Assets/Resources/Art/realm.bytes，遊戲裡直接讀。
-/// 山照 Atlas 的山脊、丘陵和河道長出來，再用水滴沖刷出稜線和沖溝。只跟畫面有關，走不走得過去仍看 Terrain。
+/// 哪裡抬得快照 Atlas 的山脊和丘陵，水往哪裡流照河道和海岸，山谷和稜線由 Uplift 切出來。只跟畫面有關，走不走得過去仍看 Terrain。
 /// </summary>
 internal sealed class Relief
 {
@@ -64,19 +64,20 @@ internal sealed class Relief
             double wx = x + 15 * Noise(x * .017, z * .017, 1) + 6 * Noise(x * .06, z * .06, 2), wz = z + 15 * Noise(x * .017, z * .017, 3) + 6 * Noise(x * .06, z * .06, 4);
             double coast = Shore(sea, shore, wx * .5 + x * .5, wz * .5 + z * .5);
             if (coast <= 0) return (0, 1, 1, 1, 0);
-            double peak = 0;
-            foreach (var r in ridges) { double d = Near(r.Line, wx, wz); if (d < r.Half * 5) { double k = 1 - d / (r.Half * 5); peak = Math.Max(peak, (.35 * k * k + .65 * Ease(1 - d / (r.Half * 2.4))) * (.66 + r.Half / 44)); } }
+            double peak = 0, foot = 0;
+            foreach (var r in ridges) { double d = Near(r.Line, wx, wz); foot = Math.Max(foot, Ease(1 - d / (r.Half * 4 + 24))); if (d < r.Half * 5) { double k = 1 - d / (r.Half * 5); peak = Math.Max(peak, (.35 * k * k + .65 * Ease(1 - d / (r.Half * 2.4))) * (.66 + r.Half / 44)); } }
             double hill = 0;
             foreach (var h in hills) { double d = M.Hyp(wx - h.At.X, wz - h.At.Z) / (h.R * 1.15); if (d < 1) hill = Math.Max(hill, Ease(Math.Min(1, (1 - d) * 2.2))); }
             double west = Ease(M.Clamp((260 - x) / 260, 0, 1)), loess = Math.Min(1, Bump(x, z, 108.6, 36.6, 330) + .7 * Bump(x, z, 112, 37.4, 230));
             double big = M.Clamp(.5 + .9 * Fbm(x * .014, z * .014, 3, 17), 0, 1), mid = M.Clamp(.5 + .9 * Fbm(x * .045, z * .045, 3, 23), 0, 1), crest = Ridged(x * .03 + 7, z * .03, 3, 27);
-            double rise = .05 + .30 * mid * mid * big + peak * peak * (.6 + 1.6 * big + 4.2 * crest) + peak * .3 + hill * (.22 + 1.5 * big * mid) + loess * (.14 + .8 * mid * mid) + west * .4;
+            double rise = .05 + .30 * mid * mid * big + peak * peak * (.6 + 1.6 * big + 4.2 * crest) + peak * .3 + foot * (.18 + 2.1 * big * (.35 + .65 * crest)) + hill * (.22 + 1.5 * big * mid) + loess * (.14 + .8 * mid * mid) + west * .4;
             double weak = Math.Exp(1.3 * Fbm(x * .028, z * .028, 2, 31) + 1.5 * Fbm(x * .085, z * .085, 2, 33));
             // 路經過的地方抬得慢，水自己切出一條谷，就成了山口
             double road = 1e9, sx = x + 4 * Noise(x * .035, z * .035, 71) + 2 * Noise(x * .09, z * .09, 72), sz = z + 4 * Noise(x * .035, z * .035, 73) + 2 * Noise(x * .09, z * .09, 74);
             foreach (var r in roads) { double d = Segment(sx, sz, r.A.X, r.A.Z, r.B.X, r.B.Z); if (d < road) road = d; }
             double free = Ease(M.Clamp((road - 2.5) / 13, 0, 1));
             foreach (Place p in Atlas.Places) if (p.Town) free = Math.Min(free, Ease(M.Clamp((M.Hyp(x - p.X, z - p.Z) - 7) / 19, 0, 1)));
+            foreach (var s in Atlas.Sites.Values) free = Math.Min(free, Ease(M.Clamp((M.Hyp(x - s.X, z - s.Z) - 4) / 9, 0, 1)));
             rise = M.Mix(Math.Min(rise, .05), rise, free);
             double water = 1e9;
             foreach (Wet r in wets)
@@ -134,7 +135,22 @@ internal sealed class Relief
                 High[c] = (float)M.Mix(High[c], Math.Max(High[c], Math.Min(land, .7)), dry);
             }
         });
+        foreach (var s in Atlas.Sites.Values) Level(s.X, s.Z, 5, 4);
         Cover(up);
+    }
+
+    /// <summary>蓋東西的地方墊平一點，也不要泡在水裡：半徑 r 以內最平，再往外 soft 公里接回原來的地面。</summary>
+    private void Level(double x, double z, double r, double soft)
+    {
+        double sum = 0; int n = 0;
+        void Each(Action<int, double> f)
+        {
+            for (int j = Math.Max(0, (int)(z - r - soft)); j <= Math.Min(H - 1, (int)(z + r + soft) + 1); j++)
+                for (int i = Math.Max(0, (int)(x - r - soft)); i <= Math.Min(W - 1, (int)(x + r + soft) + 1); i++) f(j * W + i, M.Hyp(i * Step - x, j * Step - z));
+        }
+        Each((c, d) => { if (d < r) { sum += High[c]; n++; } });
+        double flat = Math.Max(.45, sum / n);
+        Each((c, d) => High[c] = (float)M.Mix(High[c], M.Mix(flat, Math.Max(.35, High[c]), .35), Ease((r + soft - d) / soft)));
     }
 
     /// <summary>樹林、農田、乾旱和濕地的分佈。</summary>
@@ -187,37 +203,6 @@ internal sealed class Relief
         return M.Hyp((High[j * W + r] - High[j * W + l]) / ((r - l) * Step), (High[d * W + i] - High[u * W + i]) / ((d - u) * Step));
     }
 
-    /// <summary>一滴一滴的水往低處流，陡的地方帶走土，緩的地方放下。山才會有稜線和沖溝。</summary>
-    private void Erode(int drops)
-    {
-        var d = new Dice(350);
-        const double keep = .08, capacity = 3.2, pick = .32, drop = .28, dry = .018;
-        for (int n = 0; n < drops; n++)
-        {
-            double x = 1 + d.Next() * (W - 3), z = 1 + d.Next() * (H - 3), dx = 0, dz = 0, speed = 1, water = 1, load = 0;
-            if (High[(int)z * W + (int)x] < 1.6 && d.Next() < .8) continue;
-            for (int life = 0; life < 46; life++)
-            {
-                int i = (int)x, j = (int)z, c = j * W + i;
-                double u = x - i, v = z - j, a = High[c], b = High[c + 1], e = High[c + W], f = High[c + W + 1];
-                double gx = (b - a) * (1 - v) + (f - e) * v, gz = (e - a) * (1 - u) + (f - b) * u, old = (a * (1 - u) + b * u) * (1 - v) + (e * (1 - u) + f * u) * v;
-                dx = dx * keep - gx * (1 - keep); dz = dz * keep - gz * (1 - keep);
-                double len = M.Hyp(dx, dz);
-                if (len < 1e-6) break;
-                dx /= len; dz /= len; x += dx; z += dz;
-                if (x < 1 || z < 1 || x >= W - 2 || z >= H - 2) break;
-                int i2 = (int)x, j2 = (int)z, c2 = j2 * W + i2;
-                double u2 = x - i2, v2 = z - j2, now = (High[c2] * (1 - u2) + High[c2 + 1] * u2) * (1 - v2) + (High[c2 + W] * (1 - u2) + High[c2 + W + 1] * u2) * v2, fall = now - old;
-                if (now < .1) break;
-                double room = Math.Max(-fall, .01) * speed * water * capacity, move;
-                if (load > room || fall > 0) { move = fall > 0 ? Math.Min(fall, load) : (load - room) * drop; load -= move; }
-                else { move = -Math.Min((room - load) * pick, -fall * .5); load -= move; }
-                High[c] += (float)(move * (1 - u) * (1 - v)); High[c + 1] += (float)(move * u * (1 - v)); High[c + W] += (float)(move * (1 - u) * v); High[c + W + 1] += (float)(move * u * v);
-                speed = Math.Sqrt(Math.Max(.01, speed * speed - fall * .6)); water *= 1 - dry;
-            }
-        }
-    }
-
     /// <summary>檔案：寬、高（各兩位元組），接著每點高度（ushort，-6 到 44），再來一格兩個點的樹林、農田、乾旱、路、多濕，各一位元組；最後是每條路的點（1/32 公里）。</summary>
     public void Write(string path)
     {
@@ -249,9 +234,27 @@ internal sealed class Relief
                 }
                 line[k] = (x, z);
             }
-            all.Add(line);
+            all.Add(Even(line));
         }
         return all;
+    }
+
+    /// <summary>扭過以後有的地方拉長了，重新照一公里一點排好。</summary>
+    private static (double X, double Z)[] Even((double X, double Z)[] p)
+    {
+        double all = 0;
+        for (int i = 1; i < p.Length; i++) all += M.Hyp(p[i].X - p[i - 1].X, p[i].Z - p[i - 1].Z);
+        int n = Math.Max(1, (int)Math.Round(all)), k = 1;
+        var o = new (double, double)[n + 1];
+        double past = 0;
+        for (int i = 0; i <= n; i++)
+        {
+            double at = all * i / n, l;
+            while ((l = M.Hyp(p[k].X - p[k - 1].X, p[k].Z - p[k - 1].Z)) < at - past && k < p.Length - 1) { past += l; k++; }
+            double u = M.Clamp((at - past) / Math.Max(1e-9, l), 0, 1);
+            o[i] = (M.Mix(p[k - 1].X, p[k].X, u), M.Mix(p[k - 1].Z, p[k].Z, u));
+        }
+        return o;
     }
 
     /* ---- 數學 ---- */

@@ -8,7 +8,7 @@
 sampler2D_float _RHigh;      // 高度
 sampler2D _RCover;           // 樹林、農田、乾旱、路
 sampler2D _RShade;           // 日照、凹處、高低、多濕
-sampler2D _RBorder;          // 國色，a 是離國界多近
+sampler2D _RBorder;          // 國色，全黑是荒野；a 是離國界多近
 sampler2D _RNoise;           // 256 格亂數，靠 mip 變平滑，遠看不會閃
 sampler2D _RWave;            // 疊好的雲紋，四種互不相干（Art/RealmNoise.cs）
 sampler2D _RBump;            // 疊好的細小起伏：r 草地、g 岩石
@@ -109,10 +109,10 @@ float3 Realm(float3 col, float2 at, float4 own, float px, float grey)
     float2 one = 1 / floor(size), c = (ip + .5) * one;
     float4 a = tex2Dlod(_RBorder, float4(c, 0, 0)), b = tex2Dlod(_RBorder, float4(c + float2(one.x, 0), 0, 0)), d = tex2Dlod(_RBorder, float4(c + float2(0, one.y), 0, 0)), e = tex2Dlod(_RBorder, float4(c + one, 0, 0));
     float4 me = fp.x < .5 ? (fp.y < .5 ? a : d) : (fp.y < .5 ? b : e);
-    #define SIDE(k) (distance(k.rgb, me.rgb) < .004 && (k.a > .002) == (me.a > .002) ? 1 - k.a : k.a - 1)
+    #define SIDE(k) (distance(k.rgb, me.rgb) < .004 ? 1 - k.a : k.a - 1)
     float off = lerp(lerp(SIDE(a), SIDE(b), fp.x), lerp(SIDE(d), SIDE(e), fp.x), fp.y) * 30;      // 公里，負的是已經在鄰國那邊
     float4 mine = off >= 0 ? me : (distance(a.rgb, me.rgb) > .004 ? a : distance(b.rgb, me.rgb) > .004 ? b : distance(d.rgb, me.rgb) > .004 ? d : e);
-    if (mine.a < .002) return col;
+    if (mine.r + mine.g + mine.b < .01) return col;      // 荒野那一邊不畫
     off = abs(off);
     float3 dye = pow(mine.rgb, 2.2);
     float wide = max(.55, px * 2.6), edge = smoothstep(wide, wide * .55, off), near = saturate(1 - off / 30);

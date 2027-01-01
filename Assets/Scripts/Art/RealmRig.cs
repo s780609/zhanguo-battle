@@ -26,6 +26,13 @@ namespace Zhanguo.Art
             for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) py = Math.Max(py, land.Stand(px + i * 3, pz + j * 3) + 3);      // 旁邊的山也要讓開
         }
 
+        /// <summary>畫面上面兩個角看到的地面離鏡頭腳下多遠（公里）；看得到地平線就是無限遠。fov 是上下的角度，aspect 是寬比高。</summary>
+        public double Sight(double fov, double aspect)
+        {
+            double t = Math.Tan(fov * Math.PI / 360), s = Math.Sin(Pitch), c = Math.Cos(Pitch), down = s - c * t;
+            return down < .02 ? double.PositiveInfinity : D * s / down * M.Hyp(c + s * t, aspect * t);
+        }
+
         /// <summary>從 o 沿 d 射出去，碰到地面或水面的地方。</summary>
         public static bool Ground(RealmLand land, double ox, double oy, double oz, double dx, double dy, double dz, out double x, out double z)
         {

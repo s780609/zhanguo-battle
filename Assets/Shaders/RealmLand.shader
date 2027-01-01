@@ -20,11 +20,16 @@ Shader "Zhanguo/RealmLand"
                 float3 w : TEXCOORD0;
             };
 
-            v2f vert(float4 vertex : POSITION)
+            float4 _RSlab;      // 這塊地西北角是第幾點
+
+            // 一塊地 93 × 121 個點，高度自己查；編號再往後一輪是裙邊，同一個位置往下垂（Art/RealmMesh.cs）
+            v2f vert(uint id : SV_VertexID)
             {
                 v2f o;
-                o.pos = UnityObjectToClipPos(vertex);
-                o.w = float3(vertex.x, vertex.y, -vertex.z);
+                uint n = 93u * 121u, k = id % n;
+                float2 p = (_RSlab.xy + float2(k % 93u, k / 93u)) * _RSize.z;
+                o.w = float3(p.x, tex2Dlod(_RHigh, float4(RUv(p), 0, 0)).r - (id < n ? 0 : 4), p.y);
+                o.pos = mul(UNITY_MATRIX_VP, float4(o.w.x, o.w.y, -o.w.z, 1));
                 return o;
             }
 
@@ -41,7 +46,7 @@ Shader "Zhanguo/RealmLand"
             // 田：事先切好的長條，兩個方向各查一次，一大片一大片地換方向，才不會整個平原都朝同一邊
             float4 Plots(float2 p, float4 some, float which)
             {
-                float2 q = p + (some.ba - .5) * 5;
+                float2 q = p + (some.ba - .5) * 3;
                 float4 a = tex2D(_RField, q / 32), b = tex2D(_RField, float2(q.x * .82 - q.y * .57, q.x * .57 + q.y * .82) / 32 + .37);
                 return lerp(a, b, smoothstep(.485, .515, which));
             }
@@ -107,7 +112,7 @@ Shader "Zhanguo/RealmLand"
                 }
 
                 // 路：黃土壓出來的一條，中間淺、兩旁雜草
-                float way = smoothstep(.62, .86, m.a + (fine - .5) * .16) * lerp(.35, 1, smoothstep(.3, .6, px));      // 近處另外有一條一條的路（RealmRoad），這裡只留路邊踩禿的地
+                float out1 = smoothstep(.3, .6, px), way = smoothstep(lerp(.72, .62, out1), lerp(1, .86, out1), m.a + (fine - .5) * .22);      // 近處另外有一條一條的路（RealmRoad），這裡只留路邊和村子裡踩禿的地
                 col = lerp(col, soil * (.75 + .5 * fine), way * .8 * (1 - rock * .5));
 
                 float near = saturate(1 - px * 2.2);

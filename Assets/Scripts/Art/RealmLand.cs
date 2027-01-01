@@ -25,6 +25,8 @@ namespace Zhanguo.Art
         public readonly byte[] Damp;
         /// <summary>每條路的線，一公里一點。</summary>
         public readonly List<(float X, float Z)[]> Roads = new List<(float X, float Z)[]>();
+        /// <summary>鄉間的小村子在哪裡。</summary>
+        public readonly List<(double X, double Z)> Hamlets;
         public double Wide => (W - 1) * Step;
         public double Deep => (H - 1) * Step;
 
@@ -50,6 +52,20 @@ namespace Zhanguo.Art
                 Roads.Add(line);
             }
             if (at != file.Length) throw new ArgumentException("大地圖地形檔的長度不對");
+            Hamlets = RealmHamlets.Spots(this);
+            foreach ((double x, double z) in Hamlets) Tread(x, z);
+        }
+
+        /// <summary>村子裡的地踩得光禿禿的：在路那一層蓋上去，樹也不會長進來。</summary>
+        private void Tread(double x, double z)
+        {
+            int i0 = (int)(x / Step / 2), j0 = (int)(z / Step / 2);
+            for (int j = j0 - 1; j <= j0 + 2; j++)
+                for (int i = i0 - 1; i <= i0 + 2; i++)
+                {
+                    int c = (j * CoverW + i) * 4 + 3;
+                    Cover[c] = (byte)Math.Max(Cover[c], 255 * M.Clamp(1.8 - M.Hyp(i * 2 * Step - x, j * 2 * Step - z) / 1.5, 0, 1));
+                }
         }
 
         private float At(int i, int j) => High[(j < 0 ? 0 : j >= H ? H - 1 : j) * W + (i < 0 ? 0 : i >= W ? W - 1 : i)];
@@ -161,33 +177,6 @@ namespace Zhanguo.Art
         }
     }
 
-    /// <summary>路：貼著地面的長條。寬度和高低由著色器決定，這裡只給中線、往哪邊展開、走了多遠。</summary>
-    public static class RealmRoads
-    {
-        public struct Edge { public float X, Z, Dx, Dz, Side, Far; }
-
-        /// <summary>每條路每一點兩個頂點，左 -1 右 1；from 是每條路從第幾個頂點開始，最後多一個總數。</summary>
-        public static Edge[] Strips(List<(float X, float Z)[]> roads, out int[] from)
-        {
-            var o = new List<Edge>(); var starts = new List<int>();
-            foreach ((float X, float Z)[] r in roads)
-            {
-                starts.Add(o.Count);
-                float far = 0;
-                for (int i = 0; i < r.Length; i++)
-                {
-                    (float X, float Z) a = r[Math.Max(0, i - 1)], b = r[Math.Min(r.Length - 1, i + 1)];
-                    double dx = b.X - a.X, dz = b.Z - a.Z, l = Math.Max(1e-6, M.Hyp(dx, dz));
-                    if (i > 0) far += (float)M.Hyp(r[i].X - r[i - 1].X, r[i].Z - r[i - 1].Z);
-                    for (int s = -1; s <= 1; s += 2) o.Add(new Edge { X = r[i].X, Z = r[i].Z, Dx = (float)(-dz / l), Dz = (float)(dx / l), Side = s, Far = far });
-                }
-            }
-            starts.Add(o.Count);
-            from = starts.ToArray();
-            return o.ToArray();
-        }
-    }
-
     /// <summary>
     /// 國界的貼圖。規則的一格是十公里，直接畫會是鋸齒，所以先把各國的地暈開、再看哪一國最濃，邊界就圓順了。
     /// </summary>
@@ -197,7 +186,7 @@ namespace Zhanguo.Art
         public const int Fine = 4;
         private const double Fade = 30;      // 顏色從邊界往裡淡掉的距離（公里）
 
-        /// <summary>owner 是每格歸哪一國的編號，-1 是荒野；color 是各國的顏色。回傳每點 RGBA，A 是離國界多近，0 是荒野。</summary>
+        /// <summary>owner 是每格歸哪一國的編號，-1 是荒野；color 是各國的顏色。回傳每點 RGBA，A 是離國界多近；荒野的顏色是全黑。</summary>
         public static byte[] Paint(int[] owner, int w, int h, int[] color, out int wide, out int high)
         {
             int W = wide = w * Fine, H = high = h * Fine, n = color.Length;
@@ -241,8 +230,7 @@ namespace Zhanguo.Art
             var o4 = new byte[W * H * 4];
             for (int c = 0; c < far.Length; c++)
             {
-                if (who[c] < 0) continue;
-                int col = color[who[c]];
+                int col = who[c] < 0 ? 0 : color[who[c]];
                 o4[c * 4] = (byte)(col >> 16); o4[c * 4 + 1] = (byte)(col >> 8); o4[c * 4 + 2] = (byte)col;
                 o4[c * 4 + 3] = (byte)(1 + 254 * M.Clamp(1 - far[c] * Zhanguo.Core.Campaign.Terrain.Cell / Fine / Fade, 0, 1));
             }

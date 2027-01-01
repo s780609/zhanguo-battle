@@ -49,6 +49,26 @@ namespace Zhanguo.Tests
             Assert.That(b.Max(), Is.InRange(40000, 65534), "裝不下就會削平，太小就浪費精細度");
         }
 
+        /// <summary>田：四邊接得起來；每塊地的亂數平均分布，農田多的地方才真的開墾得多。</summary>
+        [Test]
+        public void Fields_repeat_without_a_seam_and_open_up_evenly()
+        {
+            byte[] f = RealmNoise.Fields();
+            Assert.That(f.Length, Is.EqualTo(N * N * 4));
+            for (int c = 0; c < 3; c++)
+            {
+                int k = c;
+                double Step(Func<int, double> d) => Enumerable.Range(0, N).Average(d);
+                double At(int x, int y) => f[(y * N + x) * 4 + k];
+                // 田埂本來就是硬邊，比的是接縫有沒有比最硬的那幾行還硬
+                double across = Step(i => Math.Abs(At(N - 1, i) - At(0, i))), down = Step(i => Math.Abs(At(i, N - 1) - At(i, 0)));
+                Assert.That(across, Is.LessThan(Enumerable.Range(1, N - 1).Max(x => Step(i => Math.Abs(At(x, i) - At(x - 1, i)))) * 1.3 + 1), "左右");
+                Assert.That(down, Is.LessThan(Enumerable.Range(1, N - 1).Max(y => Step(i => Math.Abs(At(i, y) - At(i, y - 1)))) * 1.3 + 1), "上下");
+            }
+            foreach (int k in new[] { 64, 128, 192 }) Assert.That(Enumerable.Range(0, N * N).Count(i => f[i * 4 + 3] < k) / (double)(N * N), Is.EqualTo(k / 256.0).Within(.08));
+            Assert.That(Enumerable.Range(0, N * N).Average(i => (double)f[i * 4 + 2]), Is.EqualTo(122).Within(12), "平均不加不減");
+        }
+
         /// <summary>遠看用的小圖在背景先縮好。每一層都是上一層四點平均，一直縮到一點。</summary>
         [Test]
         public void Small_copies_keep_the_average()
