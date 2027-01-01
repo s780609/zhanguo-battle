@@ -34,6 +34,7 @@ namespace Zhanguo.Core
             {
                 if (u.Side != side || !u.Live || u.Hidden || u.March || u.Auto || u.Ai || u.Wait > 0) continue;
                 if (!posts.TryGetValue(u, out Post p)) posts[u] = p = new Post();
+                if (u.Breach && u.Busy < 3) { p.Set = false; continue; }      // 正在撞門：別管牆頭上的人，一轉身衝車就歪了
                 Think(u, p);
             }
         }

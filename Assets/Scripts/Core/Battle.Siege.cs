@@ -155,7 +155,7 @@ namespace Zhanguo.Core
         /// <summary>潰逃：車丟下，各走各的。</summary>
         private static void Scatter(Unit u)
         {
-            u.Via = null; u.Breach = false; u.Hook = null; u.Pool.Clear();
+            u.Via = null; u.Breach = u.Second = false; u.Hook = null; u.Pool.Clear();
             Drop(u);
             foreach (Man m in u.Men) m.Next = false;
         }
@@ -202,7 +202,7 @@ namespace Zhanguo.Core
         /// <summary>目的地在牆上就站到走道中間、面朝城外；車騎上不去，停在牆邊；落在牆裡、房子裡就推出來。</summary>
         private void Settle(Unit u, ref double x, ref double z, ref double? a, ref int files)
         {
-            u.Breach = false; u.Hook = null;
+            u.Breach = u.Second = false; u.Hook = null;
             Ward w = Fort.At(x, z);
             double o = Fort.O(z);
             if (Fort.InDoor(x) && Math.Abs(o) < Fort.Block) w = u.T.Cav ? Place(u) : u.Up || !Attacks(u) ? Ward.Wall : Place(u);
@@ -231,6 +231,13 @@ namespace Zhanguo.Core
                 u.Breach = true;
                 return;
             }
+            if (Battered(u))
+            {
+                // 別隊正推著衝車來：門前只站得下一隊，在後面等，門破了跟著衝，那一隊垮了就接手
+                OrderMove(u, Fort.Gate + (u.X < Fort.Gate ? -1 : 1) * 14, Fort.ZOf(Aside + Deep(u, u.Files)), -Fort.Facing, 0, false, run);
+                u.Second = true;
+                return;
+            }
             if (u.Engine == null || !u.Engine.Ram)
             {
                 Engine ram = Engines.Where(e => e.Ram && e.Crew == null && M.Hyp(e.X - u.Cx, e.Z - u.Cz) < 120).OrderBy(e => M.Hyp(e.X - u.Cx, e.Z - u.Cz)).FirstOrDefault();
@@ -242,6 +249,12 @@ namespace Zhanguo.Core
             OrderMove(u, Fort.Gate, Fort.ZOf(o), -Fort.Facing, files, false, run);
             u.Breach = true; u.Goal = new Goal(Fort.Gate, Fort.ZOf(o), -Fort.Facing);
         }
+
+        /// <summary>門前等的人離牆多遠；等雲梯的人離牆多遠。</summary>
+        private const double Aside = 44;
+
+        /// <summary>有別隊正推著衝車攻門。</summary>
+        private bool Battered(Unit u) => Engines.Any(e => e.Ram && e.Crew != null && e.Crew != u && e.Crew.Live && e.Crew.Breach);
 
         /// <summary>放下正在推的車。</summary>
         private static void Drop(Unit u)
@@ -298,6 +311,11 @@ namespace Zhanguo.Core
                 if (!storm || Gate.Free && (to == Ward.In || u.T.Cav)) return Through(u, ref gx, ref gz);
                 if (!u.T.Cav && Scale(u, ref gx, ref gz)) return true;
                 if (Gate.Free) return Through(u, ref gx, ref gz);
+                // 雲梯還在路上：跟在後面等，架好了就爬
+                double hx = gx;
+                Engine cart = Engines.Where(c => !c.Ram && c.Stair == null && c.Crew != null && c.Crew != u && c.Crew.Live).OrderBy(c => Math.Abs(c.X - u.X) + Math.Abs(c.X - hx) * .7).FirstOrDefault();
+                if (!u.T.Cav && cart != null && !(u.T.Archer && u.Ammo > 0)) { gx = cart.Crew.Hook ?? cart.X; gz = Fort.ZOf(Math.Max(Aside, Fort.O(cart.Z) + 22) + Deep(u, u.Files)); return true; }
+                if (!u.T.Cav && !(u.T.Archer && u.Ammo > 0) && Battered(u)) { gx = Fort.Gate + (u.X < Fort.Gate ? -1 : 1) * 14; gz = Fort.ZOf(Aside + Deep(u, u.Files)); return true; }
                 // 沒有梯子，門也還關著：步兵去攻門，其他的在門外等
                 if (!u.T.Cav && !(u.T.Archer && u.Ammo > 0)) { Unit f = u.Foe; OrderBreach(u, u.Run); gx = u.Goal.Value.X; gz = u.Goal.Value.Z; return true; }
                 if (Math.Abs(Fort.O(u.Z)) < 34 && Math.Abs(u.X - Fort.Gate) < 30) return Stay(u, ref gx, ref gz);
@@ -599,6 +617,17 @@ namespace Zhanguo.Core
         {
             foreach (Engine e in Engines) if (e.Stair == null) Push(e);
             foreach (Unit u in Units) if (u.Breach && u.Live && u.Goal == null) Batter(u);
+            if (Tick % 15 == 0)
+                foreach (Unit u in Units)
+                {
+                    if (!u.Live || u.T.Cav || !Attacks(u) || Place(u) != Ward.Out || u.Via != null) continue;
+                    if (u.Second && u.Foe == null && u.Busy < 3)
+                    {
+                        if (Gate.Free) { u.Second = false; OrderMove(u, Fort.Gate, Fort.ZOf(-34), -Fort.Facing, 0, false, u.Run); }
+                        else if (!Battered(u)) OrderBreach(u, u.Run);
+                    }
+                    else if (u.Breach && (u.Engine == null || !u.Engine.Ram) && Battered(u) && u.Busy < 3) OrderBreach(u, u.Run);      // 用兵器砍門的讓開
+                }
             StepGate();
             if (!Quiet) Towers();
             if (Tick % 10 == 0) Square();
@@ -628,7 +657,13 @@ namespace Zhanguo.Core
         /// <summary>奉命攻門的隊伍到了門前：撞，或砍。</summary>
         private void Batter(Unit u)
         {
-            if (Gate.Free) { u.Breach = false; return; }
+            if (Gate.Free)
+            {
+                // 門破了還站在門口只會挨射：丟下衝車衝進去
+                u.Breach = false;
+                if (Place(u) == Ward.Out && u.Foe == null) { Drop(u); OrderMove(u, Fort.Gate, Fort.ZOf(-34), -Fort.Facing, 0, false, u.Run); }
+                return;
+            }
             if (Place(u) != Ward.Out) return;      // 從裡面開門看 StepGate
             Engine e = u.Engine;
             if (e != null && e.Ram)

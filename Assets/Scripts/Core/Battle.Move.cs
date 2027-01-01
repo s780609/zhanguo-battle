@@ -38,14 +38,14 @@ namespace Zhanguo.Core
             if (u.Busy > 2 && !Fighting(u, foe)) Leave(u);
             if (foe != u.Foe) u.Stay = u.Waited = 0;
             Unset(u);
-            u.Goal = null; u.Queue.Clear(); u.Kiting = u.Back = u.Breach = false; u.Foe = foe; u.March = false; u.Run = run; u.Hook = null;
+            u.Goal = null; u.Queue.Clear(); u.Kiting = u.Back = u.Breach = u.Second = false; u.Foe = foe; u.March = false; u.Run = run; u.Hook = null;
             if (u.Engine != null && Beside(u, foe)) Drop(u);      // 要在平地上打，先放下車
         }
 
         public void OrderHold(Unit u)
         {
             if (u.Rout) return;
-            u.Queue.Clear(); u.Kiting = u.Run = u.Back = u.Breach = false; u.Break = 0; u.Goal = null; u.Foe = u.Prey = null;
+            u.Queue.Clear(); u.Kiting = u.Run = u.Back = u.Breach = u.Second = false; u.Break = 0; u.Goal = null; u.Foe = u.Prey = null;
             if (u.Via != null) return;      // 正在上牆，先過完
             u.X = u.Cx; u.Z = u.Cz;
             AssignSlots(u);

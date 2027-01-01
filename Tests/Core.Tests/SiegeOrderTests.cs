@@ -9,10 +9,10 @@ namespace Zhanguo.Tests
     /// <summary>玩家在攻城戰裡點城牆、城門、全軍出擊。</summary>
     public class SiegeOrderTests
     {
-        private static Battle City(int holder = 1, int rams = 1, int ladders = 2)
+        private static Battle City(int holder = 1, int rams = 1, int ladders = 2, Dictionary<string, int> foe = null)
         {
             var pick = new Dictionary<string, int> { ["ji"] = 2, ["dao"] = 2, ["nu"] = 2, ["qi"] = 1 };
-            var w = new Battle(Army.Siege("wei", "chu", $"siege:12:2:{holder}", 1800, pick, pick, rams, ladders), new Dice(5).Next);
+            var w = new Battle(Army.Siege("wei", "chu", $"siege:12:2:{holder}", 1800, pick, foe ?? pick, rams, ladders), new Dice(5).Next);
             foreach (Unit u in w.Units) u.Cmd = false;
             return w;
         }
@@ -28,6 +28,46 @@ namespace Zhanguo.Tests
                     Assert.That(p.Values.Sum(), Is.LessThanOrEqualTo(Army.MaxUnits));
                     Assert.That(p.Sum(e => Units.Types[e.Key].Cav ? Army.CostOf(e.Key) * e.Value : 0), Is.LessThanOrEqualTo(Army.CostOf(p) * .4), id);
                 }
+        }
+
+        private static Battle Storming(int seed)
+        {
+            var w = new Battle(Army.Siege("wei", "chu", "siege:2026:2:1", 1800, Army.AutoPicks("wei", 1800), Army.AutoPicks("chu", 1000)), new Dice(seed).Next);
+            w.Appoint(0, new Officers(w, 0));
+            return w;
+        }
+
+        [Test]
+        public void After_a_full_assault_the_ram_reaches_the_gate_and_nobody_blocks_it([Values(1, 2)] int seed)
+        {
+            Battle w = Storming(seed);
+            Orders.AllOut(w);
+            Unit crew = w.Engines.First(e => e.Ram).Crew;
+            for (int i = 0; i < 30 * 170 && w.Gate.Struck < 0; i++)
+            {
+                w.Step();
+                Assert.That(w.Units.Any(u => u.Side == 0 && u != crew && u.Breach), Is.False, "衝車還在路上，別隊就先堵在門前");
+            }
+            Assert.That(w.Gate.Struck, Is.GreaterThan(0), "衝車沒有撞到門");
+            w.Gate.Hp = 0;
+            for (int i = 0; i < 30 * 45 && w.Place(crew) != Ward.In; i++) w.Step();
+            Assert.That(crew.Rout || w.Place(crew) == Ward.In, $"門破了還站在門口：離牆 {w.Fort.O(crew.Cz):F0}，{crew.Men.Count} 人，接戰 {crew.Busy}，對象 {crew.Foe?.Name}，目的地 {crew.Goal?.Z:F0}");
+        }
+
+        [Test]
+        public void When_the_ram_crew_breaks_a_squad_told_to_take_the_gate_picks_up_the_ram()
+        {
+            Battle w = Storming(3);
+            List<Unit> two = w.Units.Where(u => u.Side == 0 && u.Type == "wuzu" && (u.Engine == null || u.Engine.Ram)).Take(3).ToList();
+            Engine ram = w.Engines.First(e => e.Ram);
+            Unit crew = ram.Crew, other = two.First(u => u != crew);
+            w.OrderBreach(crew); w.OrderBreach(other);
+            for (int i = 0; i < 30 * 60; i++) w.Step();
+            Assert.That(ram.Crew, Is.EqualTo(crew));
+            Assert.That(w.Fort.O(other.Cz), Is.GreaterThan(30), "有衝車在前面，這一隊應該在後面等");
+            crew.Rout = true; crew.Rallied = true;
+            for (int i = 0; i < 30 * 40 && ram.Crew != other; i++) w.Step();
+            Assert.That(ram.Crew, Is.EqualTo(other));
         }
 
         [Test]
@@ -105,7 +145,7 @@ namespace Zhanguo.Tests
         [Test]
         public void All_out_uses_the_ram_and_every_ladder_and_keeps_shooters_outside()
         {
-            Battle w = City();
+            Battle w = City(foe: new Dictionary<string, int> { ["ji"] = 1, ["dao"] = 1, ["nu"] = 1 });      // 守軍少一些，看的是命令對不對，不是打不打得贏
             Orders.AllOut(w);
             List<Unit> us = Ours(w, u => true);
             Assert.That(us.Count(u => u.Breach), Is.EqualTo(1));

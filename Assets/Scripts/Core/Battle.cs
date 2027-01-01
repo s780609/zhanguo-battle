@@ -131,6 +131,8 @@ namespace Zhanguo.Core
         /// <summary>在地上時站幾路；雲梯要架在哪裡；等著過去的人在這一頭怎麼站：位置、幾路、幾個人的隊形、還有誰。</summary>
         internal int Ground, Waits, Row;
         internal double? Hook;
+        /// <summary>奉命攻門，但別隊正推著衝車，在後面等著接手。</summary>
+        internal bool Second;
         internal Goal Side0;
         internal List<Man> Pool = new List<Man>();
 
