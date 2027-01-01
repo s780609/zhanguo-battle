@@ -299,7 +299,7 @@
 - 玩家和電腦都送同一種「命令」給 `World`，由它檢查合不合法。介面不直接改狀態，測試、存檔、重播都靠這點。
 - `World` 只用公開欄位和清單，存檔讀寫自己寫一小支放在 Core：Unity 的 `JsonUtility` 在測試裡不能跑，也不支援字典。
 - 亂數不用 `System.Random`，因為存不了它的狀態；自己寫一個小的。
-- 新的字要重跑 `tools/build_text.py`；旗上的國名和姓氏要加進 `Kit.Glyphs`。
+- 新的字要重跑 `tools/build_text.py`；旗上的國名和每個武將名字的第一個字要加進 `Kit.Glyphs`，少了 `FlagTests` 會擋下來。
 - `SelfCheck` 每階段都要加大地圖的檢查與截圖，並同時改 `release.yml` 裡寫死的張數。
 
 ## 6. 分階段

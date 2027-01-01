@@ -63,7 +63,6 @@ namespace Zhanguo.Game
         {
             string[] args = Environment.GetCommandLineArgs();
             yield return new WaitForSecondsRealtime(3);
-            if (args.Contains("-flags")) { yield return Flags(); Finish(); yield break; }      // 暫時
             if (!args.Contains("-realm")) yield return Battle();
             if (!args.Contains("-battle")) yield return Realm();
             Finish();
@@ -510,78 +509,6 @@ namespace Zhanguo.Game
             Color32[] px = t.GetPixels32();
             Destroy(t);
             return px;
-        }
-
-        // 暫時：只看軍旗
-        private IEnumerator Flags()
-        {
-            IEnumerator Ready(Scenario sc)
-            {
-                game.Load(sc);
-                while (game.Loading) yield return null;
-                yield return new WaitForSecondsRealtime(.5f);
-                game.Begin();
-                yield return null;
-                while (game.Starting || game.Veil.Busy) yield return null;
-                yield return new WaitForSecondsRealtime(2.5f);
-                game.Only(new Unit[0]);
-            }
-            IEnumerator At(string name, double x, double z, double d, double yaw)
-            {
-                game.Look(x, z, d, yaw);
-                yield return new WaitForSecondsRealtime(.6f);
-                yield return Shot(name);
-            }
-            // 名冊裡的將領和叛民：以前這些旗是空白的
-            Scenario sc = Army.Field("qi", "chu", "plain:7", 1500, null);
-            sc.Armies[0].Units.First(u => u.General != null).General = "孫臏";
-            sc.Armies[1].Units.First(u => u.General != null).General = "樗里疾";
-            sc.Names[1] = "叛民";
-            yield return Ready(sc);
-            Unit sun = game.W.Units.First(u => u.Side == 0 && u.General != null), chu = game.W.Units.First(u => u.Side == 1 && u.General != null), rebel = game.W.Units.First(u => u.Side == 1 && u.General == null && !u.T.Big);
-            yield return At("60-sun", sun.Cx, sun.Cz, 20, .3);
-            yield return At("61-chuli", chu.Cx, chu.Cz, 20, .3);
-            yield return At("62-rebel", rebel.Cx, rebel.Cz, 18, .3);
-
-            game.NewEra("qin", Skill.Normal, 7);
-            while (!game.OnMap || game.Veil.Busy) yield return null;
-            Core.Campaign.World w = game.Era;
-            Core.Campaign.Place home = Core.Campaign.Atlas.Of("咸陽"), liang = Core.Campaign.Atlas.Of("大梁");
-            note += $"\n立軍：{w.Raise(home.Id) ?? "好"}、{w.Raise(home.Id) ?? "好"}";
-            Core.Campaign.Host wei = w.Hosts.First(o => o.Cell == Core.Campaign.World.CellOf(liang.Id)), thin = w.HostsOf("qin").First();
-            IEnumerator Map(string name, double x, double z, double d, double yaw = 0, float wait = 1)
-            {
-                game.Bird.X = x; game.Bird.Z = z; game.Bird.D = d; game.Bird.Yaw = yaw;
-                yield return new WaitForSecondsRealtime(.5f);
-                for (float s = 0; s < 40 && !game.View.Grown; s += Time.unscaledDeltaTime) yield return null;
-                yield return new WaitForSecondsRealtime(wait);
-                yield return Shot(name);
-            }
-            void Clicks(string when, Core.Campaign.Host h)
-            {
-                (int _, Vector3 pole, Vector3 top) = game.View.Banners.First(b => b.Host == h.Id);
-                game.OnScreen(pole, out Vector2 p); game.OnScreen(top, out Vector2 q);
-                note += $"\n{when}，軍隊 {h.Id}：點旗面選到 {game.HostUnder(Vector2.Lerp(p, q, .7f) + new Vector2(8, 0))?.Id}，點人數選到 {game.HostUnder(p + new Vector2(0, 14))?.Id}，點旁邊選到 {game.HostUnder(p + new Vector2(0, 60))?.Id}";
-            }
-            yield return Map("63-near", liang.X - 20, liang.Z, 160);
-            Clicks("大梁", wei);
-            yield return Map("64-crowd", home.X - 10, home.Z, 120);
-            yield return Map("65-close", home.X + 8, home.Z, 60, .6);
-            yield return Map("66-realm", home.X + 60, home.Z, 330);
-            yield return Map("67-mid", 1000, 720, 620);
-            yield return Map("68-far", 1000, 720, 1300);
-            // 軍隊走到野外、缺糧；魏軍換成叛民
-            (_, double sx, double sz) = Core.Campaign.Atlas.Sites[Core.Campaign.Atlas.Of("雍").Id];
-            thin.Cell = Core.Campaign.Terrain.Shared.At(sx, sz); thin.Supply = 0;
-            wei.Realm = Core.Campaign.Lords.Rebels;
-            yield return new WaitForSecondsRealtime(5);
-            yield return Map("69-thin", sx, sz, 90, .4);
-            Clicks("鐵山", thin);
-            yield return Map("70-rebels", liang.X - 20, liang.Z, 160);
-            w.Season = 3;
-            yield return new WaitForSecondsRealtime(4);
-            yield return Map("71-winter", 1150, 260, 330);
-            yield return Map("72-snow", home.X + 30, home.Z, 200);
         }
 
         /// <summary>存一張截圖，順便看畫面是不是空白的，或有著色器壞掉時的洋紅色。</summary>
