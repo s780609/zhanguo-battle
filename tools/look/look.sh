@@ -4,7 +4,7 @@
 # 用法：tools/look/look.sh [-r] 寬x高 鏡頭…
 #   -r 先重算立體地形（改過 tools/campaign 的 Relief.cs 時）
 #   鏡頭是「名字:城名:往東:往南:多遠:轉向:仰角」或「名字:X:Z:多遠:轉向:仰角」，後面的可以省略
-#   季節用環境變數 SEASON=0 到 3（春夏秋冬）
+#   季節用環境變數 SEASON=0 到 3（春夏秋冬），開局用 YEAR=350 或 286
 # 例：SEASON=2 tools/look/look.sh 1280x720 guan:735:785:110:.5 xianyang:咸陽:0:10:60
 # 圖存在 tools/look/png。需要 .NET 8、Node、Playwright 和 Chromium。
 set -e

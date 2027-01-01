@@ -688,21 +688,30 @@ namespace Zhanguo.Game
 
         private string eraRealm = "qin";
         private Skill eraSkill = Skill.Normal;
+        private int eraBegan = Epoch.All[0].Year;
+        private static readonly string[] Ease = { "容易", "不難", "普通", "不容易", "很難" };
+
+        /// <summary>開新局的那一頁，先選好年代。</summary>
+        internal void PickEra(int began) { eraBegan = began; RealmMenu(); }
 
         private void RealmMenu()
         {
+            Epoch now = Epoch.Of(eraBegan);
             SaveSlots.Entry last = game.LastSave();
             var buttons = new List<(string, Action)>();
             if (last != null) buttons.Add(($"繼續　{Lords.Name(last.Player)}　{last.Date}", () => game.LoadEra(last.Name)));
-            buttons.Add(("開新局", () => game.NewEra(eraRealm, eraSkill)));
+            buttons.Add(("開新局", () => game.NewEra(eraRealm, eraSkill, null, eraBegan)));
             if (last != null) buttons.Add(("讀檔", () => ShowSaves(false)));
             buttons.Add(("返回", Menu));
-            VisualElement b = Page("大戰略", "公元前 350 年，商鞅正在秦國變法。選一國，治城、招兵、行軍，直到稱霸。", true, buttons.ToArray());
+            VisualElement b = Page("大戰略", $"{now.Brief}選一國，治城、招兵、行軍，直到稱霸。", true, buttons.ToArray());
+            VisualElement ages = Line(b, "年代");
+            foreach (Epoch e in Epoch.All) { Epoch one = e; Choice(ages, $"前 {e.Year} 年　{e.Title}", e == now, null, () => PickEra(one.Year)); }
             VisualElement r = Line(b, "國家");
             foreach (string id in States.Order) { string one = id; Choice(r, States.All[id].Name, id == eraRealm, Kit.Hex(Palette.Of[id].Ui), () => { eraRealm = one; RealmMenu(); }); }
             State s = States.All[eraRealm];
-            string general = Roster.Chief(eraRealm);
-            Label p = Para(b, $"{Tint(s.Trait)}　{s.Text}\n開局 {Atlas.Start350[eraRealm].Length} 城：{string.Join("、", Atlas.Start350[eraRealm])}。主將{general}{(Roster.Fictional(general) ? "（虛構）" : "")}。", 14, 9);
+            string general = now.Chief(eraRealm);
+            Plight plight = now.Plights[eraRealm];
+            Label p = Para(b, $"{Tint("難易")}　{Ease[plight.Hard - 1]}。{plight.Text}。\n{Tint(s.Trait)}　{s.Text}\n開局 {now.Towns[eraRealm].Length} 城：{string.Join("、", now.Towns[eraRealm])}。主將{general}{(now.Fictional(general) ? "（虛構）" : "")}。", 14, 9);
             p.style.marginTop = 4;
             VisualElement hard = Line(b, "敵將");
             foreach ((Skill v, string name) in new[] { (Skill.Easy, "平庸"), (Skill.Normal, "老練"), (Skill.Hard, "名將") }) Choice(hard, name, v == eraSkill, null, () => { eraSkill = v; RealmMenu(); });

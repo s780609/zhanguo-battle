@@ -41,6 +41,9 @@ namespace Zhanguo.Core.Campaign
         public Dictionary<string, int> Reforms;
         public Feud[] Feuds = new Feud[0];
         public Dictionary<string, Plight> Plights;
+        /// <summary>結語用的，年代照《史記》。真正的歷史上，這一國後來怎麼亡的、在前幾年；最強的時候怎麼樣；三十年後是什麼樣子。</summary>
+        public Dictionary<string, (int Year, string How)> Fell;
+        public Dictionary<string, string> Rose, Then;
         public Roster.Entry[] People;
         public Tale[] Stories;
 

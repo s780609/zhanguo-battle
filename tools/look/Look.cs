@@ -22,7 +22,7 @@ internal static class Look
         string stamp = Path.Combine(dir, "stamp");
         DateTime fresh = new[] { repo + "/Assets/Resources/Art/realm.bytes", typeof(Look).Assembly.Location }.Max(File.GetLastWriteTimeUtc);
         bool all = !File.Exists(stamp) || File.GetLastWriteTimeUtc(stamp) < fresh;
-        World w = World.Open("qin", 350);
+        World w = World.Open("qin", 350, int.Parse(Environment.GetEnvironmentVariable("YEAR") ?? "350"));
         Terrain g = Terrain.Shared;
         if (all)
         {

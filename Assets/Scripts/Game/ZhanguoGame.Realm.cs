@@ -49,9 +49,9 @@ namespace Zhanguo.Game
 
         /* ---- 進出 ---- */
 
-        internal void NewEra(string player, Skill skill, ulong? seed = null)
+        internal void NewEra(string player, Skill skill, ulong? seed = null, int began = 350)
         {
-            World w = World.Open(player, seed ?? (ulong)DateTime.UtcNow.Ticks);
+            World w = World.Open(player, seed ?? (ulong)DateTime.UtcNow.Ticks, began);
             w.Skill = skill;
             StartEra(w, true);
         }

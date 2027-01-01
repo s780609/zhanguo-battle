@@ -118,9 +118,9 @@ namespace Zhanguo.Tests
 
         /* ---- 結語 ---- */
 
-        private static World Ended(string me, Ending how)
+        private static World Ended(string me, Ending how, int began = 350)
         {
-            World w = Open(me); w.Season = 50;
+            World w = World.Open(me, 7, began); w.Season = 50;
             switch (how)
             {
                 case Ending.Fallen: foreach (Town t in w.TownsOf(me).ToArray()) w.Capture(t, me == "yan" ? "qi" : "yan", null); break;
@@ -142,6 +142,20 @@ namespace Zhanguo.Tests
                     Assert.That(text, Does.Contain(Lords.Name(me))); Assert.That(text, Does.Contain("真正的歷史").And.Contain("前 "), "都和真正的歷史對照"); Assert.That(all.Add(text), $"{me} {how} 和別的一樣");
                 }
             World still = Open("qin"); Assert.That(Epilogue.Of(still), Is.EqualTo(((string)null, (string)null)), "還沒結束");
+        }
+
+        [Test]
+        public void The_second_opening_has_its_own_last_words()
+        {
+            var old = new HashSet<string>(Epoch.All[0].Rose.Values.Concat(Epoch.All[0].Then.Values).Concat(Epoch.All[0].Fell.Values.Select(v => v.How))); var all = new HashSet<string>();
+            foreach (Ending how in new[] { Ending.Fallen, Ending.Unified, Ending.Hegemon, Ending.TimeUp })
+                foreach (string me in States.Order)
+                {
+                    string text = Epilogue.Of(Ended(me, how, 286)).Text; Assert.That(text.Length, Is.InRange(40, 130), text); Assert.That(text, Does.Contain("真正的歷史").And.Contain("前 ")); Assert.That(all.Add(text), text);
+                    Assert.That(old.Where(text.Contains), Is.Empty, "不能講前 350 年那一局的話");
+                }
+            Assert.That(Epilogue.Of(Ended("qin", Ending.Unified, 286)).Text, Does.Contain("早了 53 年"), "第 50 季是前 274 年");
+            Assert.That(Epilogue.Of(Ended("chu", Ending.TimeUp, 286)).Text, Does.Contain("前 256 年"));
         }
 
         [Test]

@@ -247,15 +247,23 @@ namespace Zhanguo.Game
         private IEnumerator Realm()
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            game.NewEra("qin", Skill.Normal, 7);
+            game.NewEra("yan", Skill.Normal, 7, 286);
             while (!game.OnMap || game.Veil.Busy) yield return null;
             note += $"\n進大地圖 {clock.Elapsed.TotalSeconds:F1} 秒";
-            // 馬上又回主選單：背景要重新載入戰場，不能留著大地圖的天色
+            // 前 286 年的天下：秦國已經有巴蜀和宜陽，齊國剛吞掉宋國
+            if (game.Era.Year != 286 || game.Era.TownsOf("qin").Count() <= game.Era.TownsOf("wei").Count()) Fail("開的不是前 286 年那一局");
+            yield return Settle(1000, 720, 1300, 0);
+            yield return Shot("55-five");
+            // 又回主選單：背景要重新載入戰場，不能留著大地圖的天色
             Core.Battle film = game.W;
             game.ToMenu();
             while (game.Phase != Phase.Title || game.Veil.Busy || !game.Hud.Unfurled) yield return null;
             if (game.W == film || !game.Filming) Fail("從大地圖回主選單，背景沒有重新載入");
             yield return Shot("27-menu");
+            game.Hud.PickEra(286);
+            yield return new WaitForSecondsRealtime(1);
+            yield return Shot("54-epoch");
+            game.Hud.PickEra(350);
             game.NewEra("qin", Skill.Normal, 7);
             while (!game.OnMap || game.Veil.Busy) yield return null;
             IEnumerator Settle(double x, double z, double d, double yaw)
