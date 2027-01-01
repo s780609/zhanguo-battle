@@ -303,15 +303,15 @@ namespace Zhanguo.Core.Campaign
         /// <summary>離戰場多遠聽得到消息，趕得過來（公里）。</summary>
         public const double Hear = 30;
 
-        /// <summary>找 side 的援軍：附近同一國或盟國的軍隊，和對方真的開打了，也沒被圍在城裡。最多一支，挑戰力最大的。at、to 是雙方站在哪一格。</summary>
+        /// <summary>找 side 的援軍：附近同一國或盟國的軍隊，和對方（連對方的援軍）真的開打了，也沒被圍在城裡。最多一支，挑戰力最大的。at、to 是雙方站在哪一格。</summary>
         private void Join(Clash c, Side side, Side foe, int at, int to)
         {
             bool Friend(string r) => r == side.Realm || (Bound(r, side.Realm, Treaty.Ally) || Leagued(r, side.Realm)) && (r != Player || c.Has(Player));      // 別國自己的仗，不替玩家作主
             Host best = null; double most = 0;
             foreach (Host h in Hosts)
             {
-                if (h.Id == c.Host || h.Id == c.Foe || !Friend(h.Realm) || !Hostile(h.Realm, foe.Realm) || Apart(h.Cell, c.Cell) > Hear || h.Supply <= 0) continue;
-                if (TownAt(h) is Town t && (Besieged(t) || t.Place == c.Town)) continue;
+                if (h.Id == c.Host || h.Id == c.Foe || !Friend(h.Realm) || !Hostile(h.Realm, foe.Realm) || foe.Aid != null && !Hostile(h.Realm, foe.Aid.Realm) || Apart(h.Cell, c.Cell) > Hear || h.Supply <= 0) continue;
+                if (Towns.Find(t => CellOf(t.Place) == h.Cell) is Town t && (Besieged(t) || t.Place == c.Town)) continue;      // 盟友的城被圍，人在裡面一樣出不來
                 double might = Odds.Might(SideOf(h));
                 if (h.Troops.Sum(t => t.N) > 0 && (best == null || might > most || might == most && h.Id < best.Id)) { best = h; most = might; }
             }

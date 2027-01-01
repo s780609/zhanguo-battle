@@ -35,14 +35,15 @@ namespace Zhanguo.Core.Campaign
             if (Season % 4 == 0) Chronicle();
         }
 
-        private void Sieges()
+        internal void Sieges()
         {
             foreach (Town t in Towns)
             {
                 Host by = Hosts.Where(h => h.Siege == t.Place).OrderByDescending(h => Worth(h.Troops, h.Guard)).FirstOrDefault();
                 if (by == null || Season % 4 == Autumn || --t.Stores > 0) continue;      // 秋天城外的莊稼搶收進來，多撐一季
                 t.Stores = 0;
-                if (SideOf(t).Worth * 3 < SideOf(by).Worth) { Capture(t, by.Realm, by); continue; }      // 差太多，開城投降
+                Side town = Try(by, t, ClashKind.Last).Sides[1];
+                if ((town.Worth + (town.Aid?.Worth ?? 0)) * 3 < SideOf(by).Worth) { Capture(t, by.Realm, by); continue; }      // 連城外的援軍算進去還是差太多，開城投降
                 Pending.Add(new Clash { Kind = ClashKind.Last, Host = by.Id, Town = t.Place, Cell = CellOf(t.Place) });
             }
         }

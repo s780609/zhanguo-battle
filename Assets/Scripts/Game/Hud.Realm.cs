@@ -632,7 +632,7 @@ namespace Zhanguo.Game
             game.See(c.Cell);
             Core.Map field = Core.Map.Of(c.FieldFor(Me));
             string ground = field.Fort != null ? $"{where}，{"一二三"[c.Level - 1]}級城牆，高 {field.Fort.Top:0.#} 公尺。攻城的有 {c.Ladders} 架雲梯、{c.Rams} 輛衝車" : $"{field.Name}，{(t != null ? t.Name + "城外" : where)}{(c.Kind == ClashKind.Storm ? "。沒有城牆，城裡的百姓拿起傢伙一起守" : "")}";
-            Para(b, $"{Tint("戰場")}　{ground}{(c.Wall > 1 ? $"。自動結算時，守軍的戰力算 {Odds.Worth(c.Sides[0], c.Wall):0.0#} 倍" : "")}。{(c.Level > 0 && !c.Sides[0].Troops.Any(x => c.Sides[0].Up(x) > 0 && Odds.Climbs(Units.Types[x.Type])) ? Alarm("攻城的全是車騎，爬不了牆。") : "")}", 15, 10);
+            Para(b, $"{Tint("戰場")}　{ground}{(c.Wall > 1 ? $"。自動結算時，守軍的戰力算 {Odds.Worth(c.Sides[0], c.Wall):0.0#} 倍" : "")}。{(c.Level > 0 && !c.Sides[0].Troops.Concat(c.Sides[0].Aid?.Troops ?? new List<Troop>()).Any(x => x.N > 0 && Odds.Climbs(Units.Types[x.Type])) ? Alarm("攻城的全是車騎，爬不了牆。") : "")}", 15, 10);
             VisualElement two = Row(b);
             foreach (int s in new[] { me, 1 - me })
             {

@@ -56,6 +56,30 @@ namespace Zhanguo.Tests
         }
 
         [Test]
+        public void Two_helpers_who_are_friends_do_not_fight_each_other()
+        {
+            (World w, Host q, Host c) = Meet(); w.Sign("qin", "wei", Treaty.Ally); w.Sign("chu", "qi", Treaty.Ally); w.Sign("wei", "qi", Treaty.Ally); w.Declare("wei", "chu"); w.Declare("qi", "qin"); w.EndSeason(); w.Hosts.Clear();
+            q = Raise(w, "qin", Off(Plain, 0, 1)); c = Raise(w, "chu", Plain); Host wei = Raise(w, "wei", Off(Plain, 2, 0)); Raise(w, "qi", Off(Plain, -2, 0)); Assume.That(w.Hostile("wei", "chu") && w.Hostile("qi", "qin") && !w.Hostile("wei", "qi"));
+            Clash k = Go(w, q, c); Assert.That((k.Sides[0].Aid?.Host, k.Sides[1].Aid), Is.EqualTo(((int?)wei.Id, (Side)null)));
+        }
+
+        [Test]
+        public void A_friend_shut_up_in_an_allied_town_cannot_come_out()
+        {
+            (World w, Host q, Host c) = Meet("wei"); Town y = At(w, "宜陽"); int at = World.CellOf(y.Place); w.Sign("qin", "han", Treaty.Ally); w.Declare("han", "chu"); w.EndSeason(); w.Hosts.Clear();
+            q = Raise(w, "qin", at); int near = World.ZoneOf(at).First(x => x != at); c = Raise(w, "chu", near); Host k = Raise(w, "han", World.ZoneOf(near).First(x => x != at && x != near)); Assert.That((y.Realm, Go(w, k, c).Sides[0].Aid?.Host), Is.EqualTo(("han", (int?)q.Id)));
+            c.Siege = y.Place; Assert.That(Go(w, k, c).Sides[0].Aid, Is.Null);
+        }
+
+        [Test]
+        public void A_starving_town_does_not_give_up_while_help_is_near([Values] bool help)
+        {
+            (World w, Host q, Host c) = Meet("wei"); Town y = At(w, "宛"); int at = World.CellOf(y.Place); w.Hosts.Clear(); q = Raise(w, "qin", World.ZoneOf(at).First(x => x != at), 8); q.Siege = y.Place; y.Stores = 1; y.Watch.RemoveRange(1, y.Watch.Count - 1);
+            if (help) Raise(w, "chu", Off(q.Cell, 2, 0), 8); while (w.Season % 4 == 3) w.Season++; w.Pending.Clear();
+            w.Sieges(); Assert.That((y.Realm, w.Pending.Count), Is.EqualTo(help ? ("chu", 1) : ("qin", 0)));
+        }
+
+        [Test]
         public void The_players_army_does_not_fight_other_peoples_battles()
         {
             (World w, Host q, Host c) = Meet("wei"); w.Sign("qin", "wei", Treaty.Ally); w.Declare("wei", "chu"); w.EndSeason(); w.Hosts.Clear();
