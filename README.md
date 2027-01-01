@@ -2,7 +2,7 @@
 
 類似 Total War 的戰國時代遊戲，Windows PC 版，用 Unity 6000.7.1f1 製作。
 
-- **大戰略**：前 350 年開局，選一國，在大地圖上行軍、圍城、招兵、宣戰，兩軍相遇就進戰場，也可以自動結算。治理九種建設、五種資源地、金和糧、人口、民心和稅；地太廣、打得太急會叛變。六十多位武將各有四項能力，帶兵、守城、升級、出走，也會戰死、被俘。軍隊離家越遠越難養，糧道會被截斷。各國有交情、有信用，可以互市、結盟、稱臣、割地、送質子，談判時看得到對方差多少才肯；一國獨大時別國會合縱，也能花錢拆散他們。十二條變法各有好處和代價。史書上那三十年的大事會找上門，由你決定照不照史書走；馬陵之戰可以從大地圖親自打。一局結束有各國的興衰圖和大事年表，和真正的歷史對照。四季會變色，冬天難走。第一次玩有十步的引導。
+- **大戰略**：前 350 年開局，選一國，在大地圖上行軍、圍城、招兵、宣戰，兩軍相遇就進戰場，也可以自動結算。治理九種建設、五種資源地、金和糧、人口、民心和稅；地太廣、打得太急會叛變。六十多位武將各有四項能力，帶兵、守城、升級、出走，也會戰死、被俘。軍隊離家越遠越難養，糧道會被截斷。各國有交情、有信用，可以互市、結盟、稱臣、割地、送質子，談判時看得到對方差多少才肯；一國獨大時別國會合縱，也能花錢拆散他們。可以派說客去別國離間、招攬武將，傳流言、挑撥兩國，別國也會這樣對你。十二條變法各有好處和代價。史書上那三十年的大事會找上門，由你決定照不照史書走；馬陵之戰可以從大地圖親自打。一局結束有各國的興衰圖和大事年表，和真正的歷史對照。四季會變色，冬天難走。第一次玩有十步的引導。
 - **自由會戰**：不走大地圖，直接選兩國打一場。
 - **馬陵之戰**：照史實佈置的一場伏擊。
 
@@ -34,8 +34,8 @@
 | `Assets/Shaders` | 光線、霧、士兵動作（全在頂點著色器裡算） |
 | `Assets/Editor` | 產生場景與材質、輸出執行檔 |
 | `tools/arena` | 電腦互打很多場，看平衡、戰鬥時間、傷亡：`dotnet run -c Release --project tools/arena -- 1`；加 `ai 84` 是驗收敵將，讓它帶同樣的兵打舊版 AI |
-| `Assets/Scripts/Core/Campaign` | 大戰略的規則：地圖資料 `Atlas`、細網格 `Terrain`、行軍 `Marching`、狀態與命令 `World`（收支、人口、糧在 `World.People`，民心 `World.Mood`，武將 `World.Heroes`，補給和糧道 `World.Supply`，態度、條約、稱臣、使者和質子 `World.Courts`，談判 `World.Deals`，獨大與合縱 `World.League`，變法 `Laws`，史事和時事 `World.Tales`、馬陵 `World.Maling`，逐年的紀錄 `World.Annals`，一季的結算 `World.Season`）、武將的能力與名冊 `Hero`、`Roster`、建設 `Works`、開戰與自動結算 `Clash`、`Odds`、電腦六國 `Regent`（談判的秤 `Regent.Scales`，外交和變法 `Regent.Envoys`，遇到史事怎麼選 `Regent.Tales`）、史事的內容 `Tales`（想加一件就在這裡加一筆）、結語 `Epilogue`、新手引導 `Guide`、存檔 `SaveFile`、`SaveSlots` |
-| `Assets/Scripts/Game/ZhanguoGame.Realm.cs`、`Hud.Realm.cs`、`Hud.Town.cs`、`Hud.Heroes.cs`、`Hud.Courts.cs`、`Hud.Deals.cs`、`Hud.Laws.cs`、`Hud.Tales.cs`、`Hud.Ending.cs`、`Hud.Guide.cs`、`RealmView.cs` | 大戰略的操作、面板（城、國庫、各城在 `Hud.Town.cs`，用人和補給在 `Hud.Heroes.cs`，外交、談判、變法、史事、結局與大事、新手引導各一個檔）、畫面；地形、鏡頭和暫用模型在 `Art/Realm*.cs`（城和關 `RealmProps`、資源地和四季 `RealmSites`），著色器是 `Shaders/Realm*` |
+| `Assets/Scripts/Core/Campaign` | 大戰略的規則：地圖資料 `Atlas`、細網格 `Terrain`、行軍 `Marching`、狀態與命令 `World`（收支、人口、糧在 `World.People`，民心 `World.Mood`，武將 `World.Heroes`，補給和糧道 `World.Supply`，態度、條約、稱臣、使者和質子 `World.Courts`，談判 `World.Deals`，獨大與合縱 `World.League`，用計 `World.Plots`，變法 `Laws`，史事和時事 `World.Tales`、馬陵 `World.Maling`，逐年的紀錄 `World.Annals`，一季的結算 `World.Season`）、武將的能力與名冊 `Hero`、`Roster`、建設 `Works`、開戰與自動結算 `Clash`、`Odds`、電腦六國 `Regent`（談判的秤 `Regent.Scales`，外交和變法 `Regent.Envoys`，遇到史事怎麼選 `Regent.Tales`，用計 `Regent.Plots`）、史事的內容 `Tales`（想加一件就在這裡加一筆）、結語 `Epilogue`、新手引導 `Guide`、存檔 `SaveFile`、`SaveSlots` |
+| `Assets/Scripts/Game/ZhanguoGame.Realm.cs`、`Hud.Realm.cs`、`Hud.Town.cs`、`Hud.Heroes.cs`、`Hud.Courts.cs`、`Hud.Deals.cs`、`Hud.Plots.cs`、`Hud.Laws.cs`、`Hud.Tales.cs`、`Hud.Ending.cs`、`Hud.Guide.cs`、`RealmView.cs` | 大戰略的操作、面板（城、國庫、各城在 `Hud.Town.cs`，用人和補給在 `Hud.Heroes.cs`，外交、談判、用計、變法、史事、結局與大事、新手引導各一個檔）、畫面；地形、鏡頭和暫用模型在 `Art/Realm*.cs`（城和關 `RealmProps`、資源地和四季 `RealmSites`），著色器是 `Shaders/Realm*` |
 | `tools/campaign` | 大地圖的工具：`map 輸出.html 咸陽 大梁` 畫規則地形和行軍範圍；`play 50 1` 讓七國自己玩五十局看平衡；`odds 檔.csv` 量真打的結果，`check 檔.csv` 拿它比對自動結算；`relief 檔` 重算立體地形 |
 | `tools/look` | 不開 Unity 看大地圖的畫面：`SEASON=2 tools/look/look.sh 1280x720 a:大梁:0:12:60` 把同一份貼圖、模型和著色器畫成圖，改畫面時不用每次等打包（最後還是以打包後的截圖為準） |
 | `docs/strategy-map` | 大戰略的設計與分階段計畫 `plan.md`、需要的模型 `models.md` |

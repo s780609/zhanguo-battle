@@ -73,7 +73,7 @@ namespace Zhanguo.Game
 
             VisualElement two = Row(b), left = Quiet(two), right = Quiet(two);
             left.style.width = 470; left.style.marginRight = 24;
-            left.style.height = right.style.height = 330;
+            left.style.height = right.style.height = 380;
             right.style.flexGrow = 1; right.style.flexBasis = 0;
             left.pickingMode = right.pickingMode = PickingMode.Position;
             VisualElement list = Scroller(left, "計" + at + trick);

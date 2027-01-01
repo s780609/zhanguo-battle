@@ -224,6 +224,7 @@ namespace Zhanguo.Tests
             Assert.That((twin.Regard("wei", "qin") - w.Regard("wei", "qin"), twin.Of("qin").Gold - w.Of("qin").Gold), Is.EqualTo((10, 2 * World.Fee(twin.Who("龐涓")))), "挖走人家的將軍，人家記得");
             (w, _, _) = Played(true, Plots.Court, "白圭", o => o.Who("白圭").Loyal = 40); Assert.That((w.Who("白圭").Realm, At(w, "大梁").Keeper, At(w, "大梁").Realm), Is.EqualTo(("qin", (Hero)null, "wei")));
             (w, _, _) = Played(true, Plots.Court, "龐涓", o => o.Who("龐涓").Loyal = 50); Assert.That(w.Who("龐涓").Realm, Is.EqualTo("qin"), "上路以後忠誠又漲過 50，只是比較難，不算白跑");
+            Assert.That(w.Epic.Count(e => e.Text.Contains("龐涓") && e.Text.Contains("投奔")), Is.EqualTo(1), "名將換了國家，要記進大事年表");
         }
 
         [Test]

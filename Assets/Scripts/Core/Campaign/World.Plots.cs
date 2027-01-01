@@ -218,7 +218,8 @@ namespace Zhanguo.Core.Campaign
                     Join(man, h.Realm, 60);
                     if (cell != CellOf(Seat(h.Realm).Place)) man.From = cell;      // 還在原來的地方，下一季才到
                     Nudge(at, h.Realm, -Poached);
-                    Tell($"{Lords.Name(at)}的{man.Name}被{h.Name}說動，投奔{Lords.Name(h.Realm)}");
+                    string news = $"{Lords.Name(at)}的{man.Name}被{h.Name}說動，投奔{Lords.Name(h.Realm)}";
+                    if (Roster.Fictional(man.Name)) Tell(news); else Mark(news);
                     break;
                 case Plots.Rumor:
                     Town t = Street(aim);
