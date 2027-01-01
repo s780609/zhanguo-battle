@@ -189,7 +189,8 @@ internal static class Program
         public double People, Led; public int Checks, Armies, Out, Trip, Trips, Dry, Cut, Lost, Hosts; public int[] Fate = new int[7]; public SortedDictionary<int, (double Income, double Upkeep, double People, double Gold, int N)> Years = new SortedDictionary<int, (double, double, double, double, int)>();
         /// <summary>外交和變法的次數，照名字記。Alone：每一段獨大撐了幾季、有沒有遇到合縱；Bands：每次合縱成立時和十二季後，對象是第二名的幾倍；Rose：每次有一國獨大時和十二季後的倍數、城數。</summary>
         public Dictionary<string, int> Did = new Dictionary<string, int>(); public void Add(string what) => Did[what] = Did.TryGetValue(what, out int n) ? n + 1 : 1; public int Of(string what) => Did.TryGetValue(what, out int n) ? n : 0;
-        public List<(int Seasons, bool Met)> Alone = new List<(int, bool)>(); public List<(double At, double Later)> Bands = new List<(double, double)>(); public List<(double At, double Later, int Had, int Has)> Rose = new List<(double, double, int, int)>(); }
+        /// <summary>史事：這一局條件成立過的。</summary>
+        public HashSet<string> Could = new HashSet<string>(); public List<(int Seasons, bool Met)> Alone = new List<(int, bool)>(); public List<(double At, double Later)> Bands = new List<(double, double)>(); public List<(double At, double Later, int Had, int Has)> Rose = new List<(double, double, int, int)>(); }
 
     /// <summary>大事裡有這些字的，外交統計各記一次。</summary>
     private static readonly string[] Talk = { "停戰", "割讓", "向秦稱臣", "向楚稱臣", "向齊稱臣", "向燕稱臣", "向趙稱臣", "向魏稱臣", "向韓稱臣", "不再", "合縱，聯手", "加入合縱", "退出合縱", "合縱散了", "沒有出兵打", "沒有出兵幫", "毀約", "滅周" };
@@ -200,6 +201,7 @@ internal static class Program
     {
         var g = new Game();
         World w = g.W = World.Open("", (ulong)seed);
+        w.Answered = (t, _, i) => g.Add($"{t.Id}/{i}");
         var fought = new HashSet<string>(); var trail = new Dictionary<int, List<int>>();
         int season = 0; var clock = System.Diagnostics.Stopwatch.StartNew();
         var building = new int[w.Towns.Count]; var poor = new Dictionary<string, int>();
@@ -216,6 +218,7 @@ internal static class Program
                 for (int i = 0; i < building.Length; i++) { int b = w.Towns[i].Building; if (b != building[i] && b != 0) g.Built[b]++; building[i] = b; }
                 if (w.Season == season) continue;
                 season = w.Season;
+                foreach (Tale t in Tales.All) if (t.Realm != null && (w.Told.ContainsKey(t.Id) || !w.Of(t.Realm).Dead && w.Ripe(t, t.Realm))) g.Could.Add(t.Id);
                 foreach (Realm r in w.Realms.Where(r => !r.Minor && !r.Dead))
                 {
                     bool war = w.Realms.Any(x => !x.Dead && w.AtWar(r.Id, x.Id)), bad = r.Broke || r.Hungry;
@@ -295,6 +298,12 @@ internal static class Program
         Console.WriteLine($"獨大：每局 {alone.Length / (double)n:0.00} 次、平均 {(alone.Length == 0 ? 0 : alone.Average(a => a.Seasons)):0.0} 季，超過四季的 {lasted.Length} 次裡遇到合縱的 {lasted.Count(a => a.Met)}；合縱成立每局 {Each("合縱，聯手"):0.00} 次、共 {Each("合縱的季數"):0.0} 季，加入 {Each("加入合縱"):0.0}、退出 {Each("退出合縱"):0.0}、沒出兵 {Each("沒有出兵打"):0.0}；成立時對第二名 {(bands.Length == 0 ? 0 : bands.Average(b => b.At)):0.00} 倍，十二季後 {(bands.Length == 0 ? 0 : bands.Average(b => b.Later)):0.00} 倍（{bands.Length} 次）");
         var rose = all.SelectMany(g => g.Rose).ToArray(); if (rose.Length > 0) Console.WriteLine($"獨大以後十二季：對第二名 {rose.Average(r => r.At):0.00} → {rose.Average(r => r.Later):0.00} 倍，城 {rose.Average(r => r.Had):0.0} → {rose.Average(r => r.Has):0.0}，倍數變小的 {100.0 * rose.Count(r => r.Later < r.At) / rose.Length:0}%、不到 1.2 倍的 {100.0 * rose.Count(r => r.Later < 1.2) / rose.Length:0}%（{rose.Length} 次）");
         Console.WriteLine($"變法：每國推行 {all.Average(g => Laws.All.Sum(l => g.Of(l.Name))) / 7:0.0} 條；每局 " + string.Join("、", Laws.All.Select(l => $"{l.Name} {Each(l.Name):0.0}")));
+        Console.WriteLine($"史事和天災：每局 {all.Average(g => Tales.All.Sum(t => t.Options.Select((_, i) => g.Of($"{t.Id}/{i}")).Sum())):0.0} 件");
+        foreach (Tale t in Tales.All)
+        {
+            int[] picks = t.Options.Select((_, i) => all.Sum(g => g.Of($"{t.Id}/{i}"))).ToArray(); int could = all.Count(g => g.Could.Contains(t.Id)), told = all.Count(g => g.W.Told.ContainsKey(t.Id));
+            Console.WriteLine($"  {t.Title}{(t.Realm == null ? $"：每局 {picks.Sum() / (double)n:0.0} 次" : $"（{Lords.Name(t.Realm)}）：條件成立 {could} 局，發生 {told}（{100.0 * told / Math.Max(1, could):0}%）")}；" + string.Join("、", t.Options.Select((o, i) => $"{(o.Past ? "◎" : "")}{(o.Text.Length > 8 ? o.Text.Substring(0, 8) : o.Text)} {100.0 * picks[i] / Math.Max(1, picks.Sum()):0}%")));
+        }
         Console.WriteLine($"來回晃：最長 {all.Max(g => g.Sway)} 季，超過 6 季的有 {all.Count(g => g.Sway > 6)} 局");
         foreach (Game g in all.Where(g => g.Sway > 6).Take(12)) Console.WriteLine($"  {g.Sway}：{g.Where}");
         return 0;

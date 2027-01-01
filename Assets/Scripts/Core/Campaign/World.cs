@@ -71,6 +71,10 @@ namespace Zhanguo.Core.Campaign
         public int Trust = World.Fair;
         /// <summary>退出過合縱：到這一季才能再加入。</summary>
         public int Away;
+        /// <summary>上一次遇到史事或天災是哪一季。</summary>
+        public int Told = -99;
+        /// <summary>這一年的秋收多或少百分之幾：蝗災、豐年。收成以後歸零。</summary>
+        public int Yield;
         /// <summary>電腦打算動手的那一國：先解除了約，等期限過了就打。沒有是 null。</summary>
         public string Prey;
         /// <summary>推行過的法令，一條一個位元，用 Has 查。Law 是正在推行的（0 是沒有），LawDue 是哪一季生效。</summary>
@@ -160,7 +164,8 @@ namespace Zhanguo.Core.Campaign
 
         private static Terrain T => Terrain.Shared;
 
-        public string Date => $"前 {350 - Season / 4} 年 {"春夏秋冬"[Season % 4]}";
+        public string Date => DateOf(Season);
+        public static string DateOf(int season) => $"前 {350 - season / 4} 年 {"春夏秋冬"[season % 4]}";
 
         /// <summary>魏為了防秦，在河西築過長城，這幾座城開局就有牆。</summary>
         private static readonly string[] Old = { "少梁", "雕陰", "安邑" };
@@ -195,6 +200,7 @@ namespace Zhanguo.Core.Campaign
             }
             w.Enroll();
             foreach (Host h in w.Hosts) h.Points = w.StepsOf(h, 0);
+            w.Chronicle();
             return w;
         }
 

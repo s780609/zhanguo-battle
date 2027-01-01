@@ -342,7 +342,7 @@ namespace Zhanguo.Core.Campaign
         }
 
         /// <summary>敗退：直接回到最近的己方城，回不去就沒了，主將被 by 抓走。by 是 null 就沒有人在追。</summary>
-        private void Flee(Host h, string by)
+        internal void Flee(Host h, string by)
         {
             Lift(h);
             h.Route.Clear(); h.Points = 0;
@@ -376,7 +376,8 @@ namespace Zhanguo.Core.Campaign
                 }
                 if (!o.LeadAlive[s] && side.Hero != null)
                 {
-                    Tell($"{Lords.Name(side.Realm)}的{(side.Hero == Find(side.Host)?.Hero ? "主將" : "郡守")}{side.General}戰死");
+                    string died = $"{Lords.Name(side.Realm)}的{(side.Hero == Find(side.Host)?.Hero ? "主將" : "郡守")}{side.General}戰死";
+                    if (Roster.Fictional(side.General)) Tell(died); else Mark(died);
                     Bury(side.Hero);
                 }
                 else Laurel(side.Hero, won ? merit : 10);
@@ -396,6 +397,7 @@ namespace Zhanguo.Core.Campaign
             if (!o.Fled && o.LeadAlive[o.Won ? 1 : 0] && !(falls && lost.Hero == Towns[lost.Town].Keeper)) Seize(lost.Hero, win.Realm, .15);
             string where = Atlas.Places[Math.Max(0, c.Town >= 0 ? c.Town : T.Region[c.Cell])].Name;
             Tell($"{Lords.Name(win.Realm)}在{where}{(c.Town >= 0 ? "" : "附近")}打敗{Lords.Name(lost.Realm)}");
+            if (win.Realm == Player) Won++; else if (lost.Realm == Player) Lost++;
             if (falls) Capture(Towns[lost.Town], win.Realm, Find(win.Host));
             else if (lost.Town < 0 && Find(lost.Host) is Host beaten)
             {
@@ -419,7 +421,7 @@ namespace Zhanguo.Core.Campaign
             foreach (Troop x in t.Watch) x.N /= 5;
             t.People -= t.People / 10; t.Mood = Native(t) ? 50 : 30;
             if (by != null) by.Cell = CellOf(t.Place);
-            Tell($"{Lords.Name(realm)}攻下{Lords.Name(old)}的{t.Name}");
+            if (Capital(t) && Atlas.Natives[t.Place] == old && !Of(old).Minor) Mark($"{Lords.Name(realm)}攻下{Lords.Name(old)}的都城{t.Name}"); else Tell($"{Lords.Name(realm)}攻下{Lords.Name(old)}的{t.Name}");
             if (old == "zhou" && t.Name == "洛陽") Usurp(realm);
             if (!TownsOf(old).Any())
             {
@@ -428,7 +430,7 @@ namespace Zhanguo.Core.Campaign
                 foreach (Host h in HostsOf(old).ToArray()) Drop(h);
                 Fall(old);
                 Sever(old);
-                Tell(old == Lords.Rebels ? "叛民平定了" : $"{Lords.Name(old)}亡國");
+                if (old == Lords.Rebels) Tell("叛民平定了"); else Mark($"{Lords.Name(old)}亡國");
                 return;
             }
             foreach (Host h in inside) Flee(h, realm);

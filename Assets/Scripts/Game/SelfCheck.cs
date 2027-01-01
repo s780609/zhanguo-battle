@@ -11,7 +11,7 @@ namespace Zhanguo.Game
 {
     /// <summary>
     /// 發佈前的自動檢查：用 -check 資料夾 啟動時，自己打一小段自由會戰、存下截圖，再用結束代碼回報成敗。
-    /// 平常玩不會執行。由 .github/workflows/release.yml 使用，那裡分成 -battle 和 -realm 兩份同時跑；都沒寫就全部跑。
+    /// 平常玩不會執行。由 .github/workflows/release.yml 使用，那裡分成 -battle、-realm、-tales 三份同時跑；都沒寫就全部跑。
     /// </summary>
     internal sealed class SelfCheck : MonoBehaviour
     {
@@ -20,11 +20,12 @@ namespace Zhanguo.Game
         private bool broken;
         private string note = "";
 
-        public static void StartIfAsked(ZhanguoGame game)
+        /// <summary>要檢查的話就開始，回傳有沒有開始。</summary>
+        public static bool StartIfAsked(ZhanguoGame game)
         {
             string[] args = Environment.GetCommandLineArgs();
             int i = Array.IndexOf(args, "-check");
-            if (i < 0 || i + 1 >= args.Length) return;
+            if (i < 0 || i + 1 >= args.Length) return false;
             Application.runInBackground = true;
             var c = game.gameObject.AddComponent<SelfCheck>();
             c.game = game;
@@ -32,6 +33,7 @@ namespace Zhanguo.Game
             Directory.CreateDirectory(c.folder);
             Application.logMessageReceived += c.Listen;
             c.StartCoroutine(c.Run());
+            return true;
         }
 
         private void Listen(string text, string stack, LogType type)
@@ -61,10 +63,12 @@ namespace Zhanguo.Game
 
         private IEnumerator Run()
         {
-            string[] args = Environment.GetCommandLineArgs();
+            string[] args = Environment.GetCommandLineArgs(), parts = { "-battle", "-realm", "-tales" };
+            bool On(string part) => args.Contains(part) || !parts.Any(args.Contains);
             yield return new WaitForSecondsRealtime(3);
-            if (!args.Contains("-realm")) yield return Battle();
-            if (!args.Contains("-battle")) yield return Realm();
+            if (On("-battle")) yield return Battle();
+            if (On("-realm")) yield return Realm();
+            if (On("-tales")) yield return Stories();
             Finish();
         }
 
@@ -133,6 +137,11 @@ namespace Zhanguo.Game
             game.Look(post.X, post.Z, 5, Math.PI);
             yield return new WaitForSecondsRealtime(.6f);
             yield return Shot("14-idle");
+            // 軍旗：近看主將的旗和旁邊幾隊，字、旗徽、飄帶、羽毛都要看得清楚
+            Unit lead = game.Mine.First(u => u.General != null);
+            game.Look(lead.Cx, lead.Cz, 18, .35);
+            yield return new WaitForSecondsRealtime(.6f);
+            yield return Shot("53-flag");
             // 目的地的框和箭頭
             var some = game.Mine.Where(u => u.General == null).Take(4).ToList();
             game.Only(some);
@@ -419,8 +428,8 @@ namespace Zhanguo.Game
             Core.Campaign.Host stand = w.HostsOf("qin").First();
             stand.Cell = Core.Campaign.Terrain.Shared.At(sx, sz);
             yield return new WaitForSecondsRealtime(4);
-            (int _, Vector3 foot, float high) = game.View.Banners.First(b => b.Host == stand.Id);
-            if (!game.OnScreen(foot + Vector3.up * high * .7f, out Vector2 flag)) Fail("看不到站在鐵山上的軍隊");
+            (int _, Vector3 foot, Vector3 top) = game.View.Banners.First(b => b.Host == stand.Id);
+            if (!game.OnScreen(Vector3.Lerp(foot, top, .7f), out Vector2 flag)) Fail("看不到站在鐵山上的軍隊");
             else { game.MapPick(flag); if (game.PickedHost != stand.Id) Fail("點旗子選不到站在鐵山上的軍隊"); }
             if (!Enumerable.Range(-60, 160).Any(k => game.Hud.YieldAt(sign + new Vector2(0, k)) == yong && game.HostUnder(sign + new Vector2(0, k)) == null)) Fail("軍隊站上去以後，點不到鐵山的牌子");
             game.PickNone();
@@ -436,6 +445,82 @@ namespace Zhanguo.Game
             yield return Year(4);
             yield return Settle(735, 785, 110, .5);
             yield return Shot("34-spring");
+        }
+
+        /// <summary>新手引導、史事、親自打馬陵之戰再回大地圖、各國的興衰、結局。另開一局齊國。</summary>
+        private IEnumerator Stories()
+        {
+            game.NewEra("qi", Skill.Normal, 7);
+            while (!game.OnMap || game.Veil.Busy) yield return null;
+            Core.Campaign.World w = game.Era;
+            int linzi = Core.Campaign.Atlas.Of("臨淄").Id;
+            if (game.Hud.Lesson >= 0) Fail("自動檢查時不該跳出新手引導");
+            // 引導：點都城那一步框住城名；點了以後框住空格；蓋了就到下一步
+            game.Hud.Teach(1);
+            game.Bird.D = 330;
+            yield return new WaitForSecondsRealtime(3);
+            if (!(game.Hud.Ringed is Rect name) || game.Hud.TownLabelAt(name.center) != linzi) Fail("引導沒有框住臨淄的城名");
+            game.PickTown(linzi);
+            yield return new WaitForSecondsRealtime(1);
+            if (game.Hud.Lesson != 2 || game.Hud.Ringed == null) Fail($"點了都城，引導卻在第 {game.Hud.Lesson + 1} 步，{(game.Hud.Ringed == null ? "沒有金框" : "有金框")}");
+            yield return Shot("46-guide");
+            if (!game.Did(w.Build(linzi, Core.Campaign.World.Farm))) Fail("蓋不了農田");
+            yield return new WaitForSecondsRealtime(1);
+            if (game.Hud.Lesson != 3) Fail("蓋了農田，引導沒有往下走");
+            game.Hud.Enough();
+            if (game.Hud.Lesson >= 0) Fail("說了不用教，引導還在");
+            // 史事：魏國圍住新鄭，韓國來求救。季節先往後撥，再擺出馬陵的局面
+            w.Season = 32;
+            Core.Campaign.Host pang = w.Hosts.First(h => h.General == "龐涓");
+            w.Declare("wei", "han");
+            w.Season++;
+            pang.Cell = Core.Campaign.World.CellOf(Core.Campaign.Atlas.Of("新鄭").Id); pang.Siege = Core.Campaign.Atlas.Of("新鄭").Id;
+            w.Affair = "maling";
+            if (w.Matter == null || w.Maling() == null) { Fail("擺不出馬陵的局面"); yield break; }
+            int men = pang.Troops.Sum(t => t.N);
+            game.Hud.SeasonNews(null);
+            yield return new WaitForSecondsRealtime(.5f);
+            yield return Shot("47-tale");
+            game.Hud.Acts[0].Do();
+            yield return new WaitForSecondsRealtime(.5f);
+            yield return Shot("48-trap");
+            game.Hud.Acts[0].Do();      // 親自指揮
+            while (game.Phase != Phase.Play || game.Veil.Busy) yield return null;
+            if (!game.Scen.Torch) Fail("親自指揮馬陵，打的卻不是夜裡的埋伏");
+            yield return new WaitForSecondsRealtime(2);
+            yield return Shot("49-maling");
+            Orders.AllOut(game.W);
+            for (int i = 0; i < 30 * 20; i++) game.W.Step();
+            foreach (Unit u in game.W.Units.Where(u => u.Side == 1)) { u.Morale = 0; u.Rout = true; }      // 只看結果帶不帶得回來，不等它打完
+            for (int i = 0; i < 30 * 200 && game.W.Won == null; i++) game.W.Step();
+            for (float t = 0; t < 90 && game.Phase != Phase.End; t += Time.unscaledDeltaTime) yield return null;
+            if (game.Phase != Phase.End) { Fail("馬陵打完了卻沒有出現戰果"); yield break; }
+            yield return new WaitForSecondsRealtime(1);
+            yield return Shot("50-won");
+            if (w.Affair != null || !w.Epic.Any(e => e.Text.StartsWith("馬陵之戰"))) Fail("打完馬陵，大地圖上沒有記下結果");
+            if (pang.Troops.Sum(t => t.N) >= men) Fail("龐涓敗了，他的軍隊卻沒有變少");
+            game.Hud.PressBack();
+            while (!game.OnMap || game.Veil.Busy) yield return null;
+            yield return new WaitForSecondsRealtime(1);
+            // 各國的興衰：三十年裡每年有一座城易手，看圖疊不疊得對；再看三十年到了的結局
+            w.Asks.Clear();
+            for (int year = w.Years.Count; year < 30; year++)
+            {
+                int[] towns = w.Years[w.Years.Count - 1].Towns.ToArray();
+                int from = year * 3 % 7, to = year * 5 % 7;
+                if (towns[from] > 0) { towns[from]--; towns[to]++; }
+                w.Years.Add(new Core.Campaign.Year { Season = year * 4, Towns = towns });
+            }
+            w.Season = 120;
+            game.Hud.ShowNews(2);
+            yield return new WaitForSecondsRealtime(.5f);
+            yield return Shot("51-ages");
+            if (w.End != Core.Campaign.Ending.TimeUp) Fail("三十年到了，卻還沒結束");
+            game.Hud.RealmEnd(w.End);
+            yield return new WaitForSecondsRealtime(.5f);
+            yield return Shot("52-ending");
+            game.Hud.Acts.Last().Do();
+            if (!w.Onward || game.Hud.Modal) Fail("選了繼續打下去，結局還蓋在畫面上");
         }
 
         /// <summary>外交、談判、變法：真的簽一個約、派一個使者、號召一次合縱、推行一條法令，看每張表。</summary>

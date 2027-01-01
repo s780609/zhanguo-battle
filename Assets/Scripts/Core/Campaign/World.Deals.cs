@@ -134,7 +134,8 @@ namespace Zhanguo.Core.Campaign
         public string Answer(Deal d, bool yes) { Asks.Remove(d); return yes ? Seal(d) : null; }
 
         /// <summary>只談停戰。</summary>
-        public string OfferTruce(string by, string to) => Propose(new Deal { From = by, To = to, Both = { new Term { Kind = Good.Truce } } });
+        public string OfferTruce(string by, string to) => Propose(Truce(by, to));
+        internal static Deal Truce(string by, string to) => new Deal { From = by, To = to, Both = { new Term { Kind = Good.Truce } } };
 
         /// <summary>雙方都答應了，照單生效：先停戰、加入合縱（裡面的仗也停了）、簽約，再交東西，最後才向別國開戰。</summary>
         public string Seal(Deal d)

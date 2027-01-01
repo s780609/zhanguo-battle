@@ -96,18 +96,6 @@ float3 ZgRoll(float3 p, float2 c, float a)
     return float3(p.x, k * p.y - s * p.z + c.x, s * p.y + k * p.z + c.y);
 }
 
-// 破旗：uv 是旗面的位置（x 從旗杆往外、y 由下往上），小於 0 的地方沒有布了。k 是破的程度，seed 讓每面破得不一樣
-float ZgTorn(float2 uv, float k, float seed)
-{
-    if (k <= 0) return 1;
-    float2 s = float2(seed * 17.3, seed * 5.1);
-    float fly = 1 - k * (.05 + .42 * ZgNoise(float2(uv.y * 5, 1) + s) + .12 * ZgNoise(float2(uv.y * 26, 9) + s)) - uv.x;      // 外緣撕成一條一條，旗尾沒了
-    float foot = uv.y - k * (.26 * ZgNoise(float2(uv.x * 5, 3) + s) + .07 * ZgNoise(float2(uv.x * 24, 5) + s) - .05);
-    float hole = 1.14 - .44 * k - ZgNoise(uv * float2(5.5, 8) + s * 1.7) - .14 * ZgNoise(uv * float2(24, 33) + s);      // 破洞
-    float slit = abs(frac(uv.y * 3.3 + seed * .7 + .07 * ZgNoise(float2(uv.x * 9, 2) + s)) - .5) - k * .085 * smoothstep(.45, 1, uv.x + .25 * ZgNoise(float2(floor(uv.y * 3.3 + seed * .7), 6) + s));      // 從外緣往裡裂開的長縫
-    return min(min(fly, foot), min(hole, slit));
-}
-
 float ZgBump(float a, float b, float c, float d, float t)
 {
     return smoothstep(a, b, t) * (1 - smoothstep(c, d, t));

@@ -23,15 +23,16 @@ namespace Zhanguo.Game
         private const float Plot = 92, TreeNear = 300, TreeFar = 420;
 
         public RealmLand Land { get; private set; }
-        /// <summary>滑鼠點得到的軍旗：軍隊編號、旗在地上的位置、旗有多高。</summary>
-        public IEnumerable<(int Host, Vector3 Foot, float High)> Banners => banners.Values.Select(b => (b.Id, b.At, b.High));
+        /// <summary>滑鼠點得到的軍旗：軍隊編號、旗杆插在地上的位置、杆頂的位置。</summary>
+        public IEnumerable<(int Host, Vector3 Foot, Vector3 Top)> Banners => banners.Values.Select(b => (b.Id, b.At, b.Top));
 
         private readonly Transform root;
-        private readonly Material ground = Kit.Load("RealmLand"), water = Kit.Load("RealmWater"), tree = Kit.Load("RealmTree"), thing = Kit.Load("RealmThing"), cloth = Kit.Load("RealmCloth");
+        private readonly Material ground = Kit.Load("RealmLand"), water = Kit.Load("RealmWater"), tree = Kit.Load("RealmTree"), thing = Kit.Load("RealmThing"), fabric = Kit.Load("RealmFlag");
         private readonly Quads marks;
 
         public RealmView()
         {
+            Kit.Flags();
             root = new GameObject("Realm").transform;
             marks = new Quads(root, "RealmMarks", Kit.Load("RealmMark"), 6000);
             foreach (Transform t in root) t.gameObject.layer = Layer;
@@ -370,17 +371,22 @@ namespace Zhanguo.Game
         {
             public int Id, Cell;
             public string Realm;
-            public Transform Root, Cloth;
+            public bool Lead;
+            public Transform Root;
             public MeshRenderer Face;
-            public Vector3 At;
+            public readonly MaterialPropertyBlock Props = new MaterialPropertyBlock();
+            public Vector3 At, Top;
             public Vector2 Pos;      // 規則座標
-            public float High;
             public readonly Queue<Vector2> Way = new Queue<Vector2>();
         }
 
+        // 和戰場同一套旗，做成小旗：旗面是方的，字佔滿，邊和杆子相對就粗，遠看才清楚。單位是公尺，畫的時候整面放大
+        private const float Staff = 2.05f, Side = 1, Streamer = .65f;
+        private static readonly int Form = Shader.PropertyToID("_Form"), Air = Shader.PropertyToID("_Air");
+
         private readonly Dictionary<int, Banner> banners = new Dictionary<int, Banner>();
-        private readonly Dictionary<string, Material> cloths = new Dictionary<string, Material>();
-        private Mesh pole, flag;
+        private readonly Dictionary<(string, bool), Mesh> staffs = new Dictionary<(string, bool), Mesh>();
+        private readonly Mesh[] cloths = new Mesh[2];
 
         /// <summary>還有旗子在路上。</summary>
         public bool Moving => banners.Values.Any(b => b.Way.Count > 0);
@@ -404,21 +410,17 @@ namespace Zhanguo.Game
             return new Vector2((float)x + (home != null ? 7.5f + i * 6 : i * 6), (float)z + (home != null ? 5 : 0));
         }
 
-        private void Flags(World w, float dt, float scale, Vector3 eye)
+        private void Flags(World w, float dt, float scale, Vector3 ahead)
         {
-            pole ??= Kit.Still(RealmProps.Pole());
-            flag ??= Bend();
+            // 每一面都和畫面平行，不各自對著鏡頭，不然兩側的會往外倒。鏡頭是從上往下看的，旗杆要往後仰，不然字會被壓扁
+            float yaw = Mathf.Atan2(ahead.x, ahead.z) * Mathf.Rad2Deg, back = Mathf.Atan2(-ahead.y, new Vector2(ahead.x, ahead.z).magnitude) * Mathf.Rad2Deg * .7f;
             foreach (int id in banners.Keys.Where(k => w.Hosts.All(h => h.Id != k)).ToList()) { UnityEngine.Object.Destroy(banners[id].Root.gameObject); banners.Remove(id); }
             foreach (Host h in w.Hosts)
             {
                 Vector2 goal = Spot(w, h);
-                if (!banners.TryGetValue(h.Id, out Banner b))
-                {
-                    banners[h.Id] = b = new Banner { Id = h.Id, Cell = h.Cell, Realm = h.Realm, Pos = goal };
-                    b.Root = Put(root, "Banner", pole, thing).transform;
-                    GameObject c = Put(b.Root, "Cloth", flag, Cloth(h.Realm));
-                    b.Cloth = c.transform; b.Face = c.GetComponent<MeshRenderer>();
-                }
+                bool lead = h.General != null;
+                if (!banners.TryGetValue(h.Id, out Banner b)) banners[h.Id] = b = new Banner { Id = h.Id, Cell = h.Cell, Pos = goal };
+                if (b.Root == null || b.Realm != h.Realm || b.Lead != lead) Raise(b, h.Realm, lead);
                 if (b.Cell != h.Cell)
                 {
                     List<int> path = Marching.Path(Ground.Shared, b.Cell, h.Cell, _ => Entry.Free);
@@ -436,51 +438,30 @@ namespace Zhanguo.Game
                     float d = (to - b.Pos).magnitude;
                     if (d <= go) { b.Pos = to; b.Way.Dequeue(); go -= d; } else { b.Pos += (to - b.Pos) / d * go; go = 0; }
                 }
-                b.High = scale * (h.General != null ? 17 : 14);
+                float high = scale * (lead ? 17 : 14);
                 b.At = At(b.Pos.x, b.Pos.y);
-                b.Root.position = b.At;
-                Vector3 away = b.At - eye;
-                b.Root.rotation = Quaternion.Euler(0, Mathf.Atan2(away.x, away.z) * Mathf.Rad2Deg + Mathf.Sin(Time.unscaledTime * 1.3f + h.Id) * 7, 0);
-                b.Root.localScale = Vector3.one * b.High;
+                b.Root.SetPositionAndRotation(b.At, Quaternion.Euler(back, yaw + Mathf.Sin(Time.unscaledTime * 1.3f + h.Id) * 7, 0));
+                b.Root.localScale = Vector3.one * (high / Staff);
+                b.Top = b.At + b.Root.up * high;
+                b.Props.SetVector(Air, new Vector4(.62f, (float)((Time.unscaledTimeAsDouble * 3.4 + h.Id * 2.4) % Standard.Round), 0, 0));
+                b.Face.SetPropertyBlock(b.Props);
             }
         }
 
-        /// <summary>旗面：高 1 的杆上掛一塊，微微彎著。</summary>
-        private static Mesh Bend()
+        /// <summary>插上一面旗。軍隊換了主將，旗子也要換：有主將的飄帶多兩條、杆頂插羽毛。</summary>
+        private void Raise(Banner b, string realm, bool lead)
         {
-            const int n = 10;
-            var v = new Vector3[(n + 1) * 2]; var uv = new Vector2[v.Length]; var nor = new Vector3[v.Length]; var col = new Color32[v.Length]; var t = new int[n * 6];
-            for (int i = 0; i <= n; i++)
-            {
-                float k = i / (float)n, z = Mathf.Sin(k * 5) * .035f * k;
-                for (int j = 0; j < 2; j++)
-                {
-                    int a = i * 2 + j;
-                    v[a] = new Vector3(.012f + k * .36f, .46f + j * .5f - k * k * .03f, z); uv[a] = new Vector2(k, j); nor[a] = new Vector3(Mathf.Cos(k * 5) * .35f, .25f, -1).normalized; col[a] = Color.white;
-                }
-                if (i == n) break;
-                int o = i * 6, q = i * 2;
-                t[o] = q; t[o + 1] = q + 1; t[o + 2] = q + 3; t[o + 3] = q; t[o + 4] = q + 3; t[o + 5] = q + 2;
-            }
-            return new Mesh { vertices = v, uv = uv, normals = nor, colors32 = col, triangles = t };
-        }
-
-        private Material Cloth(string realm)
-        {
-            if (cloths.TryGetValue(realm, out Material m)) return m;
-            const int w = 192, h = 256;
-            Color ground = Kit.Hex(RealmProps.Dye(realm)), trim = Kit.Hex(0xe2bd74);
-            var px = new Color32[w * h];
-            for (int y = 0; y < h; y++)
-                for (int x = 0; x < w; x++)
-                {
-                    int e = Mathf.Min(Mathf.Min(x, w - 1 - x), Mathf.Min(y, h - 1 - y));
-                    Color c = e >= 6 && e < 15 ? trim : ground * (.86f + .28f * Mathf.PerlinNoise(x * .03f, y * .03f));
-                    c.a = 1;
-                    px[y * w + x] = c;
-                }
-            Kit.DrawGlyph(px, w, h, Lords.Name(realm)[0], w / 2, h / 2, 150, Kit.Hex(0xfff6e0));
-            return cloths[realm] = new Material(cloth) { mainTexture = Kit.Paint(w, h, px) };
+            if (b.Root != null) UnityEngine.Object.Destroy(b.Root.gameObject);
+            Colours c = FlagArt.Of(realm);
+            if (!staffs.TryGetValue((realm, lead), out Mesh staff)) staffs[(realm, lead)] = staff = Kit.Still(FlagArt.Staff(c, Staff, Side, Side, lead ? .7 : .56, lead ? 7 : 0, 1.3));
+            Mesh cloth = cloths[lead ? 1 : 0] ??= Kit.Cloth(FlagArt.Cloth(FlagArt.Tails(lead)));
+            b.Realm = realm; b.Lead = lead;
+            b.Root = Put(root, "Banner", staff, thing).transform;
+            GameObject o = Put(b.Root, "Cloth", cloth, fabric);
+            o.transform.localPosition = new Vector3(0, Staff - (float)FlagArt.Hang, 0);
+            b.Face = o.GetComponent<MeshRenderer>();
+            Kit.Dress(b.Props, c, Lords.Name(realm)[0], null, .84f, .5f);
+            b.Props.SetVector(Form, new Vector4(Side, Side, Streamer, b.Id % 7));
         }
 
         /* ---- 每幀 ---- */
@@ -538,7 +519,7 @@ namespace Zhanguo.Game
             Towns(w);
             Borders(w);
             Trees(eye);
-            Flags(w, dt, Mathf.Clamp((float)rig.D / 420, .22f, 2.6f), eye);
+            Flags(w, dt, Mathf.Clamp((float)rig.D / 420, .22f, 2.6f), At((float)rig.X, (float)rig.Z) - eye);
             bool far = rig.D > 620;
             if (far != coarse) { coarse = far; for (int i = 0; i < faces.Count; i++) faces[i].sharedMesh = slabs[i][far ? 1 : 0]; }
             Shader.SetGlobalVector("_RSize", new Vector4(Land.W, Land.H, (float)RealmLand.Step, Time.unscaledTime));

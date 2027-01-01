@@ -15,6 +15,8 @@ namespace Zhanguo.Art
 
         /// <summary>國色，白字放在上面看得清楚。</summary>
         public static int Dye(string realm) => Minor.TryGetValue(realm, out int c) ? c : Palette.Of[realm].Ui;
+        /// <summary>畫在深漆底上的圖表用的顏色：七國和軍旗同一種布色，只有秦的黑布在深底上看不見，換成亮一階的。小國一律深棕。</summary>
+        public static int Band(string realm) => realm == "qin" ? 0x5c5c70 : Palette.Of.TryGetValue(realm, out Palette p) ? p.Cloth : 0x4a3a32;
 
         private const int Earth = 0xb59a70, Earth2 = 0xa0865e, Roof = 0x4c4640, Timber = 0x7a4634, Plaster = 0xcdbb98, Thatch = 0xa48a56, Bark = 0x6e5236;
 
@@ -115,8 +117,5 @@ namespace Zhanguo.Art
                 Piece.Box(2.8, .75, 1.1, 0, 2.25, 0, Timber), Piece.Box(3.6, .16, 1.9, 0, 2.7, 0, Roof), Piece.Box(2.8, .34, 1.1, 0, 2.92, 0, Roof),
             });
         }
-
-        /// <summary>軍旗的杆，高 1。</summary>
-        public static MeshData Pole() => MeshData.Merge(new[] { Piece.Cyl(.013, .017, 1, 0, .5, 0, 0x5a3620, 0, 7), Piece.Cyl(.001, .03, .1, 0, 1.05, 0, 0xddb65a, 0, 6), Piece.Cyl(.03, .012, .03, 0, .99, 0, 0xc9a24e, 0, 6) });
     }
 }

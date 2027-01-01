@@ -44,7 +44,7 @@ Shader "Zhanguo/Lit"
             {
                 v2f o;
                 UNITY_INITIALIZE_OUTPUT(v2f, o);
-                v.vertex.xyz += ZgWind(v.vertex.xyz, v.color.a);
+                v.vertex.xyz += ZgWind(mul(unity_ObjectToWorld, v.vertex).xyz, v.color.a);      // 用世界座標錯開，每面旗的纓才不會一起擺
                 o.pos = UnityObjectToClipPos(v.vertex);
                 float3 n = normalize(lerp(UnityObjectToWorldNormal(v.normal), float3(0, 1, 0), _Up));
                 o.color = v.color.rgb;
@@ -85,7 +85,7 @@ Shader "Zhanguo/Lit"
             v2f vert(appdata v)
             {
                 v2f o;
-                v.vertex.xyz += ZgWind(v.vertex.xyz, v.color.a);      // 要和上面一樣，影子才跟得上
+                v.vertex.xyz += ZgWind(mul(unity_ObjectToWorld, v.vertex).xyz, v.color.a);      // 要和上面一樣，影子才跟得上
                 TRANSFER_SHADOW_CASTER_NORMALOFFSET(o)
                 return o;
             }

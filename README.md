@@ -2,7 +2,7 @@
 
 類似 Total War 的戰國時代遊戲，Windows PC 版，用 Unity 6000.7.1f1 製作。
 
-- **大戰略**：前 350 年開局，選一國，在大地圖上行軍、圍城、招兵、宣戰，兩軍相遇就進戰場，也可以自動結算。治理九種建設、五種資源地、金和糧、人口、民心和稅；地太廣、打得太急會叛變。六十多位武將各有四項能力，帶兵、守城、升級、出走，也會戰死、被俘。軍隊離家越遠越難養，糧道會被截斷。各國有交情、有信用，可以互市、結盟、稱臣、割地、送質子，談判時看得到對方差多少才肯；一國獨大時別國會合縱，也能花錢拆散他們。十二條變法各有好處和代價。四季會變色，冬天難走。
+- **大戰略**：前 350 年開局，選一國，在大地圖上行軍、圍城、招兵、宣戰，兩軍相遇就進戰場，也可以自動結算。治理九種建設、五種資源地、金和糧、人口、民心和稅；地太廣、打得太急會叛變。六十多位武將各有四項能力，帶兵、守城、升級、出走，也會戰死、被俘。軍隊離家越遠越難養，糧道會被截斷。各國有交情、有信用，可以互市、結盟、稱臣、割地、送質子，談判時看得到對方差多少才肯；一國獨大時別國會合縱，也能花錢拆散他們。十二條變法各有好處和代價。史書上那三十年的大事會找上門，由你決定照不照史書走；馬陵之戰可以從大地圖親自打。一局結束有各國的興衰圖和大事年表，和真正的歷史對照。四季會變色，冬天難走。第一次玩有十步的引導。
 - **自由會戰**：不走大地圖，直接選兩國打一場。
 - **馬陵之戰**：照史實佈置的一場伏擊。
 
@@ -14,7 +14,7 @@
 
 1. 跑規則測試，檢查字型缺不缺字。
 2. 用 Unity 建出 Windows 執行檔，版本號是 `2.0.<第幾次執行>`。
-3. 在 Windows 上實際啟動，分兩份同時跑：一份自己打一小段會戰（`-battle`），一份開大地圖走一季、打一場、存檔讀檔（`-realm`），一路截圖。畫面空白、著色器壞掉或有任何錯誤就不發佈。
+3. 在 Windows 上實際啟動，分三份同時跑：一份自己打一小段會戰（`-battle`），一份開大地圖走一季、打一場、存檔讀檔（`-realm`），一份看引導、史事、從大地圖打馬陵和結局（`-tales`），一路截圖。畫面空白、著色器壞掉或有任何錯誤就不發佈。
 4. 壓成 zip，連同截圖放到 Releases。
 
 只改說明文件或舊網頁版時不會出新版。要手動出一版，到 Actions 的 release 按 Run workflow。
@@ -34,14 +34,15 @@
 | `Assets/Shaders` | 光線、霧、士兵動作（全在頂點著色器裡算） |
 | `Assets/Editor` | 產生場景與材質、輸出執行檔 |
 | `tools/arena` | 電腦互打很多場，看平衡、戰鬥時間、傷亡：`dotnet run -c Release --project tools/arena -- 1`；加 `ai 84` 是驗收敵將，讓它帶同樣的兵打舊版 AI |
-| `Assets/Scripts/Core/Campaign` | 大戰略的規則：地圖資料 `Atlas`、細網格 `Terrain`、行軍 `Marching`、狀態與命令 `World`（收支、人口、糧在 `World.People`，民心 `World.Mood`，武將 `World.Heroes`，補給和糧道 `World.Supply`，態度、條約、稱臣、使者和質子 `World.Courts`，談判 `World.Deals`，獨大與合縱 `World.League`，變法 `Laws`，一季的結算 `World.Season`）、武將的能力與名冊 `Hero`、`Roster`、建設 `Works`、開戰與自動結算 `Clash`、`Odds`、電腦六國 `Regent`（談判的秤 `Regent.Scales`，外交和變法 `Regent.Envoys`）、存檔 `SaveFile`、`SaveSlots` |
-| `Assets/Scripts/Game/ZhanguoGame.Realm.cs`、`Hud.Realm.cs`、`Hud.Town.cs`、`Hud.Heroes.cs`、`Hud.Courts.cs`、`Hud.Deals.cs`、`Hud.Laws.cs`、`RealmView.cs` | 大戰略的操作、面板（城、國庫、各城在 `Hud.Town.cs`，用人和補給在 `Hud.Heroes.cs`，外交、談判、變法各一個檔）、畫面；地形、鏡頭和暫用模型在 `Art/Realm*.cs`（城和關 `RealmProps`、資源地和四季 `RealmSites`），著色器是 `Shaders/Realm*` |
+| `Assets/Scripts/Core/Campaign` | 大戰略的規則：地圖資料 `Atlas`、細網格 `Terrain`、行軍 `Marching`、狀態與命令 `World`（收支、人口、糧在 `World.People`，民心 `World.Mood`，武將 `World.Heroes`，補給和糧道 `World.Supply`，態度、條約、稱臣、使者和質子 `World.Courts`，談判 `World.Deals`，獨大與合縱 `World.League`，變法 `Laws`，史事和時事 `World.Tales`、馬陵 `World.Maling`，逐年的紀錄 `World.Annals`，一季的結算 `World.Season`）、武將的能力與名冊 `Hero`、`Roster`、建設 `Works`、開戰與自動結算 `Clash`、`Odds`、電腦六國 `Regent`（談判的秤 `Regent.Scales`，外交和變法 `Regent.Envoys`，遇到史事怎麼選 `Regent.Tales`）、史事的內容 `Tales`（想加一件就在這裡加一筆）、結語 `Epilogue`、新手引導 `Guide`、存檔 `SaveFile`、`SaveSlots` |
+| `Assets/Scripts/Game/ZhanguoGame.Realm.cs`、`Hud.Realm.cs`、`Hud.Town.cs`、`Hud.Heroes.cs`、`Hud.Courts.cs`、`Hud.Deals.cs`、`Hud.Laws.cs`、`Hud.Tales.cs`、`Hud.Ending.cs`、`Hud.Guide.cs`、`RealmView.cs` | 大戰略的操作、面板（城、國庫、各城在 `Hud.Town.cs`，用人和補給在 `Hud.Heroes.cs`，外交、談判、變法、史事、結局與大事、新手引導各一個檔）、畫面；地形、鏡頭和暫用模型在 `Art/Realm*.cs`（城和關 `RealmProps`、資源地和四季 `RealmSites`），著色器是 `Shaders/Realm*` |
 | `tools/campaign` | 大地圖的工具：`map 輸出.html 咸陽 大梁` 畫規則地形和行軍範圍；`play 50 1` 讓七國自己玩五十局看平衡；`odds 檔.csv` 量真打的結果，`check 檔.csv` 拿它比對自動結算；`relief 檔` 重算立體地形 |
 | `docs/strategy-map` | 大戰略的設計與分階段計畫 `plan.md`、需要的模型 `models.md` |
 | `tools/crowd` | 量「部隊擠成一坨」：框選攻擊、移動、部隊長、敵將對打等八種情況，列出隊伍疊在一起多少、陣線寬深：`dotnet run -c Release --project tools/crowd -- 4`；結論見 `docs/engagement.md` |
 | `Tests/Core.Tests` | 規則和模型的測試：`dotnet test Tests/Core.Tests`，不用裝 Unity |
 | `Assets/Scripts/Game/Transitions.cs` | 換頁淡出淡入、換場景時舊畫面淡掉、開戰的切換畫面、滑鼠游標；時間和進度的規則在 `Art/Curtain.cs` |
-| `tools/build_text.py` | 改了介面文字或旗上的字就要重跑，產生字型、旗字、游標、圖示 |
+| `tools/build_text.py` | 改了介面文字或旗上的字就要重跑，產生字型、毛筆寫的旗字、游標、圖示 |
+| `tools/build_flags.py` | 改了軍旗上的旗徽（虎、狗、龍、鳥、羽、戟、獸面）就要重跑 |
 | `tools/build_sounds.py` | 從 0 A.D. 的錄音剪出音效和音樂，放進 `Assets/Resources/Sound` |
 | `docs/models.md` | 士兵模型的說明：怎麼更新、怎麼組、檔案格式 |
 | `tools/models` | 把各兵種的 Blender 模型轉成遊戲用的檔案 |
@@ -175,7 +176,7 @@ python tools/build_sounds.py <audio 資料夾>
 - 衝鋒（`Battle.Charging`，數值在 `Pace` 的 `Bump` 到 `RushSpeed`）：車騎全速（每秒 4.8 公尺以上）撞上步兵時，每一騎帶著衝勁往前直衝，沿路把人撞飛、撞倒，每撞一個衝勁就少一點，持盾的耗得多；衝勁用完就停下來砍殺，
   要離開敵陣重新跑起來才有下一次。戰車最猛（撞倒八九成、衝 9 公尺以上，旁邊的人也會被帶倒，輾過去傷害高），北騎次之，一般騎兵約 6 公尺。正面架好的槍矛、對方的車騎、樹林都擋得住；從側面和背後衝槍矛照樣撞開。驗收在 `ChargeTests`。
 - 舉弩：弓弩兵瞄準時前排平端、後排抬高二十四度從前面的人頭上射（`Man.Row`、`Figure.Ready` 的 -1 到 -2）；被近身時弩兵和勁弩把弩背到身後、拔短劍打，敵人走了再收劍舉弩（`Figure.Drawn`，模型由 `ModelFile.Drawn` 換）。
-- 潰逃：旗手往後斜扛著破旗跑（`Standard.Torn`，形狀由著色器 `ZgTorn` 算），頭上的旗號也換成破的（`Tatter`），重整回來恢復完整；沒有人扛了才倒在地上。部隊牌斷成兩截，整隊離場後變暗。
+- 潰逃：旗手往後斜扛著破旗跑（`Standard.Torn`，形狀由 `Flag.cginc` 的 `FgTorn` 算），頭上的旗號也換成破的（`Tatter`），重整回來恢復完整；沒有人扛了才倒在地上。部隊牌斷成兩截，整隊離場後變暗。
 - 打擊感：被撞倒的人飛離地面，倒下 1.3 到 2.2 秒，這段時間不能打也不能擋；撞上槍矛則不會。
   挨打會縮一下，擋下會舉盾或架開並冒火星，陣亡的人大致照受力方向倒下，但轉的角度、仰趴側躺、手腳都各不相同，兵器落在地上；馬會側躺，騎手六成摔出去、四成被馬壓住；戰車翻覆。被撞倒又爬起來的用同一套姿勢。奔跑的車騎揚起塵土，在河裡是水花；拉近看時，附近撞上的那一下鏡頭會微微震動。
 - 站定才能射：弩兵、勁弩、武卒走得比每秒 0.45 公尺快就不能上弦、瞄準、放箭，裝到一半會停著等站定（`Pace.Still`）；射擊時站位只差一點就不去補。騎射可以邊跑邊射。武卒碰上敵人就收弩換戈，不必等弩裝好。

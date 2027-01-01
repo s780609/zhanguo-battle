@@ -150,6 +150,7 @@ namespace Zhanguo.Game
             {
                 Button b = Mini(tabs, text, true, () => { hiring = page; RealmRefresh(); });
                 b.style.flexGrow = 1; b.style.flexBasis = 0;
+                b.name = text;
                 Pressed(b, hiring == page);
             }
             Tab("建設", false);
@@ -191,7 +192,8 @@ namespace Zhanguo.Game
                     Label g = Text(r, k.Brief, 14, plain);
                     g.style.flexGrow = 1; g.style.opacity = .8f;
                     (int gold, int seasons) = Era.PriceOf(t, k.Kind);
-                    Mini(r, no != null ? "不行" : $"{gold} 金　{seasons} 季", MyTurn && no == null && Affords(t, gold), () => { if (game.Did(Era.Build(t.Place, one.Kind))) { tile = one.Kind; RealmRefresh(); } });
+                    bool can = no == null && Affords(t, gold);
+                    Mini(r, no != null ? "不行" : $"{gold} 金　{seasons} 季", MyTurn && can, () => { if (game.Did(Era.Build(t.Place, one.Kind))) { tile = one.Kind; RealmRefresh(); } }).name = can ? "開工" : "";
                     Explain(r, k.Name, null, Gives(t, k.Kind) + (no == null ? "" : Alarm(no + "。")));
                 }
             }
@@ -208,6 +210,7 @@ namespace Zhanguo.Game
             int level = kind == 0 ? 0 : t.Level[kind], line = kind == 0 ? -1 : t.Queue.IndexOf(kind);
             bool halted = kind == World.Site && level > 0 && Era.Halted(t);
             Button b = Btn(row, "", () => { tile = on ? -1 : kind; razing = false; RealmRefresh(); });
+            b.name = kind == 0 ? "空格" : "牌子";
             b.style.width = 58; b.style.height = b.style.minHeight = 68;
             Pad(b, 0, 0);
             Margin(b, 2);
@@ -283,6 +286,7 @@ namespace Zhanguo.Game
                 if (no != null) c.Foot.style.color = Warn;
                 c.Box.SetEnabled(MyTurn);
                 c.Box.style.opacity = no == null ? 1 : .55f;
+                c.Box.name = no == null ? "兵牌" : "";
                 c.Box.clicked += () => game.Did(Era.Hire(t.Place, one));
                 c.Box.RegisterCallback<PointerEnterEvent>(_ => tip.text = Wide($"{Tint(Units.Types[one].Name)}　{(no == null ? "" : Alarm(no + "。"))}{Units.About[one]}　從城裡徵 {Army.UnitSize(one)} 戶，每季維護 {Era.KeepOf(Me, new Troop { Type = one, N = Army.UnitSize(one) })} 金。"));
             }
@@ -390,6 +394,7 @@ namespace Zhanguo.Game
         {
             var left = new List<(string, Action)>();
             string Some(IEnumerable<string> names) { string[] n = names.ToArray(); return string.Join("、", n.Take(4)) + (n.Length > 4 ? $"等 {n.Length} 座" : ""); }
+            if (Era.Matter is Tale affair) left.Add(($"「{affair.Title}」還沒決定。就這樣結束的話，朝臣會替你選：{affair.Options[Math.Max(0, Regent.Choose(Era, Me, affair))].Text}", ShowTale));
             Town[] mine = Era.TownsOf(Me).ToArray(), ringed = mine.Where(Era.Besieged).ToArray(), shaky = mine.Where(Era.Shaky).ToArray();
             if (ringed.Length > 0) left.Add(("被圍的城：" + Some(ringed.Select(t => $"{t.Name}（糧 {t.Stores} 季）")), () => LookAt(ringed[0])));
             if (shaky.Length > 0) left.Add(($"快叛變的城：{Some(shaky.Select(t => $"{t.Name}（民心 {t.Mood}）"))}。派軍隊去守，或是減稅、蓋官署", () => LookAt(shaky[0])));

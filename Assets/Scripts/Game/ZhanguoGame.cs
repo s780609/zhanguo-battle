@@ -113,7 +113,7 @@ namespace Zhanguo.Game
             Sounds = new Sounds(gameObject) { On = PlayerPrefs.GetInt("zhanguo.sound", 1) == 1, Music = PlayerPrefs.GetInt("zhanguo.music", 1) == 1 };
             Controls = new Controls(this);
             hud = new Hud(this, gameObject);
-            SelfCheck.StartIfAsked(this);      // 要在主選單之前，開場就出錯才抓得到
+            Checking = SelfCheck.StartIfAsked(this);      // 要在主選單之前，開場就出錯才抓得到
             hud.Menu();
             Veil.Lift();
         }
@@ -262,7 +262,7 @@ namespace Zhanguo.Game
         private void Finish()
         {
             Phase = Phase.End;
-            if (InClash) { FinishClash(); return; }
+            if (clash != null) { FinishClash(); return; }
             bool win = W.Won == true, f = Scen.Field;
             int lost = W.Kills[1];
             string a = Scen.Names[0], b = Scen.Names[1];
@@ -279,6 +279,7 @@ namespace Zhanguo.Game
             rows.Add((b + "軍陣亡", $"{W.Kills[0]} / {W.Total[1]} 人"));
             rows.Add(("箭矢命中", $"雙方共 {W.Shots} 發，中 {W.Hits} 發"));
             rows.Add(("用時", $"{s / 60} 分 {s % 60} 秒"));
+            if (maling) { FinishMaling(win ? text : W.Fled(0) ? "我軍收兵退走。" : trapped < 150 ? "魏軍還沒走深，埋伏就發動了。" : "入伏的人夠多，但防線被衝垮了。", rows); return; }
             double share = lost / (double)W.Total[0];
             hud.Result(!win ? "敗退" : share < .38 ? "大勝" : share < .58 ? "得勝" : "慘勝", text, rows);
             Sounds.End(win);
@@ -539,7 +540,7 @@ namespace Zhanguo.Game
             Shader.SetGlobalFloat("_ZgTime", now);
             troops.Bear(flags.Standards);
             troops.Draw(cam, High, al, dt, W.T);
-            flags.Draw(troops.Of, W.Map, dt, now);
+            flags.Draw(troops.Of, dt, now);
             marks.Clear();
             glow.Clear();
             float half = Mathf.Tan(cam.fieldOfView * Mathf.Deg2Rad / 2) / 2;      // 火光大小用和網頁版相同的算法
