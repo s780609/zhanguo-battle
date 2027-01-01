@@ -37,6 +37,7 @@
 | `Assets/Scripts/Core/Campaign` | 大戰略的規則：地圖資料 `Atlas`、細網格 `Terrain`、行軍 `Marching`、狀態與命令 `World`（收支、人口、糧在 `World.People`，民心 `World.Mood`，武將 `World.Heroes`，補給和糧道 `World.Supply`，態度、條約、稱臣、使者和質子 `World.Courts`，談判 `World.Deals`，獨大與合縱 `World.League`，變法 `Laws`，史事和時事 `World.Tales`、馬陵 `World.Maling`，逐年的紀錄 `World.Annals`，一季的結算 `World.Season`）、武將的能力與名冊 `Hero`、`Roster`、建設 `Works`、開戰與自動結算 `Clash`、`Odds`、電腦六國 `Regent`（談判的秤 `Regent.Scales`，外交和變法 `Regent.Envoys`，遇到史事怎麼選 `Regent.Tales`）、史事的內容 `Tales`（想加一件就在這裡加一筆）、結語 `Epilogue`、新手引導 `Guide`、存檔 `SaveFile`、`SaveSlots` |
 | `Assets/Scripts/Game/ZhanguoGame.Realm.cs`、`Hud.Realm.cs`、`Hud.Town.cs`、`Hud.Heroes.cs`、`Hud.Courts.cs`、`Hud.Deals.cs`、`Hud.Laws.cs`、`Hud.Tales.cs`、`Hud.Ending.cs`、`Hud.Guide.cs`、`RealmView.cs` | 大戰略的操作、面板（城、國庫、各城在 `Hud.Town.cs`，用人和補給在 `Hud.Heroes.cs`，外交、談判、變法、史事、結局與大事、新手引導各一個檔）、畫面；地形、鏡頭和暫用模型在 `Art/Realm*.cs`（城和關 `RealmProps`、資源地和四季 `RealmSites`），著色器是 `Shaders/Realm*` |
 | `tools/campaign` | 大地圖的工具：`map 輸出.html 咸陽 大梁` 畫規則地形和行軍範圍；`play 50 1` 讓七國自己玩五十局看平衡；`odds 檔.csv` 量真打的結果，`check 檔.csv` 拿它比對自動結算；`relief 檔` 重算立體地形 |
+| `tools/look` | 不開 Unity 看大地圖的畫面：`SEASON=2 tools/look/look.sh 1280x720 a:大梁:0:12:60` 把同一份貼圖、模型和著色器畫成圖，改畫面時不用每次等打包（最後還是以打包後的截圖為準） |
 | `docs/strategy-map` | 大戰略的設計與分階段計畫 `plan.md`、需要的模型 `models.md` |
 | `tools/crowd` | 量「部隊擠成一坨」：框選攻擊、移動、部隊長、敵將對打等八種情況，列出隊伍疊在一起多少、陣線寬深：`dotnet run -c Release --project tools/crowd -- 4`；結論見 `docs/engagement.md` |
 | `Tests/Core.Tests` | 規則和模型的測試：`dotnet test Tests/Core.Tests`，不用裝 Unity |
@@ -82,7 +83,7 @@ python tools/build_sounds.py <audio 資料夾>
 
 ## 大地圖的地形
 
-山河的位置、樹林和領土寫在 `Assets/Scripts/Core/Campaign/Atlas.cs`，立體地形由 `tools/campaign -- relief` 算好。近看的地面紋理取自 [Poly Haven](https://polyhaven.com) 的四張空照（CC0，不必標示出處），由 `tools/campaign/detail.py` 合成。地面幾乎佔滿整個畫面，所以雜訊、起伏和坡向都在背景先算成貼圖（`RealmNoise`、`RealmLand.Slopes`），著色器每個像素只查十幾次。設計和史料出處見 `docs/strategy-map/plan.md`。
+山河的位置、樹林和領土寫在 `Assets/Scripts/Core/Campaign/Atlas.cs`，立體地形由 `tools/campaign -- relief` 算好：地面往上抬、河往下切，由粗到細算四輪，山谷和稜線是水切出來的（`tools/campaign/Uplift.cs`）；路和城附近抬得慢，所以規則裡走得過去的地方畫面上也走得過去。近看的地面紋理取自 [Poly Haven](https://polyhaven.com) 的四張空照（CC0，不必標示出處），由 `tools/campaign/detail.py` 合成。地面幾乎佔滿整個畫面，所以雜訊、起伏、坡向和田都在背景先算成貼圖（`RealmNoise`、`RealmLand.Slopes`），著色器每個像素只查十幾次。地面和樹的頂點由顯示卡照編號自己算（`RealmMesh.cs`）：地面 260 塊、三級粗細，樹一棵 16 個位元組、越遠越疏；樹的先後在 C# 和 `RealmTree.cginc` 各算一次，改一邊就要改另一邊。設計和史料出處見 `docs/strategy-map/plan.md`。
 
 ## 已定案的設計
 
@@ -97,7 +98,7 @@ python tools/build_sounds.py <audio 資料夾>
 - 目的地畫一個框加箭頭（`Art/Footprint.cs`），一隊一個；整群移動時面向同一邊，疊在一起的會自動讓開（`Orders.Part`）。
 - 樹石草木都在 `Scenery.cs` 用算的，不是檔案：雲杉、杉、老松、圓冠闊葉樹、楊樹、垂柳（只在渡河那張圖）、兩種灌木、四種石頭、三種山壁岩塊、樹樁、倒木、兩種草、蕨、蘆葦、野花。
   樹和石頭有遠近兩級，95 公尺內用精細的；草 170 公尺外不畫。風吹草動在 `Lit.shader`，每個點搖多少記在頂點顏色的 a（255 不動）。
-- 畫質兩檔，暫停時可切換：高畫質有即時陰影，低畫質改用腳下圓斑、草叢減為四分之一、地面沒有細紋。
+- 畫質兩檔，戰場上暫停時、大地圖的「選單」裡可以切換：高畫質有即時陰影，低畫質改用腳下圓斑、草叢減為四分之一、地面沒有細紋；大地圖的低畫質是樹和村子只畫到一半遠、沒有樹影、遠處地面早一點變粗。
 - 一般兵種：戟兵、短兵、盾兵、弩兵、騎兵、戰車。短兵的名稱出自《商君書·境內》，用劍；戰國還沒有普及的刀兵，程式裡的代號仍是 `dao`。七國特色兵：秦銳士、楚犀甲、齊技擊、燕北地騎兵、趙騎射、魏武卒、韓勁弩。
 - 自由會戰的戰場是 520 × 600 公尺（`Map.FieldX`、`Map.FieldZ` 是一半），兩軍前排固定離中線 60 公尺，多出來的地方在兩側和背後：平原有緩丘和樹林，狹道的山在 x = ±190 各有一個缺口，河多兩處淺灘（±160）。外圍的草比中間疏，遠山推遠 `FieldArt.Horizon` 倍，界內大致平坦，出了邊界才隆起。馬陵維持原大小。
 - 部隊牌（`Cards.cs`）做成青銅兵符，戰鬥選隊、編制部隊、大地圖共用：上面伏一隻錯金虎（主將是鎏金的），下面銅節右邊有合符的齒，國色的漆底上浮著那個兵種。底下的紅漆是剩下的人，金線是士氣，右下的小印是現在的狀態。

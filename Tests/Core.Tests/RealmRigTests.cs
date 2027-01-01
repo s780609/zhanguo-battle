@@ -43,6 +43,22 @@ namespace Zhanguo.Tests
                 }
         }
 
+        /// <summary>樹只種看得到的地方：畫面四個角指到的地面都要算在裡面，又不能多太多。</summary>
+        [Test]
+        public void Sight_reaches_the_corners_of_the_picture()
+        {
+            foreach (double d in new[] { 50.0, 120, 330, 700 })
+            {
+                var r = new RealmRig { X = 1000, Z = 780, D = d };
+                r.Place(Land, out double px, out double py, out double pz, out double look);
+                double fx = r.X - px, fy = look - py, fz = r.Z - pz, n = Math.Sqrt(fx * fx + fy * fy + fz * fz), t = Math.Tan(21 * Math.PI / 180), side = t * 16 / 9;
+                fy /= n; fz /= n;      // 沒有轉，鏡頭朝北：右邊是 +x，上面是 (0, -fz, fy) 那一邊
+                double dx = side, dy = fy - fz * t, dz = fz + fy * t, far = -py / dy;
+                Assert.That(r.Sight(42, 16 / 9.0), Is.EqualTo(M.Hyp(dx * far, dz * far)).Within(M.Hyp(dx * far, dz * far) * .05), "D=" + d);
+            }
+            Assert.That(new RealmRig { D = 60, Tilt = -.4 }.Sight(42, 1.7), Is.EqualTo(double.PositiveInfinity), "看得到天邊");
+        }
+
         [Test]
         public void Pointing_at_the_sky_hits_nothing() => Assert.That(RealmRig.Ground(Land, 700, 60, 700, 0, .3, -1, out _, out _), Is.False);
 
