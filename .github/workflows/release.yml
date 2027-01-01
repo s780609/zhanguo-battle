@@ -114,7 +114,7 @@ jobs:
           - { part: battle, shots: 22 }
           - { part: realm, shots: 30 }
           - { part: siege, shots: 10 }
-          - { part: tales, shots: 7 }
+          - { part: tales, shots: 11 }
     steps:
       - uses: actions/download-artifact@v8
         with: { name: game, path: game }

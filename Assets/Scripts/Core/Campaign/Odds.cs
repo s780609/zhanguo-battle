@@ -30,14 +30,17 @@ namespace Zhanguo.Core.Campaign
         /// <summary>主將的統率和特性讓這一方的戰力變成幾倍，裨將是 1。i 是第幾方，0 是動手的；wall 不是 1 就是強攻。</summary>
         public static double Edge(Side s, int i, double wall)
         {
-            return 1 + (s.Hero == null ? 0 : Hero.Might(s.Hero.Skill[Hero.Lead])) + Knack(s, i, wall) - s.Low * Gloom;
+            return 1 + Lift(s, i, wall) + s.Drill - s.Low * Gloom;
         }
 
-        /// <summary>法令和主將的特性讓戰力多幾成。</summary>
+        /// <summary>主將的統率和特性讓戰力多幾成。</summary>
+        public static double Lift(Side s, int i, double wall) => s.Hero == null ? 0 : Hero.Might(s.Hero.Skill[Hero.Lead]) + Knack(s, i, wall);
+
+        /// <summary>主將的特性讓戰力多幾成。</summary>
         internal static double Knack(Side s, int i, double wall)
         {
             Trait t = s.Hero?.Trait ?? Trait.None;
-            return (t == Trait.Rush && i == 0 || t == Trait.Hold && i == 1 || t == Trait.Ruse && wall == 1 ? .02 : 0) + s.Drill;
+            return (t == Trait.Rush && i == 0 || t == Trait.Hold && i == 1 || t == Trait.Ruse && wall == 1 ? .02 : 0);
         }
 
         /// <summary>這支軍隊換這個人帶，戰力比裨將帶多幾成。親衛算滿編，特性不算。</summary>

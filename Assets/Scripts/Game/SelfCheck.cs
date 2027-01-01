@@ -69,7 +69,7 @@ namespace Zhanguo.Game
             if (On("-battle")) yield return Battle();
             if (On("-siege")) yield return Siege();
             if (On("-realm")) yield return Realm();
-            if (On("-tales")) yield return Stories();
+            if (On("-tales")) { yield return Stories(); yield return Storms(); }
             Finish();
         }
 
@@ -605,6 +605,81 @@ namespace Zhanguo.Game
             yield return Shot("52-ending");
             game.Hud.Acts.Last().Do();
             if (!w.Onward || game.Hud.Modal) Fail("選了繼續打下去，結局還蓋在畫面上");
+        }
+
+        /// <summary>從大地圖親自攻下一座城，再親自守一座城、最後棄城。另開一局秦國。</summary>
+        private IEnumerator Storms()
+        {
+            game.NewEra("qin", Skill.Normal, 7);
+            while (!game.OnMap || game.Veil.Busy) yield return null;
+            game.Hud.CloseSheet();
+            Core.Campaign.World w = game.Era;
+            Core.Campaign.Town Named(string n) => w.Towns[Core.Campaign.Atlas.Of(n).Id];
+            Core.Campaign.Host Ring(string realm, Core.Campaign.Town t)
+            {
+                int at = Core.Campaign.World.CellOf(t.Place);
+                foreach (Core.Campaign.Host h in w.Hosts.Where(h => h.Cell == at || h.Siege == t.Place).ToArray()) { h.Siege = -1; h.Cell = Core.Campaign.World.CellOf(Named(h.Realm == "qin" ? "咸陽" : "新鄭").Place); }
+                Core.Campaign.Host a = w.HostsOf(realm).First();
+                a.Cell = Core.Campaign.World.ZoneOf(at).First(c => c != at); a.Siege = t.Place; a.Points = 100;
+                return a;
+            }
+            IEnumerator Ask(Core.Campaign.Host a)
+            {
+                if (w.Storm(a.Id) is string no) Fail("不能強攻：" + no);
+                game.Did(null);
+                for (float t = 0; t < 10 && game.Asked == null; t += Time.unscaledDeltaTime) yield return null;
+                if (game.Asked == null) { Fail("強攻沒有跳出來問"); yield break; }
+                yield return new WaitForSecondsRealtime(1);
+            }
+            IEnumerator Enter(int holder)
+            {
+                game.FightClash();
+                while (game.Phase != Phase.Play || game.Veil.Busy) yield return null;
+                if (game.W.Fort == null || game.W.Fort.Holder != holder) { Fail("攻城打的不是有城牆的戰場，或攻守弄反了"); yield break; }
+                game.StopFlight();
+            }
+            IEnumerator Home()
+            {
+                for (float t = 0; t < 90 && game.Phase != Phase.End; t += Time.unscaledDeltaTime) yield return null;
+                if (game.Phase != Phase.End) { Fail("攻城打完了卻沒有出現戰果"); yield break; }
+                yield return new WaitForSecondsRealtime(1);
+            }
+            w.Declare("qin", "han"); w.Season++;
+            // 攻：宜陽二級城牆，守軍只有一隊
+            Core.Campaign.Town yi = Named("宜陽");
+            yi.Level[Core.Campaign.World.Wall] = 2; yi.Stores = 1; yi.Watch.RemoveRange(1, yi.Watch.Count - 1);
+            yield return Ask(Ring("qin", yi));
+            if (game.Asked == null) yield break;
+            yield return Shot("56-storm");
+            yield return Enter(1);
+            if (game.W.Fort == null) yield break;
+            game.Look(game.W.Fort.Gate, game.W.Fort.ZOf(40), 150, .2f);
+            yield return new WaitForSecondsRealtime(1);
+            yield return Shot("57-wall");
+            game.MainOrder();
+            game.W.Appoint(0, game.W.General(0, Skill.Hard));
+            for (int i = 0; i < 30 * 900 && game.W.Won == null; i++) { game.W.Step(); game.W.Events.Clear(); }
+            yield return Home();
+            yield return Shot("58-taken");
+            if (yi.Realm != "qin") Fail("親自攻下宜陽，大地圖上卻還不是我們的");
+            game.Hud.PressBack();
+            while (!game.OnMap || game.Veil.Busy) yield return null;
+            // 守：韓軍回來攻宜陽。看一眼城頭，再棄城
+            for (float t = 0; t < 30 && (game.Thinking || game.Asked != null || game.Hud.Modal); t += Time.unscaledDeltaTime) { game.Hud.CloseSheet(); yield return null; }
+            yi.Level[Core.Campaign.World.Wall] = 2;
+            yield return Ask(Ring("han", yi));
+            if (game.Asked == null) yield break;
+            yield return Enter(0);
+            if (game.W.Fort == null) yield break;
+            for (int i = 0; i < 30 * 40 && game.W.Won == null; i++) { game.W.Step(); game.W.Events.Clear(); }
+            game.Look(game.W.Fort.Gate, game.W.Fort.ZOf(8), 90, 0);
+            yield return new WaitForSecondsRealtime(1);
+            yield return Shot("59-hold");
+            if (game.W.Won == null) game.RetreatClash();
+            yield return Home();
+            if (yi.Realm != "han") Fail("棄了城，大地圖上卻還是我們的");
+            game.Hud.PressBack();
+            while (!game.OnMap || game.Veil.Busy) yield return null;
         }
 
         /// <summary>外交、談判、變法：真的簽一個約、派一個使者、號召一次合縱、推行一條法令，看每張表。</summary>

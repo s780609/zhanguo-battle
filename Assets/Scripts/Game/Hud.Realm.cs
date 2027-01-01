@@ -629,7 +629,9 @@ namespace Zhanguo.Game
             if (me == 1 && c.Kind != ClashKind.Storm) buttons.Add(("撤退", game.LeaveClash));
             VisualElement b = Form(title, 720, buttons.ToArray());
             game.See(c.Cell);
-            Para(b, $"{Tint("戰場")}　{Core.Map.Of(c.FieldFor(Me)).Name}，{(t != null ? t.Name + "城外" : where)}{(c.Wall > 1 ? $"。守軍有城牆，戰力算 {c.Wall:0.0} 倍" : "")}", 15, 10);
+            Core.Map field = Core.Map.Of(c.FieldFor(Me));
+            string ground = field.Fort != null ? $"{where}，{"一二三"[c.Level - 1]}級城牆，高 {field.Fort.Top:0.#} 公尺。攻城的有 {c.Ladders} 架雲梯、{c.Rams} 輛衝車" : $"{field.Name}，{(t != null ? t.Name + "城外" : where)}{(c.Kind == ClashKind.Storm ? "。沒有城牆，城裡的百姓拿起傢伙一起守" : "")}";
+            Para(b, $"{Tint("戰場")}　{ground}{(c.Wall > 1 ? $"。自動結算時，守軍的戰力算 {c.Wall:0.0#} 倍" : "")}。", 15, 10);
             VisualElement two = Row(b);
             foreach (int s in new[] { me, 1 - me })
             {

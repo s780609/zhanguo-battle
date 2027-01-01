@@ -363,7 +363,7 @@ namespace Zhanguo.Game
             quality.text = "畫質：" + (game.High ? "高" : "低");
             screen.text = Screen.fullScreen ? "視窗" : "全螢幕";
             foreach (Button b in new[] { help, quality, screen, again, menu }) Visible(b, game.Paused && (b != again || !game.InClash));
-            menu.text = game.InClash ? "撤退" : "主選單";
+            menu.text = !game.InClash ? "主選單" : w.Fort?.Holder == 0 ? "棄城" : "撤退";
             if (!game.Paused) Visible(keys, false);
 
             string a = game.Scen.Names[0], z = game.Scen.Names[1];

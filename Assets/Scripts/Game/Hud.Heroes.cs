@@ -376,7 +376,7 @@ namespace Zhanguo.Game
         {
             string text = s.Hero == null ? "裨將領兵" : $"統 {s.Hero.Skill[Hero.Lead]}　勇 {s.Hero.Skill[Hero.Valor]}{(s.Hero.Trait == Trait.None ? "" : "　" + Tint(Traits.Name(s.Hero.Trait)))}";
             int idle = s.Troops.Sum(t => t.N - s.Up(t));
-            return text + (idle > 0 ? Alarm($"　糧不夠，{idle} 人上不了場") : "");
+            return text + (idle > 0 ? Alarm($"　糧不夠，{idle} 人上不了場") : "") + (s.Low > 0 ? Alarm($"　{(s.Town >= 0 ? "被圍久了" : "餓著肚子")}，士氣少 {s.Low:0}") : "");
         }
 
         /// <summary>主將讓兩邊的戰力差多少，沒有差就是 null。</summary>
@@ -385,8 +385,10 @@ namespace Zhanguo.Game
             var list = new List<string>();
             foreach (int s in new[] { me, 1 - me })
             {
-                double p = Math.Round((Odds.Edge(c.Sides[s], s, c.Wall) - 1) * 100, 1);
-                if (p != 0) list.Add($"{c.Sides[s].General}讓{(s == me ? "我軍" : "敵軍")}戰力{(p > 0 ? "多" : "少")} {Math.Abs(p):0.#}%");
+                string whose = s == me ? "我軍" : "敵軍";
+                double p = Math.Round(Odds.Lift(c.Sides[s], s, c.Wall) * 100, 1), law = Math.Round(c.Sides[s].Drill * 100, 1);
+                if (p != 0) list.Add($"{c.Sides[s].General}讓{whose}戰力{(p > 0 ? "多" : "少")} {Math.Abs(p):0.#}%");
+                if (law > 0) list.Add($"{whose}操練有素、士氣高，戰力多 {law:0.#}%");
             }
             return list.Count == 0 ? null : string.Join("，", list);
         }

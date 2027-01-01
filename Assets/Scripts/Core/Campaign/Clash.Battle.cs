@@ -14,7 +14,7 @@ namespace Zhanguo.Core.Campaign
         private int Mine(string player) => Sides[1].Realm == player ? 1 : 0;
 
         /// <summary>法令和主將的特性，戰場上用多帶幾名親衛代替：戰力該多多少，就多幾個人。打完就散了，不算進軍隊。</summary>
-        public int Extra(int side) => (int)Math.Round(Odds.Might(Sides[side]) * Odds.Knack(Sides[side], side, Wall) / Odds.GuardMight);
+        public int Extra(int side) => (int)Math.Round(Odds.Might(Sides[side]) * (Odds.Knack(Sides[side], side, Wall) + Sides[side].Drill) / Odds.GuardMight);
 
         /// <summary>沒有城牆的城，百姓拿起傢伙一起守：戰力多到 World.Rampart[0] 倍。編號是負的，打完就回家，不算守軍。</summary>
         private IEnumerable<(int Id, string Type, int N)> People()

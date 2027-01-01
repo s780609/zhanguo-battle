@@ -280,7 +280,7 @@ namespace Zhanguo.Game
                 Asked = null;
                 Load(sc);
                 Starting = true;
-            }, sc.Map.Name, c.Sides[0].Realm == Era.Player ? c.Sides[0].Realm : c.Sides[1].Realm, c.Sides[0].Realm == Era.Player ? c.Sides[1].Realm : c.Sides[0].Realm);
+            }, sc.Map.Fort != null ? Atlas.Places[c.Town].Name : sc.Map.Name, c.Sides[0].Realm == Era.Player ? c.Sides[0].Realm : c.Sides[1].Realm, c.Sides[0].Realm == Era.Player ? c.Sides[1].Realm : c.Sides[0].Realm);
         }
 
         /// <summary>開打前自動存一份。存不成先說一聲，再按一次才不存檔直接打。</summary>
@@ -387,7 +387,10 @@ namespace Zhanguo.Game
             int me = c.Sides[0].Realm == Era.Player ? 0 : 1;
             bool win = o.Won == (me == 0);
             var list = new List<(string, string)>();
-            string words = win ? $"{Lords.Name(c.Sides[1 - me].Realm)}軍敗退。" : o.Fled ? "我軍收兵退走，退了半季的路。" : "我軍敗退，殘兵退回最近的城。";
+            string town = c.Kind == ClashKind.Storm ? Atlas.Places[c.Town].Name : null, foe = Lords.Name(c.Sides[1 - me].Realm);
+            bool late = clash == c && W.Fort != null && !o.Fled && !o.Won && W.T >= Scen.Limit;
+            string words = town != null ? me == 0 ? win ? $"攻下{town}，{foe}軍敗退。" : late ? $"打了太久還沒攻下{town}，只好解圍，退回最近的城。" : o.Fled ? $"沒有攻下{town}，我軍收兵，退了半季的路。" : $"沒有攻下{town}，我軍敗退，殘兵退回最近的城。"
+                : win ? $"守住了{town}，{(late ? "敵軍攻不下來，" : "")}{foe}軍解圍退走。" : $"{town}失守了。" : win ? $"{Lords.Name(c.Sides[1 - me].Realm)}軍敗退。" : o.Fled ? "我軍收兵退走，退了半季的路。" : "我軍敗退，殘兵退回最近的城。";
             foreach (int s in new[] { me, 1 - me })
             {
                 Side side = c.Sides[s];
