@@ -18,10 +18,20 @@ namespace Zhanguo.Tests
 
         public static readonly Dictionary<string, int> Picks = new Dictionary<string, int> { ["ji"] = 2, ["dao"] = 2, ["dun"] = 1, ["nu"] = 1, ["qi"] = 1, ["che"] = 1 };
 
+        /// <summary>完全平的空地：不是在測地形的時候用，才不會受高低影響。</summary>
+        public static readonly Func<double, double, double> Open = (x, z) => 0;
+
+        public static Map Flat => Ground(Open);
+
+        /// <summary>照指定高低做的空地，沒有樹、石頭和路。</summary>
+        private static Map Ground(Func<double, double, double> land) => new Map { Id = "plain", Name = "空地", Key = "空地", Woods = new Grove[0], Track = _ => 1e4, Height = land };
+
         /// <summary>雙方都不會自己動的戰場。</summary>
-        public static Battle Quiet(int seed = 3, Dictionary<string, int> mine = null, Dictionary<string, int> theirs = null, string a = "wei", string b = "qin", string map = "plain")
+        public static Battle Quiet(int seed = 3, Dictionary<string, int> mine = null, Dictionary<string, int> theirs = null, string a = "wei", string b = "qin", string map = "plain", Func<double, double, double> land = null)
         {
-            var w = new Battle(Army.Field(a, b, map, 1800, mine ?? Picks, theirs ?? Picks), new Dice(seed).Next);
+            Scenario sc = Army.Field(a, b, map, 1800, mine ?? Picks, theirs ?? Picks);
+            if (land != null) sc.Map = Ground(land);
+            var w = new Battle(sc, new Dice(seed).Next);
             foreach (Unit u in w.Units) { u.Cmd = false; u.Fire = false; }
             return w;
         }

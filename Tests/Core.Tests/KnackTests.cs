@@ -27,7 +27,7 @@ namespace Zhanguo.Tests
             double a = 0, b = 0;
             foreach (int seed in Seeds)
             {
-                Battle w = Quiet(seed, new Dictionary<string, int> { [me] = 1 }, new Dictionary<string, int> { [foe] = 1 }, Home(me), Home(foe), "plain:5");
+                Battle w = Quiet(seed, new Dictionary<string, int> { [me] = 1 }, new Dictionary<string, int> { [foe] = 1 }, Home(me), Home(foe), land: Open);
                 Unit u = Of(w, me), v = Of(w, foe, 1);
                 Face(w, u, v, gap);
                 if (on) On(u, true, w);
@@ -127,7 +127,7 @@ namespace Zhanguo.Tests
         {
             foreach (string t in new[] { "dun", "xijia", "ji", "wuzu", "dao", "ruishi", "jiji", "qi", "che" })
             {
-                Battle w = Quiet(5, new Dictionary<string, int> { [t] = 1 }, a: Home(t), map: "plain:5");
+                Battle w = Quiet(5, new Dictionary<string, int> { [t] = 1 }, a: Home(t), land: Open);
                 Unit u = Of(w, t);
                 Clear(w, u);
                 Put(u, 0, 90, North);
@@ -206,7 +206,7 @@ namespace Zhanguo.Tests
         [Test]
         public void An_idle_officer_sets_them_when_horses_come()
         {
-            Battle w = Quiet(5, map: "plain:5");
+            Battle w = Quiet(5, land: Open);
             Unit u = Of(w, "ji"), v = Of(w, "qi", 1);
             Clear(w, u, v);
             Put(u, 0, 60, North); Put(v, 0, -60, -North);
@@ -227,7 +227,7 @@ namespace Zhanguo.Tests
         /// <summary>一場裡撞上去幾次，和兩次之間離得最遠多少。</summary>
         private static (int Hits, double Far, Battle W) Wheels(string type, bool on, double seconds, int seed = 5)
         {
-            Battle w = Quiet(seed, new Dictionary<string, int> { [type] = 1 }, new Dictionary<string, int> { ["dun"] = 1 }, Home(type), map: "plain:5");
+            Battle w = Quiet(seed, new Dictionary<string, int> { [type] = 1 }, new Dictionary<string, int> { ["dun"] = 1 }, Home(type), land: Open);
             Unit u = Of(w, type), v = Of(w, "dun", 1);
             Face(w, u, v, 100);
             if (on) On(u, true, w);
@@ -259,7 +259,7 @@ namespace Zhanguo.Tests
         [Test]
         public void A_new_order_is_obeyed_at_once_and_the_switch_stays_on()
         {
-            Battle w = Quiet(5, map: "plain:5");
+            Battle w = Quiet(5, land: Open);
             Unit u = Of(w, "qi"), v = Of(w, "dun", 1);
             Face(w, u, v, 100);
             On(u, true, w);
@@ -298,7 +298,7 @@ namespace Zhanguo.Tests
         [Test]
         public void Fury_burns_out()
         {
-            Battle w = Quiet(5, new Dictionary<string, int> { ["ruishi"] = 1 }, new Dictionary<string, int> { ["xijia"] = 2 }, a: "qin", b: "chu", map: "plain:5");
+            Battle w = Quiet(5, new Dictionary<string, int> { ["ruishi"] = 1 }, new Dictionary<string, int> { ["xijia"] = 2 }, a: "qin", b: "chu", land: Open);
             Unit u = Of(w, "ruishi"), v = Of(w, "xijia", 1);
             Face(w, u, v, 30);
             On(u, true, w);
@@ -314,10 +314,12 @@ namespace Zhanguo.Tests
         /// <summary>兩軍打一場，記下敵將那邊用過哪些特色。四種都看到了就不用再打。</summary>
         private static void Use(Skill skill, int seed, double seconds, HashSet<Knack> used)
         {
-            var mine = new Dictionary<string, int> { ["qi"] = 3, ["ji"] = 2, ["nu"] = 3 };
+            // 兩種對手輪著來：槍矛多的逼他結盾牆、架戟；有短兵的，敵騎才有步兵可以反覆衝
+            var mine = Array.IndexOf(Seeds, seed) % 2 == 0 ? new Dictionary<string, int> { ["qi"] = 3, ["ji"] = 2, ["nu"] = 3 } : new Dictionary<string, int> { ["qi"] = 3, ["ji"] = 1, ["dao"] = 2, ["nu"] = 2 };
             var theirs = new Dictionary<string, int> { ["ji"] = 3, ["ruishi"] = 2, ["dun"] = 2, ["qi"] = 2, ["nu"] = 1 };
             Scenario sc = Army.Field("zhao", "qin", "plain:5", 1800, mine, theirs);
             sc.Skill = skill;
+            sc.Map = Flat;
             var w = new Battle(sc, new Dice(seed).Next);
             foreach (Unit u in w.Units) if (u.Side == 0 && u.General == null) Orders.Attack(w, new List<Unit> { u }, w.NearestFoe(u), u.T.Cav);
             while (w.T < seconds && used.Count < 4)
@@ -348,7 +350,7 @@ namespace Zhanguo.Tests
         {
             foreach (string t in new[] { "dun", "ji", "dao", "qi" })
             {
-                Battle w = Quiet(5, new Dictionary<string, int> { [t] = 1 }, map: "plain:5");
+                Battle w = Quiet(5, new Dictionary<string, int> { [t] = 1 }, land: Open);
                 Unit u = Of(w, t);
                 Clear(w, u);
                 Put(u, 0, 60, North);

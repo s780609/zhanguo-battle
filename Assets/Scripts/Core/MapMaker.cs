@@ -171,7 +171,7 @@ namespace Zhanguo.Core
             bool alone = x == 0 && z == 0;
             if (!alone && M.Hyp(x, z) * 2 < r * 1.7) return false;
             if (hills.Any(h => M.Hyp(h.X - x, h.Z - z) < (h.R + r) * .85)) return false;
-            var one = new Hill { X = x, Z = z, R = r, H = r * .135 };
+            var one = new Hill { X = x, Z = z, R = r, H = r * .19 };
             hills.Add(one);
             if (!alone) hills.Add(new Hill { X = -x, Z = -z, R = r, H = one.H });
             return true;

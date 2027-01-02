@@ -16,10 +16,10 @@ namespace Zhanguo.Art
         public static readonly Dictionary<string, Look> Of = new Dictionary<string, Look>
         {
             ["maling"] = new Look { Top = 0x3d3558, Grass = 0x6f7a42, Sky = 0x6d4c63, HemiSky = 0x9d8fd0, HemiGround = 0x5c4038, HemiPower = .78, Sun = 0xffbd84, SunPower = .98, SunAt = new V3(-80, 46, 24), Floor = 0x9d8a52, High = 0x56683f, Rock = 0x74645a, Path = 0xc9ab7c, Blob = .42 },
-            ["plain"] = new Look { Top = 0x6f9fc4, Grass = 0x8fa04a, Sky = 0xb9cdd2, HemiSky = 0xe2eef4, HemiGround = 0x9a8350, HemiPower = .62, Sun = 0xfff0cc, SunPower = .62, SunAt = new V3(-60, 80, 40), Floor = 0xb5a655, High = 0x8c9a4a, Rock = 0x94845f, Path = 0xd0b67c, Blob = .3 },
-            ["siege"] = new Look { Top = 0x7c98b4, Grass = 0x949a4c, Sky = 0xcabfa6, HemiSky = 0xe9e5d8, HemiGround = 0x96794c, HemiPower = .62, Sun = 0xffe4b4, SunPower = .62, SunAt = new V3(-60, 80, 40), Floor = 0xb5a655, High = 0x8c9a4a, Rock = 0x94845f, Path = 0xd0b67c, Blob = .3 },
-            ["pass"] = new Look { Top = 0x8fa9c2, Grass = 0xa39a52, Sky = 0xd3b68e, HemiSky = 0xf2e2c4, HemiGround = 0x8a6444, HemiPower = .62, Sun = 0xffd9a0, SunPower = .7, SunAt = new V3(-90, 60, 20), Floor = 0xc49c60, High = 0x9a8a4c, Rock = 0xa8714a, Path = 0xdcbb82, Blob = .34 },
-            ["river"] = new Look { Top = 0x76a0b6, Grass = 0x7f9a48, Sky = 0xb4c6c2, HemiSky = 0xdfeeea, HemiGround = 0x6f7450, HemiPower = .66, Sun = 0xfff2d6, SunPower = .52, SunAt = new V3(-70, 70, -30), Floor = 0x8f9c52, High = 0x6e8a48, Rock = 0x8a8468, Path = 0xb9a878, Blob = .28 },
+            ["plain"] = new Look { Top = 0x6f9fc4, Grass = 0x8fa04a, Sky = 0xbdd0d6, HemiSky = 0xcfe0f2, HemiGround = 0x8f7d52, HemiPower = .58, Sun = 0xffeabb, SunPower = .88, SunAt = new V3(-78, 62, 44), Floor = 0x98994f, High = 0xa09a52, Rock = 0x8c8370, Path = 0xd0b67c, Blob = .3 },
+            ["siege"] = new Look { Top = 0x7c98b4, Grass = 0x949a4c, Sky = 0xcfc4ab, HemiSky = 0xdde0e6, HemiGround = 0x96794c, HemiPower = .58, Sun = 0xffe0a8, SunPower = .86, SunAt = new V3(-78, 62, 44), Floor = 0xa09a50, High = 0x98954c, Rock = 0x94845f, Path = 0xd0b67c, Blob = .3 },
+            ["pass"] = new Look { Top = 0x8fa9c2, Grass = 0xa39a52, Sky = 0xd8c3a2, HemiSky = 0xd6d9e4, HemiGround = 0x8a6444, HemiPower = .58, Sun = 0xffdca6, SunPower = .9, SunAt = new V3(-90, 58, 24), Floor = 0xa69458, High = 0x918a4e, Rock = 0x94826a, Path = 0xcdb082, Blob = .34 },
+            ["river"] = new Look { Top = 0x76a0b6, Grass = 0x7f9a48, Sky = 0xb9ccce, HemiSky = 0xd0e2f0, HemiGround = 0x6f7450, HemiPower = .6, Sun = 0xfff0cc, SunPower = .8, SunAt = new V3(-76, 62, -38), Floor = 0x86964e, High = 0x8d934e, Rock = 0x8a8468, Path = 0xb9a878, Blob = .28 },
         };
     }
 
@@ -474,7 +474,10 @@ namespace Zhanguo.Art
                 {
                     double x = -far + far * 2 * i / nx, z = -17 + 34.0 * j / nz + Map.River(x);
                     p[i + j * (nx + 1)] = new V3(x, -.5, z);
-                    deep[i + j * (nx + 1)] = (float)M.Clamp((-.5 - Rise(x, z)) / Deepest, 0, 1);
+                    // 淺灘和深水之間抹開一段，邊上參差，遠看才不會像切齊的色塊
+                    double bed = 0, off = Wobble(x * .6, z * 1.3) * 5;
+                    for (int k = -2; k <= 2; k++) bed += Rise(x + k * 4 + off, z - Map.River(x) + Map.River(x + k * 4 + off)) / 5;
+                    deep[i + j * (nx + 1)] = Rise(x, z) > -.5 ? 0 : (float)M.Clamp((-.5 - bed) / Deepest, .02, 1);
                 }
             var c = new Rgb(1, 1, 1);
             for (int j = 0; j < nz; j++)

@@ -706,7 +706,7 @@ namespace Zhanguo.Game
         {
             var ours = new List<RangeRing.Circle>();
             var theirs = new List<RangeRing.Circle>();
-            void Take(Unit u, List<RangeRing.Circle> to) { if (RangeRing.Of(u) is var r && r > 0) to.Add(new RangeRing.Circle(u.Cx, u.Cz, r)); }
+            void Take(Unit u, List<RangeRing.Circle> to) { if (RangeRing.Of(u) > 0) to.Add(RangeRing.Around(W, u)); }
             foreach (Unit u in Picked) Take(u, ours);
             if (Hover != null && !Selected.Contains(Hover)) Take(Hover, Hover.Side == 0 ? ours : theirs);
             double wide = Math.Max(.26, Rig.D * .003);
@@ -721,7 +721,7 @@ namespace Zhanguo.Game
             }
             Vector3 At(RangeRing.Circle o, double a, double off)
             {
-                double x = o.X + Math.Cos(a) * (o.R + off), z = o.Z + Math.Sin(a) * (o.R + off);
+                double r = o.Far(a) + off, x = o.X + Math.Cos(a) * r, z = o.Z + Math.Sin(a) * r;
                 return new Vector3((float)x, (float)(W.Map.Surface(x, z) + .24), -(float)z);
             }
             Draw(ours, Sky);

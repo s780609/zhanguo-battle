@@ -49,7 +49,7 @@ namespace Zhanguo.Core
                 Unit v = u.Front;
                 bool both = v.Front == u && v.Locked;
                 if (both && Units.IndexOf(v) < Units.IndexOf(u)) continue;      // 互相頂住的只算一次
-                double a = Weight(u), b = Weight(v) * (both ? 1 : .7), k = (a - b) / (a + b), rate = Math.Abs(k) < .06 ? 0 : (k - Math.Sign(k) * .06) * Pace.Shove * (v.Sides > 0 || both && u.Sides > 0 ? Pace.Pinned : 1);      // 被夾住的隊伍退不掉，不會整隊滑出包圍
+                double lean = Lean(u, v), a = Weight(u) * lean, b = Weight(v) * (2 - lean) * (both ? 1 : .7), k = (a - b) / (a + b), rate = Math.Abs(k) < .06 ? 0 : (k - Math.Sign(k) * .06) * Pace.Shove * (v.Sides > 0 || both && u.Sides > 0 ? Pace.Pinned : 1);      // 被夾住的隊伍退不掉，不會整隊滑出包圍
                 u.Push += rate;
                 if (both) v.Push -= rate;
                 // 衝勁：撞上去的那一下把對方整隊往後頂
@@ -178,12 +178,13 @@ namespace Zhanguo.Core
         {
             UnitType a = m.U.T, d = o.U.T;
             int dir = SideOf(o, m.X, m.Z);
-            double up = M.Clamp((m.H - o.H) * 7, -12, 12), merit = m.U.State == "qin" ? Math.Min(10, Merit[m.U.Side] / 16.0) : 0;
+            double up = Fort != null ? M.Clamp((m.H - o.H) * 7, -12, 12) : M.Clamp((m.H - o.H) * Pace.SlopeHit, -Pace.SlopeHitMost, Pace.SlopeHitMost), merit = m.U.State == "qin" ? Math.Min(10, Merit[m.U.Side] / 16.0) : 0;
             double ch = M.Clamp(35 + a.Atk + merit - m.U.Tired * Pace.TiredHit - (Map.Deep(m.X, m.Z) * 10 - Map.Deep(o.X, o.Z) * 14) + up + (m.Lead ? 25 : 0) - (m.On != null && m.On.Ladder ? 15 : 0) - d.Def * DefByDir[dir], 8, 92);
             bool rush = a.Cav && m.V > 4.5;
             double trees = rush ? Math.Max(Map.Wood(m.X, m.Z), Map.Wood(o.X, o.Z)) : 0;
             double charge = !rush || Pointed(o, dir) ? 1 : Map.WoodCharge(Counter.ChargeOf(a, d, dir), trees);
             bool braced = rush && charge < a.Charge - .2;
+            if (rush && !braced) charge *= Plummet(m.U);
             m.Swing = 1; m.Reload = 0; m.Cd = Pace.Swing * a.Swing * (.8 + random() * .4) * (1 + m.U.Tired * Pace.TiredSlow) * (m.U.Break > 0 ? 1.6 : 1);
             if (random() * 100 > ch && (!rush || braced))      // 衝鋒必中，除非撞上正面架好的槍矛，或在樹林裡
             {
@@ -265,10 +266,10 @@ namespace Zhanguo.Core
         {
             bool big = m.U.T.Big;
             double side = (off >= 0 ? 1 : -1) * (.45 + random() * .5), on = .8, l = M.Hyp(side, on);
-            m.Rush = Math.Max(0, m.Rush - (big ? Pace.BumpBig : Pace.Bump * 2 / m.U.T.Charge) * force * (1 + o.U.T.Block * Pace.BumpShield));
+            m.Rush = Math.Max(0, m.Rush - (big ? Pace.BumpBig : Pace.Bump * 2 / m.U.T.Charge) * force * (1 + o.U.T.Block * Pace.BumpShield) / Plummet(m.U));
             int dir = SideOf(o, m.X, m.Z);
             o.U.Stress += (big ? 14 : 8) / (double)o.U.N0;
-            Hurt(o, (big ? Pace.TrampleBig : Pace.Trample) * force * m.U.T.Dmg * (1 - o.U.T.Armor) * (.5 + random()), dir, false);
+            Hurt(o, (big ? Pace.TrampleBig : Pace.Trample) * force * Plummet(m.U) * m.U.T.Dmg * (1 - o.U.T.Armor) * (.5 + random()), dir, false);
             if (o.Hp <= 0) Merit[m.U.Side]++;
             o.PushX = (c * on - s * side) / l; o.PushZ = (s * on + c * side) / l;
             o.Down = 1.3 + random() * .9; o.Swing = 0;
@@ -319,7 +320,7 @@ namespace Zhanguo.Core
             double d = M.Hyp(o.X - x, o.Z - z), life = d / 48 + .12, s = (.45 + d * .026) * t.Sharp;
             double tx = o.X + (o.X - o.Px) / Dt * life * .8 + M.Gauss(random) * s, tz = o.Z + (o.Z - o.Pz) / Dt * life * .8 + M.Gauss(random) * s;
             double end = o.Up || o.On != null ? o.H + (o.H - o.Ph) / Dt * life * .8 : Map.Height(tx, tz);
-            Arrows.Add(new Arrow { X0 = x, Z0 = z, H0 = h, X = tx, Z = tz, H = end, Life = life, Arc = .4 + d * .045, Side = side, From = from, Dmg = t.Bolt * Pace.Bolt });
+            Arrows.Add(new Arrow { X0 = x, Z0 = z, H0 = h, X = tx, Z = tz, H = end, Life = life, Arc = .4 + d * .045, Side = side, From = from, Dmg = t.Bolt * Pace.Bolt * (Fort != null ? 1 : Plunge(h - 1.5, end)) });
         }
 
         private void Land(Arrow r)

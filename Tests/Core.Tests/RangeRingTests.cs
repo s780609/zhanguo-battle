@@ -40,7 +40,8 @@ namespace Zhanguo.Tests
         {
             Battle w = Quiet(5);
             Unit nu = Drill.Of(w, "nu"), foe = Drill.Of(w, "ji", 1);
-            Face(w, nu, foe, RangeRing.Of(nu) + past);
+            Face(w, nu, foe, RangeRing.Of(nu));
+            for (int i = 0; i < 4; i++) Face(w, nu, foe, RangeRing.Around(w, nu).Far(-Math.PI / 2) + past);      // 平原也有一點起伏
             nu.Fire = true;
             int before = nu.Ammo;
             Run(w, 12);
