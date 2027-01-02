@@ -304,7 +304,7 @@ def hamlet1(far):
                                (.80, .02, .40, .27, -.16, 0), (-.56, -.56, .44, .27, -.10, 1), (.52, -.66, .42, .27, .16, 1)):
         home(m, x, z, w, l, far, bool(old), t, .19 if far else None)
     if not far:
-        for x, z, t in ((-.24, .58, math.pi / 2), (.96, -.36, math.pi / 2 + .2), (-.10, -.84, .1)):        # 灶房、柴房
+        for x, z, t in ((-.24, .58, math.pi / 2), (.90, -.34, math.pi / 2 + .2), (-.10, -.84, .1)):        # 灶房、柴房
             home(m, x, z, .23, .19, far, True, t, .13)
         granary(m, .36, .36, .10, far)
         granary(m, -.44, .14, .08, far)
