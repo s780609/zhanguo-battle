@@ -88,7 +88,7 @@ namespace Zhanguo.Game
         private static void Slat(Button b, bool on)
         {
             var k = (Key)b;
-            k.Wear(TrimSheet.Slips[k.Grain % TrimSheet.Slips.Length], on ? Color.white : new Color(.66f, .63f, .6f), on ? Color.white : new Color(.86f, .84f, .8f), on ? SlatOn : SlatOff);
+            k.Wear(TrimSheet.Slips[k.Grain % TrimSheet.Slips.Length], on ? Color.white : new Color(.8f, .76f, .7f), on ? Color.white : new Color(.94f, .91f, .86f), on ? SlatOn : SlatOff);
         }
 
         /// <summary>一塊漆板，中間放東西。</summary>

@@ -541,7 +541,7 @@ namespace Zhanguo.Art
                 return (x, z, size, Ground(x, z).Lerp(new Rgb(.8, .78, .74), .35) * (1.4 + rnd.Next() * .7));
             }, .03, false);
             // 空地上零星的矮叢，不到膝蓋高，和林子裡的灌木分得出來；沒有效果，踩得過去
-            if (!mal) for (int v = 0; v < Scenery.Bushes; v++) Put(Scenery.Bush(v), (int)(fort != null ? 90 : 330), () =>
+            if (!mal) for (int v = 0; v < Scenery.Bushes; v++) Put(Scenery.Bush(v), (int)(fort != null ? 90 : 112), () =>
             {
                 var p = Wild();
                 if (p == null || Map.Wood(p.Value.X, p.Value.Z) > .02) return null;
@@ -570,7 +570,7 @@ namespace Zhanguo.Art
                 if (!wood || Steep(x, z) > .7 || (Map.HasRiver && Math.Abs(z - Map.River(x)) < 11)) return null;
                 return (x, z, low + rnd.Next() * more, tint ? Ground(x, z).Lerp(new Rgb(Look.Grass), .6) * (.9 + rnd.Next() * .3) : (Rgb?)null);
             };
-            for (int v = 0; v < Scenery.Bushes; v++) Put(Scenery.Bush(v), mal ? 150 : 250, In(.7, .8, false), .05);
+            for (int v = 0; v < Scenery.Bushes; v++) Put(Scenery.Bush(v), mal ? 150 : 170, In(.7, .8, false), .05);
             Put(Scenery.Fern(), mal ? 900 : 1500, In(.8, .8, true), 0, false, true);
             Put(Scenery.Stump(), mal ? 26 : 44, In(.8, .5, false), .02);
             Put(Scenery.Log(), mal ? 30 : 50, In(.8, .5, false), .04);

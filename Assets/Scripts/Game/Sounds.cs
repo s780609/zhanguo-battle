@@ -268,7 +268,7 @@ namespace Zhanguo.Game
                 if (cued != want) { cued = want; coming = want == null ? null : Resources.LoadAsync<AudioClip>("Sound/" + want); }
                 if ((want == null || coming.isDone) && fading.Gain <= 0) Change(want, coming?.asset as AudioClip);
             }
-            float most = conductor.Mood == Mood.Menu || conductor.Mood == Mood.Win || conductor.Mood == Mood.Lost ? .5f : conductor.Mood == Mood.Eve ? .34f : .34f + .14f * Mathf.Clamp01((float)conductor.Heat * 3);
+            float most = conductor.Mood == Mood.Menu || conductor.Mood == Mood.Win || conductor.Mood == Mood.Lost ? .5f : conductor.Mood == Mood.Eve ? .34f : .42f + .16f * Mathf.Clamp01((float)conductor.Heat * 3);
             level = Mathf.MoveTowards(level, paused ? most * .45f : most, dt * .15f);
             Slide(playing, 1, dt / 2.5f);
             Slide(fading, 0, dt / 3);

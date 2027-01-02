@@ -714,7 +714,7 @@ namespace Zhanguo.Game
             void Take(Unit u, List<RangeRing.Circle> to) { if (RangeRing.Of(u) > 0) to.Add(RangeRing.Around(W, u)); }
             foreach (Unit u in Picked) Take(u, ours);
             if (Hover != null && !Selected.Contains(Hover)) Take(Hover, Hover.Side == 0 ? ours : theirs);
-            double wide = Math.Max(.26, Rig.D * .003);
+            double wide = Math.Max(.07, Rig.D * .003);      // 貼近看時也只是一條細線
             void Draw(List<RangeRing.Circle> all, Color32 c)
             {
                 foreach (RangeRing.Dash d in RangeRing.Dashes(all))

@@ -16,19 +16,21 @@ namespace Zhanguo.Art
     {
         /// <summary>一首至少放幾秒才會因為戰況換掉，不然戰況忽高忽低時會一直換。</summary>
         public const double Least = 22;
-        /// <summary>同一種戰況拖得久，一首放這麼久就換下一首。</summary>
-        public const double Most = 80;
+        /// <summary>打得越來越兇時不用等那麼久：氣氛要跟得上。</summary>
+        public const double Rise = 10;
+        /// <summary>同一種戰況拖得久，一首放這麼久就換下一首。曲子是越後面越激昂的，所以讓它放完。</summary>
+        public const double Most = 150;
         /// <summary>多少比例的人正在打算激戰、降到多少才算緩下來；我方比對方多折損多少算危急。</summary>
-        private const double Hot = .17, Warm = .11, Bad = .18, Better = .08, Quiet = 15;      // 量過九場：接戰時一成多，最激烈時兩到四成
+        private const double Hot = .13, Warm = .08, Bad = .18, Better = .08, Quiet = 15;      // 量過九場：接戰時一成多，最激烈時兩到四成
 
-        /// <summary>檔名在 Resources/Sound，原曲見 tools/build_sounds.py。</summary>
+        /// <summary>檔名在 Resources/Sound，原曲見 tools/build_sounds.py，自己編的見 tools/build_music.py。</summary>
         public static readonly IReadOnlyDictionary<Mood, string[]> Songs = new Dictionary<Mood, string[]>
         {
             [Mood.Menu] = new[] { "music_menu" },
             [Mood.Eve] = new[] { "music_eve1", "music_eve2" },
-            [Mood.Battle] = new[] { "music_battle1", "music_battle2", "music_battle3", "music_battle4" },
-            [Mood.Fierce] = new[] { "music_fierce1", "music_fierce2", "music_fierce3" },
-            [Mood.Peril] = new[] { "music_peril1", "music_peril2" },
+            [Mood.Battle] = new[] { "music_march", "music_battle1", "music_battle2" },
+            [Mood.Fierce] = new[] { "music_storm", "music_gallop", "music_fierce1" },
+            [Mood.Peril] = new[] { "music_stand", "music_peril1" },
             [Mood.Win] = new[] { "music_win" },
             [Mood.Lost] = new[] { "music_lost" },
         };
@@ -91,7 +93,7 @@ namespace Zhanguo.Art
             if (Mood == Mood.Eve ? !met : calm > Quiet) want = Mood.Eve;
             else if (behind > (Mood == Mood.Peril ? Better : Bad)) want = Mood.Peril;
             else want = Heat > (Mood == Mood.Fierce ? Warm : Hot) ? Mood.Fierce : Mood.Battle;
-            if (want != Mood && held >= Least || held >= Most && want != Mood.Eve) Play(want);
+            if (want != Mood && held >= (Mood == Mood.Battle && want == Mood.Fierce ? Rise : Least) || held >= Most && want != Mood.Eve) Play(want);
         }
 
         private void Play(Mood mood)
