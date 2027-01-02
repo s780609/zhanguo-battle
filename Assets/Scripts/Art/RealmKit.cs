@@ -14,7 +14,7 @@ namespace Zhanguo.Art
     /// </summary>
     public sealed class RealmKit
     {
-        /// <summary>一個頂點 32 位元組，和 Kit.Model 的排法一樣。Sun 是曬得到多少太陽，Kind 是種類：檔裡的 0 到 5（見 docs/models.md），或 Dye。</summary>
+        /// <summary>一個頂點 32 位元組，和 Kit.Model 的排法一樣。Sun 是曬得到多少太陽，Kind 是種類：檔裡的 0 到 5 和 7（見 docs/models.md），或 Dye。</summary>
         [StructLayout(LayoutKind.Sequential)]
         public struct Vertex
         {
