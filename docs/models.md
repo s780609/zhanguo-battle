@@ -279,3 +279,85 @@ python tools/models/build_siege.py Assets/Resources/Art
 不用另外做倒地的模型。身體往哪邊倒由 `Packing.cs` 的 `Figure` 決定，手腳、兵器、馬腿、翻車由著色器 `Zhanguo.cginc` 的 `ZgFallen` 算；騎手和馬分開的部分在 `ZgUnseat`，裡面寫死了坐姿的髖、膝位置，改 `build_units.py` 的 `sit` 時要一起改（轉檔時會印出來）。
 
 換完士兵模型，最後重鑄部隊牌（兵符）：`dotnet run -c Release --project tools/cards`。
+
+## 大地圖的城和關
+
+需求在 `docs/strategy-map/models.md`。和戰場的模型不同：有貼圖、有平滑法線、一單位是一公里。做法全在 `art-source/realm`：`atlas.py`（圖集）、`realm_core.py`（網格、屋頂、遮蔽和日照、存檔）、`realm_parts.py`（城牆、城裡、城外、關）。全部重做約半分鐘，後面寫檔名就只做那幾個：
+
+```bash
+python3 art-source/realm/build.py Assets/Resources/Art realm-pass
+```
+
+### 檔案
+
+| 檔名 | 是什麼 |
+|---|---|
+| `realm-capital-wall0` 到 `3`、`realm-city-wall0` 到 `3` | 一圈城牆：城門、城樓、角樓、旗。2 級起城樓兩層，3 級有馬面、角樓也兩層 |
+| `realm-capital`、`realm-city1` 到 `3` | 城裡：街道的土面、一里一里的屋子、市、倉，中間是高臺宮殿或官署。一般城有三種排法 |
+| `realm-suburb-capital1`、`2`，`realm-suburb-city1`、`2` | 城外的屋舍：1 是四座城門外的街，2 再繞成一圈 |
+| `realm-pass` | 關。路沿著 z 穿過去，東西兩頭（x = ±2）是直上直下的牆，可以埋進山壁 |
+| `realmatlas`、`realmatlasnormal` | 圖集的顏色和法線，1024 × 1024，每個像素 RGB 三個位元組，第一列是 v = 0，沒有檔頭 |
+
+一座城 = 城牆 + 城裡 + 城外，原點重疊，都不用轉。四級城牆都配得上同一個城裡。都城的城門在 ±5.28，一般城在 ±3.62，門洞寬 .54，走得過去。
+
+### 擺的時候
+
+- 模型照平地做，每個頂點加上它那一點的地面高低（和 `RealmProps.Drape` 一樣）。長的牆和土面都切成一單位左右一段。
+- 城裡的土面比地面高 .03（遠看那一級 .06），街道不用另外畫。
+- 城外每一戶是單獨的一塊（檔裡有中心點和索引範圍），中心點在水裡或壓到路的就不畫。遠近兩級是同一批、同一個順序。正對城門的路已經空出來，路轉彎的地方沒有。
+- 轉動關城時法線要跟著轉；日照是照沒有轉算的，轉了以後影子的位置會差一點，看不出來。
+
+### 檔案格式 WUZ6（小端序）
+
+```
+char[4]   'WUZ6'
+float32   座標的單位（1/2000）
+int32     精細度數量（2：近、遠）
+  每一級：
+    int32   頂點數 N（不到 65536）
+    int32   用圖集上色的索引數 A
+    int32   染國色的索引數 B
+    int32   可以單獨拿掉的塊數 K（只有城外的屋舍有）
+    K 個：float32 x、float32 z、int32 從第幾個索引開始、int32 幾個索引
+    N 個頂點，每個 18 位元組：
+      int16×3   位置（乘座標的單位）
+      int8×3    法線（× 127）
+      uint8×3   顏色（sRGB，乘在貼圖上；已經含環境遮蔽）
+      uint8     曬得到多少太陽（255 是全曬到；整片在影子裡是 64，留一點地面反射的光）
+      uint8     0
+      uint16    u × 8192（左右重複，會超過 1）
+      uint16    v × 65535
+    uint16 × (A + B)   索引，先圖集的、再國色的
+```
+
+正面的方向和戰場的模型一樣：`Cross(b - a, c - a)` 朝外。
+
+### 著色
+
+- 圖集一列是一種材料（`atlas.py` 的 `ROWS`），左右重複、上下不重複，所以 Wrap 左右要 Repeat。列高都是 8 的倍數，縮到第 3 級 mip 都不會沾到隔壁列，再往下相鄰的列顏色也相近。要開 mipmap 和各向異性過濾（預覽用 8）。法線貼圖要當線性讀。
+- 國色的部分（旗布）在圖集裡是灰階，乘上國色再乘 1.25。
+- 不用存切線，切線由法線決定：面不是平放時 T = 上 × 法線，平放時 T = +x、B = -z（朝南）；B = 法線 × T。在世界座標（z 向南）裡：
+
+```hlsl
+float3 m = normalize(i.n);
+float3 T = abs(m.y) < .98 ? normalize(float3(-m.z, 0, m.x)) : float3(1, 0, 0);
+float3 B = normalize(abs(m.y) < .98 ? float3(0, 1, 0) - m * m.y : float3(0, 0, 1));
+float3 k = tex2D(_Normal, uv).rgb * 2 - 1;
+float3 n = normalize(T * k.x + B * k.y + m * max(k.z, .2));
+// 太陽那一項再乘頂點顏色的 a（曬得到多少太陽）；雪照 m.y 判斷，不要用 n.y
+```
+
+- 日照是照 `RealmLand.Sun` 先算好的，太陽的方向改了要全部重做（`realm_core.py` 的 `SUN`）。
+
+### 三角形
+
+| | 近 | 遠 |
+|---|---|---|
+| 都城（城牆 + 城裡） | 10,900 到 12,500 | 4,000 到 4,400 |
+| 一般城（城牆 + 城裡） | 4,900 到 6,700 | 1,900 到 2,300 |
+| 城外的屋舍 | 1,400 到 2,800 | 600 到 1,200 |
+| 關 | 1,050 | 230 |
+
+遠看那一級把三間屋子併成一長條，不做雉堞、屋脊、瓦當。離鏡頭 150 換過去看不出來；60 看得出少了雉堞。
+
+夯土和茅草等的斑駁取自 Poly Haven 的照片（CC0）：reed_roof_04、clay_plaster、excavated_soil_wall、weathered_brown_planks、grey_roof_tiles_02、rough_linen、dirt_floor；版築層、瓦壟、柱子、門窗是程式畫的。

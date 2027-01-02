@@ -2,6 +2,8 @@ node_modules/
 tools/out/
 tools/look/out/
 tools/look/png/
+# 大地圖圖集用的照片，build.py 會自己下載
+art-source/realm/cache/
 # Unity 產生的內容。開專案或建置時由 Assets/Editor/ProjectSetup.cs 重建
 /Library/
 /Temp/

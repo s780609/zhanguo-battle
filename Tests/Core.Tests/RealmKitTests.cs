@@ -1,0 +1,207 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using NUnit.Framework;
+using Zhanguo.Art;
+
+namespace Zhanguo.Tests
+{
+    /// <summary>大地圖的城和關（WUZ6）：三角形上限、尺寸、方向、貼圖座標、能拿掉的屋舍。需求在 docs/strategy-map/models.md，格式在 docs/models.md。</summary>
+    public class RealmKitTests
+    {
+        private sealed class Lod
+        {
+            public V3[] P, N;
+            public (double U, double V)[] Uv;
+            public byte[] Sky, Sun;
+            public int[] Index;
+            public int Dyed;            // 從第幾個索引開始是國色的
+            public (double X, double Z, int First, int Count)[] Parts;
+        }
+
+        private static readonly string[] Kinds = { "capital", "city" };
+        private static readonly Dictionary<string, double> Out = new Dictionary<string, double> { ["capital"] = 5.28, ["city"] = 3.62 };      // 城牆外面的腳，從中心量
+        private static readonly double[] Tall = { .75, 1, 1.3, 1.6 };
+
+        private static IEnumerable<string> Walls() => Kinds.SelectMany(k => Enumerable.Range(0, 4).Select(n => $"{k}-wall{n}"));
+        private static readonly string[] Inner = { "capital", "city1", "city2", "city3" };
+        private static IEnumerable<string> Suburbs() => Kinds.SelectMany(k => new[] { 1, 2 }.Select(n => $"suburb-{k}{n}"));
+        private static IEnumerable<string> Files() => Walls().Concat(Inner).Concat(Suburbs()).Concat(new[] { "pass" });
+
+        private static byte[] File(string name)
+        {
+            string p = Path.Combine(AppContext.BaseDirectory, name + ".bytes");
+            Assert.That(System.IO.File.Exists(p), $"沒有 {name}.bytes");
+            return System.IO.File.ReadAllBytes(p);
+        }
+
+        private static Lod[] Load(string name)
+        {
+            using var r = new BinaryReader(new MemoryStream(File("realm-" + name)));
+            Assert.That(new string(r.ReadChars(4)), Is.EqualTo("WUZ6"), name);
+            double unit = r.ReadSingle();
+            var lods = new Lod[r.ReadInt32()];
+            for (int l = 0; l < lods.Length; l++)
+            {
+                int n = r.ReadInt32(), plain = r.ReadInt32(), dyed = r.ReadInt32(), parts = r.ReadInt32();
+                var o = lods[l] = new Lod { P = new V3[n], N = new V3[n], Uv = new (double, double)[n], Sky = new byte[n], Sun = new byte[n], Dyed = plain, Parts = new (double, double, int, int)[parts] };
+                for (int i = 0; i < parts; i++) o.Parts[i] = (r.ReadSingle(), r.ReadSingle(), r.ReadInt32(), r.ReadInt32());
+                for (int i = 0; i < n; i++)
+                {
+                    o.P[i] = new V3(r.ReadInt16() * unit, r.ReadInt16() * unit, r.ReadInt16() * unit);
+                    o.N[i] = new V3(r.ReadSByte() / 127.0, r.ReadSByte() / 127.0, r.ReadSByte() / 127.0);
+                    o.Sky[i] = Math.Max(r.ReadByte(), Math.Max(r.ReadByte(), r.ReadByte())); o.Sun[i] = r.ReadByte(); r.ReadByte();
+                    o.Uv[i] = (r.ReadUInt16() / 8192.0, r.ReadUInt16() / 65535.0);
+                }
+                o.Index = Enumerable.Range(0, plain + dyed).Select(_ => (int)r.ReadUInt16()).ToArray();
+            }
+            Assert.That(r.BaseStream.Position, Is.EqualTo(r.BaseStream.Length), name + " 的長度");
+            return lods;
+        }
+
+        private static int Count(string name, int lod) => Load(name)[lod].Index.Length / 3;
+
+        /// <summary>整座城加起來：近看照需求的上限，遠看大約四分之一。</summary>
+        [Test]
+        public void Triangles_stay_in_budget()
+        {
+            Assert.Multiple(() =>
+            {
+                for (int n = 0; n < 4; n++)
+                {
+                    Assert.That(Count("capital", 0) + Count($"capital-wall{n}", 0), Is.LessThanOrEqualTo(15000), $"都城 {n} 級");
+                    Assert.That(Count("capital", 1) + Count($"capital-wall{n}", 1), Is.LessThanOrEqualTo(4500), $"都城 {n} 級，遠");
+                    for (int c = 1; c <= 3; c++)
+                    {
+                        Assert.That(Count("city" + c, 0) + Count($"city-wall{n}", 0), Is.LessThanOrEqualTo(8000), $"一般城 {c} {n} 級");
+                        Assert.That(Count("city" + c, 1) + Count($"city-wall{n}", 1), Is.LessThanOrEqualTo(2400), $"一般城 {c} {n} 級，遠");
+                    }
+                }
+                foreach (string s in Suburbs()) { Assert.That(Count(s, 0), Is.LessThanOrEqualTo(3000), s); Assert.That(Count(s, 1), Is.LessThanOrEqualTo(1300), s + "，遠"); }
+                Assert.That(Count("pass", 0), Is.LessThanOrEqualTo(4000)); Assert.That(Count("pass", 1), Is.LessThanOrEqualTo(1000));
+            });
+        }
+
+        [TestCaseSource(nameof(Files))]
+        public void Faces_point_the_way_their_normals_say(string name)
+        {
+            foreach (Lod o in Load(name))
+            {
+                Assert.That(o.N.Select(n => Math.Sqrt(V3.Dot(n, n))), Is.All.InRange(.97, 1.03), name);
+                int wrong = 0;
+                for (int i = 0; i < o.Index.Length; i += 3)
+                {
+                    V3 a = o.P[o.Index[i]], b = o.P[o.Index[i + 1]], c = o.P[o.Index[i + 2]], n = V3.Cross(b - a, c - a).Normalized;
+                    for (int k = 0; k < 3; k++) if (V3.Dot(n, o.N[o.Index[i + k]]) < .3) { wrong++; break; }
+                }
+                Assert.That(wrong, Is.LessThanOrEqualTo(o.Index.Length / 3 / 200), name);      // 旗布捲起來的地方可以有幾個
+            }
+        }
+
+        /// <summary>每個三角形只用圖集的一列：v 不跨列，上下就不會沾到別的材料。列的邊界和 art-source/realm/atlas.py 一樣。</summary>
+        [TestCaseSource(nameof(Files))]
+        public void Every_triangle_stays_in_one_row_of_the_atlas(string name)
+        {
+            double[] edge = { 192, 320, 384, 480, 608, 656, 752, 800, 824, 856, 984, 1024 };
+            foreach (Lod o in Load(name))
+                for (int i = 0; i < o.Index.Length; i += 3)
+                {
+                    int[] row = Enumerable.Range(0, 3).Select(k => Array.FindIndex(edge, e => o.Uv[o.Index[i + k]].V * 1024 < e)).ToArray();
+                    Assert.That(row[0] >= 0 && row[0] == row[1] && row[1] == row[2], $"{name} 第 {i / 3} 個三角形");
+                    Assert.That(row[0] == 11, Is.EqualTo(i >= o.Dyed), $"{name}：旗布都是國色，別的都不是");
+                }
+        }
+
+        [TestCaseSource(nameof(Walls))]
+        public void Walls_grow_with_the_level(string name)
+        {
+            string kind = name.Split('-')[0]; int level = name[^1] - '0'; double wide = kind == "capital" ? 11 : 7.5;
+            foreach (Lod o in Load(name))
+            {
+                V3[] solid = o.Index.Take(o.Dyed).Select(i => o.P[i]).ToArray();
+                Assert.That(solid.Max(p => Math.Max(Math.Abs(p.X), Math.Abs(p.Z))) * 2, Is.InRange(wide - .4, wide + .15), name + " 的寬");
+                Assert.That(solid.Min(p => p.Y), Is.EqualTo(-2).Within(.01), name + " 往地下伸");
+                Assert.That(solid.Count(p => Math.Abs(p.Y - Tall[level]) < .002 && Math.Abs(p.X) < Out[kind] - 1 && Math.Abs(p.X) > 1), Is.GreaterThan(7), name + " 的牆高");
+                Assert.That(o.Index.Length, Is.GreaterThan(o.Dyed), name + " 要有旗");
+            }
+        }
+
+        /// <summary>四座城門都走得過去：門洞裡沒有東西，只有地面。</summary>
+        [TestCaseSource(nameof(Walls))]
+        public void Gates_are_open(string name)
+        {
+            double r = Out[name.Split('-')[0]];
+            foreach (Lod o in Load(name))
+                for (int i = 0; i < o.Index.Length; i += 3)
+                {
+                    V3 m = (o.P[o.Index[i]] + o.P[o.Index[i + 1]] + o.P[o.Index[i + 2]]) * (1 / 3.0);
+                    if (m.Y < .05 || m.Y > .42) continue;
+                    double side = Math.Min(Math.Abs(m.X), Math.Abs(m.Z)), far = Math.Max(Math.Abs(m.X), Math.Abs(m.Z));
+                    Assert.That(side < .15 && far > r - 1.2, Is.False, $"{name} 門洞裡 {m.X:F2} {m.Y:F2} {m.Z:F2}");
+                }
+        }
+
+        /// <summary>城裡和城牆是分開的檔：最厚的 3 級牆也碰不到屋子。</summary>
+        [TestCaseSource(nameof(Inner))]
+        public void The_town_fits_inside_the_thickest_wall(string name)
+        {
+            string kind = name.StartsWith("city") ? "city" : "capital";
+            double face = Out[kind] - 1.6 * .16 * 1.6 - .52;            // 3 級牆裡面的腳
+            foreach (Lod o in Load(name))
+            {
+                V3[] high = o.Index.Select(i => o.P[i]).Where(p => p.Y > .1).ToArray();
+                Assert.That(high.Max(p => Math.Max(Math.Abs(p.X), Math.Abs(p.Z))), Is.InRange(face - .5, face), name);
+                Assert.That(high.Max(p => p.Y), name == "capital" ? Is.InRange(2.2, 3.2) : Is.InRange(.7, 1.3), name + " 最高的地方");
+            }
+        }
+
+        [TestCaseSource(nameof(Suburbs))]
+        public void Every_homestead_outside_can_be_left_out(string name)
+        {
+            double r = Out[name.Contains("city") ? "city" : "capital"];
+            Lod[] o = Load(name);
+            Assert.That(o[1].Parts.Select(p => (p.X, p.Z)), Is.EqualTo(o[0].Parts.Select(p => (p.X, p.Z))), name + " 遠近兩級是同一批屋舍");
+            Assert.That(o[0].Parts.Length, name.EndsWith("1") ? Is.InRange(25, 70) : Is.InRange(70, 130), name);
+            foreach (Lod l in o)
+            {
+                Assert.That(l.Parts.Sum(p => p.Count), Is.EqualTo(l.Index.Length), name + " 每個三角形都屬於某一戶");
+                foreach (var p in l.Parts)
+                {
+                    Assert.That(Math.Max(Math.Abs(p.X), Math.Abs(p.Z)) - r, Is.InRange(.9, 3.3), name);
+                    Assert.That(p.First % 3 + p.Count % 3, Is.Zero);
+                    foreach (int i in l.Index.Skip(p.First).Take(p.Count))
+                    {
+                        V3 q = l.P[i];
+                        Assert.That(Math.Abs(q.X - p.X) < .9 && Math.Abs(q.Z - p.Z) < .9, name + " 屋子離自己的中心太遠");
+                        Assert.That(Math.Min(Math.Abs(q.X), Math.Abs(q.Z)), Is.GreaterThan(.2), name + " 擋到城門外的路");
+                        Assert.That(Math.Max(Math.Abs(q.X), Math.Abs(q.Z)), Is.GreaterThan(r + .25), name + " 碰到馬面或角樓");
+                    }
+                }
+            }
+        }
+
+        [Test]
+        public void The_pass_is_a_gate_four_wide_two_deep()
+        {
+            foreach (Lod o in Load("pass"))
+            {
+                V3[] solid = o.Index.Take(o.Dyed).Select(i => o.P[i]).Where(p => p.Y > .1).ToArray();
+                Assert.That(solid.Max(p => p.X) - solid.Min(p => p.X), Is.EqualTo(4).Within(.3));
+                Assert.That(solid.Max(p => p.Z) - solid.Min(p => p.Z), Is.EqualTo(2).Within(.35));
+                Assert.That(solid.Max(p => p.Y), Is.EqualTo(3.5).Within(.3));
+                Assert.That(o.P.Min(p => p.Y), Is.EqualTo(-2).Within(.01));
+                Assert.That(o.P.Any(p => Math.Abs(Math.Abs(p.X) - 2) < .01 && p.Y > 1.5), "兩頭的牆直上直下，接得上山壁");
+            }
+        }
+
+        [Test]
+        public void The_atlas_is_one_colour_sheet_and_one_normal_sheet()
+        {
+            byte[] color = File("realmatlas"), normal = File("realmatlasnormal");
+            Assert.That(color.Length, Is.EqualTo(1024 * 1024 * 3)); Assert.That(normal.Length, Is.EqualTo(1024 * 1024 * 3));
+            for (int i = 0; i < normal.Length; i += 3 * 997) Assert.That(Math.Sqrt(Enumerable.Range(0, 3).Sum(k => Math.Pow(normal[i + k] / 127.5 - 1, 2))), Is.InRange(.97, 1.03));
+            for (int i = 984 * 1024 * 3; i < color.Length; i += 3 * 97) Assert.That(Math.Abs(color[i] - color[i + 1]) + Math.Abs(color[i + 1] - color[i + 2]), Is.LessThan(6), "旗布要是灰階，遊戲才染得上國色");
+        }
+    }
+}
