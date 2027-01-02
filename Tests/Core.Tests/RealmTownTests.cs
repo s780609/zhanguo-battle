@@ -13,7 +13,7 @@ namespace Zhanguo.Tests
     public class RealmTownTests
     {
         private static RealmLand L => RealmLandTests.L;
-        private static readonly Dictionary<string, RealmKit> Kits = RealmKit.Files.ToDictionary(n => n, n => RealmKit.Read(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, n + ".bytes"))));
+        internal static readonly Dictionary<string, RealmKit> Kits = RealmKit.Files.ToDictionary(n => n, n => RealmKit.Read(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, n + ".bytes"))));
         private static readonly Func<double, double, bool> Any = (x, z) => true, None = (x, z) => false;
 
         private static RealmKit.Shape Build(IEnumerable<string> files, int level, double x, double z, double turn, Func<double, double, bool> free) => RealmKit.Build(files.Select(f => Kits[f]), level, L, x, z, turn, free);

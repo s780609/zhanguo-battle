@@ -1,5 +1,5 @@
 // 大地圖上的城、關、資源地：圖集上色，帶法線貼圖；頂點顏色的 a 是預先算好曬得到多少太陽，
-// uv 的 z 是種類（RealmKit）：2 爐火自己發亮、3 田跟著四季換、4 貼地的面、6 染國色。光線和地面一致，第二遍畫影子。
+// uv 的 z 是種類（RealmKit）：2 爐火自己發亮、3 田跟著四季換、4 貼地的面、6 染國色、7 浮在水面的船。光線和地面一致，第二遍畫影子。
 Shader "Zhanguo/RealmTown"
 {
     Properties
@@ -77,7 +77,7 @@ Shader "Zhanguo/RealmTown"
                 float3 T = abs(m.y) < .98 ? normalize(float3(-m.z, .0001, m.x)) : float3(1, 0, 0);
                 float3 B = normalize(abs(m.y) < .98 ? float3(0, 1, 0) - m * m.y : float3(0, 0, 1));
                 float3 n = normalize(T * k.x + B * k.y + m * max(k.z, .2));
-                float3 c = pow(i.color.rgb * skin * lerp(float3(1, 1, 1), _Dye.rgb * 1.25, step(5.5, i.uv.z)), 2.2);
+                float3 c = pow(i.color.rgb * skin * lerp(float3(1, 1, 1), _Dye.rgb * 1.25, step(abs(i.uv.z - 6), .5)), 2.2);
                 if (abs(i.uv.z - 2) < .5) return fixed4(RTone(RHaze(c * 3.2, i.w)), 1);
                 float4 s = tex2D(_RShade, RUv(i.w.xz));
                 c = lerp(c, float3(.60, .65, .75), RSnow(i.w.xz, i.w.y + 1 + 3 * _RSeason.w + (RN(i.w.xz * 1.7) - .5) * 7) * smoothstep(.5, .75, m.y) * .9);      // 屋頂和路面上的雪，看面朝哪裡，不看瓦壟

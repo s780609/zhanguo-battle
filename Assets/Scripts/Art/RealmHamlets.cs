@@ -6,7 +6,7 @@ using Zhanguo.Core.Campaign;
 
 namespace Zhanguo.Art
 {
-    /// <summary>鄉間的小村子：農田裡三五成群的草屋。只是好看，和規則裡的城沒有關係。</summary>
+    /// <summary>鄉間的小村子：農田裡三五成群的草屋，模型在 RealmKit。只是好看，和規則裡的城沒有關係。</summary>
     public static class RealmHamlets
     {
         /// <summary>從中心到邊多遠（公里）。</summary>
@@ -39,50 +39,14 @@ namespace Zhanguo.Art
             return o;
         }
 
-        /// <summary>一個村子：草屋圍著一小塊空地，旁邊幾堆柴草。+z 朝北。</summary>
-        public static MeshData Houses(int seed)
-        {
-            var o = new List<Piece>();
-            var d = new Random(seed * 31 + 7);
-            var used = new List<(double X, double Z)>();
-            double lean = d.NextDouble() * .6 - .3;
-            (double X, double Z)? Room(double gap)
-            {
-                for (int k = 0; k < 30; k++)
-                {
-                    double a = d.NextDouble() * Math.PI * 2, r = .42 + .95 * Math.Sqrt(d.NextDouble()), x = Math.Cos(a) * r * 1.05, z = Math.Sin(a) * r * .85;
-                    if (used.Any(u => M.Hyp(u.X - x, u.Z - z) < gap)) continue;
-                    used.Add((x, z));
-                    return (x, z);
-                }
-                return null;
-            }
-            for (int n = 5 + d.Next(6); n > 0; n--)
-                if (Room(.56) is (double x, double z)) RealmProps.Cottage(o, x, z, .30 + d.NextDouble() * .1, .44 + d.NextDouble() * .16, .17 + d.NextDouble() * .05, lean + (d.NextDouble() < .7 ? Math.PI / 2 : 0) + (d.NextDouble() - .5) * .25, d.NextDouble() < .82);
-            for (int n = 1 + d.Next(3); n > 0; n--)
-                if (Room(.34) is (double x, double z)) RealmProps.Stack(o, x, z, .09 + d.NextDouble() * .05);
-            return MeshData.Merge(o);
-        }
+        /// <summary>這塊地（西北角 x0、z0，邊長 size）上的村子合成一個模型，原點在西北角的海平面。kinds 是每一種村子的模型。</summary>
+        public static RealmKit.Shape Build(RealmKit[] kinds, int level, RealmLand land, double x0, double z0, double size) =>
+            RealmKit.Scatter(from i in Enumerable.Range(0, land.Hamlets.Count)
+                             let h = land.Hamlets[i]
+                             where h.X >= x0 && h.X < x0 + size && h.Z >= z0 && h.Z < z0 + size
+                             select (kinds[i % kinds.Length], h.X, h.Z, Lean(i)), level, land, x0, z0);
 
-        /// <summary>這塊地（西北角 x0、z0，邊長 size）上的村子合成一個模型，原點在西北角的海平面。</summary>
-        public static MeshData Build(RealmLand land, double x0, double z0, double size)
-        {
-            var o = new MeshData();
-            for (int i = 0; i < land.Hamlets.Count; i++)
-            {
-                (double x, double z) = land.Hamlets[i];
-                if (x < x0 || x >= x0 + size || z < z0 || z >= z0 + size) continue;
-                MeshData m = Houses(i);
-                V3 On(V3 p) => new V3(x - x0 + p.X, p.Y + land.Stand(x + p.X, z - p.Z), z0 - z + p.Z);
-                for (int k = 0; k < m.P.Count; k += 3) o.Tri(On(m.P[k]), On(m.P[k + 1]), On(m.P[k + 2]), m.C[k], m.C[k + 1], m.C[k + 2]);
-            }
-            return o;
-        }
-    }
-
-    public static partial class RealmProps
-    {
-        internal static void Cottage(List<Piece> o, double x, double z, double w, double l, double tall, double turn, bool thatch) => House(o, x, z, w, l, tall, turn, thatch ? Thatch : Roof);
-        internal static void Stack(List<Piece> o, double x, double z, double r) { o.Add(Piece.Cyl(r, r * 1.1, r * 1.5, x, r * .5, z, 0x9c8a5e, 0, 7)); o.Add(Piece.Cyl(.01, r * 1.15, r * 1.1, x, r * 1.7, z, 0x8d7a50, 0, 7)); }
+        // 稍微轉一點，看起來才不會整片都一樣。日照是照原來的方向算好的，不能轉太多
+        private static double Lean(int i) => ((i * 37 + 11) % 100 / 50.0 - 1) * .35;
     }
 }

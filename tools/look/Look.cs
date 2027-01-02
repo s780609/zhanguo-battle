@@ -51,13 +51,16 @@ internal static class Look
         var kits = RealmKit.Files.ToDictionary(n => n, n => RealmKit.Read(File.ReadAllBytes($"{repo}/Assets/Resources/Art/{n}.bytes")));
         var model = new[] { new List<float>(), new List<float>() }; var span = new List<string>();
         int grow = int.Parse(Environment.GetEnvironmentVariable("SIZE") ?? "-1"), site = int.Parse(Environment.GetEnvironmentVariable("SITE") ?? "1"), wall = int.Parse(Environment.GetEnvironmentVariable("WALL") ?? "-1");
-        void Kit(string[] files, double x, double z, double turn, string realm)
+        void Kit(string[] files, double x, double z, double turn, string realm) =>
+            Dump(Enumerable.Range(0, 2).Select(l => RealmKit.Build(files.Select(f => kits[f]), l, land, x, z, turn, RealmKit.Free(land, x, z))).ToArray(), x, land.Stand(x, z), z, x, z, realm);
+        // 原點在 (x, y, z)；照 (mx, mz) 離鏡頭多遠挑粗細
+        void Dump(RealmKit.Shape[] both, double x, double y, double z, double mx, double mz, string realm)
         {
             var at = new List<string>();
+            Rgb dye = new Rgb(FlagArt.Of(realm).Cloth) * 1.25;
             for (int l = 0; l < 2; l++)
             {
-                RealmKit.Shape m = RealmKit.Build(files.Select(f => kits[f]), l, land, x, z, turn, RealmKit.Free(land, x, z));
-                Rgb dye = new Rgb(FlagArt.Of(realm).Cloth) * 1.25; double y = land.Stand(x, z);
+                RealmKit.Shape m = both[l];
                 at.Add($"{model[l].Count / 13},{m.I.Length}");
                 foreach (int i in m.I)
                 {
@@ -65,7 +68,7 @@ internal static class Look
                     model[l].AddRange(new[] { (float)(x + q.X), (float)(y + q.Y), (float)(q.Z - z), q.Nx / 127f, q.Ny / 127f, q.Nz / 127f, (float)D(dye.R, q.R), (float)D(dye.G, q.G), (float)D(dye.B, q.B), q.Sun / 255f, q.U, q.V, q.Kind == RealmKit.Dye ? 0 : q.Kind });
                 }
             }
-            span.Add($"[{N(x)},{N(land.Stand(x, z))},{N(-z)},{at[0]},{at[1]}]");
+            span.Add($"[{N(mx)},{N(land.Stand(mx, mz))},{N(-mz)},{at[0]},{at[1]}]");
         }
         foreach (Place p in Atlas.Places)
         {
@@ -81,13 +84,21 @@ internal static class Look
         foreach (var s in Atlas.Sites)
         {
             Town t = w.Towns[s.Key]; Yield kind = World.SiteOf(t);
-Kit(new[] { RealmKit.Site(kind, site, Atlas.Places[s.Key].Name) }, s.Value.X, s.Value.Z, 0, t.Realm);
+            Kit(new[] { RealmKit.Site(kind, site, Atlas.Places[s.Key].Name) }, s.Value.X, s.Value.Z, 0, t.Realm);
         }
+        foreach (var f in RealmFerries.Spots(land)) Kit(new[] { RealmKit.Ferry }, f.X, f.Z, f.Turn, "zhou");
+        // CAMP=城名：那座城外面擺一座圍城營，齊國從東南邊圍
+        if (Atlas.Places.FirstOrDefault(p => p.Name == Environment.GetEnvironmentVariable("CAMP")) is Place sacked)
+        {
+            (double cx, double cz, double turn) = RealmCamps.Spot(land, sacked, sacked.X + 10, sacked.Z + 8);
+            Kit(new[] { RealmKit.Camp }, cx, cz, turn, "qi");
+        }
+        RealmKit[] hamlets = RealmKit.Hamlets.Select(n => kits[n]).ToArray();
         for (double hz = 0; hz < land.Deep; hz += 92)
             for (double hx = 0; hx < land.Wide; hx += 92)
             {
-                MeshData m = RealmHamlets.Build(land, hx, hz, 92);
-                for (int i = 0; i < m.P.Count; i++) { V3 p = m.P[i], n = m.N[i]; Rgb k = m.C[i]; v.AddRange(new[] { (float)(hx + p.X), (float)p.Y, (float)(p.Z - hz), (float)n.X, (float)n.Y, (float)n.Z, (float)k.R, (float)k.G, (float)k.B }); }
+                RealmKit.Shape[] both = { RealmHamlets.Build(hamlets, 0, land, hx, hz, 92), RealmHamlets.Build(hamlets, 1, land, hx, hz, 92) };
+                if (both[0].I.Length > 0) Dump(both, hx, 0, hz, hx + 46, hz + 46, "zhou");
             }
         Put("things-" + season + ".f32", Bytes(v.ToArray()));
         for (int l = 0; l < 2; l++) Put($"towns-{l}.f32", Bytes(model[l].ToArray()));

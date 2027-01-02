@@ -68,6 +68,7 @@ namespace Zhanguo.Game
             {
                 var land = new RealmLand(file);
                 for (int i = 0; i < models.Length; i++) kits[RealmKit.Files[i]] = RealmKit.Read(models[i]);
+                hamlets = RealmKit.Hamlets.Select(f => kits[f]).ToArray();
                 Ground _ = Ground.Shared;      // 規則的格子也順便算好
                 byte[] light = land.Shade();
                 int nx = (land.W - 1) / RealmMesh.Cols, nz = (land.H - 1) / RealmMesh.Rows;
@@ -217,7 +218,9 @@ namespace Zhanguo.Game
 
         private const float Close = 150;      // 鏡頭離城多近換成細的模型
         private readonly Dictionary<string, RealmKit> kits = new Dictionary<string, RealmKit>();
-        private readonly List<(Stand At, double Turn)> passes = new List<(Stand, double)>();
+        private readonly List<(Stand At, double Turn)> passes = new List<(Stand, double)>(), ferries = new List<(Stand, double)>();
+        private readonly Dictionary<int, (Stand At, double Turn, int Cell)> camps = new Dictionary<int, (Stand, double, int)>();      // 被圍的城、圍城營、圍城的軍隊站在哪一格
+        private RealmKit[] hamlets;
         private static readonly int DyeId = Shader.PropertyToID("_Dye");
         private readonly Dictionary<int, Stand> towns = new Dictionary<int, Stand>(), yields = new Dictionary<int, Stand>();
         private readonly RealmYear year = new RealmYear();
@@ -231,16 +234,43 @@ namespace Zhanguo.Game
             foreach (Place p in Atlas.Places)
             {
                 (double x, double z, double turn) = p.Town ? (p.X, p.Z, 0) : RealmKit.Gate(Land, p.X, p.Z);
-                GameObject o = Put(root, p.Name, null, town);
-                o.transform.position = At(x, z);
-                var s = new Stand { Face = o.GetComponent<MeshFilter>(), X = x, Z = z };
+                Stand s = Set(p.Name, x, z);
                 if (p.Town) towns[p.Id] = s; else passes.Add((s, turn));
             }
             foreach (KeyValuePair<int, (Yield Kind, double X, double Z)> s in Atlas.Sites)
+                yields[s.Key] = Set(Atlas.Places[s.Key].Name + Works.Sites[s.Value.Kind].Name, s.Value.X, s.Value.Z);
+            foreach ((double x, double z, double turn) in RealmFerries.Spots(Land)) ferries.Add((Set("Ferry", x, z), turn));
+        }
+
+        private Stand Set(string name, double x, double z)
+        {
+            GameObject o = Put(root, name, null, town);
+            o.transform.position = At(x, z);
+            return new Stand { Face = o.GetComponent<MeshFilter>(), X = x, Z = z };
+        }
+
+        /// <summary>哪座城被圍就在城外紮一座營，旗是圍城那一國的；解圍了就拆掉。</summary>
+        private void Camps(World w, Vector3 eye, float near, ref int made)
+        {
+            foreach (int gone in camps.Keys.Where(k => !w.Hosts.Any(h => h.Siege == k && h.Cell == camps[k].Cell)).ToArray())
             {
-                GameObject o = Put(root, Atlas.Places[s.Key].Name + Works.Sites[s.Value.Kind].Name, null, town);
-                o.transform.position = At(s.Value.X, s.Value.Z);
-                yields[s.Key] = new Stand { Face = o.GetComponent<MeshFilter>(), X = s.Value.X, Z = s.Value.Z };
+                Stand s = camps[gone].At;
+                foreach (Mesh m in s.Made.Values) UnityEngine.Object.Destroy(m);
+                UnityEngine.Object.Destroy(s.Face.gameObject);
+                camps.Remove(gone);
+            }
+            foreach (Host h in w.Hosts)
+            {
+                if (h.Siege < 0) continue;
+                if (!camps.TryGetValue(h.Siege, out var c))
+                {
+                    (double hx, double hz) = Ground.Shared.Center(h.Cell);
+                    (double x, double z, double turn) = RealmCamps.Spot(Land, Atlas.Places[h.Siege], hx, hz);
+                    camps[h.Siege] = c = (Set(Atlas.Places[h.Siege].Name + "圍城營", x, z), turn, h.Cell);
+                }
+                if (c.Cell != h.Cell) continue;
+                Model(c.At, 0, new[] { RealmKit.Camp }, c.Turn, eye, near, ref made);
+                Hoist(c.At, h.Realm);
             }
         }
 
@@ -281,6 +311,8 @@ namespace Zhanguo.Game
                 int home = Ground.Shared.Region[Ground.Shared.At(s.X, s.Z)];
                 if (home >= 0) Hoist(s, w.Towns[home].Realm);
             }
+            foreach ((Stand s, double turn) in ferries) Model(s, 0, new[] { RealmKit.Ferry }, turn, eye, Close * reach, ref made);
+            Camps(w, eye, Close * reach, ref made);
             foreach (Town t in w.Towns)
             {
                 Stand s = towns[t.Place];
@@ -296,7 +328,16 @@ namespace Zhanguo.Game
 
         /* ---- 樹和小村子 ---- */
 
-        private sealed class Patch { public Task<(RealmLand.Tree[] Trees, Block Village)> Work; public RealmLand.Tree[] Trees; public GraphicsBuffer Leaves; public Bounds Box; public GameObject Village; }
+        private sealed class Patch
+        {
+            public Task<(RealmLand.Tree[] Trees, RealmKit.Shape Village)> Work;
+            public Task<RealmKit.Shape> Finer;      // 村子細的那一級，鏡頭近了才在背景做
+            public RealmLand.Tree[] Trees;
+            public GraphicsBuffer Leaves;
+            public Bounds Box;
+            public MeshFilter Village;
+            public Mesh Rough, Fine;
+        }
 
         private readonly Dictionary<(int, int), Patch> plots = new Dictionary<(int, int), Patch>();
         private GraphicsBuffer leafIndex;      // 一棵樹兩個三角形，四個角
@@ -317,7 +358,7 @@ namespace Zhanguo.Game
             foreach ((int i, int j) in want.Take(hand + 1 - growing))
             {
                 double x = i * Plot, z = j * Plot;
-                plots[(i, j)] = new Patch { Work = Task.Run(() => (RealmWoods.Plant(Land, x, z, Plot), new Block(RealmHamlets.Build(Land, x, z, Plot)))) };
+                plots[(i, j)] = new Patch { Work = Task.Run(() => (RealmWoods.Plant(Land, x, z, Plot), RealmHamlets.Build(hamlets, 1, Land, x, z, Plot))) };
             }
             foreach (KeyValuePair<(int, int), Patch> e in plots.ToArray())
             {
@@ -326,11 +367,11 @@ namespace Zhanguo.Game
                 if (o.Work != null)
                 {
                     if (sent >= hand || !o.Work.IsCompleted) continue;
-                    Block village = o.Work.Result.Village;
+                    RealmKit.Shape village = o.Work.Result.Village;
                     o.Trees = o.Work.Result.Trees;
                     o.Work = null;
                     if (o.Trees.Length + village.V.Length > 0) sent++;
-                    if (village.V.Length > 0) (o.Village = Put(root, "Village", Kit.Still(village), thing)).transform.position = new Vector3(i * Plot, 0, -j * Plot);
+                    if (village.V.Length > 0) (o.Village = Put(root, "Village", o.Rough = Kit.Model(village), town).GetComponent<MeshFilter>()).transform.position = new Vector3(i * Plot, 0, -j * Plot);
                     if (o.Trees.Length > 0 && leafy)
                     {
                         o.Leaves = Buffer(GraphicsBuffer.Target.Structured, o.Trees);
@@ -341,12 +382,24 @@ namespace Zhanguo.Game
                 if (off > RealmWoods.Gone * 1.5f)
                 {
                     o.Leaves?.Dispose();
-                    if (o.Village != null) { UnityEngine.Object.Destroy(o.Village.GetComponent<MeshFilter>().sharedMesh); UnityEngine.Object.Destroy(o.Village); }
+                    if (o.Village != null) { UnityEngine.Object.Destroy(o.Rough); UnityEngine.Object.Destroy(o.Fine); UnityEngine.Object.Destroy(o.Village.gameObject); }
                     plots.Remove(e.Key);
                     continue;
                 }
-                bool near = new Vector2(off, eye.y).magnitude < Hamlets * reach;
-                if (o.Village != null && o.Village.activeSelf != near) o.Village.SetActive(near);
+                if (o.Village != null)
+                {
+                    float away = new Vector2(off, eye.y).magnitude;
+                    if (o.Village.gameObject.activeSelf != away < Hamlets * reach) o.Village.gameObject.SetActive(away < Hamlets * reach);
+                    bool close = away < Close * reach;
+                    if (close && o.Fine == null)
+                    {
+                        double x = i * Plot, z = j * Plot;
+                        o.Finer ??= Task.Run(() => RealmHamlets.Build(hamlets, 0, Land, x, z, Plot));
+                        if (o.Finer.IsCompleted) { o.Fine = Kit.Model(o.Finer.Result); o.Finer = null; }
+                    }
+                    Mesh shape = close && o.Fine != null ? o.Fine : o.Rough;
+                    if (o.Village.sharedMesh != shape) o.Village.sharedMesh = shape;
+                }
                 if (o.Leaves == null) continue;
                 float far = Mathf.Sqrt(o.Box.SqrDistance(eye));
                 int n = RealmWoods.Upto(o.Trees, far / reach) * 6;
