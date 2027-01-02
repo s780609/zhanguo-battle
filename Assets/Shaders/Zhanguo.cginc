@@ -509,7 +509,7 @@ float3 ZgRun(float3 p, float4 joint, int P, float t, float gd, float aim)
 // ---- 待命：每個人要怎麼站、兵器怎麼拿由 Idle.cs 決定，這裡反算手肘和膝蓋。關節的位置兩邊要一致 ----
 // left、right：握點（全 0 是不動）；left.w 是手往前轉多少，right.w 是走路時多擺多少，加 2 是劍在鞘裡；blade：兵器的旋轉（四元數）
 // body：重心、轉頭、低頭、衣甲深淺；feet：兩腳往前踏多少、換腳抬多高、劍身露出多少（長兵是手比平常握高多少，弩兵是弩往上抬多少）
-// form：結陣的姿勢（Stance.cs），x 蹲多低，y 做到幾成，備戰時手的動作就不疊上去；持盾的人 left 是盾的握點和往上翻多少
+// form：結陣的姿勢（Stance.cs），x 蹲多低，y 做到幾成，備戰時手的動作就不疊上去；持盾的人 left 是盾的握點和往上翻多少；z 腰往左轉多少、w 近戰的動作做到幾成（Duel.cs），舊的手勢就不疊上去
 struct ZgRest { float4 left, right, blade, body, feet, form; };
 
 #define ZG_GUARD .08      // 護手離握點多遠
@@ -559,7 +559,12 @@ float3 ZgIdle(float3 p, float4 joint, inout int P, bool sleeve, float rider, ZgR
         if (joint.z < 0)      // 武卒：戟在左手，沒有另外標記，用和戟桿的距離分
         {
             G = float3(.276, 1.17, -.373);
-            if (distance(p.xz, G.xz) < .06 || p.y > 1.7 || p.y < .9) { G.y = 0; return G + ZgSpin(r.blade, p - G); }
+            if (distance(p.xz, G.xz) < .06 || p.y > 1.55 || p.y < .9) 
+            {
+                float3 held = r.right.xyz + ZgSpin(r.blade, p - G);      // 打的時候跟著手，平常戈柄末端頂在地上
+                G.y = 0;
+                return lerp(G + ZgSpin(r.blade, p - G), held, r.form.w);
+            }
             return ZgReach(p, float3(0, 1.395, -.185), float3(-.035, 1.107, -.26), float3(.192, 1.166, -.352), G, r.right.xyz - moved, r.blade, float3(-.45, -.35, -.7)) + moved;
         }
         if (P == 3) { E = float3(.177, 1.167, .265); W = float3(.364, 1.338, .322); G = float3(.446, 1.338, .31); A = float3(0, 1, 0); }
@@ -595,6 +600,13 @@ float3 ZgIdle(float3 p, float4 joint, inout int P, bool sleeve, float rider, ZgR
     return p;
 }
 
+// 轉腰：腳不動，胯以上跟著轉，手和兵器整個帶過去
+float3 ZgTwist(float3 p, int P, bool sleeve, bool leg, float a)
+{
+    if (a == 0 || leg) return p;
+    return ZgYaw(p, float2(0, 0), a * (P == 0 && !sleeve ? smoothstep(.86, 1.2, p.y) : 1));
+}
+
 // 最後才加的：轉頭、低頭，胯往承重的那隻腳移、肩膀往另一邊斜
 float3 ZgSway(float3 p, float4 joint, int P, bool leg, float rider, ZgRest r)
 {
@@ -608,7 +620,7 @@ float3 ZgSway(float3 p, float4 joint, int P, bool leg, float rider, ZgRest r)
     }
     float w = r.body.x;
     if (rider > .5 || w == 0) return p;
-    if (P == 3 && (joint.w > .5 || joint.z < 0 && (distance(p.xz, float2(.276, -.373)) < .2 || p.y > 1.7 || p.y < .9))) return p + float3(0, 0, .036 * w * p.y);      // 戟：下端不動，整支斜過去
+    if (P == 3 && (joint.w > .5 || joint.z < 0 && (distance(p.xz, float2(.276, -.373)) < .2 || p.y > 1.55 || p.y < .9))) return p + float3(0, 0, .036 * w * p.y);      // 戟：下端不動，整支斜過去
     bool soft = P == 0 || leg;
     p = ZgRoll(p, float2(1, 0), -.05 * w * (soft ? smoothstep(.9, 1.2, p.y) : 1));
     p.z += .04 * w * (soft ? smoothstep(0, .9, p.y) : 1);
@@ -629,13 +641,14 @@ float3 ZgAnimate(float3 p, float4 joint, float part, float4 anim, float4 lie, Zg
     bool sleeve = P == 30;      // 持盾的上臂，只有結盾牆時和身體分開
     if (sleeve) P = 0;
     int Q = P;
-    float hold = rest.form.y * (1 - step(anim.y, -.0001));
+    float hold = rest.form.y * (1 - step(anim.y, -.0001)), duel = rest.form.w * (1 - rider), slung = gd;
+    gd *= 1 - duel; gu *= 1 - duel; strike *= 1 - duel; wind *= 1 - duel;      // 手要去哪裡已經由 Duel.cs 決定
     float reload = aim * (1 - rider) * step(.001, deep);
     if (P >= 25) P = 9;      // 弩兵的手和弩，不裝填時一起動
     if (Q == 26) p.x += .2 * (1 - smoothstep(.23, ZG_LATCHED, load)) * saturate(1 - abs(p.z - .112) / .1);      // 弦放開了
     float3 whole = p;
     int limb = P;
-    float arm = joint.z < 0 ? -sw : sw;      // 手和同一邊的腳反方向擺
+    float arm = (joint.z < 0 ? -sw : sw) * (1 - .7 * duel);      // 手和同一邊的腳反方向擺
     if (car < .5) p = ZgIdle(p, joint, P, sleeve, rider, rest);
     float loose = rest.right.w - 2 * step(1.5, rest.right.w);      // 兵器垂著或收著，走路時手臂擺得開一點
     bool leg = P == 1 || P == 2 || P == 11 || P == 12 || P == 17 || P == 18;
@@ -655,7 +668,7 @@ float3 ZgAnimate(float3 p, float4 joint, float part, float4 anim, float4 lie, Zg
     else if (P == 18) p = ZgPitch(p, J, -sw * .5);
     else if (P == 3) { p = ZgPitch(p, J, (-gd * 1.15 + gu * .5 - strike * .22 + arm * .12 * (1 - gd)) * (1 - hold)); p.x += strike * .7 - wind * .22; }      // 長兵：放平、前刺
     else if (P == 7) { p = ZgPitch(p, J, gd * .45 + gu * .6 + wind * 1.2 - strike + arm * (.35 + .25 * loose) * (1 - gd)); p.x += strike * .22; }      // 劍：舉起、劈下
-    else if (P == 8) { p = ZgPitch(p, J, lerp(.45, -.15, gd) + gu * .7 + wind * .45 - strike * .85); p = ZgYaw(p, float2(J.x, joint.z), strike * 1.25 - wind); }      // 雙手長劍：橫掃
+    else if (P == 8) { p = ZgPitch(p, J, lerp(.45, -.15, gd) * (1 - duel) + gu * .7 + wind * .45 - strike * .85); p = ZgYaw(p, float2(J.x, joint.z), strike * 1.25 - wind); }      // 雙手長劍：橫掃
     else if (P == 9)                                                         // 弩、弓：平端放箭、後座，後排抬高；步兵被近身時斜舉在胸前，用弩身砸下去
     {
         float club = gd * (1 - rider), hold = max(aim, gd * rider), k = hit * (1 - club) * ZgBump(0, .08, .15, .6, t);
@@ -668,7 +681,7 @@ float3 ZgAnimate(float3 p, float4 joint, float part, float4 anim, float4 lie, Zg
         float kick = hit * aim * ZgBump(0, .08, .15, .6, t);
         float3 hand = p, back = float3(-.34 - q.y, 1.16 + q.x, q.z), up = ZgPitch(ZgPitch(p, float2(.02, .76), .3) + float3(.42 - kick * .1, .6 + kick * .04, -.16), J, rise);
         hand = ZgPitch(hand, J, arm * 1.1 * (1 - gd));
-        p = lerp(lerp(hand, up, aim), back, smoothstep(.2, .9, gd));
+        p = lerp(lerp(hand, up, aim), back, smoothstep(.2, .9, slung));
     }
     else if (P == 10) { p = ZgPitch(p, J, lerp(arm * 1.1 + gd * .85, 1.35 + rise, aim) * (1 - hold)); p.x += (strike * .7 - wind * .22) * hold; }      // 空著的手：反向擺，戒備時前伸；架戟時握在戟上
     else if (P == 14) { float k = 1 - .75 * hold; p.y += (gd * .13 + gu * .2) * k + abs(sw) * .04; p.x += (gd * .07 + gu * .12) * k; p.z += gd * .1 * k; }      // 盾：戒備時舉高護身，擋下一擊時再往上頂
@@ -699,6 +712,7 @@ float3 ZgAnimate(float3 p, float4 joint, float part, float4 anim, float4 lie, Zg
             p = lerp(p, q, run * (1 - hit * (leg || P == 0 ? 0 : 1)));      // 出手的時候手照原來的動作
         }
     }
+    if (duel > 0 && lie.w == 0) p = ZgTwist(p, P, sleeve, leg, rest.form.z);
     if (car < .5) p = ZgSway(p, joint, P, leg, rider, rest);
     if (lie.w != 0) p = ZgFallen(p, joint, P, lie, seed, rider);
     p.z = -p.z;
