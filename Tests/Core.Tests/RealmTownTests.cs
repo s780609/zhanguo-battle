@@ -26,11 +26,15 @@ namespace Zhanguo.Tests
             {
                 Assert.That(o.I.Length % 3, Is.Zero);
                 Assert.That(o.I.Max(), Is.LessThan(o.V.Length));
-                Assert.That(o.V.Where(v => v.V * 1024 > 985).Select(v => v.Dyed), Is.All.EqualTo(1));      // 圖集最下面一列是旗布
-                Assert.That(o.V.Where(v => v.V * 1024 < 983).Select(v => v.Dyed), Is.All.EqualTo(0));
+                Assert.That(o.V.Where(v => v.V * 2048 > 985 && v.V * 2048 < 1023).Select(v => v.Dyed), Is.All.EqualTo(1));      // 圖集 984 到 1024 這一列是旗布
+                Assert.That(o.V.Where(v => v.V * 2048 < 983).Select(v => v.Dyed), Is.All.EqualTo(0));
                 Assert.That(o.V.Select(v => v.N0), Is.All.EqualTo(0));
             }
         }
+
+        [Test]
+        public void The_atlas_is_the_size_the_game_reads([Values("realmatlas", "realmatlasnormal")] string file) =>
+            Assert.That(new FileInfo(Path.Combine(AppContext.BaseDirectory, file + ".bytes")).Length, Is.EqualTo(RealmKit.SkinWide * RealmKit.SkinHigh * 3));
 
         [Test]
         public void Every_kind_of_town_has_its_files()

@@ -29,7 +29,7 @@ async function init(w, h, shaders) {
   texture('_RHigh', W, H, high, 'r32'); texture('_RCover', info.cw, info.ch, cover, 'rgba', { mips: 1 }); texture('_RShade', W, H, shade, 'rgba', { mips: 1 }); texture('_RSlope', W, H, slope, 'rg32');
   texture('_RWave', n, n, wave, 'rgba', { mips: 1, repeat: 1, aniso: 2 }); texture('_RBump', n, n, bump, 'rg32', { levels: 1, repeat: 1, aniso: 2 }); texture('_RNoise', 256, 256, noise, 'r8', { mips: 1, repeat: 1 });
   texture('_RBorder', info.bw, info.bh, border, 'rgba'); texture('_RReach', 1, 1, new Uint8Array(2), 'rg8'); texture('_RDetail', n, n, detail, 'rgba', { mips: 1, repeat: 1 }); texture('_MainTex', 1280, 512, tree, 'rgba', { mips: 1 });
-  for (const [k, f] of [['skin', 'realmatlas'], ['_Grain', 'realmatlasnormal']]) texture(k, n, n, await get(`/art/${f}.bytes`, Uint8Array), 'rgb', { mips: 1, repeat: 'u', aniso: 8 });
+  for (const [k, f] of [['skin', 'realmatlas'], ['_Grain', 'realmatlasnormal']]) texture(k, 1024, 2048, await get(`/art/${f}.bytes`, Uint8Array), 'rgb', { mips: 1, repeat: 'u', aniso: 8 });
   texture('white', 1, 1, new Uint8Array([255, 255, 255, 255]), 'rgba');
   const ix = await Promise.all([0, 1, 2].map(k => get(`/out/weave-${k}.u16`, Uint16Array)));
   land = { i: ix.map(x => buffer(x, 1)), n: ix.map(x => x.length) };

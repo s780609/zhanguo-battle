@@ -146,7 +146,7 @@ namespace Zhanguo.Game
                     Texture2D detail = Picture(n, n, TextureFormat.RGBA32, Resources.Load<TextAsset>("Art/realmdetail").bytes, true);
                     detail.wrapMode = TextureWrapMode.Repeat;
                     Shader.SetGlobalTexture("_RDetail", detail);
-                    Texture2D skin = Picture(n, n, TextureFormat.RGBA32, got.Skin, true, 8), grain = Picture(n, n, TextureFormat.RGBA32, got.Grain, true, 8);
+                    Texture2D skin = Picture(RealmKit.SkinWide, RealmKit.SkinHigh, TextureFormat.RGBA32, got.Skin, true, 8), grain = Picture(RealmKit.SkinWide, RealmKit.SkinHigh, TextureFormat.RGBA32, got.Grain, true, 8);
                     skin.wrapModeU = grain.wrapModeU = TextureWrapMode.Repeat;      // 圖集一列一種材料，只有左右重複
                     town.mainTexture = skin;
                     town.SetTexture("_Grain", grain);

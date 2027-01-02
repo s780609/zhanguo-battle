@@ -34,6 +34,9 @@ namespace Zhanguo.Art
 
         public const string Pass = "realm-pass";
 
+        /// <summary>圖集 realmatlas 的寬和高。</summary>
+        public const int SkinWide = 1024, SkinHigh = 2048;
+
         /// <summary>要用到的每一個模型檔。</summary>
         public static readonly string[] Files = new[] { "capital", "city" }.SelectMany(k => Enumerable.Range(0, 4).Select(n => $"realm-{k}-wall{n}").Concat(new[] { $"realm-suburb-{k}1", $"realm-suburb-{k}2" }))
             .Concat(new[] { "realm-capital", "realm-city1", "realm-city2", "realm-city3", Pass }).ToArray();
