@@ -144,6 +144,13 @@ namespace Zhanguo.Tests
         }
 
         [Test]
+        public void A_friend_with_no_way_home_stays_instead_of_vanishing([Values] bool fled)
+        {
+            (World w, Host q, Host c) = Meet(); Host two = Raise(w, "qin", Off(Plain, -2, 0)), ring = Raise(w, "chu", Off(Plain, 0, -9)); foreach (Town t in w.Towns.Where(t => t.Realm == "qin").ToArray()) if (t.Name != "咸陽") t.Realm = "wei"; ring.Siege = At(w, "咸陽").Place;
+            int was = two.Cell; Clash k = Go(w, q, c); w.Settle(k, Lose(k, fled)); Assert.That(w.Find(q.Id), Is.Null, "主力被打散，又沒有退路"); Assert.That((w.Find(two.Id)?.Cell, two.Troops.Sum(t => t.N)), Is.EqualTo(((int?)was, fled ? 200 : 220)));
+        }
+
+        [Test]
         public void A_dead_friend_is_buried_and_a_living_one_earns_half()
         {
             (World w, Host q, Host c) = Meet(); Host two = Raise(w, "qin", Off(Plain, -2, 0)); Hero[] men = w.HeroesOf("qin").Where(h => w.TownOf(h) == null).Take(2).ToArray(); q.Hero = men[0]; two.Hero = men[1]; int[] had = men.Select(h => h.Merit).ToArray();

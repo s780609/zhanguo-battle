@@ -445,7 +445,7 @@ namespace Zhanguo.Core.Campaign
                 // 收兵的和開戰前撤退一樣只退半季的路；潰敗的才一路散回城裡
                 Leave(beaten);
             }
-            if (lost.Aid != null && Find(lost.Aid.Host) is Host friend) Leave(friend);
+            if (lost.Aid != null && Find(lost.Aid.Host) is Host friend && Home(friend) != null) Leave(friend);      // 援軍不在追兵面前，沒有退路就留在原地
             void Leave(Host h) { if (!o.Fled || !(Home(h) is List<int> path) || !Back(h, path)) Flee(h, win.Realm); }
         }
 
