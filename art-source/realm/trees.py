@@ -355,11 +355,12 @@ def boards(tex):
 
 
 def main(out):
-    tex = atlas()
-    with open(os.path.join(out, 'realmtreeatlas.bytes'), 'wb') as f:
+    """立體的樹現在沒用到，收在旁邊的 trees/，不跟遊戲打包；遊戲用的板子圖寫到 out。"""
+    tex, spare = atlas(), os.path.join(HERE, 'trees')
+    with open(os.path.join(spare, 'realmtreeatlas.bytes'), 'wb') as f:
         f.write(tex.tobytes())
     for name, make in models().items():
-        print(name, save(os.path.join(out, name + '.bytes'), [make(False), make(True)]), '個三角形')
+        print(name, save(os.path.join(spare, name + '.bytes'), [make(False), make(True)]), '個三角形')
     new = boards(tex / 255.)
     with open(os.path.join(out, 'realmtree.bytes'), 'wb') as f:
         f.write(new.tobytes())

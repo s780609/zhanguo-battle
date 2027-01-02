@@ -14,7 +14,7 @@ namespace Zhanguo.Tests
         {
             public V3[] P, N;
             public (double U, double V)[] Uv;
-            public byte[] Sky, Sun, Kind;       // Kind：0 一般、2 自己發亮、3 田（照季節換列）、4 貼地的面（2 以上不投影子）
+            public byte[] Sky, Sun, Kind;       // Kind：0 一般、2 自己發亮、3 田（照季節換列）、4 貼地的面（2 到 4 不投影子）、7 浮在水面（高低從水面量）
             public int[] Index;
             public int Dyed;            // 從第幾個索引開始是國色的
             public (double X, double Z, int First, int Count)[] Parts;
@@ -27,8 +27,9 @@ namespace Zhanguo.Tests
         private static IEnumerable<string> Walls() => Kinds.SelectMany(k => Enumerable.Range(0, 4).Select(n => $"{k}-wall{n}"));
         private static readonly string[] Inner = { "capital", "city1", "city2", "city3" };
         private static IEnumerable<string> Suburbs() => Kinds.SelectMany(k => new[] { 1, 2 }.Select(n => $"suburb-{k}{n}"));
-        private static IEnumerable<string> Files() => Walls().Concat(Inner).Concat(Suburbs()).Concat(new[] { "pass" }).Concat(Sites());
+        private static IEnumerable<string> Files() => Walls().Concat(Inner).Concat(Suburbs()).Concat(new[] { "pass" }).Concat(Sites()).Concat(Country);
         private static readonly string[] SiteKinds = { "grain", "iron", "salt", "well", "horse", "wood" };
+        private static readonly string[] Hamlets = { "hamlet1", "hamlet2", "hamlet3" }, Country = { "camp", "hamlet1", "hamlet2", "hamlet3", "ferry" };
         private static IEnumerable<string> Sites() => SiteKinds.SelectMany(k => Enumerable.Range(0, 3).Select(n => k + n));
 
         private static byte[] File(string name)
@@ -113,7 +114,7 @@ namespace Zhanguo.Tests
                     Assert.That(row[0] >= 0 && row[0] == row[1] && row[1] == row[2], $"{name} 第 {i / 3} 個三角形");
                     Assert.That(row[0] == 11, Is.EqualTo(i >= o.Dyed), $"{name}：旗布都是國色，別的都不是");
                     byte kind = o.Kind[o.Index[i]];
-                    Assert.That(Enumerable.Range(1, 2).All(k => o.Kind[o.Index[i + k]] == kind) && (row[0] == 14 ? kind == 3 : row[0] == 23 ? kind == 2 : kind == 0 || kind == 4), $"{name}：只有田會換季、只有爐火會發亮，田都先指著春天那一列");
+                    Assert.That(Enumerable.Range(1, 2).All(k => o.Kind[o.Index[i + k]] == kind) && (row[0] == 14 ? kind == 3 : row[0] == 23 ? kind == 2 : kind == 0 || kind == 4 || kind == 7), $"{name}：只有田會換季、只有爐火會發亮，田都先指著春天那一列");
                 }
         }
 
@@ -222,6 +223,79 @@ namespace Zhanguo.Tests
 
         private static double Square(V3 a) => V3.Dot(a, a);
 
+        /// <summary>第三批：圍城營 6 × 6、村落 2 × 2、渡口 3 × 2。村落全圖有幾千個，遠看只能一百面上下。</summary>
+        [TestCase("camp", 3000, 750, 2.7, 3.1, 1.3, 2.5)]
+        [TestCase("hamlet1", 800, 110, .9, 1.15, .25, .7)]
+        [TestCase("hamlet2", 800, 110, .9, 1.15, .25, .7)]
+        [TestCase("hamlet3", 800, 110, .9, 1.15, .25, .7)]
+        [TestCase("ferry", 1500, 380, 1.3, 1.6, .3, 1.2)]
+        public void Camps_hamlets_and_ferries_keep_their_size_and_budget(string name, int near, int far, double wideLow, double wideHigh, double tallLow, double tallHigh)
+        {
+            Lod[] l = Load(name);
+            Assert.That(l[0].Index.Length / 3, Is.InRange(near / 3, near), name); Assert.That(l[1].Index.Length / 3, Is.LessThanOrEqualTo(far), name + "，遠");
+            foreach (Lod o in l)
+            {
+                Assert.That(o.P.Max(p => Math.Max(Math.Abs(p.X), Math.Abs(p.Z))), Is.InRange(wideLow, wideHigh), name + " 的寬");
+                Assert.That(o.Index.Take(o.Dyed).Max(i => o.P[i].Y), Is.InRange(tallLow, tallHigh), name + " 的高");
+                Assert.That(o.P.Where((p, i) => o.Kind[i] != 7).Min(p => p.Y), Is.InRange(-1.3, -.2), name + " 往地下伸，坡上才不會懸空");
+                Assert.That(o.Index.Length > o.Dyed, Is.EqualTo(name == "camp"), name + "：只有圍城營有染國色的旗");
+                Assert.That(o.Parts, Is.Empty);
+            }
+        }
+
+        /// <summary>圍城營四面都是木柵，只有朝南、朝北的營門走得進去；望樓比木柵高得多。</summary>
+        [Test]
+        public void The_camp_is_closed_except_for_its_two_gates()
+        {
+            foreach (Lod o in Load("camp"))
+                for (int side = 0; side < 4; side++)
+                {
+                    var open = Enumerable.Repeat(true, 48).ToArray();      // 沿著這一面，從 -2.4 到 2.4 一格 .1，柵那麼高的地方有沒有東西
+                    for (int i = 0; i < o.Dyed; i += 3)
+                    {
+                        V3[] t = { o.P[o.Index[i]], o.P[o.Index[i + 1]], o.P[o.Index[i + 2]] };
+                        double Out(V3 p) => side switch { 0 => -p.Z, 1 => p.Z, 2 => -p.X, _ => p.X };
+                        double Along(V3 p) => side < 2 ? p.X : p.Z;
+                        if (t.Any(p => Out(p) < 2.45) || t.Max(p => p.Y) < .3 || t.Min(p => p.Y) > .25) continue;
+                        for (int k = 0; k < 48; k++) if (t.Min(Along) <= -2.3 + k * .1 && t.Max(Along) >= -2.4 + k * .1) open[k] = false;
+                    }
+                    int gap = open.Count(x => x);
+                    Assert.That(gap, side < 2 ? Is.InRange(5, 10) : Is.EqualTo(0), $"第 {side} 面");
+                    if (side < 2) Assert.That(open.Skip(21).Take(6), Is.All.True, "營門在正中間");
+                }
+        }
+
+        /// <summary>三種村子要認得出不一樣：大小不同，至少一種有跟著季節變的菜畦。</summary>
+        [Test]
+        public void The_three_hamlets_differ()
+        {
+            var all = Hamlets.Select(h => Load(h)[0]).ToArray();
+            Assert.That(all.Select(o => o.Index.Length).Distinct().Count(), Is.EqualTo(3));
+            Assert.That(all.Count(o => o.Kind.Contains((byte)3)), Is.GreaterThanOrEqualTo(1));
+        }
+
+        /// <summary>渡口：原點在岸邊，碼頭朝 +z 伸進水裡，樁打到水底；兩條船貼著水面，船裡比水高，不會看起來進水。</summary>
+        [Test]
+        public void The_ferry_reaches_into_the_water_and_its_boats_float()
+        {
+            foreach (Lod o in Load("ferry"))
+            {
+                V3[] boats = o.P.Where((p, i) => o.Kind[i] == 7).ToArray(), dock = o.P.Where((p, i) => o.Kind[i] == 0).ToArray();
+                Assert.That(boats.Any(p => p.X < -.3) && boats.Any(p => p.X > .3), "碼頭兩邊各一條船");
+                Assert.That(boats.Min(p => p.Z), Is.GreaterThan(.1), "船在水上，不在岸上");
+                Assert.That(boats.Min(p => p.Y), Is.InRange(-.12, -.02), "船底吃水一點點");
+                Assert.That(dock.Where(p => p.Y > .05 && p.Y < .3).Max(p => p.Z), Is.InRange(1, 1.3), "碼頭伸多遠");
+                Assert.That(dock.Where(p => p.Z > .5).Min(p => p.Y), Is.LessThan(-.8), "樁");
+                // 船裡朝上的大片底板在水面上
+                for (int i = 0; i < o.Index.Length; i += 3)
+                {
+                    int a = o.Index[i], b = o.Index[i + 1], c = o.Index[i + 2];
+                    if (o.Kind[a] == 7 && o.N[a].Y > .9) Assert.That(Math.Min(o.P[a].Y, Math.Min(o.P[b].Y, o.P[c].Y)), Is.GreaterThan(.008), "船裡進水");
+                    Assert.That(o.Kind[a] == 7, Is.EqualTo(o.Kind[b] == 7 && o.Kind[c] == 7));
+                }
+            }
+        }
+
         [Test]
         public void Only_fields_change_with_the_season_and_furnaces_glow_toward_the_south()
         {
@@ -243,12 +317,25 @@ namespace Zhanguo.Tests
             for (int i = 984 * 1024 * 3; i < 1024 * 1024 * 3; i += 3 * 97) Assert.That(Math.Abs(color[i] - color[i + 1]) + Math.Abs(color[i + 1] - color[i + 2]), Is.LessThan(6), "旗布要是灰階，遊戲才染得上國色");
         }
 
+        // 立體的樹還沒用到，收在 art-source，不跟遊戲一起打包；打包的機器不抓那個資料夾，就沒得測
+        private static void NeedTrees() { if (!System.IO.File.Exists(Path.Combine(AppContext.BaseDirectory, "realmtreeatlas.bytes"))) Assert.Ignore("沒有抓 art-source/realm/trees"); }
+
+        /// <summary>沒用到的立體樹不在 Resources 裡，才不會白白打包四 MB。</summary>
+        [Test]
+        public void Spare_trees_are_not_shipped()
+        {
+            string d = AppContext.BaseDirectory;
+            while (!Directory.Exists(Path.Combine(d, "Assets"))) d = Path.GetDirectoryName(d.TrimEnd(Path.DirectorySeparatorChar));
+            Assert.That(Directory.GetFiles(Path.Combine(d, "Assets/Resources/Art"), "realm-tree-*").Concat(Directory.GetFiles(Path.Combine(d, "Assets/Resources/Art"), "realmtreeatlas*")), Is.Empty);
+        }
+
         private static readonly string[] Trees = { "tree-huai", "tree-yang", "tree-song", "tree-zhu" };
 
         /// <summary>立體的樹：面數、高度、站在原點、葉子的種類（落葉 1、常綠 5），貼圖座標不出自己那一格。</summary>
         [TestCaseSource(nameof(Trees))]
         public void Trees_stay_in_budget_and_in_their_own_atlas(string name)
         {
+            NeedTrees();
             Lod[] lods = Load(name);
             bool sheds = name is "tree-huai" or "tree-yang";
             Assert.That(lods.Select(o => o.Index.Length / 3), Is.EqualTo(lods.Select((o, i) => Math.Min(o.Index.Length / 3, i == 0 ? 600 : 150))), "面數");

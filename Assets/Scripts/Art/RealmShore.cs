@@ -11,18 +11,28 @@ namespace Zhanguo.Art
     {
         /// <summary>兩座至少隔多遠。</summary>
         public const double Apart = 4;
-        private const int Least = 3, Broad = 9;      // 幾公里的水才要渡口、多寬兩岸才各放一座；窄的一座就佔去半條河
+        private const int Least = 3, Broad = 9, Strand = 7;      // 幾公里的水才要渡口、多寬兩岸才各放一座（窄的一座就佔去半條河）、中途上岸不到幾公里還算同一次渡河
+        private const double Shore = .08;      // 碼頭的原點放在比水面高這麼多的岸邊
+
+        /// <summary>一條路渡了幾次河：從第幾點進水、第幾點上岸。貼著河走的路會一下進水一下出水，隔得近的算同一次。</summary>
+        public static List<(int From, int To)> Crossings(RealmLand land, (float X, float Z)[] road)
+        {
+            var o = new List<(int From, int To)>();
+            for (int i = 0; i < road.Length; i++)
+            {
+                if (land.Height(road[i].X, road[i].Z) >= 0) continue;
+                if (o.Count > 0 && i - o[o.Count - 1].To < Strand) o[o.Count - 1] = (o[o.Count - 1].From, i + 1);
+                else o.Add((i, i + 1));
+            }
+            return o;
+        }
 
         public static List<(double X, double Z, double Turn)> Spots(RealmLand land)
         {
             var o = new List<(double X, double Z, double Turn)>();
-            bool Wet((float X, float Z) p) => land.Height(p.X, p.Z) < 0;
             foreach ((float X, float Z)[] r in land.Roads)
-                for (int i = 0; i < r.Length; i++)
+                foreach ((int from, int i) in Crossings(land, r))
                 {
-                    if (!Wet(r[i])) continue;
-                    int from = i;
-                    while (i < r.Length && Wet(r[i])) i++;
                     if (i - from < Least || from == 0 || i == r.Length) continue;
                     bool near = Add(r[from - 1], r[from]);
                     if (!near || i - from >= Broad) Add(r[i], r[i - 1]);
@@ -36,7 +46,7 @@ namespace Zhanguo.Art
                 for (double half = .5; half > .001; half /= 2)
                 {
                     double nx = M.Mix(dry.X, wet.X, t + half), nz = M.Mix(dry.Z, wet.Z, t + half);
-                    if (land.Height(nx, nz) >= 0) { t += half; x = nx; z = nz; }
+                    if (land.Height(nx, nz) >= Shore) { t += half; x = nx; z = nz; }
                 }
                 double road = Math.Atan2(wet.X - dry.X, dry.Z - wet.Z), best = double.MaxValue, turn = 0;
                 // 順著路，但往水深的地方偏，碼頭才不會斜斜貼著岸

@@ -378,6 +378,19 @@ namespace Zhanguo.Game
             Core.Campaign.Place seat = Core.Campaign.Atlas.Places.First(p => p.Name == "大梁");
             yield return Settle(seat.X, seat.Z + 2, 40, .3);
             yield return Shot("70-city");
+            yield return Settle(870, 782, 40, 0);
+            yield return Shot("71-ferry");
+            // 圍城營只在有人圍城時出現：借魏國一支軍隊擺一下，看完放回去
+            Core.Campaign.Host siege = w.HostsOf("wei").First();
+            Core.Campaign.Place sacked = Core.Campaign.Atlas.Of("新鄭");
+            int camp = siege.Cell, ring = Core.Campaign.World.CellOf(sacked.Id);
+            siege.Cell = Core.Campaign.World.ZoneOf(ring).First(c => c != ring); siege.Siege = sacked.Id;
+            yield return Settle(sacked.X, sacked.Z + 3, 48, 0);
+            if (GameObject.Find(sacked.Name + "圍城營") == null) Fail("圍了城，城外卻沒有圍城營");
+            yield return Shot("72-camp");
+            siege.Cell = camp; siege.Siege = -1;
+            yield return null; yield return null;
+            if (GameObject.Find(sacked.Name + "圍城營") != null) Fail("解圍了，圍城營還在");
             yield return Settle(1000, 720, 1300, 0);
             yield return Shot("22-states");
             // 治理：招兵、蓋農田、改稅，看城的面板和國庫

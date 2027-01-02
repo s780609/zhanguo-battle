@@ -28,7 +28,7 @@ namespace Zhanguo.Tests
                 Assert.That(o.I.Length % 3, Is.Zero);
                 Assert.That(o.I.Max(), Is.LessThan(o.V.Length));
                 Assert.That(o.V.Where(Cloth).Select(v => v.Kind), Is.All.EqualTo(RealmKit.Dye));
-                Assert.That(o.V.Where(v => !Cloth(v)).Select(v => v.Kind), Is.All.LessThan(5));
+                Assert.That(o.V.Where(v => !Cloth(v)).Select(v => v.Kind), Is.All.Not.EqualTo(RealmKit.Dye));
                 Assert.That(o.V.Select(v => v.N0), Is.All.EqualTo(0));
             }
         }
@@ -139,6 +139,21 @@ namespace Zhanguo.Tests
             Assert.That(new[] { "realm-grain0", "realm-grain1", "realm-grain2" }.Select(f => Has(f, RealmKit.Field)), Is.EqualTo(new[] { false, true, true }));
             Assert.That(new[] { "realm-iron0", "realm-iron1", "realm-iron2" }.Select(f => Has(f, RealmKit.Glow)), Is.EqualTo(new[] { false, true, true }));
             Assert.That(Has("realm-capital", RealmKit.Flat));
+        }
+
+        /// <summary>船浮在水面上，不管碼頭那裡的岸有多高；碼頭照舊貼著地。</summary>
+        [Test]
+        public void Boats_float_and_the_pier_stands([Values(0, 1)] int level)
+        {
+            RealmKit.Level flat = Kits[RealmKit.Ferry].Levels[level];
+            Assert.That(flat.V.Count(v => v.Kind == RealmKit.Afloat), Is.InRange(20, flat.V.Length / 2));
+            foreach ((double x, double z, double turn) in RealmFerries.Spots(L))
+            {
+                RealmKit.Shape on = Build(new[] { RealmKit.Ferry }, level, x, z, turn, Any);
+                double foot = L.Stand(x, z);
+                for (int i = 0; i < flat.V.Length; i += 3)
+                    Assert.That(on.V[i].Y + foot, Is.EqualTo(flat.V[i].Y + (flat.V[i].Kind == RealmKit.Afloat ? 0 : L.Stand(x + on.V[i].X, z - on.V[i].Z))).Within(1e-3));
+            }
         }
 
         [Test]

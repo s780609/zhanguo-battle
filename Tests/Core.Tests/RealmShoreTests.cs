@@ -19,15 +19,26 @@ namespace Zhanguo.Tests
             List<(double X, double Z, double Turn)> all = RealmFerries.Spots(L);
             Assert.That(all.Count, Is.InRange(30, 90));
             foreach ((float X, float Z)[] r in L.Roads)
-                for (int i = 0; i < r.Length; i++)
+                foreach ((int from, int i) in RealmFerries.Crossings(L, r))
                 {
-                    int from = i;
-                    while (i < r.Length && L.Height(r[i].X, r[i].Z) < 0) i++;
                     if (i - from < 4 || from == 0 || i == r.Length) continue;
                     double Off((float X, float Z) q) => all.Min(f => M.Hyp(f.X - q.X, f.Z - q.Z));
                     Assert.That(Math.Min(Off(r[from]), Off(r[i])), Is.LessThan(RealmFerries.Apart + 1), $"({r[from].X:F0},{r[from].Z:F0}) 過河，兩岸都沒有渡口");
                 }
             Assert.That(RealmFerries.Spots(L), Is.EqualTo(all), "每次都一樣");
+        }
+
+        /// <summary>貼著河走、一下進水一下出水的路，中途不會冒出沒有路通到的渡口。</summary>
+        [Test]
+        public void A_road_along_the_bank_crosses_once()
+        {
+            foreach ((float X, float Z)[] r in L.Roads)
+            {
+                List<(int From, int To)> c = RealmFerries.Crossings(L, r);
+                for (int k = 1; k < c.Count; k++) Assert.That(c[k].From - c[k - 1].To, Is.GreaterThanOrEqualTo(7));
+                foreach ((int from, int to) in c) { Assert.That(L.Height(r[from].X, r[from].Z), Is.LessThan(0)); if (to < r.Length) Assert.That(L.Height(r[to].X, r[to].Z), Is.GreaterThanOrEqualTo(0)); }
+                Assert.That(Enumerable.Range(0, r.Length).Where(i => L.Height(r[i].X, r[i].Z) < 0).All(i => c.Any(q => i >= q.From && i < q.To)));
+            }
         }
 
         /// <summary>碼頭從岸邊伸進水裡：原點在水邊，前面是水，後面是岸；不擠到城、關和別的渡口。</summary>

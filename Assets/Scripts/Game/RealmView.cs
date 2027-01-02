@@ -409,7 +409,7 @@ namespace Zhanguo.Game
                 Graphics.RenderPrimitivesIndexed(Part(tree, o.Box), MeshTopology.Triangles, leafIndex, n);
                 if (reach == 1 && far < 240) Graphics.RenderPrimitivesIndexed(Part(shade, o.Box), MeshTopology.Triangles, leafIndex, n);      // 畫質低就不畫樹影
             }
-            Grown = want.Count == 0 && plots.Values.All(o => o.Work == null);
+            Grown = want.Count == 0 && plots.Values.All(o => o.Work == null && o.Finer == null);
         }
 
         private static GraphicsBuffer Corners(int trees)
