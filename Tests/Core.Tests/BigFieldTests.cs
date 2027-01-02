@@ -151,7 +151,7 @@ namespace Zhanguo.Tests
                 Unit u = Drill.Of(w, bow), f = Drill.Of(w, foe, 1);
                 Drill.Face(w, u, f, far);
                 u.Fire = true;
-                Drill.Run(w, 40);
+                Drill.Run(w, 40, () => { foreach (Man m in f.Men) m.Hp = m.U.T.Hp * 100; });      // 對面不會死：死了人隊伍變稀，量到的就不是準頭，是箭有多痛
                 hits += w.Hits; shots += w.Shots;
             }
             Assert.That(shots, Is.GreaterThan(300));
