@@ -178,6 +178,27 @@ namespace Zhanguo.Tests
             return at;
         }
 
+        private static byte[] Bytes(string name) => File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, name + ".bytes"));
+
+        /// <summary>戰場真的用這些模型，而且畫得動：近看的點數有上限，遠看比用程式捏的時候還省。</summary>
+        [TestCase("plain")] [TestCase("pass")] [TestCase("river")] [TestCase("maling")] [TestCase("plain:7")] [TestCase("river:5")] [TestCase("pass:3")]
+        public void The_field_uses_them(string key)
+        {
+            var p = new FieldPack(Map.Of(key), 4, Bytes);
+            foreach (string name in FieldKit.Files)
+            {
+                if (name == FieldKit.Willow && !p.Art.Map.HasRiver) continue;
+                MeshData near = Load(name).Near, far = Load(name).Far;
+                bool Same(MeshData m, MeshData o) => m.P.Count == o.P.Count && m.P[0].Equals(o.P[0]);
+                Assert.That(p.Art.Plants.Any(q => Same(q.Mesh, near) || Same(q.Mesh, far)), name);
+            }
+            long Count(Func<FieldPack.Chunk, long> f) => p.Chunks.Sum(f);
+            long all = Count(c => c.Near.V.Length) + p.Land.Sum(b => (long)b.V.Length), most = p.Chunks.Where(c => c.Kind == 0).Max(c => c.Near.V.Length), away = Count(c => c.Kind == 0 ? c.Far.V.Length : 0);
+            TestContext.Out.WriteLine($"{key} 全部 {all:N0} 樹石近 {Count(c => c.Kind == 0 ? c.Near.V.Length : 0):N0} 遠 {away:N0} 最多的一塊 {most:N0}");
+            Assert.That(all, Is.LessThan(7_500_000));
+            Assert.That(away, Is.LessThan(700_000));
+        }
+
         private static double Dot(V3 a, V3 b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
     }
 }

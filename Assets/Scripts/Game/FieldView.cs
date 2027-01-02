@@ -77,7 +77,7 @@ namespace Zhanguo.Game
             if (Map == map) return;
             int threads = Mathf.Max(1, SystemInfo.processorCount - 2);
             // 零件的檔只能在主執行緒讀
-            Dictionary<string, byte[]> files = map.Fort == null ? null : FortArt.Files(map.Fort).ToDictionary(n => n, Kit.Bytes);
+            Dictionary<string, byte[]> files = (map.Fort == null ? FieldKit.Files : FieldKit.Files.Concat(FortArt.Files(map.Fort))).ToDictionary(n => n, Kit.Bytes);
             next = new Stage { Map = map, Work = Task.Run(() => new FieldPack(map, threads, n => files[n])) };
         }
 
