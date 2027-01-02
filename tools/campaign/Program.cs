@@ -13,6 +13,7 @@ using Zhanguo.Core.Campaign;
 /// dotnet run -c Release --project tools/campaign -- odds 輸出.csv [對手組數，200] [每組場數，10] [種子]：真的打很多場，留下編制、勝負、剩餘兵力，給 Odds 的公式對照。種子從 1000000 起用各國預設編制（84 組一輪）。
 /// dotnet run -c Release --project tools/campaign -- hero [場數，112] [統，90] [勇，90] [特性]：同樣的兵，一邊由這樣的主將帶、一邊由裨將帶，真的打，對照自動結算說的勝率。
 /// dotnet run -c Release --project tools/campaign -- storm [每組場數，40] [等級，2] [戰力倍數，1.5/2/2.5] [種子]：拿電腦在大地圖上真的會遇到的強攻（誰攻誰守、帶什麼兵），把兩邊調成攻方戰力是守方的幾倍，真的打，對照自動結算說的勝率。
+/// dotnet run -c Release --project tools/campaign -- join [場數，120] [種子]：一方有一半的兵晚到，真的打完，看援軍在自動結算裡該算幾成。
 /// dotnet run -c Release --project tools/campaign -- play [局數，50] [種子]：七國全由電腦玩完整局，看有沒有出錯、誰贏、會不會來回晃、一季算多久。加環境變數 LOG=1 印出第一局的大事。
 /// dotnet run -c Release --project tools/campaign -- relief Assets/Resources/Art/realm.bytes：重算大地圖的立體地形。改了 Atlas 的山、河、海、路或樹林就要重跑。
 /// </summary>
@@ -30,6 +31,7 @@ internal static class Program
         if (args.Length > 1 && args[0] == "check") return Check(args[1]);
         if (args.Length > 0 && args[0] == "hero") return Better(args);
         if (args.Length > 0 && args[0] == "storm") return Storms(args);
+        if (args.Length > 0 && args[0] == "join") return Joins(args);
         if (args.Length > 0 && args[0] == "play") return Play(args);
         if (args.Length > 1 && args[0] == "relief") { var r = new Relief(); r.Write(args[1]); Console.WriteLine($"{r.W} × {r.H}，最高 {r.High.Max():0.0}"); return 0; }
         if (args.Length < 2 || args[0] != "map") { Console.WriteLine("用法：map 輸出.html [城名…]"); return 1; }
@@ -223,6 +225,30 @@ internal static class Program
             var r = rows.Skip(k * n).Take(n).ToArray(); double p = r.Average(x => x.Won ? 1.0 : 0);
             Console.WriteLine($"{level} 級 {times[k]:0.00} 倍：攻下 {p:P0}（±{Math.Sqrt(p * (1 - p) / n):P0}），自動結算說 {r.Average(x => x.Said):P0}，{r.Average(x => x.Time):0} 秒，勝方剩 {r.Average(x => x.Left):P0}；守軍餓著 {Rate(r.Where(x => x.Low))}、沒餓 {Rate(r.Where(x => !x.Low))}，有主將 {Rate(r.Where(x => x.Led))}、沒有 {Rate(r.Where(x => !x.Led))}");
         }
+        return 0;
+    }
+
+    private static int Joins(string[] args)
+    {
+        int n = args.Length > 1 ? int.Parse(args[1]) : 120, seed = args.Length > 2 ? int.Parse(args[2]) : 1;
+        var rows = new (double Alone, double Half, bool Won, Approach From, double Time)[n];
+        Parallel.For(0, n, i =>
+        {
+            Clash c = Draw(seed * 1000 + i); var d = new Dice((ulong)(seed * 77 + i)); Side a = c.Sides[i % 2];
+            if (a.Troops.Count < 2) return;
+            // 一半的兵晚到：原本的勝算是「全部一起到」，只剩先到的是「沒有人來」
+            a.Aid = new Side { Realm = a.Realm, General = "援", Guard = a.Guard / 2, Late = 90 + d.Next() * 90, From = (Approach)(i / 2 % 4), Troops = a.Troops.Skip((a.Troops.Count + 1) / 2).ToList() };
+            a.Troops = a.Troops.Take((a.Troops.Count + 1) / 2).ToList(); a.Guard -= a.Aid.Guard;
+            Side foe = c.Sides[1 - i % 2]; double might = Odds.Might(a) / Odds.Might(foe), aid = Odds.Might(a.Aid) / Odds.Might(foe);
+            var w = new Battle(c.Open(a.Realm, Skill.Hard), new Random(seed * 9000 + i).NextDouble); for (int s = 0; s < 2; s++) w.Appoint(s, w.General(s, Skill.Hard));
+            while (w.Won == null && w.T < 1000) { w.Step(); w.Events.Clear(); }
+            if (w.Won == null) w.Won = w.Alive[0] / (double)w.Total[0] > w.Alive[1] / (double)w.Total[1];
+            rows[i] = (might, aid, w.Won == true, a.Aid.From, w.T);
+        });
+        var r = rows.Where(x => x.Alone > 0).ToArray(); double P((double Alone, double Half, bool, Approach, double) x, double share) => 1 / (1 + Math.Pow(x.Alone + share * x.Half, -14.6));
+        Console.WriteLine($"{r.Length} 場，有援軍的一方贏 {r.Average(x => x.Won ? 1.0 : 0):P0}，平均 {r.Average(x => x.Time):0} 秒");
+        for (double k = 0; k < 1.35; k += .1) Console.WriteLine($"援軍算 {k:0.0}：公式說 {r.Average(x => P(x, k)):P0}，對數概似 {r.Sum(x => Math.Log(Math.Max(1e-3, x.Won ? P(x, k) : 1 - P(x, k)))):0.0}");
+        foreach (var g in r.GroupBy(x => x.From)) Console.WriteLine($"{g.Key}：{g.Count()} 場，贏 {g.Average(x => x.Won ? 1.0 : 0):P0}，算 {Odds.LateShare} 是 {g.Average(x => P(x, Odds.LateShare)):P0}");
         return 0;
     }
 

@@ -201,6 +201,7 @@ namespace Zhanguo.Game
             ("左鍵", "選城或軍隊"), ("右鍵", "選到的軍隊走過去；點敵軍進攻，點敵城圍城，圍住後再點是強攻"), ("金線", "這一季走得到的範圍，偏紅的地方一進去就會被敵人纏住"),
             ("WASD、QE", "移動、旋轉視角，滾輪縮放，中鍵轉動"), ("Tab", "下一支還沒動的軍隊"), ("Enter", "結束這一季"), ("宣戰", "要等下一季才能動手。沒有開戰不能進大國的地界"),
             ("山路與樹林", "走得慢。高山過不去，只能走隘口；大河要從渡口過"), ("圍城", "城裡的糧食吃完，守軍就得出城決戰或開城投降。等不及就強攻，可以親自指揮：有城牆要靠步兵爬雲梯、推衝車，車騎等城門開了才進得去；圍得越久，守軍的士氣越低"), ("糧", "每年秋天收一次，軍隊每季都要吃，存不夠就得花錢買"),
+            ("援軍", $"開戰時，{World.Hear:0} 公里內的自己人會來幫忙，也在和對方打仗的盟國、合縱的國家也會來，一方最多一支，打完這一季不能再動。敵人也一樣，進攻前先看附近還有誰。被圍在城裡的出不來；別國自己的仗，我們的軍隊不會自動去"),
             ("民心", $"低於 {World.Unrest} 鬧盜賊，低於 {World.Revolt} 又沒有軍隊守著就叛變；推行連坐以後不鬧盜賊，低於 {World.Cowed} 才叛變。減稅、官署和駐軍都有用"), ("資源地", "鹽場、鐵山這些在城外，敵軍站在旁邊就停產"), ("武將", "每年春天有人來求見。主將能統會勇，軍隊就更能打；郡守會治理，城就多收錢、民心更高"), ("補給", "離開自己的地界，補給每季會少，冬天更多；見底時士兵會逃亡"), ("糧道", "選軍隊看得到綠色點線。敵軍站到旁邊就斷，貼住他們或趕走他們才會通；敵軍的也能這樣截"),
             ("外交", "看各國對我們的態度和原因，簽約、派使者、送質子。約還在就宣戰是毀約，信用會掉，別國就不敢和我們簽"), ("談判", "每一條都折成金，對方心裡的帳不小於 0 就答應。賠錢、割城、稱臣都能換停戰；要他們出大價錢，先把軍隊開進他們的地界。信用越低，我們答應的事越不值錢"),
             ("用計", "派閒著的人去別國離間、招攬武將，傳流言、挑撥兩國，下一季見分曉。要防別國，武將的忠誠要高，都城留一個有智的人"),
@@ -631,7 +632,7 @@ namespace Zhanguo.Game
             game.See(c.Cell);
             Core.Map field = Core.Map.Of(c.FieldFor(Me));
             string ground = field.Fort != null ? $"{where}，{"一二三"[c.Level - 1]}級城牆，高 {field.Fort.Top:0.#} 公尺。攻城的有 {c.Ladders} 架雲梯、{c.Rams} 輛衝車" : $"{field.Name}，{(t != null ? t.Name + "城外" : where)}{(c.Kind == ClashKind.Storm ? "。沒有城牆，城裡的百姓拿起傢伙一起守" : "")}";
-            Para(b, $"{Tint("戰場")}　{ground}{(c.Wall > 1 ? $"。自動結算時，守軍的戰力算 {Odds.Worth(c.Sides[0], c.Wall):0.0#} 倍" : "")}。{(c.Level > 0 && !c.Sides[0].Troops.Any(x => c.Sides[0].Up(x) > 0 && Odds.Climbs(Units.Types[x.Type])) ? Alarm("攻城的全是車騎，爬不了牆。") : "")}", 15, 10);
+            Para(b, $"{Tint("戰場")}　{ground}{(c.Wall > 1 ? $"。自動結算時，守軍的戰力算 {Odds.Worth(c.Sides[0], c.Wall):0.0#} 倍" : "")}。{(c.Level > 0 && !c.Sides[0].Troops.Concat(c.Sides[0].Aid?.Troops ?? new List<Troop>()).Any(x => x.N > 0 && Odds.Climbs(Units.Types[x.Type])) ? Alarm("攻城的全是車騎，爬不了牆。") : "")}", 15, 10);
             VisualElement two = Row(b);
             foreach (int s in new[] { me, 1 - me })
             {
@@ -657,6 +658,11 @@ namespace Zhanguo.Game
                     k.Box.pickingMode = PickingMode.Ignore;
                     k.Foot.text = $"{x.N}";
                     k.Bars(-1, x.N / (float)x.Full);
+                }
+                if (o.Aid is Side aid)      // 附近趕來的第二支軍隊
+                {
+                    string kinds = string.Join("、", aid.Troops.Where(x => x.N > 0).GroupBy(x => x.Type).Select(g => $"{Units.Types[g.Key].Name} {g.Count()} 隊"));
+                    Para(half, $"{Tint("援軍")}　{(aid.Realm != o.Realm ? Lords.Name(aid.Realm) + "國" : "")}{aid.General ?? Clash.Nameless} {aid.Troops.Sum(x => x.N) + aid.Guard} 人，開戰後 {aid.Late:0} 秒從{Where(field.Fort != null, s == me ? 0 : 1, aid.From)}來。{kinds}{(aid.Realm == Me ? "。打完這一季不能再動" : "")}", 14, 0).style.marginTop = 6;
                 }
             }
             double win = me == 0 ? Odds.Chance(c) : 1 - Odds.Chance(c);

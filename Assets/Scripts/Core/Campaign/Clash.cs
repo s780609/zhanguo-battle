@@ -21,6 +21,10 @@ namespace Zhanguo.Core.Campaign
         /// <summary>斷糧或被圍久了，開戰時士氣少幾點。</summary>
         public double Low;
         public List<Troop> Troops = new List<Troop>();
+        /// <summary>趕來參戰的第二支軍隊，沒有是 null。Late 是開戰後幾秒才到，From 是從哪一邊進場（以這一方面向敵人來說）。</summary>
+        public Side Aid;
+        public double Late;
+        public Approach From;
         public double Worth => World.Worth(Troops, Guard);
         /// <summary>這一隊上得了場的人數。</summary>
         public int Up(Troop t) => t.N == 0 ? 0 : Math.Max(1, (int)(t.N * Fit + 1e-9));
@@ -48,6 +52,8 @@ namespace Zhanguo.Core.Campaign
         public int Ladders => Rams == 0 ? 0 : Rams == 2 ? 6 : 4;
         /// <summary>從 player 這一邊看的戰場：強攻有牆的城是那座城，其他看地點。</summary>
         public string FieldFor(string player) => Kind == ClashKind.Storm && Level > 0 ? $"siege:{Town * 7919 % 99991 + 1}:{Level}{(Mine(player) == 1 ? ":0" : "")}" : FieldAt(Cell);
+        /// <summary>第幾支軍隊：0、1 是雙方，2、3 是雙方的援軍，沒有是 null。</summary>
+        public Side Army(int i) => i < 2 ? Sides[i] : Sides[i - 2].Aid;
         /// <summary>這一仗輸了，城就沒了。</summary>
         public bool Stakes(string realm) => Kind != ClashKind.Sally && Sides.Any(s => s.Realm == realm && s.Town >= 0);
         public bool Has(string realm) => Sides[0].Realm == realm || Sides[1].Realm == realm;
@@ -71,13 +77,13 @@ namespace Zhanguo.Core.Campaign
         }
     }
 
-    /// <summary>一場仗的結果。Left[side][i] 對應 Sides[side].Troops[i]，還沒算歸隊的人。</summary>
+    /// <summary>一場仗的結果，照 Clash.Army 的順序。Left[k][i] 對應第 k 支軍隊的 Troops[i]，還沒算歸隊的人；沒有援軍的是 null。</summary>
     public sealed class Outcome
     {
         /// <summary>Won：Sides[0] 贏。Fled：輸的一方是下令撤退的，Left 就是帶回來的人，不再有人歸隊。</summary>
         public bool Won, Fled;
-        public int[][] Left;
-        public int[] Guard;
-        public bool[] LeadAlive;
+        public int[][] Left = new int[4][];
+        public int[] Guard = new int[4];
+        public bool[] LeadAlive = { true, true, true, true };
     }
 }

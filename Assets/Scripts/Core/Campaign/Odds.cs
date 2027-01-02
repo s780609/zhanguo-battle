@@ -27,6 +27,9 @@ namespace Zhanguo.Core.Campaign
         /// <summary>開戰士氣少一點，戰力少幾成：少二十點，同樣的兵勝率三成三（戰鬥那邊量的）。</summary>
         private const double Gloom = .0024;
 
+        /// <summary>晚到的援軍，戰力算幾成。</summary>
+        internal const double LateShare = .7;
+
         /// <summary>主將的統率和特性讓這一方的戰力變成幾倍，裨將是 1。i 是第幾方，0 是動手的；wall 不是 1 就是強攻。</summary>
         public static double Edge(Side s, int i, double wall)
         {
@@ -73,7 +76,8 @@ namespace Zhanguo.Core.Campaign
         {
             double climb = Worth(a, wall);
             bool high = wall > World.Rampart[0];
-            return (high ? Climb : Steep) * Math.Log(Math.Max(1, high ? Reach(a) : Might(a)) * Edge(a, 0, wall) / (Math.Max(1, Might(b)) * Edge(b, 1, wall) * climb));
+            double Force(Side s, int i) => s == null ? 0 : Math.Max(1, high && i == 0 ? Reach(s) : Might(s)) * Edge(s, i, wall);
+            return (high ? Climb : Steep) * Math.Log((Force(a, 0) + LateShare * Force(a.Aid, 0)) / (Force(b, 1) * climb + LateShare * Force(b.Aid, 1)));      // 援軍都從城外來，靠不到牆
         }
 
         public static Outcome Roll(Clash c, Dice d)
@@ -81,14 +85,15 @@ namespace Zhanguo.Core.Campaign
             double lead = Lead(c.Sides[0], c.Sides[1], c.Wall);
             bool won = d.Next() < 1 / (1 + Math.Exp(-lead));
             double edge = won ? lead : -lead;      // 贏得越輕鬆，剩得越多
-            var o = new Outcome { Won = won, Left = new int[2][], Guard = new int[2], LeadAlive = new bool[2] };
-            for (int s = 0; s < 2; s++)
+            var o = new Outcome { Won = won };
+            for (int s = 0; s < 4; s++)
             {
-                bool up = s == 0 == won;
+                if (!(c.Army(s) is Side side)) continue;
+                bool up = s % 2 == 0 == won;
                 double keep = up ? .36 + .5 * (1 - Math.Exp(-Math.Max(0, edge) / 5.5)) : .14, luck = .8 + .4 * d.Next();
                 int Rest(int n, double k) => (int)Math.Round(n * M.Clamp(k * luck * (.75 + .5 * d.Next()), 0, 1));
-                o.Left[s] = c.Sides[s].Troops.Select(t => Rest(c.Sides[s].Up(t), keep * Of[t.Type].Lasts)).ToArray();
-                o.Guard[s] = Rest(c.Sides[s].Guard, up ? .9 : .54);
+                o.Left[s] = side.Troops.Select(t => Rest(side.Up(t), keep * Of[t.Type].Lasts)).ToArray();
+                o.Guard[s] = Rest(side.Guard, up ? .9 : .54);
                 o.LeadAlive[s] = d.Next() < (up ? .95 : .67);
             }
             return o;

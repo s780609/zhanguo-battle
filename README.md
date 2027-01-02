@@ -38,7 +38,7 @@
 | `Assets/Scripts/Game/ZhanguoGame.Realm.cs`、`Hud.Realm.cs`、`Hud.Town.cs`、`Hud.Heroes.cs`、`Hud.Courts.cs`、`Hud.Deals.cs`、`Hud.Plots.cs`、`Hud.Laws.cs`、`Hud.Tales.cs`、`Hud.Ending.cs`、`Hud.Guide.cs`、`RealmView.cs` | 大戰略的操作、面板（城、國庫、各城在 `Hud.Town.cs`，用人和補給在 `Hud.Heroes.cs`，外交、談判、用計、變法、史事、結局與大事、新手引導各一個檔）、畫面；地形、鏡頭和暫用模型在 `Art/Realm*.cs`（城和關 `RealmProps`、資源地和四季 `RealmSites`），著色器是 `Shaders/Realm*` |
 | `tools/campaign` | 大地圖的工具：`map 輸出.html 咸陽 大梁` 畫規則地形和行軍範圍；`play 50 1` 讓七國自己玩五十局看平衡（最後加 `286` 量第二個開局）；`storm 60 2 1.4/1.7/2` 量強攻真打的結果（每組場數、城牆等級、戰力倍數）；`odds 檔.csv` 量真打的結果，`check 檔.csv` 拿它比對自動結算；`relief 檔` 重算立體地形 |
 | `tools/look` | 不開 Unity 看大地圖的畫面：`SEASON=2 tools/look/look.sh 1280x720 a:大梁:0:12:60` 把同一份貼圖、模型和著色器畫成圖，改畫面時不用每次等打包（最後還是以打包後的截圖為準） |
-| `docs/strategy-map` | 大戰略的設計與分階段計畫 `plan.md`、需要的模型 `models.md` |
+| `docs/strategy-map` | 大戰略的設計與分階段計畫 `plan.md`、規格沒寫清楚時怎麼決定的 `decisions.md`、需要的模型 `models.md` |
 | `tools/crowd` | 量「部隊擠成一坨」：框選攻擊、移動、部隊長、敵將對打等八種情況，列出隊伍疊在一起多少、陣線寬深：`dotnet run -c Release --project tools/crowd -- 4`；結論見 `docs/engagement.md` |
 | `Tests/Core.Tests` | 規則和模型的測試：`dotnet test Tests/Core.Tests`，不用裝 Unity |
 | `Assets/Scripts/Game/Transitions.cs` | 換頁淡出淡入、換場景時舊畫面淡掉、開戰的切換畫面、滑鼠游標；時間和進度的規則在 `Art/Curtain.cs` |

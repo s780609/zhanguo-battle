@@ -279,13 +279,51 @@ namespace Zhanguo.Core.Campaign
                 Town t = c.Town < 0 ? null : Towns[c.Town];
                 bool on = h != null && (t != null ? h.Siege == c.Town && Hostile(h.Realm, t.Realm) : e != null && Hostile(h.Realm, e.Realm) && TownAt(e) == null && Close(e.Cell, h.Cell));
                 if (!on) { Pending.RemoveAt(0); continue; }
-                Side field = SideOf(h), other = t != null ? SideOf(t) : SideOf(e);
-                c.Sides = c.Kind == ClashKind.Sally || c.Kind == ClashKind.Last ? new[] { other, field } : new[] { field, other };
-                c.Level = c.Kind == ClashKind.Storm ? t.Wall : 0;
-                c.Wall = c.Kind == ClashKind.Storm ? Rampart[t.Wall] : 1;
-                return c;
+                return Fill(c, h, e, t);
             }
             return null;
+        }
+
+        /// <summary>照現在的樣子填好雙方、援軍和城牆。</summary>
+        private Clash Fill(Clash c, Host h, Host e, Town t)
+        {
+            Side field = SideOf(h), other = t != null ? SideOf(t) : SideOf(e);
+            c.Sides = c.Kind == ClashKind.Sally || c.Kind == ClashKind.Last ? new[] { other, field } : new[] { field, other };
+            c.Level = c.Kind == ClashKind.Storm ? t.Wall : 0;
+            c.Wall = c.Kind == ClashKind.Storm ? Rampart[t.Wall] : 1;
+            int at = h.Cell, to = t != null ? CellOf(t.Place) : e.Cell;
+            Join(c, field, other, at, to); Join(c, other, field, to, at);
+            return c;
+        }
+
+        /// <summary>h 現在去打 e（野戰）或 t（kind）的話，雙方會是什麼樣子。只拿來算，不會真的打。</summary>
+        internal Clash Try(Host h, Host e) => Fill(new Clash { Kind = ClashKind.Field, Host = h.Id, Foe = e.Id, Cell = e.Cell }, h, e, null);
+        internal Clash Try(Host h, Town t, ClashKind kind) => Fill(new Clash { Kind = kind, Host = h.Id, Town = t.Place, Cell = CellOf(t.Place) }, h, null, t);
+
+        /// <summary>離戰場多遠聽得到消息，趕得過來（公里）。</summary>
+        public const double Hear = 30;
+
+        /// <summary>找 side 的援軍：附近同一國或盟國的軍隊，和對方（連對方的援軍）真的開打了，也沒被圍在城裡。最多一支，挑戰力最大的。at、to 是雙方站在哪一格。</summary>
+        private void Join(Clash c, Side side, Side foe, int at, int to)
+        {
+            bool Friend(string r) => r == side.Realm || (Bound(r, side.Realm, Treaty.Ally) || Leagued(r, side.Realm)) && (r != Player || c.Has(Player));      // 別國自己的仗，不替玩家作主
+            Host best = null; double most = 0;
+            foreach (Host h in Hosts)
+            {
+                if (h.Id == c.Host || h.Id == c.Foe || !Friend(h.Realm) || !Hostile(h.Realm, foe.Realm) || foe.Aid != null && !Hostile(h.Realm, foe.Aid.Realm) || Apart(h.Cell, c.Cell) > Hear || h.Supply <= 0) continue;
+                if (Towns.Find(t => CellOf(t.Place) == h.Cell) is Town t && (Besieged(t) || t.Place == c.Town)) continue;      // 盟友的城被圍，人在裡面一樣出不來
+                double might = Odds.Might(SideOf(h));
+                if (h.Troops.Sum(t => t.N) > 0 && (best == null || might > most || might == most && h.Id < best.Id)) { best = h; most = might; }
+            }
+            if (best == null) return;
+            side.Aid = SideOf(best);
+            side.Aid.Late = Math.Min(180, 90 + 3 * Apart(best.Cell, c.Cell));
+            // 從敵人那邊看：我方在哪個方向，援軍就在哪個方向，差多少角度決定從哪一邊進場
+            double Way(int cell) => M.Atan2(cell / T.W - to / T.W, cell % T.W - to % T.W);
+            double turn = best.Cell == to ? 0 : Way(best.Cell) - Way(at);
+            while (turn > Math.PI) turn -= 2 * Math.PI;
+            while (turn < -Math.PI) turn += 2 * Math.PI;
+            side.Aid.From = Math.Abs(turn) < Math.PI / 4 + 1e-9 ? Approach.Same : Math.Abs(turn) > Math.PI * 3 / 4 - 1e-9 ? Approach.Behind : turn > 0 ? Approach.Left : Approach.Right;
         }
 
         /// <summary>軍功爵讓一國的兵戰力多幾成。</summary>
@@ -363,10 +401,10 @@ namespace Zhanguo.Core.Campaign
             Pending.Remove(c);
             Side lost = c.Sides[o.Won ? 1 : 0], win = c.Sides[o.Won ? 0 : 1];
             int merit = 30 + Math.Min(100, (int)(lost.Worth / 20));
-            for (int s = 0; s < 2; s++)
+            for (int s = 0; s < 4; s++)
             {
-                Side side = c.Sides[s];
-                bool won = s == 0 == o.Won;
+                if (!(c.Army(s) is Side side)) continue;
+                bool won = s % 2 == 0 == o.Won;
                 bool care = side.Hero?.Trait == Trait.Care;
                 bool burst = !won && o.Fled && c.Stakes(side.Realm) && side.Town >= 0;      // 棄城：從圍城的軍隊裡殺出去，只有一半的人衝得出來
                 double back = won ? care ? .5 : .3 : o.Fled ? 0 : care ? .25 : .1;
@@ -382,7 +420,7 @@ namespace Zhanguo.Core.Campaign
                     if (Epoch.Fictional(side.General)) Tell(died); else Mark(died);
                     Bury(side.Hero);
                 }
-                else Laurel(side.Hero, won ? merit : 10);
+                else Laurel(side.Hero, (won ? merit : 10) / (s < 2 ? 1 : 2));
                 foreach (Host h in Hosts.Where(h => h.Id == side.Host || side.Town >= 0 && h.Realm == side.Realm && h.Cell == CellOf(side.Town)).ToArray())
                 {
                     if (h.Id == side.Host)
@@ -396,6 +434,7 @@ namespace Zhanguo.Core.Campaign
                 }
             }
             bool falls = lost.Town >= 0 && c.Kind != ClashKind.Sally;
+            if (lost.Aid != null && !o.Fled && o.LeadAlive[o.Won ? 3 : 2]) Seize(lost.Aid.Hero, win.Realm, .15);
             if (!o.Fled && o.LeadAlive[o.Won ? 1 : 0] && !(falls && lost.Hero == Towns[lost.Town].Keeper)) Seize(lost.Hero, win.Realm, .15);
             string where = Atlas.Places[Math.Max(0, c.Town >= 0 ? c.Town : T.Region[c.Cell])].Name;
             Tell($"{Lords.Name(win.Realm)}在{where}{(c.Town >= 0 ? "" : "附近")}打敗{Lords.Name(lost.Realm)}");
@@ -404,8 +443,10 @@ namespace Zhanguo.Core.Campaign
             else if (lost.Town < 0 && Find(lost.Host) is Host beaten)
             {
                 // 收兵的和開戰前撤退一樣只退半季的路；潰敗的才一路散回城裡
-                if (!o.Fled || !(Home(beaten) is List<int> path) || !Back(beaten, path)) Flee(beaten, win.Realm);
+                Leave(beaten);
             }
+            if (lost.Aid != null && Find(lost.Aid.Host) is Host friend && Home(friend) != null) Leave(friend);      // 援軍不在追兵面前，沒有退路就留在原地
+            void Leave(Host h) { if (!o.Fled || !(Home(h) is List<int> path) || !Back(h, path)) Flee(h, win.Realm); }
         }
 
         /// <summary>城換主人。by 是進城的軍隊，沒有就是 null。郡守一半跑不掉。</summary>

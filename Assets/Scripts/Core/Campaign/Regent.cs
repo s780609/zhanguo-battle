@@ -55,7 +55,7 @@ namespace Zhanguo.Core.Campaign
             if (home != null && w.Besieged(home))
             {
                 Host ring = w.Hosts.First(e => e.Siege == home.Place);
-                if (Odds.Chance(w.SideOf(home), w.SideOf(ring)) >= .55) w.Sally(home.Place);
+                if (Odds.Chance(w.Try(ring, home, ClashKind.Sally)) >= .55) w.Sally(home.Place);
                 return;
             }
             // 兩軍對峙時你出我回，會每季照樣重來。來回兩趟就放棄，回城守一年，這一年連別的城被圍也不去
@@ -68,18 +68,17 @@ namespace Zhanguo.Core.Campaign
             }
             bool rest = home != null && w.Season < h.Hold;      // 剛退回來，除非有城被圍，不再出去
             // 身邊的敵軍：打得過就打，打不過就走
-            Host[] near = w.Hosts.Where(e => w.Hostile(e.Realm, h.Realm) && w.TownAt(e) == null && World.Close(e.Cell, h.Cell)).OrderByDescending(e => Odds.Chance(me, w.SideOf(e))).ToArray();
-            if (!rest && near.Length > 0 && Odds.Chance(me, w.SideOf(near[0])) >= .6 && Odds.Chance(me, Gang(w, h, near[0].Cell, 60)) >= .5 && w.Attack(h.Id, near[0].Id) == null) return;
-            if (near.Length > 0 && Odds.Chance(me, w.SideOf(near[near.Length - 1])) < .4 && home == null) { Retire(w, h); return; }
+            Host[] near = w.Hosts.Where(e => w.Hostile(e.Realm, h.Realm) && w.TownAt(e) == null && World.Close(e.Cell, h.Cell)).OrderByDescending(e => Odds.Chance(w.Try(h, e))).ToArray();
+            if (!rest && near.Length > 0 && w.Try(h, near[0]) is Clash go && Odds.Chance(go) >= .6 && Odds.Chance(go.Sides[0], Gang(w, h, near[0].Cell, 60)) >= .5 && w.Attack(h.Id, near[0].Id) == null) return;
+            if (near.Length > 0 && Odds.Chance(w.Try(h, near[near.Length - 1])) < .4 && home == null) { Retire(w, h); return; }
             if (h.Siege >= 0)
             {
                 Town t = w.Towns[h.Siege];
-                Side wall = w.SideOf(t);
-                double storm = Odds.Chance(me, wall, World.Rampart[t.Wall]);
+                double storm = Odds.Chance(w.Try(h, t, ClashKind.Storm));
                 bool failing = Lasts(w, h, new List<int>(), t.Stores) < 0, starving = failing && h.Supply + w.Ration(h) < World.Thin;      // 等不到城裡先斷糧；趁還走得回去時決定
                 if (storm >= (starving ? .5 : .85)) w.Storm(h.Id);
                 else if (failing && Clear(w, h, me)) return;
-                else if (starving || Odds.Chance(me, wall) < .45) Retire(w, h);
+                else if (starving || 1 - Odds.Chance(w.Try(h, t, ClashKind.Last)) < .45) Retire(w, h);
                 return;
             }
             if (home == null && w.Season < h.Hold) { Retire(w, h); return; }      // 還在撤退的路上，走完再說

@@ -90,10 +90,11 @@ namespace Zhanguo.Game
         }
 
         /// <summary>援軍從哪裡來，照玩家面向敵人的方向說。</summary>
-        public static string Where(Battle w, int side, Approach from)
+        public static string Where(Battle w, int side, Approach from) => Where(w.Fort != null, side, from);
+        public static string Where(bool fort, int side, Approach from)
         {
             if (from == Approach.Left || from == Approach.Right) return from == Approach.Left == (side == 0) ? "左邊" : "右邊";
-            if (w.Fort != null) return "城外";
+            if (fort) return "城外";
             return from == Approach.Same == (side == 0) ? "後方" : "前方";
         }
 
