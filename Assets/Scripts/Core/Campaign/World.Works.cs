@@ -46,7 +46,7 @@ namespace Zhanguo.Core.Campaign
             if (kind == Site && SiteOf(t) == Yield.None) return "這座城沒有資源地";
             if (level >= k.Most) return "已經是最高級";
             if (level == 0 && k.Slot && filled >= Slots(t)) return "格子滿了，要先拆掉一種";
-            if (kind == Stable && !TownsOf(t.Realm).Any(x => Worked(x, Yield.Horse) > 0)) return "國內要先有開發過的馬場";
+            if (kind == Stable && !TownsOf(t.Realm).Any(x => Worked(x, Yield.Horse) > 0)) return "國內要先開發馬場";
             if (kind == Smith && level == 2 && Worked(t, Yield.Iron) == 0) return "三級要這座城有開發過的鐵山";
             return null;
         }
