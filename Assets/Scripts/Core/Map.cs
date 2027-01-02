@@ -35,7 +35,7 @@ namespace Zhanguo.Core
         public int Seed;
         public Grove[] Woods;
         public bool HasRiver;
-        /// <summary>攻城地圖的城；其他地圖沒有。</summary>
+        /// <summary>攻城地圖的城；其他地圖沒有。一張天下是現在正在攻防的那一座。</summary>
         public Fort Fort;
         /// <summary>淺灘在哪裡，近的在前。</summary>
         public double[] Fords;
@@ -47,6 +47,12 @@ namespace Zhanguo.Core
         public Func<double, double> Track;
         public Func<double, double> Road = _ => 0;
         public Func<double, double, double> Height;
+
+        /// <summary>有給的話，樹林和深水照這兩個查，不看 Woods 和 Stream（一張天下用）。</summary>
+        public Func<double, double, double> Forest, Depth;
+
+        /// <summary>同一塊地，自己一份；城不跟過來。</summary>
+        internal Map Copy() { var m = (Map)MemberwiseClone(); m.Fort = null; return m; }
 
         /// <summary>從上面看得到的那一層有多高：地面，或城牆、馬道的頂。</summary>
         public double Surface(double x, double z) => Fort?.Deck(x, z) ?? Height(x, z);
@@ -136,6 +142,7 @@ namespace Zhanguo.Core
         public double Wood(double x, double z)
         {
             double k = 0;
+            if (Forest != null) return Forest(x, z);
             if (Woods == null) return 0;
             foreach (Grove g in Woods)
             {
@@ -150,7 +157,7 @@ namespace Zhanguo.Core
         public static double WoodCharge(double c, double k) => 1 + (c - 1) * (1 - (1 - WoodChargeK) * k);
 
         /// <summary>1 是深水，0 是岸上或淺灘。</summary>
-        public double Deep(double x, double z) => HasRiver && Math.Abs(z - River(x)) < 9 ? 1 - FordAt(x) : 0;
+        public double Deep(double x, double z) => Depth != null ? Depth(x, z) : HasRiver && Math.Abs(z - River(x)) < 9 ? 1 - FordAt(x) : 0;
 
         /// <summary>目標在對岸時，先繞到最近的淺灘。不用繞就回傳 false。</summary>
         public bool Detour(double x, double z, double gx, double gz, out double vx, out double vz)

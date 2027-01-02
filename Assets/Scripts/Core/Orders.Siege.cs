@@ -29,7 +29,7 @@ namespace Zhanguo.Core
         {
             us = us.OrderBy(u => u.Cx).ToList();
             double[] wide = us.Select(u => Math.Max(10, u.Men.Count * .28)).ToArray();      // 牆上三排，一個人佔 .84 公尺
-            double at = Math.Max(-Fort.Edge + 6, Math.Min(Fort.Edge - 6 - wide.Sum(), x - wide.Sum() / 2));
+            double at = Math.Max(w.Fort.Mid - Fort.Edge + 6, Math.Min(w.Fort.Mid + Fort.Edge - 6 - wide.Sum(), x - wide.Sum() / 2));
             for (int i = 0; i < us.Count; i++)
             {
                 w.OrderMove(us[i], at + wide[i] / 2, w.Fort.ZOf(0), null, 0, false, run || us[i].Haste);
@@ -49,7 +49,7 @@ namespace Zhanguo.Core
             {
                 Free(u);
                 double side = w.Place(u) == Ward.In ? -1 : 1;
-                w.OrderMove(u, M.Clamp(at + Wide(u) / 2, -Fort.Edge + 10, Fort.Edge - 10), f.ZOf(side * 46), side > 0 ? -f.Facing : f.Facing, 0, false, run || u.Haste);
+                w.OrderMove(u, M.Clamp(at + Wide(u) / 2, f.Mid - Fort.Edge + 10, f.Mid + Fort.Edge - 10), f.ZOf(side * 46), side > 0 ? -f.Facing : f.Facing, 0, false, run || u.Haste);
                 at += Wide(u);
             }
         }
@@ -60,7 +60,7 @@ namespace Zhanguo.Core
         public static void Assault(Battle w, int side)
         {
             Fort f = w.Fort;
-            List<Unit> us = w.Units.Where(u => u.Side == side && u.Live).ToList();
+            List<Unit> us = w.Units.Where(u => u.Side == side && u.Live && w.Besets(u)).ToList();
             if (side == f.Holder || us.Count == 0) return;
             List<Unit> ready = us.Where(u => w.Place(u) == Ward.Out && u.Via == null && !u.Breach && u.Busy < 3).ToList();
             List<Unit> foot = ready.Where(u => !u.T.Cav && !(u.T.Archer && u.Ammo > 0)).ToList();

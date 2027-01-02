@@ -31,6 +31,7 @@ namespace Zhanguo.Art
         public static readonly Strip[] Strips =
         {
             new Strip("realm", Hand.Choice, 2, "大戰略", "選一國建城養兵", "一統天下"),
+            new Strip("theater", Hand.Choice, 3, "一張天下", "建城行軍打仗", "都在同一塊地上"),
             new Strip("free", Hand.Choice, 1, "自由會戰", "自己編兩軍", "任選戰場開打"),
             new Strip("maling", Hand.Choice, 0, "馬陵之戰", "公元前三四一年", "孫臏伏擊龐涓"),
             new Strip("keys", Hand.Minor, 4, "操作說明", "滑鼠與按鍵"),
@@ -81,7 +82,7 @@ namespace Zhanguo.Art
 
         public const string File = "scroll";
         /// <summary>原尺寸加上三層縮小的。</summary>
-        public const int SizeX = 5248, SizeY = 1632, Levels = 4;
+        public const int SizeX = 5376, SizeY = 1632, Levels = 4;
         /// <summary>圖是介面座標的幾倍大。</summary>
         public const double Scale = 2;
         /// <summary>一支簡在畫面上多寬多高。</summary>
@@ -98,12 +99,12 @@ namespace Zhanguo.Art
         public static Cell Back(int i) => Slip(Fronts + i % Backs);
         /// <summary>寫在簡上的墨，只有透明度，顏色由遊戲染。</summary>
         public static Cell Ink(string id) => Slip(Fronts + Backs + Array.FindIndex(Strips, s => s.Id == id));
-        public static readonly Cell Cord = new Cell(16, 1572, Knots * 128, 52), Board = new Cell(4356, 4, 312, 1624);
+        public static readonly Cell Cord = new Cell(16, 1572, Knots * 128, 52), Board = new Cell(4484, 4, 312, 1624);
         /// <summary>木楬連著上面的繩子：0 音效、1 音樂。</summary>
-        public static Cell Tag(int which, bool on) => new Cell(4676 + (on ? 140 : 0), 4 + which * 356, 132, 348);
-        public static readonly Cell Seal = new Cell(4956, 4, 108, 108), Shade = new Cell(4956, 120, 128, 128);
+        public static Cell Tag(int which, bool on) => new Cell(4804 + (on ? 140 : 0), 4 + which * 356, 132, 348);
+        public static readonly Cell Seal = new Cell(5084, 4, 108, 108), Shade = new Cell(5084, 120, 128, 128);
         /// <summary>白樹上的字和木頭的裂紋，和 Ink 一樣只有透明度。</summary>
-        public static readonly Cell Tree = new Cell(4108, 4, 232, 1560);
+        public static readonly Cell Tree = new Cell(4236, 4, 232, 1560);
 
         public static IEnumerable<Cell> Cells => Enumerable.Range(0, Fronts).Select(Front).Concat(Enumerable.Range(0, Backs).Select(Back)).Concat(Strips.Select(s => Ink(s.Id)))
             .Concat(new[] { Cord, Board, Tag(0, false), Tag(0, true), Tag(1, false), Tag(1, true), Seal, Shade, Tree });

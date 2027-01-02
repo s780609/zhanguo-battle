@@ -32,16 +32,19 @@ namespace Zhanguo.Game
         private static readonly Dictionary<string, byte[]> Files = new Dictionary<string, byte[]>();
 
         /// <summary>這場要用到的模型，還沒有的在背景做。</summary>
-        public void Want(Battle w)
+        public void Want(Battle w) => Want(w.Everyone);
+
+        public void Want(IEnumerable<Unit> all)
         {
+            List<Unit> units = all.ToList();
             wanted.Clear();
             var seen = new HashSet<string>();
-            foreach (Man m in w.Everyone.SelectMany(u => u.Men))
+            foreach (Man m in units.SelectMany(u => u.Men))
             {
                 string key = Key(ModelFile.Dress(m.U), m.U.State, m.Lead);
                 if (seen.Add(key) && !Models.ContainsKey(key)) wanted.Enqueue((key, ModelFile.Dress(m.U), m.U.State, m.Lead));
             }
-            foreach (Unit u in w.Everyone)
+            foreach (Unit u in units)
             {
                 string type = Standard.ModelOf(u), key = Key(type, u.State, false);
                 if (type != null && seen.Add(key) && !Models.ContainsKey(key)) wanted.Enqueue((key, type, u.State, false));
@@ -100,13 +103,17 @@ namespace Zhanguo.Game
         }
 
         /// <summary>換上這場的人。模型要先準備好（Ready）。</summary>
-        public void Muster(Battle w)
+        public void Muster(Battle w) => Muster(w, w.Everyone);
+
+        /// <summary>all 是這一局會用到的每一種兵。</summary>
+        public void Muster(Battle w, IEnumerable<Unit> all)
         {
+            List<Unit> units = all.ToList();
             men.Clear();
             // 一種模型七到十一 MB，這場用不到的先丟掉，換國家打很多場才不會一直累積
             var now = new HashSet<string>();
-            foreach (Man m in w.Everyone.SelectMany(u => u.Men)) now.Add(Key(ModelFile.Dress(m.U), m.U.State, m.Lead));      // 援軍的也先準備好，進場時才不會卡
-            foreach (Unit u in w.Everyone) foreach (string type in new[] { Standard.ModelOf(u), Blade(u) }) if (type != null) now.Add(Key(type, u.State, false));
+            foreach (Man m in units.SelectMany(u => u.Men)) now.Add(Key(ModelFile.Dress(m.U), m.U.State, m.Lead));      // 援軍的也先準備好，進場時才不會卡
+            foreach (Unit u in units) foreach (string type in new[] { Standard.ModelOf(u), Blade(u) }) if (type != null) now.Add(Key(type, u.State, false));
             foreach (string old in new List<string>(Models.Keys))
             {
                 if (now.Contains(old)) continue;
@@ -132,6 +139,9 @@ namespace Zhanguo.Game
             }
         }
 
+        /// <summary>離開戰場的隊伍不用再畫；倒在地上的留著。</summary>
+        public void Part() => men.RemoveAll(o => { if (!o.F.M.Gone || o.F.M.Dead > 0) return false; figures.Remove(o.F.M); return true; });
+
         /// <summary>這支部隊近身拔劍後的模型，不換的是 null。</summary>
         private static string Blade(Unit u) => ModelFile.Drawn(ModelFile.Dress(u));
 
@@ -155,7 +165,8 @@ namespace Zhanguo.Game
 
         public IEnumerable<Figure> Figures { get { foreach ((Figure f, _, _) in men) yield return f; } }
 
-        public void Draw(Camera cam, bool high, float al, float dt, double now)
+        /// <summary>reach 是多遠以外的人小到看不見，不用畫。</summary>
+        public void Draw(Camera cam, bool high, float al, float dt, double now, float reach = 1e6f)
         {
             GeometryUtility.CalculateFrustumPlanes(cam, sides);
             Vector3 eye = cam.transform.position;
@@ -173,6 +184,7 @@ namespace Zhanguo.Game
                 bool bearer = f.Idle.Bearer = bearers.TryGetValue(f.M, out Batch[][] model);
                 if (!bearer) model = f.Drawn && drawn != null ? drawn : own;
                 float far = (p - eye).magnitude;
+                if (far > reach) continue;
                 if ((frame + f.M.Id) % (far < 45 ? 1 : far < 120 ? 4 : 16) == 0) f.Act(now);      // 越遠看得越粗，隔幾幀算一次就夠
                 Batch[] faces = model[Mathf.Min(model.Length - 1, Figure.Detail(far, high))];
                 faces[f.M.Id % faces.Length].Add(f);

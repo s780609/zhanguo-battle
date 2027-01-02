@@ -120,6 +120,7 @@ namespace Zhanguo.Game
         {
             View.Show(on);
             grade.enabled = High && !on;      // 大地圖有自己的顏色
+            if (on) world.Show(false);
             cam.cullingMask = on ? 1 << RealmView.Layer : ~(1 << RealmView.Layer);
             cam.farClipPlane = on ? 6000 : 1800;
             if (!on) cam.nearClipPlane = .3f;

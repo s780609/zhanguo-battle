@@ -141,6 +141,15 @@ namespace Zhanguo.Core
         internal Goal Side0;
         internal List<Man> Pool = new List<Man>();
 
+        /// <summary>一張天下：附近沒有敵人，整隊一起走，不逐人計算；Inside 是待在沒有戰事的城裡，外面的人看不到、打不到。</summary>
+        public bool Calm, Inside;
+        /// <summary>長途的路線，和是為了去哪裡算的、什麼時候算的。</summary>
+        public readonly List<(double X, double Z)> Legs = new List<(double X, double Z)>();
+        internal double LegX = 1e9, LegZ, LegT = -99;
+        internal bool Filing;
+        /// <summary>和別隊同行，平常走最快每秒幾公尺；0 是照自己的步子。</summary>
+        internal double Together;
+
         public bool Live => !Rout && Men.Count > 0;
         public double Dist(Unit v) => M.Hyp(Cx - v.Cx, Cz - v.Cz);
         public bool HasLead() { foreach (Man m in Men) if (m.Lead) return true; return false; }
@@ -182,7 +191,7 @@ namespace Zhanguo.Core
     public sealed partial class Battle
     {
         private const double Dt = Pace.Dt;
-        private const int Cell = 5, GridN = 400;
+        private const int Cell = 5;
 
         public readonly Scenario Sc;
         public readonly Map Map;
@@ -201,7 +210,8 @@ namespace Zhanguo.Core
         public readonly ICommander[] Captains = new ICommander[2];
         private double ratio = 1;
 
-        private readonly List<Man>[] cells = new List<Man>[GridN * GridN];
+        private readonly int gridX = 400, gridZ = 400;
+        private readonly List<Man>[] cells;
         private readonly List<int> used = new List<int>();
 
         private readonly Func<double> random;
@@ -211,6 +221,8 @@ namespace Zhanguo.Core
         {
             this.random = random ??= new Random().NextDouble;
             Sc = sc; Map = sc.Map; Sprung = sc.Field;
+            if (Open) { gridX = 2 * (int)Math.Ceiling(sc.Bounds.X1 / Cell) + 8; gridZ = 2 * (int)Math.Ceiling(sc.Bounds.Z1 / Cell) + 8; }
+            cells = new List<Man>[gridX * gridZ];
             if ((Fort = Map.Fort) != null) Gate = new Gate(Storm.Gate[Fort.Level]);
             var nth = new int[2];
             foreach (ArmyPlan army in sc.Armies)
@@ -224,22 +236,8 @@ namespace Zhanguo.Core
                     double depth = Math.Ceiling(s.N / (double)s.Files) * t.Deep, x, a;
                     if (army.Column) { z -= depth / 2; x = Map.Road(z); a = Map.RoadAngle(z); }
                     else { z = s.Z; x = (sc.Field ? 0 : Map.Road(z)) + s.Dx; a = s.Face; }
-                    var u = new Unit
-                    {
-                        Side = army.Side, Army = k, Id = s.Id, Type = s.Type, T = t, Base = t, Name = s.Name, N0 = s.N, Files = s.Files, X = x, Z = z, A = a, Cx = x, Cz = z,
-                        State = s.State ?? sc.States[army.Side], Hidden = !sc.Field && army.Side == 0, March = army.Column, Fire = sc.Field || army.Side == 1,
-                        Ai = !sc.Field && army.Side == 1, Cmd = sc.Field && army.Side == 1, Slow = s.State != null ? States.All[s.State].Slow : 1,
-                        Ammo = t.Ammo * s.N, General = s.General, MarchZ = z, Evade = t.Kite, Tired = s.Tired, Gloom = s.Spirit * Pace.Hunger, Morale = 100 - s.Spirit * Pace.Hunger,
-                        Aura = s.General != null ? Pace.AuraOf(s.Command) : 0, Inspire = s.General != null ? Pace.InspireOf(s.Command) : 0,
-                    };
-                    for (int i = 0; i < s.N; i++)
-                    {
-                        SlotPos(i, s.N, x, z, a, s.Files, t, out double mx, out double mz);
-                        double h = Map.Height(mx, mz);
-                        var m = new Man { U = u, Id = born++, X = mx, Z = mz, H = h, Px = mx, Pz = mz, Ph = h, A = a, Hp = t.Hp, Cd = random() * 1.5, Lead = s.General != null && i == 1 };
-                        if (m.Lead) m.Hp = Pace.LeadHp(s.Valor);
-                        u.Men.Add(m);
-                    }
+                    Unit u = Form(s, t, army.Side, k, x, z, a);
+                    u.March = army.Column;
                     fresh.Add(u);
                     if (army.Arrive > 0) continue;
                     Units.Add(u); Men.AddRange(u.Men);
@@ -251,7 +249,29 @@ namespace Zhanguo.Core
             foreach (Man m in Men) Total[m.U.Side]++;
             for (int s = 0; s < 2; s++) { Alive[s] = Total[s]; power[s] = Strength(s); }
             if (Fort != null) Yard();
-            if (sc.Field) Appoint(1, General(1, sc.Skill));
+            if (sc.Field && !Open) Appoint(1, General(1, sc.Skill));
+        }
+
+        /// <summary>造出一隊，人照隊形站好，還沒放進戰場。</summary>
+        private Unit Form(Squad s, UnitType t, int side, int army, double x, double z, double a)
+        {
+            var u = new Unit
+            {
+                Side = side, Army = army, Id = s.Id, Type = s.Type, T = t, Base = t, Name = s.Name, N0 = s.N, Files = s.Files, X = x, Z = z, A = a, Cx = x, Cz = z,
+                State = s.State ?? Sc.States[side], Hidden = !Sc.Field && side == 0, Fire = Sc.Field || side == 1,
+                Ai = !Sc.Field && side == 1, Cmd = Sc.Field && side == 1, Slow = s.State != null ? States.All[s.State].Slow : 1,
+                Ammo = t.Ammo * s.N, General = s.General, MarchZ = z, Evade = t.Kite, Tired = s.Tired, Gloom = s.Spirit * Pace.Hunger, Morale = 100 - s.Spirit * Pace.Hunger,
+                Aura = s.General != null ? Pace.AuraOf(s.Command) : 0, Inspire = s.General != null ? Pace.InspireOf(s.Command) : 0,
+            };
+            for (int i = 0; i < s.N; i++)
+            {
+                SlotPos(i, s.N, x, z, a, s.Files, t, out double mx, out double mz);
+                double h = Map.Height(mx, mz);
+                var m = new Man { U = u, Id = born++, X = mx, Z = mz, H = h, Px = mx, Pz = mz, Ph = h, A = a, Hp = t.Hp, Cd = random() * 1.5, Lead = s.General != null && i == 1 };
+                if (m.Lead) m.Hp = Pace.LeadHp(s.Valor);
+                u.Men.Add(m);
+            }
+            return u;
         }
 
         /// <summary>這一邊的電腦將領：野戰、攻城、守城各一種。</summary>
@@ -302,7 +322,7 @@ namespace Zhanguo.Core
             double bd = 1e9;
             foreach (Unit v in Units)
             {
-                if (v.Side == u.Side || v.Rout || v.Men.Count == 0 || v.Hidden) continue;
+                if (v.Side == u.Side || v.Rout || v.Men.Count == 0 || v.Hidden || v.Inside) continue;
                 double d = u.Dist(v);
                 if (spread) foreach (Unit o in Units) if (o != u && o.Foe == v) d += 16;
                 if (Fort != null && !Beside(u, v)) d += Sees(u, v) ? u.T.Range > 0 && u.Ammo > 0 ? 0 : 60 : 1000;      // 隔著牆的不算近
@@ -335,12 +355,12 @@ namespace Zhanguo.Core
 
         /* ---- 格子：找附近的人用 ---- */
 
-        private static int Key(double x, double z)
+        private int Key(double x, double z)
         {
-            int i = (int)Math.Floor(x / Cell) + GridN / 2, j = (int)Math.Floor(z / Cell) + GridN / 2;
-            i = i < 0 ? 0 : i >= GridN ? GridN - 1 : i;
-            j = j < 0 ? 0 : j >= GridN ? GridN - 1 : j;
-            return i * GridN + j;
+            int i = (int)Math.Floor(x / Cell) + gridX / 2, j = (int)Math.Floor(z / Cell) + gridZ / 2;
+            i = i < 0 ? 0 : i >= gridX ? gridX - 1 : i;
+            j = j < 0 ? 0 : j >= gridZ ? gridZ - 1 : j;
+            return i * gridZ + j;
         }
 
         private List<Man> Near(double x, double z)
@@ -391,10 +411,11 @@ namespace Zhanguo.Core
             }
             if (u.Rout)
             {
+                if (Open) { u.X = u.Cx; u.Z = u.Cz; }
                 // 逃遠了，還有足夠的人，就重整一次
                 u.RoutT += Dt;
                 Unit f = NearestFoe(u);
-                if (!u.Rallied && u.RoutT > Pace.RallyWait && n > u.N0 * .2 && n > 5 && (f == null || u.Dist(f) > Pace.RallyDist || !Sees(u, f)))
+                if ((Open || !u.Rallied) && u.RoutT > Pace.RallyWait && n > u.N0 * .2 && n > 5 && (f == null || u.Dist(f) > (Open ? Away : Pace.RallyDist) || !Sees(u, f)))
                 {
                     u.Rout = false; u.Rallied = true; u.Low = 0; u.Stress = Math.Min(u.Stress, 8); u.X = u.Cx; u.Z = u.Cz;
                     u.Files = Math.Min(u.Files, Math.Max(3, (n + 2) / 3));
@@ -443,6 +464,7 @@ namespace Zhanguo.Core
         public void Step()
         {
             T += Dt; Tick++;
+            if (Open && Tick % 10 == 1) Settle();
             if (Coming.Count > 0) Arrivals();
             foreach (int k in used) cells[k].Clear();
             used.Clear();
@@ -452,6 +474,7 @@ namespace Zhanguo.Core
             {
                 m.Px = m.X; m.Pz = m.Z; m.Ph = m.H; m.Att = 0;
                 if (!m.U.Rout) Alive[m.U.Side]++;
+                if (m.U.Calm) continue;
                 if (Sc.Trap != null && m.U.Side == 1 && m.Z > Sc.Trap.Value.Z0) trapped++;
                 int k = Key(m.X, m.Z);
                 List<Man> c = cells[k] ??= new List<Man>();
@@ -460,7 +483,7 @@ namespace Zhanguo.Core
             }
             Trapped = trapped;
             ratio = Alive[0] / (double)Total[0] / Math.Max(.01, Alive[1] / (double)Total[1]);
-            if (ratio == 0) ratio = 1;
+            if (ratio == 0 || Open) ratio = 1;
             foreach (Man m in Men) if (m.Foe != null) m.Foe.Att++;
             Contacts();
             foreach (Unit u in Turns()) if (u.Men.Count > 0) StepUnit(u);
@@ -468,19 +491,13 @@ namespace Zhanguo.Core
             {
                 int first = Tick / 30 % 2;
                 Captains[first]?.Step(); Captains[1 - first]?.Step();
-                // 收尾：兵力（以生命計，不算潰逃的）剩不到兩成五，對方又有兩倍以上，殘部每秒多掉 4 點士氣，免得滿場追幾輛戰車
-                double p0 = Strength(0), p1 = Strength(1);
-                for (int s = 0; s < 2; s++)
-                {
-                    double me = s == 0 ? p0 : p1, foe = s == 0 ? p1 : p0;
-                    broken[s] = me < power[s] * .25 && foe > me * 2 && !Awaits(s) ? broken[s] + 4 : Math.Max(0, broken[s] - 4);
-                }
+                if (!Open) Dwindle();
             }
             if (!Sprung) LookOut();
             if (Tick % 30 == 0) for (int i = 0, n = Units.Count; i < n; i++) { Unit u = Units[Tick / 30 % 2 == 0 ? i : n - 1 - i]; if (u.Live) Squeeze(u); }
             Part();
             if (Fort != null) foreach (Unit u in Units) if (u.Via != null && u.Men.Count > 0) Call(u);
-            foreach (Unit u in Turns()) if (u.Men.Count > 0) StepMen(u);
+            foreach (Unit u in Turns()) if (u.Men.Count > 0) if (u.Calm) Stroll(u); else StepMen(u);
             Separate();
             if (Fort != null) StepSiege();
 
@@ -491,15 +508,16 @@ namespace Zhanguo.Core
             bool changed = false;
             foreach (Man m in Men)
             {
-                if (m.U.Rout && Fort != null) { if (b.Outside(m.X, m.Z) > .5) m.Gone = true; }
+                if (Open) { m.X = M.Clamp(m.X, b.X0, b.X1); m.Z = M.Clamp(m.Z, b.Z0, b.Z1); if (!m.U.Calm) foreach (Fort f in Blocks) if (f != Fort) f.Clear(ref m.X, ref m.Z, m.U.T.Body, true); }
+                else if (m.U.Rout && Fort != null) { if (b.Outside(m.X, m.Z) > .5) m.Gone = true; }
                 else if (m.U.Rout) { if (m.Z < b.Z0 - 55 || m.Z > b.Z1 + 30 || Math.Abs(m.X) > Math.Max(105, b.X1 + 21)) m.Gone = true; }
                 else if (!m.U.March)
                 {
                     m.X = M.Clamp(m.X, b.X0, b.X1);
                     if (m.U.Side == 0 || Sc.Field) m.Z = M.Clamp(m.Z, b.Z0, b.Z1);      // 自由會戰兩軍都不能出界；馬陵的魏軍是從界外走進來的
                 }
-                if (Fort != null) Within(m);
-                if (!m.Up && m.On == null) { Map.Clear(ref m.X, ref m.Z, m.U.T.Body); m.H = Map.Height(m.X, m.Z); }
+                if (Fort != null && !m.U.Calm) Within(m);
+                if (!m.Up && m.On == null) { if (!Open) Map.Clear(ref m.X, ref m.Z, m.U.T.Body); m.H = Map.Height(m.X, m.Z); }
                 double v = M.Hyp(m.X - m.Px, m.Z - m.Pz) / Dt;
                 m.V += (v - m.V) * .2;
                 // 腳步相位：走路步子小、踏得密；倒退時倒著算
@@ -509,12 +527,23 @@ namespace Zhanguo.Core
                 if (m.Hp <= 0 || m.Gone) { RemoveMan(m); changed = true; }
             }
             if (changed) Men.RemoveAll(m => m.Hp <= 0 || m.Gone);
-            if (Won != null) return;
+            if (Won != null || Open) return;
             bool l0 = false, l1 = false;
             foreach (Unit u in Units) if (u.Live) { if (u.Side == 0) l0 = true; else l1 = true; }
             if ((l0 || Awaits(0)) && (l1 || Awaits(1))) return;
             Won = l0;
             Events.Add(new BattleEvent { Kind = EventKind.Over });
+        }
+
+        /// <summary>收尾：兵力（以生命計，不算潰逃的）剩不到兩成五，對方又有兩倍以上，殘部每秒多掉 4 點士氣，免得滿場追幾輛戰車。</summary>
+        private void Dwindle()
+        {
+            double p0 = Strength(0), p1 = Strength(1);
+            for (int s = 0; s < 2; s++)
+            {
+                double me = s == 0 ? p0 : p1, foe = s == 0 ? p1 : p0;
+                broken[s] = me < power[s] * .25 && foe > me * 2 && !Awaits(s) ? broken[s] + 4 : Math.Max(0, broken[s] - 4);
+            }
         }
 
         /// <summary>魏軍前鋒離埋伏的隊伍太近，伏擊就提早暴露。</summary>
@@ -561,6 +590,7 @@ namespace Zhanguo.Core
             {
                 Man m = Men[flip ? all - 1 - at : at];
                 int id = m.Id;
+                if (m.U.Calm) continue;
                 double body = m.U.T.Body, mm = Heft(m);
                 for (int i = -1; i <= 1; i++)
                     for (int j = -1; j <= 1; j++)

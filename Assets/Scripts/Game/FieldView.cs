@@ -114,9 +114,17 @@ namespace Zhanguo.Game
                 Map = shown.Map;
                 Look = shown.Look;
                 shown.Root.SetActive(true);
-                Light(Map.Id == "maling");
+                Light(Look, Map.Id == "maling");
             }
             SetQuality(high);
+        }
+
+        /// <summary>換成一張天下時先收起來；回來時光線也要換回來。</summary>
+        public void Visible(bool on)
+        {
+            if (shown == null) return;
+            shown.Root.SetActive(on);
+            if (on) Light(Look, Map.Id == "maling");
         }
 
         /// <summary>把要上傳的東西排成一件一件的小工作。</summary>
@@ -201,17 +209,17 @@ namespace Zhanguo.Game
             return m;
         }
 
-        private void Light(bool dusk)
+        public void Light(Look look, bool dusk)
         {
-            V3 d = Look.SunAt.Normalized;
+            V3 d = look.SunAt.Normalized;
             var dir = new Vector3((float)d.X, (float)d.Y, -(float)d.Z);
             sun.transform.rotation = Quaternion.LookRotation(-dir, Vector3.up);
-            Color sunColor = Kit.Hex(Look.Sun) * (float)Look.SunPower, up = Kit.Hex(Look.HemiSky) * (float)Look.HemiPower;
+            Color sunColor = Kit.Hex(look.Sun) * (float)look.SunPower, up = Kit.Hex(look.HemiSky) * (float)look.HemiPower;
             Shader.SetGlobalVector("_ZgSun", dir);
             Shader.SetGlobalVector("_ZgSunColor", sunColor);
             Shader.SetGlobalVector("_ZgSky", up);
-            Shader.SetGlobalVector("_ZgGround", Kit.Hex(Look.HemiGround) * (float)Look.HemiPower);
-            Shader.SetGlobalVector("_ZgFog", Kit.Hex(Look.Sky));
+            Shader.SetGlobalVector("_ZgGround", Kit.Hex(look.HemiGround) * (float)look.HemiPower);
+            Shader.SetGlobalVector("_ZgFog", Kit.Hex(look.Sky));
             Shader.SetGlobalVector("_ZgFogRange", dusk ? new Vector4(130, 400) : new Vector4(230, 700));
             Shader.SetGlobalVector("_ZgFireColor", Kit.Hex(0xff8a35));
             SetFire(0);

@@ -19,7 +19,7 @@ namespace Zhanguo.Game
         private readonly ZhanguoGame game;
         private readonly PanelSettings panel;
         private readonly Font plain = Kit.Font("NotoSansTC-Regular"), bold = Kit.Font("NotoSansTC-Bold"), serif = Kit.Font("NotoSerifTC-Black");
-        private readonly VisualElement root, tagLayer, box, info, top, bar, barFill, hud, cards;
+        private readonly VisualElement root, tagLayer, box, info, top, meter, bar, barFill, hud, cards;
         private readonly Label left, right, say;
         private readonly Button main, pause, fast, menu;
         private readonly List<Tag> tags = new List<Tag>();
@@ -64,13 +64,14 @@ namespace Zhanguo.Game
             info.style.left = 12; info.style.top = 96; info.style.width = 214;
             Paned(info, 5, 5);
             info.style.overflow = Overflow.Hidden;
+            MakeTheater();
 
             top = Quiet(root);
             top.style.position = Position.Absolute;
             top.style.left = 0; top.style.right = 0; top.style.top = 0;
             Pad(top, 10, 12);
             top.style.alignItems = Align.Center;
-            VisualElement meter = Quiet(top);
+            meter = Quiet(top);
             meter.style.width = Length.Percent(100); meter.style.maxWidth = 520;
             Paned(meter, 9, 16);
             VisualElement ends = Row(meter);
@@ -88,6 +89,8 @@ namespace Zhanguo.Game
             say.style.whiteSpace = WhiteSpace.Normal;
             say.style.unityTextAlign = TextAnchor.MiddleCenter;
             Paned(say, 9, 18);
+
+            MakeWarBar();
 
             hud = Add(root, new VisualElement { pickingMode = PickingMode.Ignore });
             hud.style.position = Position.Absolute;
@@ -116,6 +119,7 @@ namespace Zhanguo.Game
             main.style.paddingLeft = main.style.paddingRight = 26;
             pause = Act("暫停", () => game.Paused = !game.Paused);
             fast = Act("1 倍速", () => game.Rate = game.Rate == 1 ? 2 : game.Rate == 2 ? .5 : 1);
+            for (int i = 0; i < paces.Length; i++) { double rate = ZhanguoGame.Paces[i]; paces[i] = Act($"{rate} 倍", () => { game.Rate = rate; game.Paused = false; }); }
             menu = Act("選單", Halt);
             MakeSiege();
             MakeMenus();
@@ -245,6 +249,7 @@ namespace Zhanguo.Game
         {
             tagLayer.Clear();
             tags.Clear();
+            hosts.Clear();
             foreach (Unit u in game.W.Units)
             {
                 // 一面旗：左邊是杆，右邊是旗面（兵種的頭一個字、士氣），底下是名字和人數。平常縮小，只有選到或指到的才放大發亮
@@ -333,11 +338,12 @@ namespace Zhanguo.Game
         {
             Battle w = game.W;
             bool sprung = w.Sprung;
-            bool guard = w.Fort != null && w.Fort.Holder == 0;
-            main.text = w.Fort != null ? "全軍攻城" : sprung ? "全軍出擊" : "放箭";
-            Visible(main, !guard);      // 守城沒有出擊這回事，要出城自己點
+            bool guard = w.Fort != null && w.Fort.Holder == 0, war = game.War != null;
+            main.text = (war ? game.Besieged != null : w.Fort != null) ? "全軍攻城" : sprung ? "全軍出擊" : "放箭";
+            Visible(main, war ? game.MayCharge : !guard);      // 守城沒有出擊這回事，要出城自己點
             RefreshSiege(w);
             RefreshRelief(w);
+            RefreshWar();
             Pressed(pause, game.Paused);
             pause.text = game.Paused ? "繼續" : "暫停";
             Pressed(fast, game.Rate != 1);
@@ -352,7 +358,7 @@ namespace Zhanguo.Game
             barFill.style.backgroundColor = sprung ? Kit.Hex(Palette.Of[game.Scen.States[0]].Cloth) : Gilt;
             bar.style.backgroundColor = sprung ? Kit.Hex(Palette.Of[game.Scen.States[1]].Cloth) : Kit.Hex(0x5a4340);
 
-            string t = game.MessageTime > 0 ? game.Message : Hint(w);
+            string t = game.MessageTime > 0 ? game.Message : war ? WarHint() : Hint(w);
             Visible(say, t != null);
             say.text = t ?? "";
             foreach (CardView c in cardViews)
@@ -462,11 +468,14 @@ namespace Zhanguo.Game
             }
             float w = Screen.width / Scale, h = Screen.height / Scale;
             TagGate(w, h);
+            Plates(w, h);
+            Hosts(w, h);
+            bool afar = game.War != null && game.Rig.D > ZhanguoGame.Afar;
             var seen = new List<Tag>();
             foreach (Tag t in tags)
             {
                 Unit u = t.U;
-                t.On = u.Men.Count > 0 && game.Phase == Phase.Play && game.ToScreen(u.Cx, (u.Up ? game.W.Map.Surface(u.Cx, u.Cz) : game.W.Map.Height(u.Cx, u.Cz)) + M.Mix(5, 7.4, game.Rig.Near), u.Cz, out t.Want) && t.Want.x > -30 && t.Want.x < w + 30 && t.Want.y > 76 && t.Want.y < h;
+                t.On = u.Men.Count > 0 && !afar && game.Phase == Phase.Play && game.ToScreen(u.Cx, (u.Up ? game.W.Map.Surface(u.Cx, u.Cz) : game.W.Map.Height(u.Cx, u.Cz)) + M.Mix(5, 7.4, game.Rig.Near), u.Cz, out t.Want) && t.Want.x > -30 && t.Want.x < w + 30 && t.Want.y > 76 && t.Want.y < h;
                 Visible(t.Box, t.On);
                 if (!t.On) { t.Up = 0; continue; }
                 seen.Add(t);
@@ -545,6 +554,7 @@ namespace Zhanguo.Game
         public Unit FlagAt(Vector2 p)
         {
             if (game.Phase != Phase.Play) return null;
+            foreach (Banner b in hosts) if (b.On && b.At.Contains(p)) return b.Units[0];
             Tag best = null;
             foreach (Tag t in tags) if (t.On && !t.U.Rout && t.At.Contains(p) && (best == null || t.Big && !best.Big || t.Big == best.Big && (t.At.center - p).sqrMagnitude < (best.At.center - p).sqrMagnitude)) best = t;
             return best?.U;

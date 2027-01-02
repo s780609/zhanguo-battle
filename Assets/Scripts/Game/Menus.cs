@@ -74,13 +74,14 @@ namespace Zhanguo.Game
             Show(top, false, .2f);
             Show(hud, false, .2f);
             Visible(info, false);
+            OpenCity(null);
         }
 
         /// <summary>主選單：一卷竹簡，一支一個選項。背後放魏軍走進馬陵道的短片。</summary>
         public void Menu()
         {
             game.Roll();
-            Unfurl("戰國", ("realm", RealmMenu), ("free", Fresh), ("maling", Story), ("keys", HowTo), ("settings", Settings), ("quit", game.Quit));
+            Unfurl("戰國", ("realm", RealmMenu), ("theater", game.Venture), ("free", Fresh), ("maling", Story), ("keys", HowTo), ("settings", Settings), ("quit", game.Quit));
         }
 
         private void Story() => Unfurl("馬陵之戰", ("story-1", null), ("story-2", null), ("story-3", null), ("story-4", null), ("ambush", game.Ambush), ("back", Menu));
@@ -104,7 +105,7 @@ namespace Zhanguo.Game
 
         private void HowTo()
         {
-            (string, string)[] how = game.Phase == Phase.Map ? RealmHow : How;
+            (string, string)[] how = game.Phase == Phase.Map ? RealmHow : game.War != null && game.Phase == Phase.Play ? WorldHow : How;
             VisualElement two = Row(Page("操作說明", null, 1000, false, new[] { ("返回", Origin) }));
             for (int i = 0, half = (how.Length + 1) / 2; i < 2; i++)
             {

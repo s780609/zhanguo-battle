@@ -234,16 +234,18 @@ namespace Zhanguo.Game
         public void Drape(Scenario sc)
         {
             veilArms.Clear();
+            bool world = sc == null || sc.Open;
+            string[] states = world ? new[] { "qin", "wei" } : sc.States, names = world ? new[] { "秦", "魏" } : sc.Names;
             void Arm(int i)
             {
                 VisualElement b = Quiet(veilArms);
                 b.style.width = b.style.height = 104;
-                b.style.backgroundColor = Kit.Hex(Palette.Of[sc.States[i]].Ui);
+                b.style.backgroundColor = Kit.Hex(Palette.Of[states[i]].Ui);
                 b.style.alignItems = Align.Center;
                 b.style.justifyContent = Justify.Center;
                 Border(b, 2, Gilt);
                 Round(b, 6);
-                Label l = Text(b, sc.Names[i], 62, serif);
+                Label l = Text(b, names[i], 62, serif);
                 l.style.color = Color.white;
                 l.style.unityTextAlign = TextAnchor.MiddleCenter;
             }
@@ -251,8 +253,9 @@ namespace Zhanguo.Game
             Label against = Text(veilArms, "對", 30, serif);
             against.style.marginLeft = against.style.marginRight = 28;
             Arm(1);
-            veilPlace.text = sc.Field ? $"{sc.Map.Name}　{sc.Budget:N0} 金" : "馬陵之戰";
-            (string what, string does) = How[UnityEngine.Random.Range(0, How.Length)];
+            veilPlace.text = world ? "一張天下　咸陽、少梁、安邑" : sc.Field ? $"{sc.Map.Name}　{sc.Budget:N0} 金" : "馬陵之戰";
+            (string, string)[] tips = world ? WorldHow : How;
+            (string what, string does) = tips[UnityEngine.Random.Range(0, tips.Length)];
             veilTip.text = $"{Tint(what)}　{does}";
             foreach (VisualElement e in veil.Children()) e.style.visibility = Visibility.Visible;
         }

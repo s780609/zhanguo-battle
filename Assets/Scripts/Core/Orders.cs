@@ -21,7 +21,7 @@ namespace Zhanguo.Core
 
         private static double MeanAngle(List<Unit> us) => M.Atan2(us.Sum(u => M.Sin(u.A)), us.Sum(u => M.Cos(u.A)));
 
-        private static void Free(Unit u) { u.Auto = u.Stand = u.Own = false; u.Told++; }
+        internal static void Free(Unit u) { u.Auto = u.Stand = u.Own = false; u.Told++; }
 
         /// <summary>這一趟走或跑。站著的隊伍不變；要之後每次都跑，看 Unit.Haste。</summary>
         public static void Run(Unit u, bool run)
@@ -217,9 +217,15 @@ namespace Zhanguo.Core
         public static void AllOut(Battle w)
         {
             if (w.Fort != null) { Assault(w, 0); return; }
+            Charge(w);
+        }
+
+        /// <summary>野戰的全軍出擊。一張天下裡，附近沒有敵人的、還在城裡的不動。</summary>
+        public static void Charge(Battle w)
+        {
             foreach (Unit u in w.Units)
             {
-                if (u.Side != 0 || !u.Live || (w.Sc.Field ? u.General != null : u.T.Archer)) continue;
+                if (u.Side != 0 || !u.Live || (w.Sc.Field ? u.General != null : u.T.Archer) || u.Calm || u.Inside) continue;
                 Free(u);
                 u.Auto = true;
                 Unit f = w.NearestFoe(u, true);

@@ -58,7 +58,7 @@ namespace Zhanguo.Core
             lock (making)
             {
                 if (rocks != null) return;
-                List<Rock> all = Id == "maling" ? new List<Rock>() : Strew();
+                List<Rock> all = Id == "maling" || Forest != null ? new List<Rock>() : Strew();
                 near = new Dictionary<(int, int), List<int>>();
                 for (int i = 0; i < all.Count; i++)
                 {
@@ -145,6 +145,7 @@ namespace Zhanguo.Core
         private List<int> RocksBy(double x, double z)
         {
             Scatter();
+            if (rocks.Length == 0) return null;
             return near.TryGetValue((Tile(x), Tile(z)), out List<int> l) ? l : null;
         }
 

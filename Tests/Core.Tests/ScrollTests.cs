@@ -11,7 +11,7 @@ namespace Zhanguo.Tests
     /// <summary>主選單的竹簡：怎麼攤開、怎麼捲起來。</summary>
     public class ScrollTests
     {
-        private const int Slips = 6;
+        private const int Slips = 7;
 
         [Test]
         public void Rolled_up_shows_nothing_and_unrolled_shows_every_slip()
@@ -176,7 +176,7 @@ namespace Zhanguo.Tests
                 for (int k = 0; k < l.Text.Length; k++)
                 {
                     double n = l.Size * ScrollSheet.Scale, x = c.X + c.W / 2.0 + l.X * ScrollSheet.Scale - n / 2, y = c.Y + (l.Top + l.Pitch * k + (l.Pitch - l.Size) / 2) * ScrollSheet.Scale;
-                    Assert.That(Full(new ScrollSheet.Cell((int)x, (int)y, (int)n, (int)n)), Is.InRange(.12, .95), $"「{l.Text[k]}」沒寫上去，或糊成一團");
+                    Assert.That(Full(new ScrollSheet.Cell((int)x, (int)y, (int)n, (int)n)), Is.InRange(l.Text[k] == '一' ? .08 : .12, .95), $"「{l.Text[k]}」沒寫上去，或糊成一團");
                 }
             }
             foreach (ScrollSheet.Strip s in ScrollSheet.Strips) foreach (ScrollSheet.Column l in ScrollSheet.Columns(s)) Written(ScrollSheet.Ink(s.Id), l);

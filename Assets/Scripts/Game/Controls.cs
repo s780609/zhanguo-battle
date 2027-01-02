@@ -135,7 +135,11 @@ namespace Zhanguo.Game
                 List<Unit> us = game.Picked;
                 if (us.Count > 0) Order(us, at, p, false); else game.Tell("先選自己的部隊，再點敵人的旗進攻。", 3);
             }
-            else if (!was.Add) game.Selected.Clear();
+            else
+            {
+                if (!was.Add) game.Selected.Clear();
+                game.PickGround(p);
+            }
         }
 
         private void Order(List<Unit> us, Unit at, Vector2 p, bool queue)
@@ -154,6 +158,12 @@ namespace Zhanguo.Game
         /// <summary>點戰場上的部隊：連點兩下選取所有同兵種。</summary>
         private void Choose(Unit u, bool add)
         {
+            if (game.Hud.Host(u) is { } all)      // 拉遠時一面大旗是一整支軍隊
+            {
+                if (!add) game.Selected.Clear();
+                foreach (Unit v in all) if (!game.Selected.Contains(v)) game.Selected.Add(v);
+                return;
+            }
             bool twice = Tapped(u, .35f);
             if (twice) game.Only(game.Mine.Where(v => v.Live && v.Type == u.Type)); else if (add) game.Toggle(u); else game.Only(new[] { u });
         }
@@ -173,7 +183,7 @@ namespace Zhanguo.Game
             return twice;
         }
 
-        private void Wheel(Vector2 p, float dy)
+        public void Wheel(Vector2 p, float dy)
         {
             if (game.Phase != Phase.Play || dy == 0) return;
             game.StopFlight();
