@@ -271,7 +271,7 @@ namespace Zhanguo.Core
             Hurt(o, (big ? Pace.TrampleBig : Pace.Trample) * force * m.U.T.Dmg * (1 - o.U.T.Armor) * (.5 + random()), dir, false);
             if (o.Hp <= 0) Merit[m.U.Side]++;
             o.PushX = (c * on - s * side) / l; o.PushZ = (s * on + c * side) / l;
-            o.Down = 1.3 + random() * .9;
+            o.Down = 1.3 + random() * .9; o.Swing = 0;
             o.Fly = (big ? Pace.ThrowBig : Pace.Throw) * (.6 + .4 * m.Rush) * (.6 + .4 * force);
             Events.Add(new BattleEvent { Kind = EventKind.Crash, X = o.X, Z = o.Z, H = o.H, U = m.U });
         }
@@ -299,7 +299,7 @@ namespace Zhanguo.Core
                         if (q.U.Side == m.U.Side || q.U.T.Cav || q.Down > 0 || Split(m, q) || !Near2(q.X - o.X, q.Z - o.Z, r)) continue;
                         if (q != o && random() > (big ? .75 : .55)) continue;
                         Aimed(q, m.X, m.Z);
-                        q.Down = 1.1 + random() * .7;
+                        q.Down = 1.1 + random() * .7; q.Swing = 0;
                         q.Fly = big ? 7 : 5;
                     }
                 }

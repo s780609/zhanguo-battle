@@ -258,9 +258,9 @@ namespace Zhanguo.Tests
         [Test]
         public void Holding_the_wall_is_worth_much_more_than_an_open_field()
         {
-            (double, double) Fight(bool wall)
+            (double, double) Fight(bool wall, int seed)
             {
-                Battle w = City();
+                Battle w = City(seed: seed);
                 Unit a = w.Engines[0].Crew, d = w.Units.First(u => u.Side == 1 && u.Type == a.Type);
                 double x = w.Fort.Hook(40);
                 if (wall) w.Mount(d, x); else { w.Engines.Clear(); a.Engine = null; Stand(w, d, x, 60); d.A = w.Fort.Facing; }
@@ -269,7 +269,13 @@ namespace Zhanguo.Tests
                 Until(w, 170, () => !a.Live || !d.Live);
                 return (a.Live ? a.Men.Count / (double)a.N0 : 0, d.Live ? d.Men.Count / (double)d.N0 : 0);
             }
-            (double a0, double d0) = Fight(false); (double a1, double d1) = Fight(true);
+            // 一場的運氣就差一成，打四場平均
+            (double, double) Mean(bool wall)
+            {
+                (double A, double D)[] r = new[] { 5, 6, 7, 8 }.AsParallel().Select(seed => Fight(wall, seed)).ToArray();
+                return (r.Average(x => x.A), r.Average(x => x.D));
+            }
+            (double a0, double d0) = Mean(false); (double a1, double d1) = Mean(true);
             TestContext.WriteLine($"平地 攻 {a0:P0} 守 {d0:P0}；牆上 攻 {a1:P0} 守 {d1:P0}");
             Assert.That(d1 - a1, Is.GreaterThan(d0 - a0 + .2));
             Assert.That(a1, Is.LessThan(1)); Assert.That(d1, Is.LessThan(1), "真的打上去了");
