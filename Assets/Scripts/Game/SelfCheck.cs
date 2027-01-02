@@ -691,10 +691,12 @@ namespace Zhanguo.Game
             }
             w.Hosts.Clear();
             Core.Campaign.Host foe = Put("han", plain, 5), first = Put("qin", plain + south, 3), second = Put("qin", plain - 2, 4);
+            foe.Withdrew = true;      // 不然韓軍看到兩支秦軍，開戰前就先退走了
             if (w.Attack(first.Id, foe.Id) is string why) Fail("不能進攻：" + why);
             game.Did(null);
             for (float t = 0; t < 10 && game.Asked == null; t += Time.unscaledDeltaTime) yield return null;
-            if (game.Asked?.Sides[0].Aid == null) { Fail("旁邊的秦軍沒有來會師"); yield break; }
+            if (game.Asked == null) { Fail("進攻沒有跳出來問"); yield break; }
+            if (game.Asked.Sides[0].Aid == null) { Fail("旁邊的秦軍沒有來會師"); yield break; }
             yield return new WaitForSecondsRealtime(1);
             yield return Shot("60-join");
             game.FightClash();
