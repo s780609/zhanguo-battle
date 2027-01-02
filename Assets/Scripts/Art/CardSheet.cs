@@ -8,8 +8,8 @@ using Zhanguo.Core;
 namespace Zhanguo.Art
 {
     /// <summary>
-    /// 部隊牌（兵符）的圖怎麼放：一國一張（Assets/Resources/Art/tally-國名.bytes），一欄一個兵種，一列一種破損的樣子。
-    /// 圖由 tools/cards 產生，存的是壓過的 DXT5，解開就能直接給顯示卡。
+    /// 部隊牌（漆木牌）的圖怎麼放：一國一張（Assets/Resources/Art/tally-國名.bytes），一欄一個兵種，一列一種破損的樣子。
+    /// 原圖在 tools/cards/tally，破損的樣子由 tools/cards 畫上去，存的是壓過的 DXT5，解開就能直接給顯示卡。
     /// </summary>
     public static class CardSheet
     {
@@ -59,15 +59,15 @@ namespace Zhanguo.Art
         /// <summary>存在檔案開頭的指紋。</summary>
         public static string StampOf(byte[] file) => Encoding.ASCII.GetString(file, 0, Head);
 
-        /// <summary>這一國的士兵模型的指紋。模型換了、牌沒重算，測試就會發現。</summary>
-        public static string Stamp(string state, Func<string, byte[]> read)
+        /// <summary>一張牌的原圖，在 tools/cards 底下。name 是「國-兵種」。</summary>
+        public static string Picture(string name) => $"tally/{name}-0.png";
+
+        /// <summary>這一國八張原圖的指紋。圖換了、牌沒重算，測試就會發現。</summary>
+        public static string Stamp(string state, Func<string, byte[]> picture)
         {
             ulong h = 14695981039346656037;
             foreach (string type in Army.Roster(state).Append(General))
-            {
-                byte[] b = ModelFile.Find(type == General ? "qi" : type, state, type == General, read);
-                if (b != null) foreach (byte x in b) h = (h ^ x) * 1099511628211;
-            }
+                foreach (byte x in picture(state + "-" + type)) h = (h ^ x) * 1099511628211;
             return h.ToString("x16");
         }
     }

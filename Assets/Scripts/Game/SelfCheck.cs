@@ -297,7 +297,7 @@ namespace Zhanguo.Game
                 game.UseSkill(a);
                 if (a.On(u)) Fail($"再按一次{a.Name}沒有收起來");
             }
-            // 兵符：動搖裂開、快潰逃缺角、潰逃斷成兩截，士氣回來要補好。暫停著改數字，看完改回去
+            // 部隊牌：動搖裂開、快潰逃缺角、潰逃斷成兩截，士氣回來要補好。暫停著改數字，看完改回去
             game.Paused = true;
             List<Unit> hurt = game.Mine.Where(u => u.General == null).Skip(1).Take(3).ToList();
             double[] spirit = hurt.Select(u => u.Morale).ToArray();

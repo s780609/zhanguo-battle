@@ -278,7 +278,7 @@ python tools/models/build_siege.py Assets/Resources/Art
 
 不用另外做倒地的模型。身體往哪邊倒由 `Packing.cs` 的 `Figure` 決定，手腳、兵器、馬腿、翻車由著色器 `Zhanguo.cginc` 的 `ZgFallen` 算；騎手和馬分開的部分在 `ZgUnseat`，裡面寫死了坐姿的髖、膝位置，改 `build_units.py` 的 `sit` 時要一起改（轉檔時會印出來）。
 
-換完士兵模型，最後重鑄部隊牌（兵符）：`dotnet run -c Release --project tools/cards`。
+部隊牌是另外畫的圖（`tools/cards/tally`），換士兵模型不用重算。
 
 ## 大地圖的城、關、資源地、主將和樹
 

@@ -33,15 +33,16 @@ namespace Zhanguo.Tests
             }
         }
 
-        /// <summary>換了士兵模型卻忘了重算，牌上的人就會和戰場上的不一樣。</summary>
+        /// <summary>換了牌的圖卻忘了重算，遊戲裡看到的就還是舊的。</summary>
         [Test]
-        public void Tallies_were_cast_from_the_current_models()
+        public void Tallies_were_made_from_the_current_pictures()
         {
+            byte[] Picture(string name) => File.ReadAllBytes(Path.Combine(Drill.Repo(), "tools/cards", CardSheet.Picture(name)));
             foreach (string s in States.Order)
             {
                 byte[] file = Read(CardSheet.File(s));
                 Assert.That(file, Is.Not.Null, s);
-                Assert.That(CardSheet.StampOf(file), Is.EqualTo(CardSheet.Stamp(s, Read)), $"{s} 的士兵模型換過了，請重跑 dotnet run -c Release --project tools/cards");
+                Assert.That(CardSheet.StampOf(file), Is.EqualTo(CardSheet.Stamp(s, Picture)), $"{s} 的牌換過圖了，請重跑 dotnet run -c Release --project tools/cards");
             }
             Assert.That(Read(CardSheet.Glow)?.Length, Is.EqualTo(CardSheet.GlowWide * CardSheet.GlowHigh));
             Assert.That(Read(CardSheet.Coin)?.Length, Is.EqualTo(CardSheet.CoinSize * CardSheet.CoinSize * 8));

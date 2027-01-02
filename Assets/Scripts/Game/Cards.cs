@@ -9,9 +9,9 @@ using Zhanguo.Core;
 namespace Zhanguo.Game
 {
     /// <summary>
-    /// 部隊牌做成青銅兵符：上面伏一隻錯金虎（主將是鎏金的），下面銅節有合符的齒，國色的漆底上浮著那個兵種。
+    /// 部隊牌是彩繪的漆木牌：國色的漆底上畫著那個兵種，左上角名牌寫名字，右上角是兵種的徽，主將鑲鎏金框。
     /// 動搖就裂開，快潰逃時缺角，潰逃斷成兩截，士氣回來又補好（Art/Tally.cs）。戰鬥選隊、編制部隊、大地圖都用同一種。
-    /// 圖由 tools/cards 產生，怎麼排看 Art/CardSheet.cs。
+    /// 原圖在 tools/cards/tally，由 tools/cards 加上破損，怎麼排看 Art/CardSheet.cs。
     /// </summary>
     internal sealed partial class Hud
     {
@@ -84,7 +84,7 @@ namespace Zhanguo.Game
         {
             public Button Box;
             public Image Art, Light;
-            /// <summary>右上角（編號、幾隊）、底下的數字。</summary>
+            /// <summary>右上角兵種徽下面的字（編號、幾隊）、底下的數字。</summary>
             public Label Corner, Foot;
             /// <summary>數字底下：剩多少人（紅漆）、士氣（金線）和它的槽。</summary>
             public VisualElement Men, Morale, Groove;
@@ -182,18 +182,18 @@ namespace Zhanguo.Game
             c.Art = Add(c.Box, new Image { image = Sheet(state), pickingMode = PickingMode.Ignore, scaleMode = ScaleMode.StretchToFill });
             Fill(c.Art);
 
-            // 直書的名字，像刻在漆上再填金；字多就擠一點
+            // 名牌上直書的名字，用墨寫；主將的名字三、四個字，就擠一點
             VisualElement title = Quiet(c.Box);
-            At(title, 20, 110, 32, 112);
+            At(title, 12, 20, 32, 81);
+            title.style.justifyContent = Justify.Center;
             title.style.alignItems = Align.Center;
-            float step = Mathf.Min(14.6f * k, 112 * u / Mathf.Max(1, name.Length));
+            float step = Mathf.Min(14.6f * k, 81 * u / Mathf.Max(1, name.Length));
             foreach (char ch in name)
             {
-                Label l = Text(title, ch.ToString(), Mathf.Min(13.6f * k, step * .96f), serif);
-                l.style.color = Kit.Hex(0xffe08a);
+                Label l = Text(title, ch.ToString(), Mathf.Min(13 * k, step * 1.02f), serif);
+                l.style.color = Kit.Hex(0x2a120a);
                 l.style.height = step;
                 l.style.unityTextAlign = TextAnchor.MiddleCenter;
-                l.style.textShadow = Carved;
             }
 
             // 底下的槽：紅漆是剩下的人，上面寫數字，最底一條金線是士氣
@@ -215,7 +215,7 @@ namespace Zhanguo.Game
 
             c.Corner = Text(c.Box, "", 10.5f * k, bold);
             c.Corner.style.position = Position.Absolute;
-            c.Corner.style.right = 11 * u; c.Corner.style.top = 91 * u;
+            c.Corner.style.right = 11 * u; c.Corner.style.top = 64 * u;      // 兵種的徽下面
             c.Corner.style.color = Kit.Hex(0xffe08a);
             c.Corner.style.textShadow = Carved;
 

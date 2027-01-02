@@ -11,7 +11,7 @@ using Zhanguo.Core.Campaign;
 namespace Zhanguo.Game
 {
     /// <summary>
-    /// 選到自己的城時，畫面下方的面板：一塊地一張圖卡，或是招募的兵符。點了圖卡，上面直接列出能蓋什麼、每一級多少錢。
+    /// 選到自己的城時，畫面下方的面板：一塊地一張圖卡，或是招募的部隊牌。點了圖卡，上面直接列出能蓋什麼、每一級多少錢。
     /// 圖、邊框和毛筆字都在 WorkSheet 那一張，底板和分頁用每一頁共用的漆板、竹片；每張卡要寫什麼由 World.Lots 算，這裡只負責擺。
     /// </summary>
     internal sealed partial class Hud
@@ -344,7 +344,7 @@ namespace Zhanguo.Game
 
         /* ---- 招募 ---- */
 
-        /// <summary>招募那一頁：一張兵符一種兵，點一張招一隊。回傳兵符多高。</summary>
+        /// <summary>招募那一頁：一張牌一種兵，點一張招一隊。回傳牌多高。</summary>
         private float Hiring(Town t, float room)
         {
             Said($"一季 {t.Camp + 1} 隊，還能招 {Tint(Math.Max(0, t.Camp + 1 - t.Hired).ToString())} 隊。點一張就招一隊，下一季到。{(t.Coming.Count > 0 ? "等著編入：" + Count(t.Coming) + "。" : "")}");

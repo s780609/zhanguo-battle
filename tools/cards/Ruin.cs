@@ -63,9 +63,9 @@ internal static class Ruin
             }
             // 裂縫旁邊的漆和金會剝落
             double loose = Relief.Fbm(x * .11, y * .11, 70 + seed, 3);
-            if (near < flake * (loose - .32) * 3) { r.Paint[i] = 0; r.Gold[i] *= .15f; r.Dirt[i] = Math.Max(r.Dirt[i], .5f); if (r.Skin[i] <= 0) r.Z[i] -= .5f; }
+            if (near < flake * (loose - .32) * 3) { r.Paint[i] = 0; r.Gold[i] *= .15f; r.Dirt[i] = Math.Max(r.Dirt[i], .5f); r.Z[i] -= .5f; }
             if (near < 1.4) r.Raw[i] = Math.Max(r.Raw[i], (float)(.75 * Relief.Smooth(1.4, 0, near)));
-            if (cut > 0) { r.Z[i] -= (float)cut; r.Gold[i] = 0; r.Paint[i] = 0; r.Raw[i] = (float)Math.Max(0, r.Raw[i] - cut * .5); r.Skin[i] *= (float)Math.Max(0, 1 - cut * .4); }
+            if (cut > 0) { r.Z[i] -= (float)cut; r.Gold[i] = 0; r.Paint[i] = 0; r.Raw[i] = (float)Math.Max(0, r.Raw[i] - cut * .5); }
         });
     }
 
@@ -93,14 +93,14 @@ internal static class Ruin
         c.AddRange(Tree(d, (d.In(96, 112), 14), (d.In(84, 118), 96), stage > 1 ? 2.1 : 1.5, 1));
         if (stage > 1) { c.AddRange(Tree(d, (X(58), 98), (X(d.In(96, 126)), 280), 2.2, 3)); c.AddRange(Tree(d, (X(186), 214), (X(108), 262), 1.8, 1)); }
         Carve(r, c, stage > 1 ? 7 : 3.6, seed);
-        Chip(r, X(183), 97, 13, 11, seed);
-        Chip(r, X(12), 283, 12, 13, seed + 1);
-        if (stage > 1) { Chip(r, X(184), 268, 27, 24, seed + 2); Chip(r, 184, 26, 16, 26, seed + 3); Chip(r, X(10), 178, 9, 15, seed + 4); }
+        Chip(r, X(187), 7, 15, 13, seed);
+        Chip(r, X(5), 283, 14, 13, seed + 1);
+        if (stage > 1) { Chip(r, X(186), 270, 27, 25, seed + 2); Chip(r, X(6), 4, 15, 12, seed + 3); Chip(r, X(4), 178, 9, 15, seed + 4); }
         float dull = stage > 1 ? .22f : .1f;
         for (int i = 0; i < r.Dirt.Length; i++) r.Dirt[i] += dull;
     }
 
-    /// <summary>斷成兩截：上半歪向一邊，下半掉下去一點。</summary>
+    /// <summary>斷成兩截：下半歪向一邊、掉下去一點。上半只動一點點，名字才還在名牌上。</summary>
     public static Relief Snap(Relief r, int seed)
     {
         var d = new Dice(seed * 11 + 5);
@@ -118,7 +118,7 @@ internal static class Ruin
         int F = Relief.Fine;
         foreach (bool top in new[] { true, false })
         {
-            double a = (top ? -.085 : .07) * (left ? 1 : -1), px = 96, py = top ? 100 : 232, dx = (top ? -2.5 : 2.5) * (left ? 1 : -1), dy = top ? -2 : 3, k = .95, c = Math.Cos(a), n = Math.Sin(a);
+            double a = (top ? -.03 : .065) * (left ? 1 : -1), px = 96, py = top ? 100 : 232, dx = (top ? -2.5 : 2.5) * (left ? 1 : -1), dy = top ? -1 : 0, k = .945, c = Math.Cos(a), n = Math.Sin(a);
             o.Each((i, x, y) =>
             {
                 double u = (x - px - dx) / k, v = (y - py - dy) / k, sx = u * c + v * n + px, sy = -u * n + v * c + py;
@@ -132,9 +132,8 @@ internal static class Ruin
                 double b = Relief.Smooth(5, 0, e);
                 o.A[i] = Math.Max(o.A[i], r.A[j] * (float)Relief.Smooth(0, .7, e));
                 o.Z[i] = (float)flat - (float)(b * 5 + b * 2.4 * (Relief.Noise(sx * .5, sy * .5, seed + 31) - .5));
-                o.Gold[i] = b > .1 ? 0 : r.Gold[j]; o.Paint[i] = b > .1 ? 0 : r.Paint[j]; o.Skin[i] = r.Skin[j] * (float)(1 - b); o.Tint[i] = r.Tint[j]; o.Dirt[i] = r.Dirt[j] + .1f;
+                o.Gold[i] = b > .1 ? 0 : r.Gold[j]; o.Paint[i] = b > .1 ? 0 : r.Paint[j]; o.Tint[i] = r.Tint[j]; o.Dirt[i] = r.Dirt[j] + .1f;
                 o.Raw[i] = Math.Max(r.Raw[j], (float)Relief.Smooth(5, 3.4, e));
-                V3 q = r.N[j]; o.N[i] = new V3(q.X * c + q.Y * n, -q.X * n + q.Y * c, q.Z);
             });
         }
         return o;

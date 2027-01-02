@@ -13,9 +13,6 @@ internal sealed class Relief
     /// <summary>高度（成品像素）、覆蓋、錯金、漆、髒（0 光亮，1 滿是鏽）。</summary>
     public readonly float[] Z, A, Gold, Paint, Dirt;
     public readonly Rgb[] Tint;
-    /// <summary>士兵：自己的法線，和是不是士兵。</summary>
-    public readonly V3[] N;
-    public readonly float[] Skin;
     /// <summary>剛崩開的斷面，還沒生鏽。</summary>
     public readonly float[] Raw;
     /// <summary>不是金屬也不是漆：竹、木、繩。1 的地方沒有敲打的凹凸，只有很淡的反光。</summary>
@@ -25,16 +22,14 @@ internal sealed class Relief
     {
         W = w; H = h; Nw = w * Fine; Nh = h * Fine;
         int n = Nw * Nh;
-        Z = new float[n]; A = new float[n]; Gold = new float[n]; Paint = new float[n]; Dirt = new float[n]; Tint = new Rgb[n]; N = new V3[n]; Skin = new float[n]; Raw = new float[n]; Matte = new float[n];
+        Z = new float[n]; A = new float[n]; Gold = new float[n]; Paint = new float[n]; Dirt = new float[n]; Tint = new Rgb[n]; Raw = new float[n]; Matte = new float[n];
     }
 
-    /// <summary>照抄一份；漆換成 lacquer 的顏色（原來的當深淺）。</summary>
-    public Relief Copy(Rgb? lacquer = null)
+    public Relief Copy()
     {
         var r = new Relief(W, H);
-        foreach (var (from, to) in new[] { (Z, r.Z), (A, r.A), (Gold, r.Gold), (Paint, r.Paint), (Dirt, r.Dirt), (Skin, r.Skin), (Raw, r.Raw), (Matte, r.Matte) }) Array.Copy(from, to, from.Length);
-        Array.Copy(N, r.N, N.Length); Array.Copy(Tint, r.Tint, Tint.Length);
-        if (lacquer is Rgb c) for (int i = 0; i < Tint.Length; i++) r.Tint[i] = c * Tint[i].R;
+        foreach (var (from, to) in new[] { (Z, r.Z), (A, r.A), (Gold, r.Gold), (Paint, r.Paint), (Dirt, r.Dirt), (Raw, r.Raw), (Matte, r.Matte) }) Array.Copy(from, to, from.Length);
+        Array.Copy(Tint, r.Tint, Tint.Length);
         return r;
     }
 
@@ -102,8 +97,6 @@ internal sealed class Relief
         return .1 + .22 * Smooth(-.5, 1, r.Y) + 1.25 * Math.Exp((k - 1) * p * .9) + .5 * Math.Exp((s - 1) * p * 1.6) + .16 * Math.Exp((l - 1) * p * .8);
     }
 
-    public struct Metal { public Rgb Dark, Body, Bright, Rust; }
-
     /// <summary>算成一張圖。</summary>
     public Pic Light(double shine = 1, double wear = 1)
     {
@@ -120,7 +113,7 @@ internal sealed class Relief
                 int x0 = Math.Max(0, x - 1), x1 = Math.Min(w - 1, x + 1), y0 = Math.Max(0, y - 1), y1 = Math.Min(h - 1, y + 1);
                 double gx = (Z[y * w + x1] - Z[y * w + x0]) * Fine / 2.0, gy = (Z[y1 * w + x] - Z[y0 * w + x]) * Fine / 2.0;
                 double cx = (x + .5) / Fine, cy = (y + .5) / Fine;
-                V3 n = Skin[i] > 0 ? N[i] : new V3(-gx, gy, 1).Normalized;
+                V3 n = new V3(-gx, gy, 1).Normalized;
                 double pit = Fbm(cx * .55, cy * .55, 5, 3), cloud = Fbm(cx * .035, cy * .035, 9, 4);
                 n = (n + new V3((Noise(cx * 1.1, cy * 1.1, 21) - .5) * .16, (Noise(cx * 1.1, cy * 1.1, 22) - .5) * .16, 0) * ((1 - Gold[i] * .7) * (1 - Matte[i]))).Normalized;
                 V3 r = n * (2 * n.Z) - new V3(0, 0, 1);
@@ -144,15 +137,7 @@ internal sealed class Relief
                 double lit = .32 + .85 * Math.Max(0, V3.Dot(n, Key)) * sun;
                 Rgb green = rust2.Lerp(rust, Smooth(.3, .8, pit)) * (lit * 1.15);
                 Rgb c = metal.Lerp(green, old * .82) * open;
-                if (Skin[i] > 0)
-                {
-                    // 士兵是另外鑄上去、磨亮的淺色銅，原來顏色的深淺還看得出來
-                    double tone = Math.Pow(.3 * Tint[i].R + .55 * Tint[i].G + .15 * Tint[i].B, .5), e = Around(r, .62) * (.45 + .55 * sun) + .1;
-                    Rgb b = new Rgb(0x2a1c0d).Lerp(new Rgb(0xd9ab5e), Math.Min(1, e * (.55 + .75 * tone))) * (.55 + e * .7);
-                    b = b.Lerp(pale, Math.Min(.7, Math.Max(0, e - .9) * .8));
-                    c = c.Lerp(b * (1 / (1 + shut * .55)), Skin[i]);
-                }
-                if (Paint[i] > 0 && Skin[i] <= 0)
+                if (Paint[i] > 0)
                 {
                     double gloss = Math.Exp((V3.Dot(r, Key) - 1) * Mix(22, 7, Matte[i])) * Mix(.25, .09, Matte[i]) * sun;
                     double lk = lit * .95 * open; var lacquer = new Rgb(Tint[i].R * lk + gloss, Tint[i].G * lk + gloss * .9, Tint[i].B * lk + gloss * .75);
@@ -172,6 +157,40 @@ internal sealed class Relief
                 o[i] = c * shine;
             }
         });
+        return Shrink(o, Tone);
+    }
+
+    /// <summary>畫在木板上的圖：沒破的地方就是原來的畫（Tint），漆掉了露出底下的木頭，剛斷開的地方最淺。</summary>
+    public Pic Wood(double shine = 1)
+    {
+        int w = Nw, h = Nh;
+        float[] near = Blur(Z, w, h, Fine * 2);
+        double flat = .32 + .85 * Key.Z;
+        var o = new Rgb[w * h];
+        Parallel.For(0, h, new ParallelOptions { MaxDegreeOfParallelism = Threads }, y =>
+        {
+            for (int x = 0; x < w; x++)
+            {
+                int i = y * w + x;
+                if (A[i] <= 0) continue;
+                // 牌外面沒有高度，邊上不能拿來算斜度，不然沒破的牌邊緣也會變色
+                float Side(int k) => A[k] > 0 ? Z[k] : Z[i];
+                double gx = (Side(y * w + Math.Min(w - 1, x + 1)) - Side(y * w + Math.Max(0, x - 1))) * Fine / 2.0, gy = (Side(Math.Min(h - 1, y + 1) * w + x) - Side(Math.Max(0, y - 1) * w + x)) * Fine / 2.0;
+                double cx = (x + .5) / Fine, cy = (y + .5) / Fine, shut = Math.Max(0, near[i] - Z[i]) * .5, open = 1 / (1 + shut * 1.4);
+                V3 n = new V3(-gx, gy, 1).Normalized;
+                double lit = (.32 + .85 * Math.Max(0, V3.Dot(n, Key))) / flat;
+                double grain = .6 * Noise(cx * .9, cy * .07, 61) + .4 * Noise(cx * 2.3, cy * .16, 62);      // 木紋是直的
+                double dull = Math.Min(1, Dirt[i]), grey = .3 * Tint[i].R + .55 * Tint[i].G + .15 * Tint[i].B;
+                Rgb paint = Tint[i].Lerp(new Rgb(grey, grey * .97, grey * .9), dull * .9) * ((1 - dull * .5) * Math.Min(1.25, lit) * open);
+                Rgb old = new Rgb(.70, .50, .31) * ((.55 + .7 * grain) * lit * open), fresh = new Rgb(.87, .66, .42) * ((.62 + .6 * grain) * lit * open);
+                o[i] = old.Lerp(paint, Paint[i]).Lerp(fresh, Raw[i]) * shine;
+            }
+        });
+        return Shrink(o, v => v);
+    }
+
+    private Pic Shrink(Rgb[] o, Func<double, double> tone)
+    {
         var pic = new Pic(W, H);
         for (int y = 0; y < H; y++)
             for (int x = 0; x < W; x++)
@@ -179,9 +198,9 @@ internal sealed class Relief
                 double r = 0, g = 0, b = 0, a = 0;
                 for (int j = 0; j < Fine * Fine; j++)
                 {
-                    int i = (y * Fine + j / Fine) * w + x * Fine + j % Fine;
+                    int i = (y * Fine + j / Fine) * Nw + x * Fine + j % Fine;
                     double k = A[i];
-                    r += Tone(o[i].R) * k; g += Tone(o[i].G) * k; b += Tone(o[i].B) * k; a += k;
+                    r += tone(o[i].R) * k; g += tone(o[i].G) * k; b += tone(o[i].B) * k; a += k;
                 }
                 if (a > 0) pic.Set(x, y, new Rgb(r / a, g / a, b / a), a / (Fine * Fine));
             }

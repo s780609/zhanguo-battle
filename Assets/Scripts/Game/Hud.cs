@@ -310,7 +310,7 @@ namespace Zhanguo.Game
                 Refresh();
             });
             all.style.paddingLeft = all.style.paddingRight = 9;
-            all.style.height = wide * 1.02f;      // 和牌身一樣高，不算上面的虎
+            all.style.height = wide * CardSheet.High / CardSheet.Wide;      // 和牌一樣高
             all.style.marginBottom = 3;
             Font(all, serif, 20);
             for (int i = 0; i < mine.Count; i++)

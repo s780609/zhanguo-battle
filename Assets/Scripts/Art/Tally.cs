@@ -3,7 +3,7 @@ using Zhanguo.Core;
 namespace Zhanguo.Art
 {
     /// <summary>
-    /// 部隊牌（兵符）破到什麼程度：士氣掉到動搖就裂開，快潰逃時缺角、裂得更開，潰逃就斷成兩截，士氣回來又補好。
+    /// 部隊牌破到什麼程度：士氣掉到動搖就裂開，快潰逃時缺角、裂得更開，潰逃就斷成兩截，士氣回來又補好。
     /// </summary>
     public static class Tally
     {
