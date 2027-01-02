@@ -162,6 +162,20 @@ namespace Zhanguo.Tests
             Assert.That(Siege(true).Won, Is.Null, "等援軍");
         }
 
+        /// <summary>雲梯已經架上牆、牆下還在排隊時攻方援軍進場：電腦主將要接手新來的隊伍，不能出錯。</summary>
+        [Test]
+        public void Relief_arriving_while_the_ladders_are_up_gets_its_orders([Values(145, 150, 155)] int at)
+        {
+            Scenario s = Army.Siege("qin", "chu", "siege:12:1:1", 1800, Main, Main);
+            Army.Reinforce(s, 0, "han", Second, at, Approach.Left, "裨將");
+            var w = new Battle(s, new Dice(3).Next);
+            w.Appoint(0, w.General(0, Skill.Hard)); w.Appoint(1, w.General(1, Skill.Hard));
+            Run(w, at - 1);
+            Assert.That(w.Units.Any(u => u.Side == 0 && u.Via != null), "援軍到之前已經有人在爬牆");
+            Assert.That(() => Run(w, at + 15), Throws.Nothing);
+            Assert.That(w.Units.Any(u => u.Army == 1), "援軍進場了");
+        }
+
         [Test]
         public void Relief_for_the_besiegers_gathers_outside_the_wall([Values] Approach from)
         {
