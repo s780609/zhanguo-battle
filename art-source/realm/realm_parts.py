@@ -332,11 +332,11 @@ def floor(m, r, far, gate_to):
         for j, (c, d) in enumerate(zip(xs, xs[1:])):
             m.shift = (j * 7 % 5) * 1.3
             k = .90 + .06 * math.sin(i * 2.3 + j * 1.7)
-            m.face([v3(a, y, d), v3(b, y, d), v3(b, y, c), v3(a, y, c)], 'PAVE', k, v=(0, 0, 1, 1) if j % 2 else (1, 1, 0, 0))
+            m.face([v3(a, y, d), v3(b, y, d), v3(b, y, c), v3(a, y, c)], 'PAVE', k, v=(0, 0, 1, 1) if j % 2 else (1, 1, 0, 0), kind=4)
     m.shift = 0
     for s in range(4):                                                 # 穿過城門的路
         m.turn = s * math.pi / 2
-        m.face([v3(-GATE, y, -r), v3(GATE, y, -r), v3(GATE, y, -gate_to), v3(-GATE, y, -gate_to)], 'PAVE', .9, v=(0, 0, 1, 1))
+        m.face([v3(-GATE, y, -r), v3(GATE, y, -r), v3(GATE, y, -gate_to), v3(-GATE, y, -gate_to)], 'PAVE', .9, v=(0, 0, 1, 1), kind=4)
     m.turn = 0
 
 

@@ -37,7 +37,7 @@ def tangent(n):
 
 class Mesh:
     def __init__(self):
-        self.faces = []                 # (點, 法線, 貼圖座標, 深淺, 第幾塊, 是不是國色)
+        self.faces = []                 # (點, 法線, 貼圖座標, 深淺, 第幾塊, 是不是國色, 種類)
         self.piece, self.at = -1, []    # 可以單獨拿掉的一塊，和它的位置
         self.shift = 0.
         self.turn, self.to = 0., (0., 0.)       # 接下來的面先轉、再移
@@ -47,8 +47,9 @@ class Mesh:
         self.at.append((x, z))
         self.piece = len(self.at) - 1
 
-    def face(self, pts, row, tint=1.0, v=None, normals=None, u=None, dyed=False, base=0.0):
-        """一個平的凸多邊形。v 是每一點在那一列裡多高（0 到 1），不給就照實際高度從 base 量起；u 是水平的起點（公尺量在 T 上），不給就照位置。"""
+    def face(self, pts, row, tint=1.0, v=None, normals=None, u=None, dyed=False, base=0.0, uv=None, kind=0):
+        """一個平的凸多邊形。v 是每一點在那一列裡多高（0 到 1），不給就照實際高度從 base 量起；u 是水平的起點（公尺量在 T 上），不給就照位置。uv 直接給（水平幾公里, 列裡多高 0 到 1）。
+        kind：0 一般、1 葉子、2 自己發亮、3 田（貼圖照季節換列）、4 貼地的面。2 以上都不投影子。"""
         p = np.array([spin(q, self.turn) for q in pts]) + v3(self.to[0], 0, self.to[1])
         n = np.zeros(3)
         for i in range(1, len(p) - 1):
@@ -61,10 +62,12 @@ class Mesh:
         s = p @ T
         s = s - s.min() + u if u is not None else s + self.shift
         t = np.asarray(v, float) if v is not None else ((p[:, 1] - base) / B[1] if abs(n[1]) < .98 else p @ B - (p @ B).min()) / tall
+        if uv is not None:
+            s, t = np.array(uv, float).T
         t = lo + (hi - lo) * np.clip(t, .03, .97)
         s = s / wide
         s -= math.floor(s.min())
-        self.faces.append((p, np.repeat(n[None], len(p), 0) if normals is None else np.array([unit(spin(q, self.turn)) for q in normals]), np.c_[s, t], np.broadcast_to(np.asarray(tint, float), (3,)) * np.ones((len(p), 3)), self.piece, dyed))
+        self.faces.append((p, np.repeat(n[None], len(p), 0) if normals is None else np.array([unit(spin(q, self.turn)) for q in normals]), np.c_[s, t], np.broadcast_to(np.asarray(tint, float), (len(p), 3)).copy(), self.piece, dyed, kind))
 
     def box(self, lo, hi, row, tint=1.0, top=None, skip='y', turn=0.0, at=(0, 0), v=None):
         """長方體，繞 at 轉 turn。top 是頂面用的材料；skip 列出不做的面（x X y Y z Z）。"""
@@ -184,7 +187,7 @@ def bake(m, around=None, rays=40, near=.45, far=3.2, sun=True):
     dirs, done, out = _rays(rays), {}, []
     rng = random.Random(5)
     beams = [unit(SUN + np.array([rng.uniform(-.05, .05) for _ in range(3)])).tolist() for _ in range(6)]
-    for p, n, uv, c, k, d in m.faces:
+    for p, n, uv, c, k, d, kind in m.faces:
         mid, ao, lit = p.mean(0), [], []
         for q, o in zip(p, n):
             key = tuple(np.round(q, 3)) + tuple(np.round(o, 2)) + tuple(np.round(unit(mid - q), 1))
@@ -206,14 +209,14 @@ def bake(m, around=None, rays=40, near=.45, far=3.2, sun=True):
             a, s = done[key]
             ao.append(a)
             lit.append(s)
-        out.append((p, n, uv, np.c_[c * np.array(ao)[:, None], lit], k, d))
+        out.append((p, n, uv, np.c_[c * np.array(ao)[:, None], lit], k, d, kind))
     m.faces = out
     return m
 
 
 # ---------------------------------------------------------------- 存檔
 
-VERTEX = np.dtype([('p', '<i2', 3), ('n', 'i1', 3), ('c', 'u1', 4), ('pad', 'u1'), ('uv', '<u2', 2)])
+VERTEX = np.dtype([('p', '<i2', 3), ('n', 'i1', 3), ('c', 'u1', 4), ('kind', 'u1'), ('uv', '<u2', 2)])
 assert VERTEX.itemsize == 18
 
 
@@ -222,10 +225,10 @@ def pack(m):
     order = sorted(range(len(m.faces)), key=lambda i: (m.faces[i][5], m.faces[i][4]))
     seen, verts, index, counts, spans = {}, [], [], [0, 0], {}
     for i in order:
-        p, n, uv, c, k, dyed = m.faces[i]
+        p, n, uv, c, k, dyed, kind = m.faces[i]
         ix = []
         for a, b, t, q in zip(p, n, uv, c):
-            key = (*np.round(a / UNIT).astype(int), *np.round(b * 127).astype(int), *np.round(np.clip(q, 0, 1) * 255).astype(int), 0, int(round(t[0] * 8192)), int(round(t[1] * 65535)))
+            key = (*np.round(a / UNIT).astype(int), *np.round(b * 127).astype(int), *np.round(np.clip(q, 0, 1) * 255).astype(int), kind, int(round(t[0] * 8192)), int(round(t[1] * 65535)))
             assert max(map(abs, key[:3])) < 32768 and key[11] < 65536, key
             if key not in seen:
                 seen[key] = len(verts)
@@ -247,6 +250,7 @@ def pack(m):
     data = np.zeros(len(verts), VERTEX)
     a = np.array(verts, int)
     data['p'], data['n'], data['c'], data['uv'] = a[:, :3], a[:, 3:6], a[:, 6:10], a[:, 11:13]
+    data['kind'] = a[:, 10]
     out = struct.pack('<4i', len(verts), counts[0], counts[1], len(spans))
     for k, (first, n) in sorted(spans.items()):
         out += struct.pack('<2f2i', *m.at[k], first, n)

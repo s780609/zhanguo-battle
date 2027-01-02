@@ -14,7 +14,7 @@ namespace Zhanguo.Tests
         {
             public V3[] P, N;
             public (double U, double V)[] Uv;
-            public byte[] Sky, Sun;
+            public byte[] Sky, Sun, Kind;       // Kind：0 一般、2 自己發亮、3 田（照季節換列）、4 貼地的面（2 以上不投影子）
             public int[] Index;
             public int Dyed;            // 從第幾個索引開始是國色的
             public (double X, double Z, int First, int Count)[] Parts;
@@ -27,7 +27,9 @@ namespace Zhanguo.Tests
         private static IEnumerable<string> Walls() => Kinds.SelectMany(k => Enumerable.Range(0, 4).Select(n => $"{k}-wall{n}"));
         private static readonly string[] Inner = { "capital", "city1", "city2", "city3" };
         private static IEnumerable<string> Suburbs() => Kinds.SelectMany(k => new[] { 1, 2 }.Select(n => $"suburb-{k}{n}"));
-        private static IEnumerable<string> Files() => Walls().Concat(Inner).Concat(Suburbs()).Concat(new[] { "pass" });
+        private static IEnumerable<string> Files() => Walls().Concat(Inner).Concat(Suburbs()).Concat(new[] { "pass" }).Concat(Sites());
+        private static readonly string[] SiteKinds = { "grain", "iron", "salt", "well", "horse", "wood" };
+        private static IEnumerable<string> Sites() => SiteKinds.SelectMany(k => Enumerable.Range(0, 3).Select(n => k + n));
 
         private static byte[] File(string name)
         {
@@ -45,13 +47,13 @@ namespace Zhanguo.Tests
             for (int l = 0; l < lods.Length; l++)
             {
                 int n = r.ReadInt32(), plain = r.ReadInt32(), dyed = r.ReadInt32(), parts = r.ReadInt32();
-                var o = lods[l] = new Lod { P = new V3[n], N = new V3[n], Uv = new (double, double)[n], Sky = new byte[n], Sun = new byte[n], Dyed = plain, Parts = new (double, double, int, int)[parts] };
+                var o = lods[l] = new Lod { P = new V3[n], N = new V3[n], Uv = new (double, double)[n], Sky = new byte[n], Sun = new byte[n], Kind = new byte[n], Dyed = plain, Parts = new (double, double, int, int)[parts] };
                 for (int i = 0; i < parts; i++) o.Parts[i] = (r.ReadSingle(), r.ReadSingle(), r.ReadInt32(), r.ReadInt32());
                 for (int i = 0; i < n; i++)
                 {
                     o.P[i] = new V3(r.ReadInt16() * unit, r.ReadInt16() * unit, r.ReadInt16() * unit);
                     o.N[i] = new V3(r.ReadSByte() / 127.0, r.ReadSByte() / 127.0, r.ReadSByte() / 127.0);
-                    o.Sky[i] = Math.Max(r.ReadByte(), Math.Max(r.ReadByte(), r.ReadByte())); o.Sun[i] = r.ReadByte(); r.ReadByte();
+                    o.Sky[i] = Math.Max(r.ReadByte(), Math.Max(r.ReadByte(), r.ReadByte())); o.Sun[i] = r.ReadByte(); o.Kind[i] = r.ReadByte();
                     o.Uv[i] = (r.ReadUInt16() / 8192.0, r.ReadUInt16() / 65535.0);
                 }
                 o.Index = Enumerable.Range(0, plain + dyed).Select(_ => (int)r.ReadUInt16()).ToArray();
@@ -103,13 +105,15 @@ namespace Zhanguo.Tests
         [TestCaseSource(nameof(Files))]
         public void Every_triangle_stays_in_one_row_of_the_atlas(string name)
         {
-            double[] edge = { 192, 320, 384, 480, 608, 656, 752, 800, 824, 856, 984, 1024 };
+            double[] edge = { 192, 320, 384, 480, 608, 656, 752, 800, 824, 856, 984, 1024, 1216, 1280, 1376, 1472, 1568, 1664, 1728, 1824, 1872, 1936, 1968, 2000, 2048 };
             foreach (Lod o in Load(name))
                 for (int i = 0; i < o.Index.Length; i += 3)
                 {
-                    int[] row = Enumerable.Range(0, 3).Select(k => Array.FindIndex(edge, e => o.Uv[o.Index[i + k]].V * 1024 < e)).ToArray();
+                    int[] row = Enumerable.Range(0, 3).Select(k => Array.FindIndex(edge, e => o.Uv[o.Index[i + k]].V * 2048 < e)).ToArray();
                     Assert.That(row[0] >= 0 && row[0] == row[1] && row[1] == row[2], $"{name} 第 {i / 3} 個三角形");
                     Assert.That(row[0] == 11, Is.EqualTo(i >= o.Dyed), $"{name}：旗布都是國色，別的都不是");
+                    byte kind = o.Kind[o.Index[i]];
+                    Assert.That(Enumerable.Range(1, 2).All(k => o.Kind[o.Index[i + k]] == kind) && (row[0] == 14 ? kind == 3 : row[0] == 23 ? kind == 2 : kind == 0 || kind == 4), $"{name}：只有田會換季、只有爐火會發亮，田都先指著春天那一列");
                 }
         }
 
@@ -195,13 +199,48 @@ namespace Zhanguo.Tests
             }
         }
 
+        /// <summary>資源地放在 6.4 × 6.4 裡、最高 2.5。等級越高東西越多，一眼看得出來；0 級只有一點痕跡。</summary>
+        [TestCaseSource(nameof(SiteKinds))]
+        public void Sites_fit_their_square_and_grow_with_the_level(string kind)
+        {
+            var made = new double[3];
+            for (int n = 0; n < 3; n++)
+            {
+                Lod[] l = Load(kind + n);
+                Assert.That(l[0].Index.Length / 3, Is.LessThanOrEqualTo(3000), kind + n); Assert.That(l[1].Index.Length / 3, Is.LessThanOrEqualTo(1000), kind + n + "，遠");
+                foreach (Lod o in l)
+                {
+                    Assert.That(o.P.Max(p => Math.Max(Math.Abs(p.X), Math.Abs(p.Z))), Is.InRange(1.2, 3.25), kind + n + " 的寬");
+                    Assert.That(o.P.Max(p => p.Y), Is.InRange(.02, 2.5), kind + n + " 的高");
+                    Assert.That(o.P.Min(p => p.Y), Is.InRange(-.5, -.1), kind + n + " 往地下伸一點，坡上才不會懸空");
+                    Assert.That(o.Parts, Is.Empty);
+                }
+                for (int i = 0; i < l[0].Index.Length; i += 3) { V3 a = l[0].P[l[0].Index[i]]; made[n] += Math.Sqrt(Square(V3.Cross(l[0].P[l[0].Index[i + 1]] - a, l[0].P[l[0].Index[i + 2]] - a))) / 2; }
+            }
+            Assert.That(made[1], Is.GreaterThan(made[0] * 1.15), kind + " 1 級比 0 級大"); Assert.That(made[2], Is.GreaterThan(made[1] * 1.2), kind + " 2 級比 1 級大");
+        }
+
+        private static double Square(V3 a) => V3.Dot(a, a);
+
+        [Test]
+        public void Only_fields_change_with_the_season_and_furnaces_glow_toward_the_south()
+        {
+            foreach (string s in Sites())
+                foreach (Lod o in Load(s))
+                {
+                    Assert.That(o.Kind.Any(k => k == 3), Is.EqualTo(s == "grain1" || s == "grain2"), s + " 的田");
+                    bool fire = s[^1] > '0' && (s.StartsWith("iron") || s.StartsWith("salt") || s.StartsWith("well"));
+                    Assert.That(Enumerable.Range(0, o.P.Length).Any(i => o.Kind[i] == 2 && o.N[i].Z < -.8), Is.EqualTo(fire), s + " 的爐火要朝南，鏡頭才看得到");
+                }
+        }
+
         [Test]
         public void The_atlas_is_one_colour_sheet_and_one_normal_sheet()
         {
             byte[] color = File("realmatlas"), normal = File("realmatlasnormal");
-            Assert.That(color.Length, Is.EqualTo(1024 * 1024 * 3)); Assert.That(normal.Length, Is.EqualTo(1024 * 1024 * 3));
+            Assert.That(color.Length, Is.EqualTo(2048 * 1024 * 3)); Assert.That(normal.Length, Is.EqualTo(2048 * 1024 * 3));
             for (int i = 0; i < normal.Length; i += 3 * 997) Assert.That(Math.Sqrt(Enumerable.Range(0, 3).Sum(k => Math.Pow(normal[i + k] / 127.5 - 1, 2))), Is.InRange(.97, 1.03));
-            for (int i = 984 * 1024 * 3; i < color.Length; i += 3 * 97) Assert.That(Math.Abs(color[i] - color[i + 1]) + Math.Abs(color[i + 1] - color[i + 2]), Is.LessThan(6), "旗布要是灰階，遊戲才染得上國色");
+            for (int i = 984 * 1024 * 3; i < 1024 * 1024 * 3; i += 3 * 97) Assert.That(Math.Abs(color[i] - color[i + 1]) + Math.Abs(color[i + 1] - color[i + 2]), Is.LessThan(6), "旗布要是灰階，遊戲才染得上國色");
         }
     }
 }
