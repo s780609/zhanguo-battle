@@ -123,6 +123,7 @@ namespace Zhanguo.Game
             endSeason.style.fontSize = 20;
             endSeason.style.minHeight = 56;
             endSeason.style.width = 210;
+            MakeFoot();
             MakePending();
             MakeGuide();
 
@@ -167,6 +168,7 @@ namespace Zhanguo.Game
             CloseSheet();
             side.Clear();
             Visible(side, false);
+            NoFoot();
             Visible(note, false);
             RealmSay(null);
         }
@@ -215,6 +217,7 @@ namespace Zhanguo.Game
         {
             if ((sayLeft -= Time.unscaledDeltaTime) <= 0) Visible(realmSay, false);
             Signs();
+            Refit();
             Teach();
             string h = point != null && game.OnMap && !Modal ? game.Hint(point.Value) : null;
             Visible(hint, h != null);
@@ -360,7 +363,7 @@ namespace Zhanguo.Game
             return -1;
         }
 
-        /// <summary>翻到這座城的資源地那塊牌子。</summary>
+        /// <summary>翻到這座城的資源地那張圖卡。</summary>
         public void ShowYield() { hiring = false; tile = World.Site; razing = false; RealmRefresh(); }
 
         /* ---- 國情與左側 ---- */
@@ -379,6 +382,7 @@ namespace Zhanguo.Game
             Visible(side, h != null || t != null);
             if (t == null || t != shown) { shown = t; tile = -1; razing = false; }
             if (h != null) HostPanel(h); else if (t != null) TownPanel(t);
+            if (h == null && t != null && t.Realm == Me) Foot(t); else NoFoot();
         }
 
         private VisualElement Head(string id, string title, string right)

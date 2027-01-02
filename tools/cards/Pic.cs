@@ -50,6 +50,34 @@ internal sealed class Pic
         return Png(o, W, H);
     }
 
+    /// <summary>讀 PNG：只認得每色八位元、沒有交錯的 RGB 和 RGBA。回傳由上到下、每點四個位元組。</summary>
+    public static byte[] Read(byte[] png, out int w, out int h)
+    {
+        int U4(int at) => png[at] << 24 | png[at + 1] << 16 | png[at + 2] << 8 | png[at + 3];
+        w = U4(16); h = U4(20);
+        int n = png[25] == 6 ? 4 : png[25] == 2 ? 3 : 0;
+        if (png[24] != 8 || n == 0 || png[28] != 0) throw new InvalidDataException("看不懂這種 PNG");
+        using var body = new MemoryStream();
+        for (int at = 8; at < png.Length; at += 12 + U4(at)) if (Encoding.ASCII.GetString(png, at + 4, 4) == "IDAT") body.Write(png, at + 8, U4(at));
+        body.Position = 2;
+        using var z = new DeflateStream(body, CompressionMode.Decompress);
+        using var all = new MemoryStream();
+        z.CopyTo(all);
+        byte[] raw = all.ToArray(), o = new byte[w * h * 4];
+        int row = w * n;
+        for (int y = 0; y < h; y++)
+            for (int x = 0, s = y * (row + 1); x < row; x++)
+            {
+                int i = s + 1 + x, a = x >= n ? raw[i - n] : 0, b = y > 0 ? raw[i - row - 1] : 0, c = x >= n && y > 0 ? raw[i - row - 1 - n] : 0, p = a + b - c;
+                int pa = Math.Abs(p - a), pb = Math.Abs(p - b), pc = Math.Abs(p - c);
+                raw[i] += (byte)(raw[s] switch { 1 => a, 2 => b, 3 => (a + b) / 2, 4 => pa <= pb && pa <= pc ? a : pb <= pc ? b : c, _ => 0 });
+                int to = (y * w + x / n) * 4;
+                o[to + x % n] = raw[i];
+                if (n == 3) o[to + 3] = 255;
+            }
+        return o;
+    }
+
     /// <summary>由上到下、每點四個位元組的圖存成 PNG。</summary>
     public static byte[] Png(byte[] rgba, int W, int H)
     {

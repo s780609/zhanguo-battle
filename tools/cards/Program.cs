@@ -12,6 +12,7 @@ using Zhanguo.Core;
 /// 每張有四種樣子：完整、裂開、快碎、斷成兩截。一國存一個檔 Assets/Resources/Art/tally-國名.bytes。
 /// 換了士兵模型就重跑一次，只會重算換過的那幾國：dotnet run -c Release --project tools/cards
 /// 改了牌的畫法要全部重算：後面加 -- --all；只想看圖：-- --png 資料夾 [國 [兵種,兵種]]
+/// 大地圖的建設圖（改了 art-source/works 的畫或建設的名字）：-- --works；只想看圖：-- --works --png 檔名
 /// 主選單的竹簡（改了上面的字或畫法）：-- --scroll；只想看圖：-- --scroll --png 檔名
 /// </summary>
 internal static class Cards
@@ -82,7 +83,8 @@ internal static class Cards
         var watch = Stopwatch.StartNew();
         string root = ".", art = Path.Combine(root, "Assets/Resources/Art");
         byte[] Read(string name) { string p = Path.Combine(art, name + ".bytes"); return File.Exists(p) ? File.ReadAllBytes(p) : null; }
-        int show = Array.IndexOf(args, "--png");
+        int show = Array.IndexOf(args, "--png"), props = Array.IndexOf(args, "--props");
+        if (props >= 0) { Hand(args[props + 1], art, Read); return; }
         if (args.Contains("--scroll"))
         {
             byte[] sheet = Scrolls.Sheet(Glyph.Boku());
@@ -90,6 +92,15 @@ internal static class Cards
             byte[] file = Scrolls.Pack(sheet);
             File.WriteAllBytes(Path.Combine(art, ScrollSheet.File + ".bytes"), file);
             Console.WriteLine($"竹簡 {file.Length / 1024} KB，{watch.ElapsedMilliseconds} ms");
+            return;
+        }
+        if (args.Contains("--works"))
+        {
+            byte[] sheet = Paintings.Sheet(Environment.GetEnvironmentVariable("PICTURES") ?? Path.Combine(root, "art-source/works/png"), Glyph.Boku());
+            if (show >= 0) { File.WriteAllBytes(args[show + 1], Pic.Png(sheet, WorkSheet.SizeX, WorkSheet.SizeY)); Console.WriteLine($"{watch.ElapsedMilliseconds} ms"); return; }
+            byte[] file = Paintings.Pack(sheet);
+            File.WriteAllBytes(Path.Combine(art, WorkSheet.File + ".bytes"), file);
+            Console.WriteLine($"建設圖 {file.Length / 1024} KB，{watch.ElapsedMilliseconds} ms");
             return;
         }
         bool all = args.Contains("--all") || show >= 0;
@@ -139,6 +150,26 @@ internal static class Cards
         File.WriteAllBytes(Path.Combine(art, CardSheet.Glow + ".bytes"), Glow(plain));
         File.WriteAllBytes(Path.Combine(art, CardSheet.Coin + ".bytes"), Coin(false).Rgba().Concat(Coin(true).Rgba()).ToArray());
         Console.WriteLine($"{watch.ElapsedMilliseconds} ms");
+    }
+
+    /// <summary>倒出搭景用的模型：攻城零件、大地圖的資源地和村落、各國士兵（手臂擺成牌上的樣子）、樹。</summary>
+    private static void Hand(string to, string art, Func<string, byte[]> read)
+    {
+        Directory.CreateDirectory(to);
+        foreach (string f in Directory.GetFiles(art, "siege-*.bytes")) Props.Save(Path.Combine(to, Path.GetFileNameWithoutExtension(f) + ".mesh"), ModelFile.Read(File.ReadAllBytes(f))[0][0]);
+        foreach (string f in Directory.GetFiles(art, "realm-*.bytes").Where(f => !f.Contains("general")).Concat(Directory.GetFiles(Path.Combine(art, "../../../art-source/realm/trees"), "realm-tree-*.bytes")))
+            Props.Save(Path.Combine(to, Path.GetFileNameWithoutExtension(f) + ".mesh"), RealmKit.Read(File.ReadAllBytes(f)));
+        foreach (string state in new[] { "qin", "zhao", "qi" })      // 沒有騎手的馬
+        {
+            MeshData m = ModelFile.Load("qi", state, false, read)[0][0], bare = new MeshData();
+            for (int i = 0; i < m.P.Count; i++) if (new[] { Part.Body, Part.Neck, Part.LegA, Part.LegB, Part.ShinA, Part.ShinB }.Contains((int)m.Part[i])) { bare.P.Add(m.P[i]); bare.N.Add(m.N[i]); bare.C.Add(m.C[i]); }
+            Props.Save(Path.Combine(to, $"horse-{state}.mesh"), bare);
+        }
+        foreach ((string type, string state) in new[] { ("ji", "qin"), ("ji", "wei"), ("dao", "qin"), ("nu", "qin"), ("dun", "qin"), ("qi", "qin"), ("qi", "zhao"), ("che", "qin"), ("che", "qi") })
+        {
+            List<MeshData> faces = ModelFile.Load(type, state, false, read)[0];
+            for (int i = 0; i < faces.Count; i++) Props.Save(Path.Combine(to, $"{type}-{state}-{i}.mesh"), Pose(faces[i], Aim(type, false).Item2));
+        }
     }
 
     private static Pic Coin(bool lit) { var r = new Relief(CardSheet.CoinSize, CardSheet.CoinSize); Plate.Coin(r, lit); return r.Light(lit ? 1.1 : 1); }

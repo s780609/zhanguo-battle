@@ -34,8 +34,8 @@
 | `Assets/Shaders` | 光線、霧、士兵動作（全在頂點著色器裡算） |
 | `Assets/Editor` | 產生場景與材質、輸出執行檔 |
 | `tools/arena` | 電腦互打很多場，看平衡、戰鬥時間、傷亡：`dotnet run -c Release --project tools/arena -- 1`；加 `ai 84` 是驗收敵將，讓它帶同樣的兵打舊版 AI |
-| `Assets/Scripts/Core/Campaign` | 大戰略的規則：地圖資料 `Atlas`、細網格 `Terrain`、行軍 `Marching`、狀態與命令 `World`（收支、人口、糧在 `World.People`，民心 `World.Mood`，武將 `World.Heroes`，補給和糧道 `World.Supply`，態度、條約、稱臣、使者和質子 `World.Courts`，談判 `World.Deals`，獨大與合縱 `World.League`，用計 `World.Plots`，變法 `Laws`，史事和時事 `World.Tales`、馬陵 `World.Maling`，逐年的紀錄 `World.Annals`，一季的結算 `World.Season`）、武將的能力與名冊 `Hero`、`Roster`、`Roster286`、建設 `Works`、開戰與自動結算 `Clash`、`Odds`、電腦六國 `Regent`（談判的秤 `Regent.Scales`，外交和變法 `Regent.Envoys`，遇到史事怎麼選 `Regent.Tales`，用計 `Regent.Plots`）、兩個開局的資料 `Epoch`、`Epochs`（城、邊軍、人口、法令、舊怨、名冊、史事、結語都在那一份裡）、史事的內容 `Tales`、`Tales286`（想加一件就在這裡加一筆，少用的結果在 `Deeds`）、結語 `Epilogue`、新手引導 `Guide`、存檔 `SaveFile`、`SaveSlots` |
-| `Assets/Scripts/Game/ZhanguoGame.Realm.cs`、`Hud.Realm.cs`、`Hud.Town.cs`、`Hud.Heroes.cs`、`Hud.Courts.cs`、`Hud.Deals.cs`、`Hud.Plots.cs`、`Hud.Laws.cs`、`Hud.Tales.cs`、`Hud.Ending.cs`、`Hud.Guide.cs`、`RealmView.cs` | 大戰略的操作、面板（城、國庫、各城在 `Hud.Town.cs`，用人和補給在 `Hud.Heroes.cs`，外交、談判、用計、變法、史事、結局與大事、新手引導各一個檔）、畫面；地形、鏡頭和模型在 `Art/Realm*.cs`（城、關、資源地、村子 `RealmKit`，渡口和圍城營放哪裡 `RealmShore`，主將立像 `RealmFigure`，四季 `RealmYear`），著色器是 `Shaders/Realm*` |
+| `Assets/Scripts/Core/Campaign` | 大戰略的規則：地圖資料 `Atlas`、細網格 `Terrain`、行軍 `Marching`、狀態與命令 `World`（收支、人口、糧在 `World.People`，民心 `World.Mood`，武將 `World.Heroes`，補給和糧道 `World.Supply`，態度、條約、稱臣、使者和質子 `World.Courts`，談判 `World.Deals`，獨大與合縱 `World.League`，用計 `World.Plots`，變法 `Laws`，史事和時事 `World.Tales`、馬陵 `World.Maling`，逐年的紀錄 `World.Annals`，一季的結算 `World.Season`）、武將的能力與名冊 `Hero`、`Roster`、`Roster286`、建設 `Works`（圖卡要的資料 `World.Lots`）、開戰與自動結算 `Clash`、`Odds`、電腦六國 `Regent`（談判的秤 `Regent.Scales`，外交和變法 `Regent.Envoys`，遇到史事怎麼選 `Regent.Tales`，用計 `Regent.Plots`）、兩個開局的資料 `Epoch`、`Epochs`（城、邊軍、人口、法令、舊怨、名冊、史事、結語都在那一份裡）、史事的內容 `Tales`、`Tales286`（想加一件就在這裡加一筆，少用的結果在 `Deeds`）、結語 `Epilogue`、新手引導 `Guide`、存檔 `SaveFile`、`SaveSlots` |
+| `Assets/Scripts/Game/ZhanguoGame.Realm.cs`、`Hud.Realm.cs`、`Hud.Town.cs`、`Hud.Works.cs`、`Hud.Heroes.cs`、`Hud.Courts.cs`、`Hud.Deals.cs`、`Hud.Plots.cs`、`Hud.Laws.cs`、`Hud.Tales.cs`、`Hud.Ending.cs`、`Hud.Guide.cs`、`RealmView.cs` | 大戰略的操作、面板（城、國庫、各城在 `Hud.Town.cs`，建設和招募在 `Hud.Works.cs`，用人和補給在 `Hud.Heroes.cs`，外交、談判、用計、變法、史事、結局與大事、新手引導各一個檔）、畫面；地形、鏡頭和模型在 `Art/Realm*.cs`（城、關、資源地、村子 `RealmKit`，渡口和圍城營放哪裡 `RealmShore`，主將立像 `RealmFigure`，四季 `RealmYear`），著色器是 `Shaders/Realm*` |
 | `tools/campaign` | 大地圖的工具：`map 輸出.html 咸陽 大梁` 畫規則地形和行軍範圍；`play 50 1` 讓七國自己玩五十局看平衡（最後加 `286` 量第二個開局）；`storm 60 2 1.4/1.7/2` 量強攻真打的結果（每組場數、城牆等級、戰力倍數）；`odds 檔.csv` 量真打的結果，`check 檔.csv` 拿它比對自動結算；`relief 檔` 重算立體地形 |
 | `tools/look` | 不開 Unity 看大地圖的畫面：`SEASON=2 tools/look/look.sh 1280x720 a:大梁:0:12:60` 把同一份貼圖、模型和著色器畫成圖，改畫面時不用每次等打包（最後還是以打包後的截圖為準） |
 | `docs/strategy-map` | 大戰略的設計與分階段計畫 `plan.md`、規格沒寫清楚時怎麼決定的 `decisions.md`、需要的模型 `models.md` |
@@ -108,6 +108,8 @@ python tools/build_sounds.py <audio 資料夾>
   竹片、編繩、題板和毛筆字都畫在一張圖 `Assets/Resources/Art/scroll.bytes`；**改了簡上的字就重跑** `dotnet run -c Release --project tools/cards -- --scroll`，忘了跑測試會失敗。
   字用「佑字墨日」（Yuji Boku，OFL 授權），工具會自己下載，遊戲裡只有畫好的圖。聲音是 `build_sounds.py` 的 `bamboo()`。
   背後的短片是真的在跑的一場馬陵：兩段鏡頭排在 `Art/Film.cs`，伏兵發動前就淡回開頭，樹上「龐涓死于此樹之下」一直露在竹簡左邊。
+- 大地圖上選到自己的城，畫面下方就是這座城的建設（`Hud.Works.cs`）：一塊地一張圖卡，點了在上面列出能蓋什麼、每一級多少錢；每張卡現在是什麼樣子由 `World.Lots` 算。
+  每種建設每一級各有一張設色的畫和一張白描（還沒蓋時用），連青銅邊框、漆板、毛筆字的名字都在一張圖 `Assets/Resources/Art/works.bytes`，排法在 `Art/WorkSheet.cs`。畫是用遊戲裡的模型在 Blender 搭景離線算的（`art-source/works`，怎麼重畫寫在 `build.py` 開頭）；**改了畫或建設的名字就重跑** `dotnet run -c Release --project tools/cards -- --works`，加了建設忘了跑測試會失敗。
 - 馬的步伐（`Hooves.cs` 和著色器的 `ZgHorse` 是同一套算式，要一起改）：走步四拍、小跑對角兩拍、奔跑先後腿再前腿，依實際速度漸變；蹄子著地時釘在地上，再反算膝和飛節的角度。
   奔跑照真馬的影片調過：前腳離地後折到胸口下、後腳往後蹬到接近伸直、身體前後搖十三度左右、脖子前伸點頭、尾巴往後飄起伏，騎手上身前傾並用腰吸收搖晃。
 - 部隊頭上的旗平常是小小一面，選到或滑鼠指到的才放大發亮；小旗擠在一起時最多往上疊兩層。

@@ -4,6 +4,9 @@ tools/look/out/
 tools/look/png/
 # 大地圖圖集用的照片，build.py 會自己下載
 art-source/realm/cache/
+# 建設圖搭景用的模型，tools/cards -- --props 倒出來的
+art-source/works/props/
+art-source/works/png/*.exr
 # Unity 產生的內容。開專案或建置時由 Assets/Editor/ProjectSetup.cs 重建
 /Library/
 /Temp/

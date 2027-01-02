@@ -9,7 +9,7 @@ using Zhanguo.Core.Campaign;
 
 namespace Zhanguo.Game
 {
-    /// <summary>治理的介面：城的面板（民生、建設的漆牌、招募）、國庫、各城一覽，和指著數字時浮出來的明細。</summary>
+    /// <summary>治理的介面：左邊城的面板、國庫、各城一覽，和指著數字時浮出來的明細。建設和招募在畫面下方，見 Hud.Works.cs。</summary>
     internal sealed partial class Hud
     {
         private static readonly Color Warn = Kit.Hex(0xff9a7a);
@@ -18,12 +18,6 @@ namespace Zhanguo.Game
 
         /// <summary>指著一個數字時，浮在旁邊的明細。</summary>
         private VisualElement note;
-        /// <summary>城的面板翻到招募那一頁。</summary>
-        private bool hiring;
-        /// <summary>點到的牌子：建設的編號，0 是空格，−1 沒點。</summary>
-        private int tile = -1;
-        private bool razing;      // 拆掉要按兩次
-
         private void MakeNote()
         {
             note = Quiet(realm);
@@ -36,7 +30,7 @@ namespace Zhanguo.Game
             Visible(note, false);
         }
 
-        /// <summary>指著 on 就浮出明細。在左側面板裡的貼在面板右邊，在上方的貼在下面。</summary>
+        /// <summary>指著 on 就浮出明細。在左側面板裡的貼在面板右邊，在上方的貼在下面，在下方的貼在上面。</summary>
         private void Explain(VisualElement on, string title, Func<IEnumerable<(string, string)>> rows, string more = null)
         {
             on.pickingMode = PickingMode.Position;
@@ -58,6 +52,9 @@ namespace Zhanguo.Game
                 if (more != null) Para(note, more, 14, 0).style.marginTop = 5;
                 Visible(note, true);
                 Rect at = on.worldBound;
+                bool below = foot.Contains(on);
+                note.style.bottom = below ? root.worldBound.height - at.y + 8 : new StyleLength(StyleKeyword.Auto);
+                if (below) { note.style.top = new StyleLength(StyleKeyword.Auto); note.style.left = Mathf.Clamp(at.center.x - 126, 12, Mathf.Max(12, root.worldBound.width - 264)); return; }
                 bool above = at.yMax < 60;
                 note.style.left = above ? at.x : side.worldBound.xMax + 8;
                 float high = 48 + 21 * lines + (more == null ? 0 : 20 * (1 + more.Length / 16));
@@ -144,160 +141,10 @@ namespace Zhanguo.Game
                 Mini(body, $"城裡的軍隊：{h.General ?? Clash.Nameless}　{h.Troops.Sum(x => x.N) + h.Guard} 人", true, () => game.PickHost(one.Id)).style.marginTop = 4;
             }
             if (!mine) { Relation(body, t.Realm); return; }
-
-            VisualElement tabs = Row(body);
-            tabs.style.marginTop = 8;
-            void Tab(string text, bool page)
-            {
-                Button b = Mini(tabs, text, true, () => { hiring = page; RealmRefresh(); });
-                b.style.flexGrow = 1; b.style.flexBasis = 0;
-                b.name = text;
-                Pressed(b, hiring == page);
-            }
-            Tab("建設", false);
-            Tab("招募", true);
-            if (hiring) HirePage(body, t); else BuildPage(body, t);
-        }
-
-        private void BuildPage(VisualElement body, Town t)
-        {
-            int used = Era.Filled(t), slots = World.Slots(t);
-            Heading(body, $"城裡　{used}／{slots} 格");
-            VisualElement row = Row(body);
-            row.style.flexWrap = Wrap.Wrap;
-            foreach (Work k in Works.All) if (k.Slot && World.Planned(t, k.Kind) > 0) Tile(row, t, k.Kind);
-            for (int i = used; i < slots; i++) Tile(row, t, 0);
-            Heading(body, "城外");
-            row = Row(body);
-            foreach (int k in new[] { World.Wall, World.Granary, World.Site }) if (k != World.Site || World.SiteOf(t) != Yield.None) Tile(row, t, k);
-
-            if (t.Building != 0 || t.Queue.Count > 0)
-            {
-                string next = string.Join("、", t.Queue.Select(k => NameOf(t, k)));
-                Para(body, t.Building == 0 ? $"{Tint("等錢開工")}　{next}" : $"{Tint(Era.Besieged(t) ? "被圍，停工" : "施工")}　{NameOf(t, t.Building)}，還要 {Math.Max(1, t.Due - Era.Season)} 季{(next.Length > 0 ? $"。接著蓋 {next}" : "")}", 14, 2).style.marginTop = 6;
-            }
-            if (tile < 0 || tile == World.Site && World.SiteOf(t) == Yield.None || tile == 0 && used >= slots) { Label l = Para(body, "點牌子看說明、升級或拆掉，點空格挑要蓋什麼。", 14, 0); l.style.marginTop = 6; l.style.opacity = .75f; }
-            else if (tile > 0) About(body, t, tile);
-            else
-            {
-                Heading(body, "蓋什麼");
-                foreach (Work k in Works.All)
-                {
-                    if (!k.Slot || World.Planned(t, k.Kind) > 0) continue;
-                    Work one = k;
-                    string no = Era.Bars(t, k.Kind);
-                    VisualElement r = Row(body);
-                    r.style.alignItems = Align.Center;
-                    r.style.marginBottom = 3;
-                    Text(r, k.Name, 15, bold).style.width = 58;
-                    Label g = Text(r, k.Brief, 14, plain);
-                    g.style.flexGrow = 1; g.style.opacity = .8f;
-                    (int gold, int seasons) = Era.PriceOf(t, k.Kind);
-                    bool can = no == null && Affords(t, gold);
-                    Mini(r, no != null ? "不行" : $"{gold} 金　{seasons} 季", MyTurn && can, () => { if (game.Did(Era.Build(t.Place, one.Kind))) { tile = one.Kind; RealmRefresh(); } }).name = can ? "開工" : "";
-                    Explain(r, k.Name, null, Gives(t, k.Kind) + (no == null ? "" : Alarm(no + "。")));
-                }
-            }
         }
 
         private static string NameOf(Town t, int kind) => kind == World.Site ? Works.Sites[World.SiteOf(t)].Name : Works.Of(kind).Name;
-        /// <summary>前面還有在蓋的，就先排著，等輪到再付錢。</summary>
-        private bool Affords(Town t, int gold) => t.Building != 0 || t.Queue.Count > 0 || Era.Of(Me).Gold >= gold;
-
-        /// <summary>一塊漆牌：一個字，下面幾條橫線是等級。kind 是 0 就是空格。</summary>
-        private void Tile(VisualElement row, Town t, int kind)
-        {
-            bool on = tile == kind, now = kind != 0 && t.Building == kind;
-            int level = kind == 0 ? 0 : t.Level[kind], line = kind == 0 ? -1 : t.Queue.IndexOf(kind);
-            bool halted = kind == World.Site && level > 0 && Era.Halted(t);
-            Button b = Btn(row, "", () => { tile = on ? -1 : kind; razing = false; RealmRefresh(); });
-            b.name = kind == 0 ? "空格" : "牌子";
-            b.style.width = 58; b.style.height = b.style.minHeight = 68;
-            Pad(b, 0, 0);
-            Margin(b, 2);
-            b.style.backgroundColor = level > 0 ? Kit.Hex(0x47170f) : Kit.Hex(0x1c1211);
-            Border(b, on ? 2 : 1, on ? Color.white : halted ? Warn : level > 0 ? Gilt : Rim);
-            Label sign = Text(b, kind == 0 ? "+" : kind == World.Site ? Works.Sites[World.SiteOf(t)].Sign : Works.Of(kind).Sign, 27, serif);
-            sign.style.color = level > 0 ? Gilt : Pale;
-            sign.style.opacity = level > 0 || now ? 1 : .45f;
-            sign.style.position = Position.Absolute;
-            sign.style.left = sign.style.right = 0; sign.style.top = 9;
-            sign.style.unityTextAlign = TextAnchor.MiddleCenter;
-            string corner = halted ? "停產" : now ? $"還 {Math.Max(1, t.Due - Era.Season)} 季" : line >= 0 ? "排隊" : null;
-            if (corner != null)
-            {
-                Label c = Text(b, corner, 11, bold);
-                c.style.position = Position.Absolute;
-                c.style.left = c.style.right = 0; c.style.top = 0;
-                c.style.unityTextAlign = TextAnchor.MiddleCenter;
-                c.style.color = Color.white;
-                c.style.backgroundColor = halted ? Kit.Hex(0xa8341d) : now ? Cinnabar : Lacquer2;
-            }
-            if (kind == 0) { Explain(b, "空格", null, "點一下挑要蓋什麼。"); return; }
-            VisualElement pips = Row(b);
-            pips.style.position = Position.Absolute;
-            pips.style.left = pips.style.right = 0; pips.style.bottom = 7;
-            pips.style.justifyContent = Justify.Center;
-            for (int i = 0; i < Works.Of(kind).Most; i++)
-            {
-                VisualElement p = Quiet(pips);
-                p.style.width = 12; p.style.height = 4;
-                p.style.marginLeft = p.style.marginRight = 1.5f;
-                p.style.backgroundColor = i < level ? Gilt : i == level && now ? Cinnabar : Kit.Hex(0x4a3a34);
-            }
-            Explain(b, $"{NameOf(t, kind)}　{level} 級", null, Gives(t, kind));
-        }
-
         private string Gives(Town t, int kind) => (kind == World.Site ? Works.Sites[World.SiteOf(t)].Gives : World.Gives(Era.Of(t.Realm), kind)) + "。";
-
-        /// <summary>點到的牌子：做什麼用、再上一級多少錢、取消、拆掉。</summary>
-        private void About(VisualElement body, Town t, int kind)
-        {
-            Work k = Works.Of(kind);
-            int level = t.Level[kind], planned = World.Planned(t, kind);
-            Heading(body, $"{NameOf(t, kind)}　{(level > 0 ? $"{level} 級" : planned > 0 ? "還沒蓋好" : kind == World.Site ? "還沒開發" : "還沒蓋")}");
-            Para(body, Gives(t, kind) + (kind == World.Site && level > 0 && Era.Halted(t) ? Alarm(Era.Besieged(t) ? "城被圍著，停產中。" : "敵軍就在旁邊，停產中。") : ""), 14, 5);
-            VisualElement acts = Row(body);
-            acts.style.flexWrap = Wrap.Wrap;
-            void Act(string text, bool on, Action click) { Button b = Mini(acts, text, on && MyTurn, click); b.style.marginRight = 5; b.style.marginBottom = 4; }
-            string no = Era.Bars(t, kind);
-            if (no == null)
-            {
-                (int gold, int seasons) = Era.PriceOf(t, kind);
-                Act($"{(planned == 0 ? "開工" : $"升到 {planned + 1} 級")}　{gold} 金　{seasons} 季", Affords(t, gold), () => game.Did(Era.Build(t.Place, kind)));
-            }
-            if (planned > level) Act(t.Queue.Contains(kind) ? "不排了" : t.Began == Era.Season ? $"取消，退 {t.Paid} 金" : $"停工，退 {t.Paid / 2} 金", true, () => game.Did(Era.Cancel(t.Place, kind)));
-            if (k.Slot && level > 0 && t.Building != kind) Act(razing ? "真的拆掉，不退錢" : "拆掉", true, () => { if (!razing) { razing = true; RealmRefresh(); return; } razing = false; tile = -1; game.Did(Era.Raze(t.Place, kind)); });
-            if (no != null) Para(body, no + "。", 14, 0).style.opacity = .75f;
-        }
-
-        private void HirePage(VisualElement body, Town t)
-        {
-            Heading(body, $"一季 {t.Camp + 1} 隊，還能招 {Math.Max(0, t.Camp + 1 - t.Hired)} 隊");
-            VisualElement hire = Row(body);
-            hire.style.flexWrap = Wrap.Wrap;
-            string look = Lords.Look(Me, null);
-            Label tip = null;
-            foreach (string type in Army.Roster(Me).Where(x => x != null))
-            {
-                string one = type, no = Era.NoHire(t, type);
-                Card c = MakeCard(hire, look, type, Units.Types[type].Name, 58);
-                Margin(c.Box, 2);
-                c.Foot.text = $"{Era.HireCost(Me, type)}";
-                if (no != null) c.Foot.style.color = Warn;
-                c.Box.SetEnabled(MyTurn);
-                c.Box.style.opacity = no == null ? 1 : .55f;
-                c.Box.name = no == null ? "兵牌" : "";
-                c.Box.clicked += () => game.Did(Era.Hire(t.Place, one));
-                c.Box.RegisterCallback<PointerEnterEvent>(_ => tip.text = Wide($"{Tint(Units.Types[one].Name)}　{(no == null ? "" : Alarm(no + "。"))}{Units.About[one]}　從城裡徵 {Army.UnitSize(one)} 戶，每季維護 {Era.KeepOf(Me, new Troop { Type = one, N = Army.UnitSize(one) })} 金。"));
-            }
-            tip = Para(body, $"點一張就招一隊，下一季到。{(t.Coming.Count > 0 ? "等著編入：" + Count(t.Coming) + "。" : "")}", 14, 2);
-            tip.style.minHeight = 58;
-            Mini(body, "在這裡新立一軍", MyTurn, () => { if (game.Did(Era.Raise(t.Place))) game.PickHost(Era.Hosts[Era.Hosts.Count - 1].Id); }).style.marginTop = 4;
-        }
-
-        /// <summary>翻到招募那一頁，自動檢查用。</summary>
-        internal void ShowHire() { hiring = true; RealmRefresh(); }
 
         /* ---- 國庫、各城 ---- */
 

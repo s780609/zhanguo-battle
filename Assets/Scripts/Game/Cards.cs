@@ -36,6 +36,7 @@ namespace Zhanguo.Game
         private static void WarmCards()
         {
             foreach (string s in States.Order) if (!sheets.ContainsKey(s)) Cast(s);
+            WarmWorks();
         }
 
         /// <summary>解好的牌一幀最多交一張給顯示卡。</summary>

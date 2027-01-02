@@ -23,6 +23,7 @@ internal sealed class Glyph
     private static readonly Dictionary<char, Part[]> made = new Dictionary<char, Part[]>
     {
         ['說'] = new[] { new Part { From = '説', K = 1 } },
+        ['廄'] = new[] { new Part { From = '廏', K = 1 } },
         ['臏'] = new[] { new Part { From = '胸', Rings = new[] { 0, 3, 4 }, K = 1 }, new Part { From = '繽', Rings = new[] { 0, 2, 3, 7, 8 }, K = 1, X = .03 } },
         ['龐'] = new[] { new Part { From = '店', Rings = new[] { 1 }, K = 1 }, new Part { From = '龍', K = .73, X = .26, Y = -.015 } },
     };

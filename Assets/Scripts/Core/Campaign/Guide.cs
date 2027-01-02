@@ -101,9 +101,9 @@ namespace Zhanguo.Core.Campaign
             switch (at)
             {
                 case 0: return new Step("看看天下", $"這是前 {w.Year} 年的天下，七國爭雄。按 WASD 移動，滾輪拉近拉遠，Q、E 轉方向，先四處看看。", null);
-                case 1: return new Step("點你的都城", $"金框裡的{(Home == null ? "城" : Home.Name)}是你的{(Home == null || Atlas.Places[Home.Place].Kind != PlaceKind.Capital ? "城" : "都城")}。左鍵點它，左邊會打開這座城的面板，人口、民心、收入都在上面。", "capital");
-                case 2: return new Step("蓋一樣東西", "面板裡一格一格的牌子是城裡的房子。點空的那一格，挑一樣來蓋：農田多收糧，市多收錢，官署讓民心變好。", "build");
-                case 3: return new Step("招一隊兵", "把面板翻到「招募」，點一張兵牌就招一隊，下一季編進城裡的軍隊。招兵要花錢，也會用掉城裡的人口。", "hire");
+                case 1: return new Step("點你的都城", $"金框裡的{(Home == null ? "城" : Home.Name)}是你的{(Home == null || Atlas.Places[Home.Place].Kind != PlaceKind.Capital ? "城" : "都城")}。左鍵點它，左邊寫著人口、民心、收入，下面一排是城裡的建設。", "capital");
+                case 2: return new Step("蓋一樣東西", "畫面下方一張一張的圖是城裡的建設。點「空地」，上面會列出能蓋什麼、多少錢，再點一張就開工：農田多收糧，市多收錢，官署讓民心變好。", "build");
+                case 3: return new Step("招一隊兵", "把下方的面板翻到「招募」，點一張兵牌就招一隊，下一季編進城裡的軍隊。招兵要花錢，也會用掉城裡的人口。", "hire");
                 case 4: return new Step("選一支軍隊", "左鍵點地圖上的軍旗，或按 Tab 換下一支。左邊會寫誰帶兵、有哪些兵、這一季還能走多遠。", "host");
                 case 5: return new Step("走一步", "金線圍起來的地方，這一季走得到。右鍵點裡面的平地，軍隊就走過去；點得遠，會分幾季走完。沒有開戰，不能進別的大國。", "march");
                 case 6: return new Step("看看武將", "按上面的「武將」。誰帶兵、誰守城都在這裡安排；每年春天還有人來求見，可以花錢留下來。看完關掉。", "heroes");

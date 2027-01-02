@@ -402,12 +402,27 @@ namespace Zhanguo.Game
             yield return Settle(game.Bird.X, game.Bird.Z, 330, 0);
             game.See(mine.Cell);
             yield return new WaitForSecondsRealtime(1.5f);
+            Fits("招募");
             yield return Shot("23-hire");
             gold = w.Of("qin").Gold;
             if (!game.Did(w.Build(home.Place, Core.Campaign.World.Farm)) || w.Of("qin").Gold >= gold || home.Building != Core.Campaign.World.Farm) Fail("蓋不了農田");
             game.Hud.ShowYield();
             yield return new WaitForSecondsRealtime(.5f);
+            Fits("資源地");
             yield return Shot("26-town");
+            // 空地列出能蓋的；蓋過的列出每一級。借市的級數擺一下，看完放回去
+            game.Hud.ShowLot(0);
+            yield return new WaitForSecondsRealtime(.5f);
+            Fits("空地");
+            yield return Shot("73-lots");
+            int[] built = home.Level.ToArray();
+            home.Level[Core.Campaign.World.Market] = 1; home.Level[Core.Campaign.World.Wall] = 3;
+            game.Hud.ShowLot(Core.Campaign.World.Market);
+            yield return new WaitForSecondsRealtime(.5f);
+            Fits("升級");
+            yield return Shot("74-steps");
+            built.CopyTo(home.Level, 0);
+            game.Hud.ShowLot(-1);
             if (!game.Did(w.SetTax("qin", 2)) || w.Of("qin").Tax != 2) Fail("改不了稅");
             game.Hud.ShowBooks();
             yield return new WaitForSecondsRealtime(.5f);
@@ -547,6 +562,12 @@ namespace Zhanguo.Game
             yield return Shot("34-spring");
         }
 
+        /// <summary>下方面板和上面的選項要整塊在畫面裡，不能蓋到左邊的城、右下角的鈕和引導的牌子。</summary>
+        private void Fits(string what)
+        {
+            foreach (string no in game.Hud.FootClash()) Fail($"下方面板（{what}）：{no}");
+        }
+
         /// <summary>新手引導、史事、親自打馬陵之戰再回大地圖、各國的興衰、結局。另開一局齊國。</summary>
         private IEnumerator Stories()
         {
@@ -563,6 +584,7 @@ namespace Zhanguo.Game
             game.PickTown(linzi);
             yield return new WaitForSecondsRealtime(1);
             if (game.Hud.Lesson != 2 || game.Hud.Ringed == null) Fail($"點了都城，引導卻在第 {game.Hud.Lesson + 1} 步，{(game.Hud.Ringed == null ? "沒有金框" : "有金框")}");
+            Fits("引導");
             yield return Shot("46-guide");
             if (!game.Did(w.Build(linzi, Core.Campaign.World.Farm))) Fail("蓋不了農田");
             yield return new WaitForSecondsRealtime(1);

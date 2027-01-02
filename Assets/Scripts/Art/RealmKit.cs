@@ -48,7 +48,9 @@ namespace Zhanguo.Art
             .Concat(from k in new[] { "grain", "iron", "salt", "well", "horse", "wood" } from n in Enumerable.Range(0, 3) select $"realm-{k}{n}").ToArray();
 
         /// <summary>資源地用哪個檔。巴蜀不靠海，鹽是從井裡打上來的。</summary>
-        public static string Site(Yield kind, int level, string town) => $"realm-{(kind == Yield.Salt && (town == "成都" || town == "江州") ? "well" : kind.ToString().ToLowerInvariant())}{level}";
+        public static string Site(Yield kind, int level, string town) => $"realm-{(kind == Yield.Salt && Wells(town) ? "well" : kind.ToString().ToLowerInvariant())}{level}";
+
+        public static bool Wells(string town) => town == "成都" || town == "江州";
 
         /// <summary>一座城由哪幾個檔拼成：城牆、城裡、城外。一般城的屋子有三種排法，照編號輪流。</summary>
         public static string[] Town(bool capital, int wall, int seed, int size)
