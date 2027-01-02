@@ -52,9 +52,10 @@ namespace Zhanguo.Core
             bool shots = mine.Any(u => u.T.Archer && u.Ammo > 0 && u.Men.Count > 8);
             if (toll == 0 || shots && held <= toll - 8) { toll = held; able = w.T; }      // 弓弩還射得倒守軍，就再射一陣
             if (w.T - able > (shots ? 45 : 20) && !w.Awaits(side)) { w.Retreat(side); return; }
+            foreach (Unit u in mine) if (!posts.ContainsKey(u)) posts[u] = new Post { Role = RoleOf(u), X = u.Cx };      // 援軍：先全部記下，輪到別隊想的時候會查到他們
             foreach (Unit u in mine)
             {
-                if (!posts.TryGetValue(u, out Post p)) posts[u] = p = new Post { Role = RoleOf(u), X = u.Cx };
+                Post p = posts[u];
                 if (w.T < p.Next) continue;
                 p.Next = w.T + (skill == Skill.Easy ? 4 : skill == Skill.Normal ? 2.2 : 1) * (.8 + w.Roll() * .4);
                 Think(u, p);
