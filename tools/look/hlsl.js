@@ -56,6 +56,7 @@ function convert(code) {
   code = code.replace(/\bpow\s*\(/g, 'Pow(').replace(/\bclamp\s*\(/g, 'Clamp(');
   code = code.replace(/^\s*StructuredBuffer<float4>\s+\w+\s*;/gm, '').replace(/_RLeaves\[id \/ 4u\]/g, 'a_leaf');
   code = code.replace(/^(\s*)(sampler2D|float4|float3|float2|float)\s+(_\w+)\s*;/gm, '$1uniform $2 $3;');
+  code = code.replace(/^(\s*)float4\s+(_\w+\[\d+\])\s*;/gm, '$1uniform float4 $2;');
   code = code.replace(/\?\s*0\s*:\s*mul\(/g, '? vec4(0.0) : mul(');
   code = code.replace(/:\s*(SV_\w+|TEXCOORD\d|POSITION|NORMAL|COLOR|VFACE)\b/g, '');
   return floats(code);

@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using Zhanguo.Core;
+using Zhanguo.Core.Campaign;
 
 namespace Zhanguo.Art
 {
@@ -13,14 +14,14 @@ namespace Zhanguo.Art
     /// </summary>
     public sealed class RealmKit
     {
-        /// <summary>一個頂點 32 位元組，和 Kit.Model 的排法一樣。Sun 是曬得到多少太陽，Dyed 是 1 就染國色。</summary>
+        /// <summary>一個頂點 32 位元組，和 Kit.Model 的排法一樣。Sun 是曬得到多少太陽，Kind 是種類：檔裡的 0 到 5（見 docs/models.md），或 Dye。</summary>
         [StructLayout(LayoutKind.Sequential)]
         public struct Vertex
         {
             public float X, Y, Z;
             public sbyte Nx, Ny, Nz, N0;
             public byte R, G, B, Sun;
-            public float U, V, Dyed;
+            public float U, V, Kind;
         }
 
         /// <summary>一級精細度。Parts 是可以單獨拿掉的屋舍：中心點、從第幾個索引開始、幾個。</summary>
@@ -33,13 +34,19 @@ namespace Zhanguo.Art
         private RealmKit(Level[] levels) => Levels = levels;
 
         public const string Pass = "realm-pass";
+        /// <summary>頂點的種類：爐火、田、貼地的面、染國色的旗布。</summary>
+        public const float Glow = 2, Field = 3, Flat = 4, Dye = 6;
 
         /// <summary>圖集 realmatlas 的寬和高。</summary>
         public const int SkinWide = 1024, SkinHigh = 2048;
 
         /// <summary>要用到的每一個模型檔。</summary>
         public static readonly string[] Files = new[] { "capital", "city" }.SelectMany(k => Enumerable.Range(0, 4).Select(n => $"realm-{k}-wall{n}").Concat(new[] { $"realm-suburb-{k}1", $"realm-suburb-{k}2" }))
-            .Concat(new[] { "realm-capital", "realm-city1", "realm-city2", "realm-city3", Pass }).ToArray();
+            .Concat(new[] { "realm-capital", "realm-city1", "realm-city2", "realm-city3", Pass })
+            .Concat(from k in new[] { "grain", "iron", "salt", "well", "horse", "wood" } from n in Enumerable.Range(0, 3) select $"realm-{k}{n}").ToArray();
+
+        /// <summary>資源地用哪個檔。巴蜀不靠海，鹽是從井裡打上來的。</summary>
+        public static string Site(Yield kind, int level, string town) => $"realm-{(kind == Yield.Salt && (town == "成都" || town == "江州") ? "well" : kind.ToString().ToLowerInvariant())}{level}";
 
         /// <summary>一座城由哪幾個檔拼成：城牆、城裡、城外。一般城的屋子有三種排法，照編號輪流。</summary>
         public static string[] Town(bool capital, int wall, int seed, int size)
@@ -65,12 +72,12 @@ namespace Zhanguo.Art
                     for (int i = 0; i < n; i++)
                     {
                         var v = new Vertex { X = r.ReadInt16() * unit, Y = r.ReadInt16() * unit, Z = r.ReadInt16() * unit, Nx = r.ReadSByte(), Ny = r.ReadSByte(), Nz = r.ReadSByte(), R = r.ReadByte(), G = r.ReadByte(), B = r.ReadByte(), Sun = r.ReadByte() };
-                        r.ReadByte();
+                        v.Kind = r.ReadByte();
                         v.U = r.ReadUInt16() / 8192f; v.V = r.ReadUInt16() / 65535f;
                         o.V[i] = v;
                     }
                     for (int i = 0; i < o.I.Length; i++) o.I[i] = r.ReadUInt16();
-                    for (int i = plain; i < o.I.Length; i++) o.V[o.I[i]].Dyed = 1;
+                    for (int i = plain; i < o.I.Length; i++) o.V[o.I[i]].Kind = Dye;
                 }
                 return new RealmKit(levels);
             }

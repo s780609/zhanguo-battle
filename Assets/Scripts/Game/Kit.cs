@@ -111,18 +111,29 @@ namespace Zhanguo.Game
             new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4), new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 3),
         };
 
-        /// <summary>大地圖的城和關：有貼圖座標，頂點共用，帶自己的索引。</summary>
-        public static Mesh Model(RealmKit.Shape s)
+        /// <summary>大地圖的城、關、資源地：有貼圖座標，頂點共用，帶自己的索引。</summary>
+        public static Mesh Model(RealmKit.Shape s) => Woven(s.V, TownLayout, s.I, new Vector3((float)s.Low.X, (float)s.Low.Y, (float)s.Low.Z), new Vector3((float)s.High.X, (float)s.High.Y, (float)s.High.Z));
+
+        // 骨頭和權重放在貼圖座標裡：沒有用 Unity 的骨架，放在它自己的欄位可能會被拿掉
+        private static readonly VertexAttributeDescriptor[] FigureLayout =
+        {
+            new VertexAttributeDescriptor(VertexAttribute.Position), new VertexAttributeDescriptor(VertexAttribute.Normal), new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 2),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.UNorm8, 4), new VertexAttributeDescriptor(VertexAttribute.TexCoord2, VertexAttributeFormat.UNorm8, 4),
+        };
+
+        /// <summary>大地圖的主將立像，骨頭由著色器搬。</summary>
+        public static Mesh Figure(RealmFigure.Level o) => Woven(o.V, FigureLayout, o.I, new Vector3(-RealmFigure.Wide, -.2f, -RealmFigure.Deep), new Vector3(RealmFigure.Wide, RealmFigure.Tall, RealmFigure.Deep));
+
+        private static Mesh Woven<T>(T[] v, VertexAttributeDescriptor[] layout, int[] ix, Vector3 low, Vector3 high) where T : struct
         {
             var mesh = new Mesh();
-            mesh.SetVertexBufferParams(s.V.Length, TownLayout);
-            mesh.SetVertexBufferData(s.V, 0, 0, s.V.Length, 0, Trust);
-            mesh.SetIndexBufferParams(s.I.Length, IndexFormat.UInt32);
-            mesh.SetIndexBufferData(s.I, 0, 0, s.I.Length, Trust);
-            Vector3 low = new Vector3((float)s.Low.X, (float)s.Low.Y, (float)s.Low.Z), high = new Vector3((float)s.High.X, (float)s.High.Y, (float)s.High.Z);
+            mesh.SetVertexBufferParams(v.Length, layout);
+            mesh.SetVertexBufferData(v, 0, 0, v.Length, 0, Trust);
+            mesh.SetIndexBufferParams(ix.Length, IndexFormat.UInt32);
+            mesh.SetIndexBufferData(ix, 0, 0, ix.Length, Trust);
             var box = new Bounds((low + high) / 2, high - low);
             mesh.subMeshCount = 1;
-            mesh.SetSubMesh(0, new SubMeshDescriptor(0, s.I.Length) { bounds = box, vertexCount = s.V.Length }, Trust);
+            mesh.SetSubMesh(0, new SubMeshDescriptor(0, ix.Length) { bounds = box, vertexCount = v.Length }, Trust);
             mesh.bounds = box;
             mesh.UploadMeshData(true);
             return mesh;

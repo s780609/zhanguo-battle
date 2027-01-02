@@ -22,11 +22,11 @@ namespace Zhanguo.Game
         private const float Plot = 92;      // 樹和村子一塊一塊做，一塊幾公里
 
         public RealmLand Land { get; private set; }
-        /// <summary>滑鼠點得到的軍旗：軍隊編號、旗杆插在地上的位置、杆頂的位置。</summary>
-        public IEnumerable<(int Host, Vector3 Foot, Vector3 Top)> Banners => banners.Values.Select(b => (b.Id, b.At, b.Top));
+        /// <summary>滑鼠點得到的軍隊：編號、主將腳下的位置、旗杆頂的位置。</summary>
+        public IEnumerable<(int Host, Vector3 Foot, Vector3 Top)> Banners => banners.Values.Select(b => (b.Id, b.Foot, b.Top));
 
         private readonly Transform root;
-        private readonly Material ground = Kit.Load("RealmLand"), water = Kit.Load("RealmWater"), tree = Kit.Load("RealmTree"), shade = Kit.Load("RealmTreeShade"), road = Kit.Load("RealmRoad"), thing = Kit.Load("RealmThing"), town = Kit.Load("RealmTown"), fabric = Kit.Load("RealmFlag");
+        private readonly Material ground = Kit.Load("RealmLand"), water = Kit.Load("RealmWater"), tree = Kit.Load("RealmTree"), shade = Kit.Load("RealmTreeShade"), road = Kit.Load("RealmRoad"), thing = Kit.Load("RealmThing"), town = Kit.Load("RealmTown"), figure = Kit.Load("RealmFigure"), fabric = Kit.Load("RealmFlag");
         private readonly Quads marks;
 
         public RealmView()
@@ -50,7 +50,7 @@ namespace Zhanguo.Game
 
         /* ---- 準備 ---- */
 
-        private Task<(RealmLand Land, byte[] Shade, Bounds[] Boxes, byte[] Noise, ushort[] Slopes, byte[] Waves, List<ushort[]> Bumps, byte[] Fields, byte[] Skin, byte[] Grain)> work;
+        private Task<(RealmLand Land, byte[] Shade, Bounds[] Boxes, byte[] Noise, ushort[] Slopes, byte[] Waves, List<ushort[]> Bumps, byte[] Fields, byte[] Skin, byte[] Grain, RealmFigure[] Figures)> work;
         private Bounds[] boxes;
         private GraphicsBuffer[] weaves;
         private int step;
@@ -63,7 +63,7 @@ namespace Zhanguo.Game
         {
             if (work != null || Ready) return;
             byte[] file = Kit.Bytes("realm"), skin = Kit.Bytes("realmatlas"), grain = Kit.Bytes("realmatlasnormal");
-            byte[][] models = RealmKit.Files.Select(Kit.Bytes).ToArray();
+            byte[][] models = RealmKit.Files.Select(Kit.Bytes).ToArray(), people = RealmFigure.Files.Select(Kit.Bytes).ToArray();
             work = Task.Run(() =>
             {
                 var land = new RealmLand(file);
@@ -75,7 +75,7 @@ namespace Zhanguo.Game
                 Parallel.For(0, all.Length, k => all[k] = Box(land, k % nx * RealmMesh.Cols, k / nx * RealmMesh.Rows));
                 var noise = new byte[256 * 256];
                 new System.Random(350).NextBytes(noise);
-                return (land, light, all, noise, land.Slopes(), RealmNoise.Waves(), RealmNoise.Shrink(RealmNoise.Bumps(), RealmNoise.Size, 2), RealmNoise.Fields(), RealmKit.Opaque(skin), RealmKit.Opaque(grain));
+                return (land, light, all, noise, land.Slopes(), RealmNoise.Waves(), RealmNoise.Shrink(RealmNoise.Bumps(), RealmNoise.Size, 2), RealmNoise.Fields(), RealmKit.Opaque(skin), RealmKit.Opaque(grain), people.Select(RealmFigure.Read).ToArray());
             });
         }
 
@@ -150,6 +150,9 @@ namespace Zhanguo.Game
                     skin.wrapModeU = grain.wrapModeU = TextureWrapMode.Repeat;      // 圖集一列一種材料，只有左右重複
                     town.mainTexture = skin;
                     town.SetTexture("_Grain", grain);
+                    figures = got.Figures;
+                    bodies = figures.Select(f => f.Levels.Select(Kit.Figure).ToArray()).ToArray();
+                    skins = figures.Select(f => f.Levels.Select(l => Picture(l.Size, l.Size, TextureFormat.RGBA32, l.Skin, true)).ToArray()).ToArray();
                 }
                 else
                 {
@@ -235,7 +238,7 @@ namespace Zhanguo.Game
             }
             foreach (KeyValuePair<int, (Yield Kind, double X, double Z)> s in Atlas.Sites)
             {
-                GameObject o = Put(root, Atlas.Places[s.Key].Name + Works.Sites[s.Value.Kind].Name, null, thing);
+                GameObject o = Put(root, Atlas.Places[s.Key].Name + Works.Sites[s.Value.Kind].Name, null, town);
                 o.transform.position = At(s.Value.X, s.Value.Z);
                 yields[s.Key] = new Stand { Face = o.GetComponent<MeshFilter>(), X = s.Value.X, Z = s.Value.Z };
             }
@@ -268,7 +271,7 @@ namespace Zhanguo.Game
             s.Face.GetComponent<MeshRenderer>().SetPropertyBlock(dye);
         }
 
-        /// <summary>城看城牆和人口，資源地看等級，糧田還看季節；城頭的旗是主人的顏色，關歸那一帶的城管。reach 是畫質高低的距離倍數。</summary>
+        /// <summary>城看城牆和人口，資源地看等級；城頭的旗是主人的顏色，關歸那一帶的城管。reach 是畫質高低的距離倍數。</summary>
         private void Towns(World w, Vector3 eye, float reach)
         {
             int made = 1;
@@ -278,7 +281,6 @@ namespace Zhanguo.Game
                 int home = Ground.Shared.Region[Ground.Shared.At(s.X, s.Z)];
                 if (home >= 0) Hoist(s, w.Towns[home].Realm);
             }
-            int season = w.Season % 4;
             foreach (Town t in w.Towns)
             {
                 Stand s = towns[t.Place];
@@ -287,8 +289,8 @@ namespace Zhanguo.Game
                 Hoist(s, t.Realm);
                 if (!yields.TryGetValue(t.Place, out Stand y)) continue;
                 Yield kind = World.SiteOf(t);
-                int level = t.Level[World.Site], now = kind == Yield.Grain ? season : 0;
-                Dress(y, level * 4 + now, () => Kit.Still(RealmProps.Drape(RealmProps.Site(kind, level, now, t.Place), Land, y.X, y.Z)));
+                int level = t.Level[World.Site];
+                Model(y, level, new[] { RealmKit.Site(kind, level, Atlas.Places[t.Place].Name) }, 0, eye, Close * reach, ref made);
             }
         }
 
@@ -403,7 +405,7 @@ namespace Zhanguo.Game
             reach.Apply(false);
         }
 
-        /* ---- 軍旗 ---- */
+        /* ---- 軍旗和主將 ---- */
 
         private sealed class Banner
         {
@@ -411,9 +413,12 @@ namespace Zhanguo.Game
             public string Realm;
             public bool Lead;
             public Transform Root;
-            public MeshRenderer Face;
-            public readonly MaterialPropertyBlock Props = new MaterialPropertyBlock();
-            public Vector3 At, Top;
+            public MeshRenderer Face, Man;
+            public MeshFilter Body;
+            public readonly MaterialPropertyBlock Props = new MaterialPropertyBlock(), Look = new MaterialPropertyBlock();
+            public float Yaw, Walk;      // 主將面朝哪裡、走路佔多少（0 站著、1 走路）
+            public int Level = -1;
+            public Vector3 At, Top, Foot;
             public Vector2 Pos;      // 規則座標
             public readonly Queue<Vector2> Way = new Queue<Vector2>();
         }
@@ -426,13 +431,42 @@ namespace Zhanguo.Game
         private readonly Dictionary<(string, bool), Mesh> staffs = new Dictionary<(string, bool), Mesh>();
         private readonly Mesh[] cloths = new Mesh[2];
 
+        // 主將站在旗杆前面：有名有姓的騎馬，沒有主將的軍隊由裨將步行帶隊
+        private const float Stature = .75f, Front = .30f;      // 人是旗子的幾成高、站在杆子前面多遠
+        private RealmFigure[] figures;
+        private Mesh[][] bodies;
+        private Texture2D[][] skins;
+        private readonly float[] pose = new float[RealmFigure.Most * 12];
+        private readonly Vector4[] bones = new Vector4[RealmFigure.Most * 3];
+        private static readonly int BonesId = Shader.PropertyToID("_Bones"), SkinId = Shader.PropertyToID("_MainTex");
+
+        /// <summary>主將站好、面朝走的方向，站定了慢慢轉回來面向南邊。</summary>
+        private void Lead(Banner b, Vector2 step, float high, Vector3 eye, Quaternion view, float dt)
+        {
+            bool walk = step.sqrMagnitude > 1e-8f;
+            b.Walk = Mathf.MoveTowards(b.Walk, walk ? 1 : 0, dt * 5);
+            b.Yaw = Mathf.MoveTowardsAngle(b.Yaw, walk ? Mathf.Atan2(step.x, -step.y) * Mathf.Rad2Deg : 150 + b.Id % 5 * 9, dt * (walk ? 720 : 200));
+            Vector3 foot = b.At - view * Vector3.forward * (high * Front);
+            Transform t = b.Man.transform;
+            t.SetPositionAndRotation(b.Foot = At(foot.x, -foot.z), Quaternion.Euler(0, b.Yaw, 0));
+            t.localScale = Vector3.one * (high * Stature / 6);
+            int kind = b.Lead ? 1 : 0, level = (t.position - eye).magnitude < high * 26 ? 0 : 1;
+            if (b.Level != level) { b.Level = level; b.Body.sharedMesh = bodies[kind][level]; b.Look.SetTexture(SkinId, skins[kind][level]); }
+            RealmFigure f = figures[kind];
+            double now = Time.unscaledTimeAsDouble + b.Id * 1.7;
+            f.Pose(now, now, b.Walk, pose);
+            for (int i = 0; i < f.Bones * 3; i++) bones[i] = new Vector4(pose[i * 4], pose[i * 4 + 1], pose[i * 4 + 2], pose[i * 4 + 3]);
+            b.Look.SetVectorArray(BonesId, bones);
+            b.Man.SetPropertyBlock(b.Look);
+        }
+
         /// <summary>還有旗子在路上。</summary>
         public bool Moving => banners.Values.Any(b => b.Way.Count > 0);
 
         /// <summary>換了一局：旗子直接到位，不用走。</summary>
         public void Reset()
         {
-            foreach (Banner b in banners.Values) UnityEngine.Object.Destroy(b.Root.gameObject);
+            foreach (Banner b in banners.Values) Strike(b);
             banners.Clear();
             painted = null;
             fresh = true;
@@ -448,16 +482,16 @@ namespace Zhanguo.Game
             return new Vector2((float)x + (home != null ? 7.5f + i * 6 : i * 6), (float)z + (home != null ? 5 : 0));
         }
 
-        private void Flags(World w, float dt, float scale, Vector3 ahead)
+        private void Flags(World w, float dt, float scale, Vector3 ahead, Vector3 eye)
         {
             // 每一面都和畫面平行，不各自對著鏡頭，不然兩側的會往外倒。鏡頭是從上往下看的，旗杆要往後仰，不然字會被壓扁
             float yaw = Mathf.Atan2(ahead.x, ahead.z) * Mathf.Rad2Deg, back = Mathf.Atan2(-ahead.y, new Vector2(ahead.x, ahead.z).magnitude) * Mathf.Rad2Deg * .7f;
-            foreach (int id in banners.Keys.Where(k => w.Hosts.All(h => h.Id != k)).ToList()) { UnityEngine.Object.Destroy(banners[id].Root.gameObject); banners.Remove(id); }
+            foreach (int id in banners.Keys.Where(k => w.Hosts.All(h => h.Id != k)).ToList()) { Strike(banners[id]); banners.Remove(id); }
             foreach (Host h in w.Hosts)
             {
                 Vector2 goal = Spot(w, h);
                 bool lead = h.General != null;
-                if (!banners.TryGetValue(h.Id, out Banner b)) banners[h.Id] = b = new Banner { Id = h.Id, Cell = h.Cell, Pos = goal };
+                if (!banners.TryGetValue(h.Id, out Banner b)) banners[h.Id] = b = new Banner { Id = h.Id, Cell = h.Cell, Pos = goal, Yaw = 150 + h.Id % 5 * 9 };
                 if (b.Root == null || b.Realm != h.Realm || b.Lead != lead) Raise(b, h.Realm, lead);
                 if (b.Cell != h.Cell)
                 {
@@ -469,6 +503,7 @@ namespace Zhanguo.Game
                     b.Cell = h.Cell;
                 }
                 else if (b.Way.Count == 0 && (b.Pos - goal).sqrMagnitude > .01f) b.Way.Enqueue(goal);
+                Vector2 was = b.Pos;
                 float go = dt * Mathf.Max(70, b.Way.Count * 14);      // 路長就走快一點，不讓人等
                 while (go > 0 && b.Way.Count > 0)
                 {
@@ -483,13 +518,21 @@ namespace Zhanguo.Game
                 b.Top = b.At + b.Root.up * high;
                 b.Props.SetVector(Air, new Vector4(.62f, (float)((Time.unscaledTimeAsDouble * 3.4 + h.Id * 2.4) % Standard.Round), 0, 0));
                 b.Face.SetPropertyBlock(b.Props);
+                Lead(b, b.Pos - was, high, eye, Quaternion.Euler(0, yaw, 0), dt);
             }
         }
 
-        /// <summary>插上一面旗。軍隊換了主將，旗子也要換：有主將的飄帶多兩條、杆頂插羽毛。</summary>
+        private static void Strike(Banner b)
+        {
+            if (b.Root == null) return;
+            UnityEngine.Object.Destroy(b.Root.gameObject);
+            UnityEngine.Object.Destroy(b.Man.gameObject);
+        }
+
+        /// <summary>插上一面旗，旁邊站一個主將。軍隊換了主將，旗子也要換：有主將的飄帶多兩條、杆頂插羽毛。</summary>
         private void Raise(Banner b, string realm, bool lead)
         {
-            if (b.Root != null) UnityEngine.Object.Destroy(b.Root.gameObject);
+            Strike(b);
             Colours c = FlagArt.Of(realm);
             if (!staffs.TryGetValue((realm, lead), out Mesh staff)) staffs[(realm, lead)] = staff = Kit.Still(FlagArt.Staff(c, Staff, Side, Side, lead ? .7 : .56, lead ? 7 : 0, 1.3));
             Mesh cloth = cloths[lead ? 1 : 0] ??= Kit.Cloth(FlagArt.Cloth(FlagArt.Tails(lead)));
@@ -498,6 +541,9 @@ namespace Zhanguo.Game
             GameObject o = Put(b.Root, "Cloth", cloth, fabric);
             o.transform.localPosition = new Vector3(0, Staff - (float)FlagArt.Hang, 0);
             b.Face = o.GetComponent<MeshRenderer>();
+            o = Put(root, "General", null, figure);
+            b.Body = o.GetComponent<MeshFilter>(); b.Man = o.GetComponent<MeshRenderer>(); b.Level = -1;
+            b.Look.SetVector(DyeId, Kit.Hex(c.Cloth));
             Kit.Dress(b.Props, c, Lords.Name(realm)[0], null, .84f, .5f);
             b.Props.SetVector(Form, new Vector4(Side, Side, Streamer, b.Id % 7));
         }
@@ -560,7 +606,7 @@ namespace Zhanguo.Game
             Shader.SetGlobalVector("_RTree", new Vector4(RealmWoods.Fade, RealmWoods.Gone, RealmWoods.Near, RealmWoods.Thin) * reach);
             Lay(eye, reach);
             Plant(eye, (float)rig.Sight(fov, aspect) + Plot * .2f, reach, dt);
-            Flags(w, dt, Mathf.Clamp((float)rig.D / 420, .22f, 2.6f), At((float)rig.X, (float)rig.Z) - eye);
+            Flags(w, dt, Mathf.Clamp((float)rig.D / 420, .22f, 2.6f), At((float)rig.X, (float)rig.Z) - eye, eye);
             Shader.SetGlobalVector("_RSize", new Vector4(Land.W, Land.H, (float)RealmLand.Step, Time.unscaledTime));
             Shader.SetGlobalVector("_RHaze", new Vector4(Mathf.Max(900, (float)rig.D * 4.5f), 0));
             Shader.SetGlobalVector("_RTint", new Vector4(Mathf.Lerp(.22f, .85f, (float)rig.Far), ranged ? 1 : 0));
