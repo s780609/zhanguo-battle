@@ -203,6 +203,7 @@ namespace Zhanguo.Game
 
             // 上半：兩軍對看，左邊是我、右邊是敵
             VisualElement two = Row(body);
+            int rows = Math.Max(2, (Math.Max(mine.Values.Sum(), game.FoeArmy().Values.Sum()) + 7) / 7);      // 加上主將，一排七張
             void Camp(bool own)
             {
                 VisualElement half = Quiet(two);
@@ -219,11 +220,11 @@ namespace Zhanguo.Game
                 }
                 Label p = Para(half, $"{Tint(s.Trait)}　{s.Text}", 14, 4);
                 p.style.marginTop = 2;
-                p.style.minHeight = 41;
+                p.style.height = 41;
                 Dictionary<string, int> army = own ? mine : game.FoeArmy();
                 VisualElement cards = Row(half);
                 cards.style.flexWrap = Wrap.Wrap;
-                cards.style.minHeight = 176;
+                cards.style.height = rows * 88;      // 自己會換行的東西，版面會先當成很窄來量，不寫死就留下一大塊空白
                 cards.style.alignContent = Align.FlexStart;
                 void One(string type, string name, string foot)
                 {

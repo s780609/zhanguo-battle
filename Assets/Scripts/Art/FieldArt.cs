@@ -70,6 +70,7 @@ namespace Zhanguo.Art
         private readonly Lehmer rnd;
         private readonly bool mal;
         private readonly int threads;
+        private int trees;      // 馬陵：前幾種是樹
         private readonly double fx, fz0, fz1;
         private readonly List<(double X, double Z, double R)> taken;
         private readonly Dictionary<(int, int), double> shade = new Dictionary<(int, int), double>();
@@ -80,9 +81,30 @@ namespace Zhanguo.Art
             return s - Math.Floor(s);
         }
 
-        public FieldArt(Map map, int threads = 1)
+        private readonly Func<string, byte[]> read;
+        private readonly Dictionary<string, (MeshData Near, MeshData Far)> kit = new Dictionary<string, (MeshData, MeshData)>();
+
+        /// <summary>樹和石頭的模型：有模型檔就用檔案（FieldKit），沒有就用程式捏的（Scenery）。</summary>
+        private (MeshData Near, MeshData Far) Model(string name, Func<bool, MeshData> made)
         {
-            this.threads = threads;
+            if (!kit.TryGetValue(name, out var m))
+            {
+                byte[] b = read?.Invoke(name);
+                kit[name] = m = b != null ? FieldKit.Read(b) : (made(false), made(true));
+            }
+            return m;
+        }
+
+        private (MeshData Near, MeshData Far) Pine(int v) => Model("field-pine" + v, far => Scenery.Pine(v, far));
+        private (MeshData Near, MeshData Far) Leaf(int v) => Model(v == 2 ? FieldKit.Willow : "field-leaf" + v, far => Scenery.Leaf(v, far));
+        private (MeshData Near, MeshData Far) Bush(int v) => Model("field-bush" + v, far => Scenery.Bush(v));
+        private (MeshData Near, MeshData Far) Rock(int v) => Model("field-rock" + v, far => Scenery.Rock(v, far));
+        private (MeshData Near, MeshData Far) Crag(int v) => Model("field-crag" + v, far => Scenery.Crag(v, far));
+
+        /// <summary>read 讀模型檔，讀不到的用程式捏的。</summary>
+        public FieldArt(Map map, int threads = 1, Func<string, byte[]> read = null)
+        {
+            this.threads = threads; this.read = read;
             Map = map; rnd = new Lehmer(11 + map.Seed % 100000); Look = Look.Of[map.Id]; mal = map.Id == "maling";
             fort = map.Fort;
             Edge = mal ? Army.Maling().Bounds : fort != null ? fort.Bounds : new Bounds2(-Map.FieldX, Map.FieldX, -Map.FieldZ, Map.FieldZ);
@@ -106,6 +128,7 @@ namespace Zhanguo.Art
             if (mal) PlantMaling(); else PlantField(x1, z0, z1);
             PlantGround();
             Crags();
+            Scree();
             // 地面最後做：樹和石頭的腳下要壓暗。戰場範圍內細格，外圍粗一倍
             Shade();
             Grid(-fx, fx, fz0, fz1, step, true);
@@ -313,6 +336,17 @@ namespace Zhanguo.Art
             Plants.Add(set);
         }
 
+        private void Put((MeshData Near, MeshData Far) m, int n, Func<(double X, double Z, double Size, Rgb? Tint)?> pick, double sink = .15)
+        {
+            Put(m.Near, n, pick, sink, far: m.Far);
+            if (read == null) return;
+            // 半人高以下的小樹小石頭、界外很遠的，走近也看不出差別，一直用簡化版，顯示卡的記憶體才夠
+            Planting all = Plants[Plants.Count - 1];
+            bool Rough(Spot q) => q.Size < .5 || Edge.Outside(q.X, q.Z) > 14;
+            Plants.Add(new Planting { Mesh = m.Far, Far = m.Far, Shadow = true, Spots = all.Spots.Where(Rough).ToList() });
+            all.Spots.RemoveAll(Rough);
+        }
+
         private static bool Middle(double x, double z, double fx = 140, double fz = 160) => Math.Abs(x) < fx && Math.Abs(z) < fz;
 
         private bool Used(double x, double z) => taken.Any(t => M.Hyp(t.X - x, t.Z - z) < t.R);
@@ -324,13 +358,13 @@ namespace Zhanguo.Art
             List<Man> men = new Battle(Army.Maling(), () => .5).Men.Where(m => m.U.Side == 0).ToList();
             for (int v = 0; v < Scenery.Crags; v++)
             {
-                var set = new Planting { Mesh = Scenery.Crag(v), Far = Scenery.Crag(v, true), Shadow = true };
+                var set = new Planting { Mesh = Crag(v).Near, Far = Crag(v).Far, Shadow = true };
                 for (int i = 0; i < 1500 && set.Spots.Count < 46; i++)
                 {
                     double x = (rnd.Next() - .5) * 2 * (fx - 4), z = fz0 + 4 + rnd.Next() * (fz1 - fz0 - 8);
                     double size = 1 + rnd.Next() * 1.3, side = Math.Sign(x - Map.Road(z));
                     if (Steep(x, z) < .5 || Used(x, z) || men.Any(m => Math.Abs(m.Z - z) < 2 + 2 * size && Math.Sign(m.X - Map.Road(m.Z)) == side)) continue;      // 伏兵衝下來的路要空著
-                    if (Plants.Take(6).Any(p => p.Spots.Any(q => M.Hyp(q.X - x, q.Z - z) < 2.2))) continue;      // 不壓在樹上
+                    if (Plants.Take(trees).Any(p => p.Spots.Any(q => M.Hyp(q.X - x, q.Z - z) < 2.2))) continue;      // 不壓在樹上
                     double gx = Rise(x + 1, z) - Rise(x - 1, z), gz = Rise(x, z + 1) - Rise(x, z - 1);
                     // 模型的正面朝 +z，轉到下坡的方向
                     set.Spots.Add(new Spot { X = x, Z = z, Y = Rise(x, z) - size * .6, Turn = Math.Atan2(-gx, -gz) + (rnd.Next() - .5) * .5, Size = size, Tall = size * (.9 + rnd.Next() * .5), Tint = new Rgb(Look.Rock).Lerp(new Rgb(1, 1, 1), .25) * (1.3 + rnd.Next() * .3) });
@@ -346,7 +380,8 @@ namespace Zhanguo.Art
             {
                 int v = kind - Scenery.Rocks;
                 bool crag = v >= 0;
-                var set = new Planting { Mesh = crag ? Scenery.Crag(v) : Scenery.Rock(kind), Far = crag ? Scenery.Crag(v, true) : Scenery.Rock(kind, true), Shadow = true };
+                var (near, far) = crag ? Crag(v) : Rock(kind);
+                var set = new Planting { Mesh = near, Far = far, Shadow = true };
                 foreach (Rock r in Map.Rocks.Where(r => r.Kind == kind))
                     set.Spots.Add(new Spot { X = r.X, Z = r.Z, Y = Rise(r.X, r.Z) - (crag ? r.Size * .6 : .15), Turn = r.Turn, Size = r.Size, Tall = r.Size * (.9 + rnd.Next() * .4),
                         Tint = new Rgb(Look.Rock).Lerp(new Rgb(1, 1, 1), crag ? .25 : .55) * ((crag ? 1.3 : 1.1) + rnd.Next() * .25) });
@@ -354,11 +389,38 @@ namespace Zhanguo.Art
             }
         }
 
+        /// <summary>岩壁腳下的碎石，往下坡攤開。很平，不擋路。</summary>
+        private void Scree()
+        {
+            if (read == null) return;
+            var m = Model(FieldKit.Scree, far => Scenery.Rock(2, far));
+            var set = new Planting { Mesh = m.Near, Far = m.Far, Shadow = true };
+            foreach (Spot q in Plants.Where(p => Enumerable.Range(0, Scenery.Crags).Any(v => p.Mesh == Crag(v).Near)).SelectMany(p => p.Spots).ToList())
+            {
+                if (rnd.Next() < .35) continue;
+                double size = q.Size * (.6 + rnd.Next() * .4), x = q.X + Math.Sin(q.Turn) * q.Size * 1.9, z = q.Z + Math.Cos(q.Turn) * q.Size * 1.9;
+                if (Steep(x, z) > .6 || Used(x, z) || Map.HasRiver && Math.Abs(z - Map.River(x)) < 9) continue;      // 太陡的地方平的一片會懸空
+                set.Spots.Add(new Spot { X = x, Z = z, Y = Rise(x, z) - .06, Turn = rnd.Next() * 7, Size = size, Tall = size, Tint = q.Tint });
+            }
+            Plants.Add(set);
+        }
+
+        /// <summary>模型檔的針葉偏藍，和這裡黃綠的草地不搭，染暖一點。</summary>
+        private (double, double, double, Rgb?)? Warm((double X, double Z, double Size, Rgb? Tint)? p)
+        {
+            if (p == null) return null;
+            double k = .9 + rnd.Next() * .24;
+            return (p.Value.X, p.Value.Z, p.Value.Size, new Rgb(1.22 * k, 1.03 * k, .68 * k));
+        }
+
         private void Trees(int n, Func<(double, double, double, Rgb?)?> pick, double leafy)
         {
-            for (int v = 0; v < Scenery.Pines; v++) Put(Scenery.Pine(v), (int)Math.Round(n * (1 - leafy) / Scenery.Pines), pick, far: Scenery.Pine(v, true));
-            int kinds = Map.HasRiver ? Scenery.Leaves : Scenery.Leaves - 1;      // 柳樹只長在河邊那張圖
-            for (int v = 0; v < kinds; v++) Put(Scenery.Leaf(v), (int)Math.Round(n * leafy / kinds), pick, far: Scenery.Leaf(v, true));
+            for (int v = 0; v < Scenery.Pines; v++) Put(Pine(v), (int)Math.Round(n * (1 - leafy) / Scenery.Pines), read == null ? pick : () => Warm(pick()));
+            // 柳樹（2）只長在河邊那張圖；櫟（3）只有模型檔，程式捏的沒有
+            var kinds = new List<(MeshData, MeshData)> { Leaf(0), Leaf(1) };
+            if (read != null) kinds.Add(Model("field-leaf2", far => Scenery.Leaf(1, far)));
+            if (Map.HasRiver) kinds.Add(Leaf(2));
+            foreach (var k in kinds) Put(k, (int)Math.Round(n * leafy / kinds.Count), pick);
         }
 
         private void Rocks(int n, Func<(double X, double Z, double Size, Rgb? Tint)?> place)
@@ -371,7 +433,7 @@ namespace Zhanguo.Art
                 double size = !mal && Edge.Outside(p.Value.X, p.Value.Z) < 0 ? .16 + p.Value.Size * .1 : p.Value.Size;      // 界內擋路的大石頭另外放（Boulders），這些小到踩得過去
                 return (p.Value.X, p.Value.Z, size, local * (1.1 + rnd.Next() * .25));
             }
-            for (int v = 0; v < Scenery.Rocks; v++) Put(Scenery.Rock(v), (int)Math.Round(n / (double)Scenery.Rocks), pick, far: Scenery.Rock(v, true));
+            for (int v = 0; v < Scenery.Rocks; v++) Put(Rock(v), (int)Math.Round(n / (double)Scenery.Rocks), pick);
         }
 
         /// <summary>白樹的位置，龐涓死在這棵樹下。</summary>
@@ -391,6 +453,7 @@ namespace Zhanguo.Art
                 if (d < Map.HalfWidth(z) + 20 || Taken(x, z, 3.4) || (d < 48 && Math.Abs(z) < 60 && rnd.Next() < .4)) return null;
                 return (x, z, .8 + rnd.Next() * .75, null);
             }, .08);
+            trees = Plants.Count;
             Rocks(150, () =>
             {
                 double x = -70 + rnd.Next() * 140, z = -200 + rnd.Next() * 340, d = Math.Abs(x - Map.Road(z)), hw = Map.HalfWidth(z);
@@ -534,14 +597,14 @@ namespace Zhanguo.Art
                 }, 0, false, true);
             }
             Undergrowth();
-            Put(Scenery.Rock(2, true), (int)(520 * more), () =>
+            Put(Rock(2).Far, (int)(520 * more), () =>
             {
                 double x = (rnd.Next() - .5) * 2 * (fx + 10), z = fz0 + rnd.Next() * (fz1 - fz0), size = .07 + rnd.Next() * .14;
                 if (fort != null && Math.Abs(fort.O(z)) < Fort.TowerOut + 1) return null;
                 return (x, z, size, Ground(x, z).Lerp(new Rgb(.8, .78, .74), .35) * (1.4 + rnd.Next() * .7));
             }, .03, false);
             // 空地上零星的矮叢，不到膝蓋高，和林子裡的灌木分得出來；沒有效果，踩得過去
-            if (!mal) for (int v = 0; v < Scenery.Bushes; v++) Put(Scenery.Bush(v), (int)(fort != null ? 90 : 330), () =>
+            if (!mal) for (int v = 0; v < Scenery.Bushes; v++) Put(Bush(v).Far, (int)(fort != null ? 90 : 112), () =>
             {
                 var p = Wild();
                 if (p == null || Map.Wood(p.Value.X, p.Value.Z) > .02) return null;
@@ -570,8 +633,8 @@ namespace Zhanguo.Art
                 if (!wood || Steep(x, z) > .7 || (Map.HasRiver && Math.Abs(z - Map.River(x)) < 11)) return null;
                 return (x, z, low + rnd.Next() * more, tint ? Ground(x, z).Lerp(new Rgb(Look.Grass), .6) * (.9 + rnd.Next() * .3) : (Rgb?)null);
             };
-            for (int v = 0; v < Scenery.Bushes; v++) Put(Scenery.Bush(v), mal ? 150 : 250, In(.7, .8, false), .05);
-            Put(Scenery.Fern(), mal ? 900 : 1500, In(.8, .8, true), 0, false, true);
+            for (int v = 0; v < Scenery.Bushes; v++) Put(Bush(v), mal ? 150 : 170, In(.7, .8, false), .05);
+            Put(Scenery.Fern(), mal ? 900 : 1400, In(.8, .8, true), 0, false, true);
             Put(Scenery.Stump(), mal ? 26 : 44, In(.8, .5, false), .02);
             Put(Scenery.Log(), mal ? 30 : 50, In(.8, .5, false), .04);
             if (Map.HasRiver)

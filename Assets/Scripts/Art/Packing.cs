@@ -100,6 +100,8 @@ namespace Zhanguo.Art
         public readonly Idle Idle;
         /// <summary>結陣時的姿勢：盾牆、架戟。</summary>
         public readonly Stance Stance;
+        /// <summary>近戰時的出手、格擋、挨打。</summary>
+        public readonly Duel Duel;
         public bool Calm;
         /// <summary>衣甲的深淺，每個人差一點點。</summary>
         public readonly float Tint;
@@ -136,6 +138,7 @@ namespace Zhanguo.Art
             Tint = m.Lead ? 0 : (float)((m.Id * 69621L % 103 / 102.0 - .5) * .18);
             Idle = new Idle(m);
             Stance = new Stance(m);
+            Duel = new Duel(m);
         }
 
         /// <summary>
@@ -206,7 +209,9 @@ namespace Zhanguo.Art
                 k = Smooth(lean);
                 if (lean > 0) { Move *= (float)(1 - lean); Ready *= (float)(1 - k); }
                 else f = M.Flinch * M.Flinch * (cav ? .07 : .24) * Back;
-                f += Scale(dt, h);
+                f += Scale(dt, h) + Incline(x, z, dt, cav);
+                Duel.Follow(dt);
+                steady = M.V < .8 ? Math.Min(1, steady + dt / .25) : Math.Max(0, steady - dt / .2);
                 Idle.Follow(dt, Calm && Math.Abs(Move) < .53, M.V < .3, M.Foe != null || M.Aim || M.Swing > 0 || M.Flinch > 0 || M.Down > 0);
                 Stance.Follow(dt, M.V < .3);
             }
@@ -218,7 +223,7 @@ namespace Zhanguo.Art
         }
 
         /// <summary>手腳要去哪裡：平常照 Idle，結陣時蓋上 Stance。只有看得到的人才要算。</summary>
-        public void Act(double now) { Idle.Pose(now); Stance.Pose(Idle, now); if (climb > 0) Stance.Climb(Idle, Smooth(climb), high0 / Rung * Math.PI); }
+        public void Act(double now) { Idle.Pose(now); Stance.Pose(Idle, now); if (climb <= 0) Duel.Pose(Idle, Stance, Limp > 0 ? 0 : Ready, Drawn, steady, Strides.Running(Math.Abs(Move))); else Stance.Climb(Idle, Smooth(climb), high0 / Rung * Math.PI); }
 
         /// <summary>梯子上往前傾多少，和梯子平行；踏一格多高。</summary>
         private const double Lean = .42, Rung = .42;
@@ -253,6 +258,26 @@ namespace Zhanguo.Art
             if (still <= to) speed = 0;
             falling = still > to;
             return still;
+        }
+
+        private double steady, grade, slant;
+        private int looked;
+
+        /// <summary>
+        /// 上坡身體往前傾、下坡往後坐，走得越快越明顯；馬和車整個跟著坡面仰起或低頭。回傳往後仰的角度。
+        /// 坡度隔幾幀量一次，每個人錯開。
+        /// </summary>
+        private double Incline(double x, double z, double dt, bool cav)
+        {
+            if (map == null) return 0;
+            if (looked++ == 0 || (looked + M.Id) % 5 == 0)
+            {
+                double c = Math.Cos(M.A) * .9, s = Math.Sin(M.A) * .9;
+                grade = M.On != null || M.H > map.Height(x, z) + .5 ? 0 : Math.Max(-.7, Math.Min(.7, (map.Height(x + c, z + s) - map.Height(x - c, z - s)) / 1.8));
+            }
+            double want = cav ? Math.Atan(grade) : -Math.Atan(grade) * (.3 + .35 * Math.Min(1, M.V / 2.5));
+            slant += (want - slant) * Math.Min(1, dt * 5);
+            return slant;
         }
 
         private double launch;
@@ -325,7 +350,8 @@ namespace Zhanguo.Art
             if (!cav || k > 0 || f == 0) return;
             // 以後蹄為軸，後蹄才不會陷進地裡
             double fore = (Math.Cos(f) - 1) * Haunch * size;
-            Px += (float)(fore * ca); Py += (float)(Math.Sin(f) * Haunch * size); Pz -= (float)(fore * sa);
+            Px += (float)(fore * ca); Py += (float)((Math.Sin(f) - Math.Sin(slant)) * Haunch * size);      // 跟著坡傾斜時中心不動，揚蹄才抬高
+             Pz -= (float)(fore * sa);
         }
 
         /// <summary>跟著身體的一點（模型座標）現在在哪裡，Unity 的座標。身體的起伏和前傾要和著色器 ZgAnimate 的零件 0 一致。</summary>

@@ -49,10 +49,10 @@ namespace Zhanguo.Art
         /// <summary>攻城地圖的城，一塊一塊；其他地圖是空的。</summary>
         public readonly List<FortArt.Lot> City = new List<FortArt.Lot>();
 
-        /// <summary>threads 是最多同時用幾條執行緒；read 讀攻城零件的檔，攻城地圖才需要。</summary>
+        /// <summary>threads 是最多同時用幾條執行緒；read 讀樹石和攻城零件的模型檔；攻城地圖一定要有，樹石沒有就用程式捏的。</summary>
         public FieldPack(Map map, int threads = 1, Func<string, byte[]> read = null)
         {
-            Art = new FieldArt(map, threads);
+            Art = new FieldArt(map, threads, read);
             Land = Split(Packing.Still(Art.Land), Size * 2); Border = new Block(Art.Border); Ruts = new Block(Art.Ruts);
             Props = new Block(MeshData.Merge(Art.Props)); Marks = new Block(Art.Marks);
             Clouds = new Block(Art.Clouds); Hills = new Block(Art.Hills); Sky = new Block(Art.Sky);

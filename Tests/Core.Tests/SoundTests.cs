@@ -42,7 +42,7 @@ namespace Zhanguo.Tests
             TestContext.WriteLine($"{w.T:F0} 秒結束：" + string.Join("，", heard.Select(h => $"{h.T:F0} {h.Mood} {h.Song}")));
             Assert.That(early, "開打前就要有佈陣的音樂");
             Assert.That(heard.Select(h => h.Mood).Distinct().Count(), Is.GreaterThanOrEqualTo(3));
-            for (int i = 1; i < heard.Count; i++) Assert.That(heard[i].T - heard[i - 1].T, Is.GreaterThan(Conductor.Least - .1), "換太快會很亂");
+            for (int i = 1; i < heard.Count; i++) Assert.That(heard[i].T - heard[i - 1].T, Is.GreaterThan((heard[i].Mood == Mood.Fierce && heard[i - 1].Mood == Mood.Battle ? Conductor.Rise : Conductor.Least) - .1), "換太快會很亂");
             c.End(w.Won == true);
             Assert.That(c.Mood, Is.EqualTo(w.Won == true ? Mood.Win : Mood.Lost));
         }
@@ -86,6 +86,21 @@ namespace Zhanguo.Tests
             foreach (Unit v in w.Units.Where(v => v.Side == 0).Skip(1)) v.Rout = true;
             c.Fight(w, 60);
             Assert.That(c.Mood, Is.EqualTo(Mood.Peril));
+        }
+
+        /// <summary>打起來了就要馬上熱起來，不能等半分鐘。</summary>
+        [Test]
+        public void It_gets_hot_soon_after_the_lines_meet()
+        {
+            Battle w = Quiet();
+            var c = new Conductor(new Dice(5).Next);
+            c.Reset();
+            c.Fight(w, 1);
+            for (int i = 0; i < 30; i++) c.Fight(w, 1);
+            foreach (Unit u in w.Units) u.Busy = u.Men.Count / 2;
+            int wait = 0;
+            while (c.Mood != Mood.Fierce && wait < 60) { c.Fight(w, 1); wait++; }
+            Assert.That(wait, Is.InRange(9, 14));
         }
 
         /// <summary>拉近看一個弩兵，聽得到他自己的弦聲；拉遠只有一片齊射聲。</summary>

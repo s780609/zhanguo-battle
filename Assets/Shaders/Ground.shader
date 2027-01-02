@@ -49,6 +49,7 @@ Shader "Zhanguo/Ground"
             fixed4 frag(v2f i) : SV_Target
             {
                 float3 n = normalize(i.normal.xyz), c = i.color.rgb, lit = n;
+                float bare = 0;
                 float2 p = i.world.xz;
                 UNITY_BRANCH
                 if (_ZgRich > .5)      // 低畫質不畫細紋
@@ -90,6 +91,7 @@ Shader "Zhanguo/Ground"
                         stone *= 1 + (r0.r - .5) * 1.7 + (r1.r - .5) * .9;
                         stone = lerp(stone, grass * .8, smoothstep(.62, .8, r0.a + (n.y - .6) * .5) * .55);      // 石縫和平台上長草
                         c = lerp(c, stone, cliff);
+                        bare = cliff;
                         float2 into = lerp(float2(r0.g - .5, 0), float2(0, r0.g - .5), side) * 1.6 + lerp(float2(r1.g - .5, 0), float2(0, r1.g - .5), side) * .8;
                         slope = lerp(slope, into + n.xz * ((r0.b - .5) * 2.2 + (r1.b - .5) * 1.2), cliff);
                     }
@@ -97,6 +99,7 @@ Shader "Zhanguo/Ground"
                 }
 
                 float3 light = ZgAmbient(lit, i.world.xyz) + ZgSunLight(lit) * (SHADOW_ATTENUATION(i) * ZgCloud(i.world.xyz));
+                light += bare * (1 - saturate(dot(lit, _WorldSpaceLightPos0.xyz))) * float3(.30, .255, .20);      // 背光的岩壁：對面地上反射過來的光，才不會黑成一塊
                 return fixed4(lerp(c * light, _ZgFog.rgb, i.world.w), 1);
             }
             ENDCG

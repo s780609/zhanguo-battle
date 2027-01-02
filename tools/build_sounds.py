@@ -32,13 +32,12 @@ LONG = [f"actor/human/death/male_death_{n:02}.ogg" for n in (34, 35, 36, 39, 42,
 HORNS = ["interface/alarm/alarmalert0.ogg", "interface/alarm/alarmattackplayer_1.ogg", "interface/alarm/alarmvictory_1.ogg"]
 FLESH = [f"attack/impact/fleshimp_{n}.ogg" for n in (10, 11, 12)] + [f"attack/impact/fleshstab_{n:02}.ogg" for n in (1, 2, 3)]
 SHAFT = [f"attack/impact/shield_wood_{n:02}.ogg" for n in (3, 6, 7, 9, 11, 12, 14, 16)] + [f"attack/impact/arrow_wood_{n:02}.ogg" for n in range(1, 4)]
-# 曲名: (原檔, 從第幾秒開始, 到第幾秒)。哪種戰況放哪幾首寫在 Assets/Scripts/Art/Conductor.cs
+# 曲名: (原檔, 從第幾秒開始, 到第幾秒, 放快幾倍)。自己編的四首在 build_music.py。哪種戰況放哪幾首寫在 Assets/Scripts/Art/Conductor.cs
 MUSIC = {
     "music_menu": ("Eastern_Dreams", 0, None),
     "music_eve1": ("Red_Dawn", 24, None), "music_eve2": ("Hill_of_Sorrows", 0, None),
-    "music_battle1": ("Taiko_1", 0, None), "music_battle2": ("Taiko_2", 0, None), "music_battle3": ("Harsh_Lands_Rugged_People", 0, 158), "music_battle4": ("Bandit_Country", 0, None),
-    "music_fierce1": ("Expedition", 0, None), "music_fierce2": ("Alba_Longa_Burns", 0, None), "music_fierce3": ("Northern_Frontier", 5, None),
-    "music_peril1": ("Only_300_Stood", 5, 143), "music_peril2": ("Point_of_No_Return", 5, 143),
+    "music_battle1": ("Taiko_1", 0, None, 1.24), "music_battle2": ("Taiko_2", 0, 168, 1.26),
+    "music_fierce1": ("Alba_Longa_Burns", 0, None, 1.12), "music_peril1": ("Point_of_No_Return", 5, 143),
     "music_win": ("You_are_Victorious!", 0, None), "music_lost": ("Dried_Tears", 0, None),
 }
 AIR = {"air_wind": ("ambient/weather/wind_11.ogg", 60, 24), "air_river": ("ambient/water/river_med_21.ogg", 0, 24)}
@@ -176,11 +175,11 @@ def save(name, x, q=4):
 
 def tune(name):
     """音樂：剪掉頭尾太安靜的部分，整首一起調到同樣響度。不壓縮，原曲的強弱要留著。"""
-    src, start, end = MUSIC[name]
+    src, start, end, fast = (*MUSIC[name], 1)[:4]
     cut = ["-ss", str(start)] + (["-to", str(end)] if end else []) + ["-i", str(fetch(f"music/{src}.ogg"))]
     said = subprocess.run(["ffmpeg", "-hide_banner", *cut, "-map", "a", "-af", "ebur128", "-f", "null", "-"], capture_output=True, text=True, check=True).stderr
-    gain = -18 - float(said.rsplit("I:", 1)[1].split()[0])
-    fade = f"volume={gain:.2f}dB,alimiter=limit=.89:level=false" + (",afade=t=in:d=2" if start else "") + (f",afade=t=out:st={end - start - 4}:d=4" if end else "")
+    gain = (-15 if fast > 1 else -18) - float(said.rsplit("I:", 1)[1].split()[0])
+    fade = (f"atempo={fast}," if fast > 1 else "") + f"volume={gain:.2f}dB,alimiter=limit=.89:level=false" + (",afade=t=in:d=2" if start else "") + (f",afade=t=out:st={(end - start) / fast - 4:.2f}:d=4" if end else "")
     subprocess.run(["ffmpeg", "-v", "error", "-y", *cut, "-map_metadata", "-1", "-map", "a", "-af", fade, "-ar", str(RATE), "-c:a", "libvorbis", "-q:a", "3", str(OUT / f"{name}.ogg")], check=True)
     print(f"{name:14} {src}，{gain:+.1f} dB")
 
