@@ -1,4 +1,4 @@
-# 推到 main 就打包一版 Windows 執行檔，在 Windows 上實際啟動檢查過，再放到 Releases。
+# 推到 main 就打包一版 Windows 執行檔，在 Windows 上實際啟動檢查過，再放到 Releases，舊的版本刪掉、只留最新的。
 # 只改說明文件或舊網頁版時不會出新版；要手動出一版就按 Run workflow。
 name: release
 on:
@@ -165,3 +165,15 @@ jobs:
             git log --format='- %s' ${last:+"$last.."}HEAD | head -30
           } > notes.md
           gh release create "v$VERSION" "$zip" $(find got -name '*.png' | sort) --target "$GITHUB_SHA" --title "戰國會戰 v$VERSION" --notes-file notes.md
+      - name: Keep only the newest      # 只留最新一版；新版的 zip 真的在線上才刪舊的，版本標記留著
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          set -euo pipefail
+          gh release view "v$VERSION" --json isDraft,assets --jq 'select(.isDraft | not) | .assets[].name' | grep -qx "ZhanguoBattle-v$VERSION-windows.zip"
+          gh release list --limit 200 --json tagName --jq '.[].tagName' > tags.txt
+          while read -r tag; do
+            n=${tag#v2.0.}
+            [[ "$tag" == v2.0.* && "$n" =~ ^[0-9]+$ ]] && (( n < GITHUB_RUN_NUMBER )) || continue
+            gh release delete "$tag" --yes < /dev/null
+            echo "刪掉 $tag"
+          done < tags.txt
