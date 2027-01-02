@@ -90,7 +90,7 @@ namespace Zhanguo.Game
             shelf = Row(bar);
             shelf.style.marginTop = Gap;
             shelf.style.justifyContent = Justify.Center;
-            NoFoot();
+            Visible(foot, false);
         }
 
         private void NoFoot() { Visible(foot, false); side.style.maxHeight = RealmHigh - 76; PlaceGuide(0); }
@@ -387,7 +387,7 @@ namespace Zhanguo.Game
                 if (!On(e)) continue;
                 Rect r = e.worldBound;
                 if (r.xMin < 0 || r.yMin < 0 || r.xMax > all.width + 1 || r.yMax > all.height + 1) yield return $"{name}超出畫面 {r}";
-                foreach ((string other, VisualElement o) in new[] { ("左邊的城", side), ("結束這一季", endSeason), ("引導的牌子", guideBox) })
+                foreach ((string other, VisualElement o) in new[] { ("左邊的城", side), ("結束這一季", endSeason), ("引導的牌子", guideBox), ("還沒決定的事", pending) })
                     if (On(o) && o.worldBound.Overlaps(r)) yield return $"{name} {r} 蓋到{other} {o.worldBound}";
                 foreach (Button b in e.Query<Button>().ToList())
                     if (b.worldBound.xMin < r.xMin - 1 || b.worldBound.xMax > r.xMax + 1 || b.worldBound.yMax > r.yMax + 1) yield return $"{name}裡的「{b.name}」跑到外面";
