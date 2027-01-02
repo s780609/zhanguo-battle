@@ -158,6 +158,22 @@ namespace Zhanguo.Tests
             Assert.That(w.Field.Units.Where(u => u.Side == 1 && u.Live).All(u => w.Inside(u) != c), Is.True);
         }
 
+        /// <summary>守軍打散了，有人進城就是攻下來了，不用再等鼓臺；光站在城外不算，空城也要先進得去。</summary>
+        [Test]
+        public void A_city_without_defenders_falls_when_someone_gets_in()
+        {
+            War w = Still(7);
+            City c = w.Cities[1];
+            List<Unit> us = w.Field.Units.Where(u => u.Side == 0).ToList();
+            foreach (Unit u in w.Field.Units.Where(u => u.Side == 1 && w.Inside(u) == c).ToList()) w.Field.Dismiss(u);
+            for (int i = 0; i < us.Count; i++) Drill.Put(us[i], c.Fort.Gate + (i % 4 - 1.5) * 32, c.Fort.ZOf(190 + i / 4 * 20), -Math.PI / 2);
+            Run(w, 20);
+            Assert.That(c.Siege && c.Side == 1, "站在城外就拿下了");
+            Drill.Put(us[0], c.Fort.Gate, c.Fort.ZOf(-60), -Math.PI / 2);
+            Run(w, 3);
+            Assert.That(c.Side, Is.EqualTo(0));
+        }
+
         /// <summary>攻防的時候，地圖認得是在打哪座城：士兵才爬得上畫面上的牆，滑鼠才點得到牆頭。收兵以後、換一局以後都不能留著。</summary>
         [Test]
         public void The_map_knows_which_city_is_under_attack()

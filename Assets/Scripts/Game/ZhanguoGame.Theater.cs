@@ -101,6 +101,7 @@ namespace Zhanguo.Game
                 acc = Math.Min(acc, Pace.Dt * .99);
                 break;
             }
+            Rules += (float)clock.Elapsed.TotalMilliseconds;
             Abreast();
             Events();
             foreach (News n in War.News)
@@ -177,7 +178,9 @@ namespace Zhanguo.Game
             float d = (float)Rig.D;
             cam.nearClipPlane = Mathf.Clamp(d * .006f, .3f, 12);
             cam.farClipPlane = 18000;
+            double began = Time.realtimeSinceStartupAsDouble;
             world.Follow(cam.transform.position, d, now);
+            LandCost += (float)(Time.realtimeSinceStartupAsDouble - began) * 1000;
             TheaterView.Haze(d);
         }
 

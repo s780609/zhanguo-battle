@@ -81,10 +81,10 @@ namespace Zhanguo.Game
             yield return Unfurled();
             IEnumerator Frames(string what)
             {
-                float t = Time.realtimeSinceStartup, cost = game.Cost;
+                float t = Time.realtimeSinceStartup, cost = game.Cost, rules = game.Rules, land = game.LandCost;
                 int n = 0;
                 while (Time.realtimeSinceStartup - t < 2) { n++; yield return null; }
-                note += $"，{what} {n / 2f:0} 幀（程式 {(game.Cost - cost) / n:0.0} 毫秒）";
+                note += $"，{what} {n / 2f:0} 幀（程式 {(game.Cost - cost) / n:0.0} 毫秒，其中規則 {(game.Rules - rules) / n:0.0}、地形 {(game.LandCost - land) / n:0.0}）";
             }
             yield return Frames("主選單的戰場");      // 拿原本的戰場當對照
             yield return Shot("80-menu");
@@ -113,6 +113,8 @@ namespace Zhanguo.Game
             yield return See("84-city", home.X, home.Z + 60, 420, .35);
             yield return See("85-gate", home.Fort.Gate, home.Fort.ZOf(16), 60, .5);
             yield return Frames("城門前");
+            yield return new WaitForSecondsRealtime(8);
+            yield return Frames("城門前停一會兒");
             var farm = home.Plot(Core.Theater.Work.Farm);
             yield return See("86-farm", farm.X, farm.Z + 30, 150, .6);
             var camp = home.Plot(Core.Theater.Work.Camp);
@@ -154,7 +156,8 @@ namespace Zhanguo.Game
             yield return new WaitForSecondsRealtime(1);
             yield return See("96-after", near.X, near.Fort.ZOf(20), 260, .2);
             war.Won = true;
-            yield return new WaitForSecondsRealtime(4);
+            for (float at = Time.realtimeSinceStartup; game.Phase != Phase.End && Time.realtimeSinceStartup - at < 60;) yield return null;      // 檢查機一秒兩三幀，兩秒半要等很久
+            yield return new WaitForSecondsRealtime(2);
             if (game.Phase != Phase.End) Fail("贏了沒有跳出結果");
             yield return Shot("97-won");
             game.Hud.Menu();

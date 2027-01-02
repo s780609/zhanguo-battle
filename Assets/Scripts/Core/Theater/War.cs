@@ -325,7 +325,7 @@ namespace Zhanguo.Core.Theater
                 if (c.Threat && !had) Tell(c.Side == 0 ? $"敵軍逼近{c.Name}！" : $"大軍到了{c.Name}城下。", near.Cx, near.Cz, true);
             }
             City now = Active;
-            if (now != null && Field.Fallen) { Fall(now); return; }
+            if (now != null && (Field.Fallen || Lost(now))) { Fall(now); return; }
             if (now != null && !now.Threat)
             {
                 // 沒有敵人了：牆上的人先自己走下來，等太久，或別的城出事了，就直接收
@@ -342,6 +342,19 @@ namespace Zhanguo.Core.Theater
                 Man(now);
             }
             Craft(now);
+        }
+
+        /// <summary>城裡沒有還能打的守軍，又有敵軍進了城：不用等鼓臺，城就丟了。</summary>
+        private bool Lost(City c)
+        {
+            bool entered = false;
+            foreach (Unit u in Field.Units)
+            {
+                if (!u.Live || Inside(u) != c) continue;
+                if (u.Side == c.Side) return false;
+                entered |= !u.Up && c.Fort.O(u.Cz) < -12;
+            }
+            return entered;
         }
 
         private void Station(Unit u, City c)

@@ -568,7 +568,7 @@ namespace Zhanguo.Game
         }
 
         /// <summary>規則和畫面的程式到現在一共算了幾毫秒，不含顯示卡；自動檢查用來看快慢。</summary>
-        internal float Cost;
+        internal float Cost, Rules, LandCost;
 
         private void Events()
         {

@@ -139,6 +139,7 @@ namespace Zhanguo.Game
             citySaid = null;
             if (c == null) { Visible(cityBox, false); return; }
             Visible(newsBox, false);
+            game.MessageTime = 0;      // 中間那句話會蓋到面板
             CityPanel();
         }
 
@@ -234,7 +235,7 @@ namespace Zhanguo.Game
                 string cant = war.CantHire(c, t);
                 Button b = Btn(grid, $"{Units.Types[t].Name}\n<size=12>{(cant ?? $"{Prices.Hire(t)} 金 {Prices.Men(t)} 人")}</size>", () => { if (war.Hire(c, t)) { game.Sounds.Tap("reed"); citySaid = null; CityPanel(); } });
                 Font(b, bold, 15);
-                b.style.width = 95; b.style.minHeight = 44;
+                b.style.width = 91; b.style.minHeight = 44;
                 Pad(b, 2, 2);
                 b.style.marginTop = 4; b.style.marginRight = 4;
                 Enable(b, cant == null);
