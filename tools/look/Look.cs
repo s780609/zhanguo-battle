@@ -47,26 +47,45 @@ internal static class Look
         }
         // 城、關、資源地，直接放到世界座標（z 取負）
         var v = new List<float>();
-        void Add(MeshData m, double x, double z, double turn = 0)
+        void Add(MeshData m, double x, double z)
         {
-            double y = land.Stand(x, z), c = Math.Cos(turn), s = Math.Sin(turn);
+            double y = land.Stand(x, z);
             for (int i = 0; i < m.P.Count; i++)
             {
                 V3 p = m.P[i], n = m.N[i]; Rgb k = m.C[i];
-                v.AddRange(new[] { (float)(x + p.X * c + p.Z * s), (float)(y + p.Y), (float)(-z - p.X * s + p.Z * c), (float)(n.X * c + n.Z * s), (float)n.Y, (float)(-n.X * s + n.Z * c), (float)k.R, (float)k.G, (float)k.B });
+                v.AddRange(new[] { (float)(x + p.X), (float)(y + p.Y), (float)(p.Z - z), (float)n.X, (float)n.Y, (float)n.Z, (float)k.R, (float)k.G, (float)k.B });
             }
+        }
+        // 有貼圖的城和關，近的遠的各倒一份，由網頁照鏡頭距離挑
+        var kits = RealmKit.Files.ToDictionary(n => n, n => RealmKit.Read(File.ReadAllBytes($"{repo}/Assets/Resources/Art/{n}.bytes")));
+        var model = new[] { new List<float>(), new List<float>() }; var span = new List<string>();
+        int grow = int.Parse(Environment.GetEnvironmentVariable("SIZE") ?? "-1"), wall = int.Parse(Environment.GetEnvironmentVariable("WALL") ?? "-1");
+        void Kit(string[] files, double x, double z, double turn, string realm)
+        {
+            var at = new List<string>();
+            for (int l = 0; l < 2; l++)
+            {
+                RealmKit.Shape m = RealmKit.Build(files.Select(f => kits[f]), l, land, x, z, turn, RealmKit.Free(land, x, z));
+                Rgb dye = new Rgb(FlagArt.Of(realm).Cloth) * 1.25; double y = land.Stand(x, z);
+                at.Add($"{model[l].Count / 12},{m.I.Length}");
+                foreach (int i in m.I)
+                {
+                    RealmKit.Vertex q = m.V[i]; double D(double c, byte b) => b / 255.0 * (q.Dyed > .5 ? c : 1);
+                    model[l].AddRange(new[] { (float)(x + q.X), (float)(y + q.Y), (float)(q.Z - z), q.Nx / 127f, q.Ny / 127f, q.Nz / 127f, (float)D(dye.R, q.R), (float)D(dye.G, q.G), (float)D(dye.B, q.B), q.Sun / 255f, q.U, q.V });
+                }
+            }
+            span.Add($"[{N(x)},{N(land.Stand(x, z))},{N(-z)},{at[0]},{at[1]}]");
         }
         foreach (Place p in Atlas.Places)
         {
             if (p.Town)
             {
                 Town t = w.Towns[p.Id];
-                Add(RealmProps.Drape(RealmProps.Town(World.Capital(t), t.Wall, t.Place, RealmProps.SizeOf(t), (x, z) => land.Height(p.X + x, p.Z - z) > .3), land, p.X, p.Z), p.X, p.Z);
+                Kit(RealmKit.Town(World.Capital(t), wall < 0 ? t.Wall : wall, t.Place, grow < 0 ? RealmProps.SizeOf(t) : grow), p.X, p.Z, 0, t.Realm);
                 continue;
             }
-            (int ra, int rb, _) = Atlas.Roads.FirstOrDefault(r => r.A == p.Id || r.B == p.Id);
-            Place to = Atlas.Places[ra == p.Id ? rb : ra];
-            Add(RealmProps.Gate(), p.X, p.Z, Math.Atan2(to.X - p.X, -(to.Z - p.Z)));
+            (double gx, double gz, double turn) = RealmKit.Gate(land, p.X, p.Z);
+            Kit(new[] { RealmKit.Pass }, gx, gz, turn, g.Region[g.At(gx, gz)] is int home && home >= 0 ? w.Towns[home].Realm : "zhou");
         }
         foreach (var s in Atlas.Sites)
         {
@@ -80,6 +99,7 @@ internal static class Look
                 for (int i = 0; i < m.P.Count; i++) { V3 p = m.P[i], n = m.N[i]; Rgb k = m.C[i]; v.AddRange(new[] { (float)(hx + p.X), (float)p.Y, (float)(p.Z - hz), (float)n.X, (float)n.Y, (float)n.Z, (float)k.R, (float)k.G, (float)k.B }); }
             }
         Put("things-" + season + ".f32", Bytes(v.ToArray()));
+        for (int l = 0; l < 2; l++) Put($"towns-{l}.f32", Bytes(model[l].ToArray()));
         var cams = new List<string>();
         foreach (string c in a.Skip(3))
         {
@@ -115,7 +135,7 @@ internal static class Look
             Console.WriteLine($"{f[0]}：種了 {plots} 塊 {had / 1000} 千棵，畫 {trees.Count / 4000} 千棵，影子 {near.Count / 4000} 千；地面三角形 {Enumerable.Range(0, slabs.Count / 3).Sum(k => 2 * RealmMesh.Cols * RealmMesh.Rows / (int)Math.Pow(4, slabs[k * 3 + 2])) / 1000} 千");
             cams.Add($"{{\"name\":\"{f[0]}\",\"season\":{season},\"eye\":[{N(px)},{N(py)},{N(-pz)}],\"look\":[{N(rig.X)},{N(look)},{N(-rig.Z)}],\"D\":{N(rig.D)},\"far\":{N(rig.Far)},\"trees\":{trees.Count / 4}}}");
         }
-        File.WriteAllText(Path.Combine(dir, "cams.json"), $"{{\"W\":{land.W},\"H\":{land.H},\"step\":{N(RealmLand.Step)},\"cw\":{land.CoverW},\"ch\":{land.CoverH},\"bw\":{g.W * RealmBorder.Fine},\"bh\":{g.H * RealmBorder.Fine},\"tree\":[{RealmWoods.Fade},{RealmWoods.Gone},{RealmWoods.Near},{RealmWoods.Thin}],\"sun\":[{N(RealmLand.Sun.X)},{N(RealmLand.Sun.Y)},{N(RealmLand.Sun.Z)}],\"cams\":[{string.Join(",", cams)}]}}");
+        File.WriteAllText(Path.Combine(dir, "cams.json"), $"{{\"towns\":[{string.Join(",", span)}],\"W\":{land.W},\"H\":{land.H},\"step\":{N(RealmLand.Step)},\"cw\":{land.CoverW},\"ch\":{land.CoverH},\"bw\":{g.W * RealmBorder.Fine},\"bh\":{g.H * RealmBorder.Fine},\"tree\":[{RealmWoods.Fade},{RealmWoods.Gone},{RealmWoods.Near},{RealmWoods.Thin}],\"sun\":[{N(RealmLand.Sun.X)},{N(RealmLand.Sun.Y)},{N(RealmLand.Sun.Z)}],\"cams\":[{string.Join(",", cams)}]}}");
         File.WriteAllText(stamp, "");
     }
 }

@@ -88,21 +88,6 @@ namespace Zhanguo.Tests
         }
 
         [Test]
-        public void A_bigger_town_spills_over_its_walls([Values] bool capital)
-        {
-            int had = 0;
-            for (int size = 0; size <= 2; size++)
-            {
-                MeshData m = RealmProps.Town(capital, 1, 3, size, (x, z) => true);
-                Assert.That(m.P.Count, Is.GreaterThan(had), $"第 {size} 級");
-                Assert.That(m.P.Count / 3, Is.LessThan(12000));
-                Assert.That(Wide(m), Is.LessThanOrEqualTo(RealmProps.TownWide(capital)));
-                had = m.P.Count;
-            }
-            Assert.That(RealmProps.Town(capital, 1, 3, 2, (x, z) => false).P.Count, Is.EqualTo(RealmProps.Town(capital, 1, 3, 0, (x, z) => true).P.Count), "城外不能蓋的地方就不蓋");
-        }
-
-        [Test]
         public void Town_size_follows_its_people()
         {
             World w = World.Open("", 5);

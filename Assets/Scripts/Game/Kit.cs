@@ -105,6 +105,29 @@ namespace Zhanguo.Game
         /// <summary>範圍不用算：士兵一批一批畫，範圍另外給。</summary>
         public static Mesh Moving(JointVtx[] v) => Build(v, MovingLayout, Vector3.zero, Vector3.zero);
 
+        private static readonly VertexAttributeDescriptor[] TownLayout =
+        {
+            new VertexAttributeDescriptor(VertexAttribute.Position), new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.SNorm8, 4),
+            new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4), new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 3),
+        };
+
+        /// <summary>大地圖的城和關：有貼圖座標，頂點共用，帶自己的索引。</summary>
+        public static Mesh Model(RealmKit.Shape s)
+        {
+            var mesh = new Mesh();
+            mesh.SetVertexBufferParams(s.V.Length, TownLayout);
+            mesh.SetVertexBufferData(s.V, 0, 0, s.V.Length, 0, Trust);
+            mesh.SetIndexBufferParams(s.I.Length, IndexFormat.UInt32);
+            mesh.SetIndexBufferData(s.I, 0, 0, s.I.Length, Trust);
+            Vector3 low = new Vector3((float)s.Low.X, (float)s.Low.Y, (float)s.Low.Z), high = new Vector3((float)s.High.X, (float)s.High.Y, (float)s.High.Z);
+            var box = new Bounds((low + high) / 2, high - low);
+            mesh.subMeshCount = 1;
+            mesh.SetSubMesh(0, new SubMeshDescriptor(0, s.I.Length) { bounds = box, vertexCount = s.V.Length }, Trust);
+            mesh.bounds = box;
+            mesh.UploadMeshData(true);
+            return mesh;
+        }
+
         // 每個模型的頂點編號都是 0、1、2……，共用一份就好
         private static ushort[] small = new ushort[0];
         private static uint[] large = new uint[0];

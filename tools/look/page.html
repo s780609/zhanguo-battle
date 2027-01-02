@@ -9,12 +9,12 @@ function program(p, name) {
 }
 function texture(name, w, h, data, kind, opt = {}) {
   const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-  const K = { rgba: [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE], r8: [gl.R8, gl.RED, gl.UNSIGNED_BYTE], rg8: [gl.RG8, gl.RG, gl.UNSIGNED_BYTE], r32: [gl.R32F, gl.RED, gl.FLOAT], rg32: [gl.RG32F, gl.RG, gl.FLOAT] }[kind];
+  const K = { rgba: [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE], rgb: [gl.RGB8, gl.RGB, gl.UNSIGNED_BYTE], r8: [gl.R8, gl.RED, gl.UNSIGNED_BYTE], rg8: [gl.RG8, gl.RG, gl.UNSIGNED_BYTE], r32: [gl.R32F, gl.RED, gl.FLOAT], rg32: [gl.RG32F, gl.RG, gl.FLOAT] }[kind];
   if (opt.levels) { let at = 0; for (let n = w, l = 0; n > 0; n >>= 1, l++) { gl.texImage2D(gl.TEXTURE_2D, l, K[0], n, n, 0, K[1], K[2], data.subarray(at, at + n * n * 2)); at += n * n * 2; } }
   else { gl.texImage2D(gl.TEXTURE_2D, 0, K[0], w, h, 0, K[1], K[2], data); if (opt.mips) gl.generateMipmap(gl.TEXTURE_2D); }
   const mip = opt.mips || opt.levels;
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  const wrap = opt.repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE; gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+  const wrap = opt.repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE; gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, opt.repeat == 'u' ? gl.CLAMP_TO_EDGE : wrap);
   if (mip && aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, opt.aniso || 4);
   tex[name] = t;
 }
@@ -29,6 +29,7 @@ async function init(w, h, shaders) {
   texture('_RHigh', W, H, high, 'r32'); texture('_RCover', info.cw, info.ch, cover, 'rgba', { mips: 1 }); texture('_RShade', W, H, shade, 'rgba', { mips: 1 }); texture('_RSlope', W, H, slope, 'rg32');
   texture('_RWave', n, n, wave, 'rgba', { mips: 1, repeat: 1, aniso: 2 }); texture('_RBump', n, n, bump, 'rg32', { levels: 1, repeat: 1, aniso: 2 }); texture('_RNoise', 256, 256, noise, 'r8', { mips: 1, repeat: 1 });
   texture('_RBorder', info.bw, info.bh, border, 'rgba'); texture('_RReach', 1, 1, new Uint8Array(2), 'rg8'); texture('_RDetail', n, n, detail, 'rgba', { mips: 1, repeat: 1 }); texture('_MainTex', 1280, 512, tree, 'rgba', { mips: 1 });
+  for (const [k, f] of [['skin', 'realmatlas'], ['_Grain', 'realmatlasnormal']]) texture(k, n, n, await get(`/art/${f}.bytes`, Uint8Array), 'rgb', { mips: 1, repeat: 'u', aniso: 8 });
   texture('white', 1, 1, new Uint8Array([255, 255, 255, 255]), 'rgba');
   const ix = await Promise.all([0, 1, 2].map(k => get(`/out/weave-${k}.u16`, Uint16Array)));
   land = { i: ix.map(x => buffer(x, 1)), n: ix.map(x => x.length) };
@@ -67,6 +68,8 @@ async function draw(name) {
   const thing = buffer(things);
   const model = [['a_vertex', 3, 0], ['a_normal', 3, 12], ['a_color', 3, 24]];
   for (const i of [0, 1]) { clear(); gl.frontFace(gl.CW); if (i) gl.disable(gl.CULL_FACE); else { gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); } A = use(prog.RealmThing[i], c, cam, { _MainTex: tex.white }); gl.vertexAttrib4f(Math.max(0, A('a_uv')), 0, 0, 0, 0); bind(A, thing, model, 36); shadow(i); gl.drawArrays(gl.TRIANGLES, 0, things.length / 9); shadow(0); gl.disable(gl.CULL_FACE); }
+  const kit = (await Promise.all([0, 1].map(l => get(`/out/towns-${l}.f32`, Float32Array)))).map(d => buffer(d)), skin = [['a_vertex', 3, 0], ['a_normal', 3, 12], ['a_color', 4, 24], ['a_uv', 2, 40]];
+  for (const i of [0, 1]) for (const l of [0, 1]) { clear(); gl.frontFace(gl.CW); if (i) gl.disable(gl.CULL_FACE); else { gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); } A = use(prog.RealmTown[i], c, cam, { _MainTex: tex.skin }); bind(A, kit[l], skin, 48); shadow(i); if (!i) { gl.enable(gl.STENCIL_TEST); gl.stencilFunc(gl.ALWAYS, 1, 255); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE); } for (const t of info.towns) if ((Math.hypot(t[0] - c.eye[0], t[1] - c.eye[1], t[2] - c.eye[2]) < 150 ? 0 : 1) == l) gl.drawArrays(gl.TRIANGLES, t[3 + l * 2], t[4 + l * 2]); shadow(0); gl.disable(gl.CULL_FACE); }
   wood('RealmTreeShade', dark, 1);
   clear(); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
   A = use(prog.RealmWater[0], c, cam); bind(A, buffer(new Float32Array([-6000, 0, 6000, 1, 8000, 0, 6000, 1, 8000, 0, -8000, 1, -6000, 0, 6000, 1, 8000, 0, -8000, 1, -6000, 0, -8000, 1])), [['a_vertex', 4, 0]], 16); gl.drawArrays(gl.TRIANGLES, 0, 6); gl.depthMask(true);
