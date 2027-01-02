@@ -209,8 +209,6 @@ namespace Zhanguo.Game
 
         private static readonly Color Dark = Kit.Hex(0x140b09, .86f);
 
-        private static string NameOf(Town t, int kind, bool _) => kind == 0 ? "空地" : NameOf(t, kind);
-
         /// <summary>現在蓋得起來的話是 null，不然是差在哪裡。</summary>
         private static string Lacking(Lot l) => l.Why ?? (l.Short > 0 ? $"還差 {l.Short:N0} 金" : null);
 
@@ -244,7 +242,7 @@ namespace Zhanguo.Game
                 bool on = tile == kind && (kind != 0 || nth == bare);
                 string picture = kind == 0 ? WorkSheet.Empty : WorkSheet.Picture(t, kind, l.State == LotState.Rising ? l.Level + 1 : Math.Max(1, l.Level));
                 bool line = l.State == LotState.Rising || l.State == LotState.Bare || l.State == LotState.Waiting && l.Level == 0;
-                (Button b, VisualElement window) = Plaque(shelf, wide, picture, line, l.State == LotState.Rising ? Mathf.Lerp(.12f, 1, (float)l.Share) : -1, on, NameOf(t, kind, true), l.Level, kind == 0 ? 0 : Works.Of(kind).Most, () => { tile = on ? -1 : kind; bare = nth; razing = false; RealmRefresh(); });
+                (Button b, VisualElement window) = Plaque(shelf, wide, picture, line, l.State == LotState.Rising ? Mathf.Lerp(.12f, 1, (float)l.Share) : -1, on, kind == 0 ? "空地" : NameOf(t, kind), l.Level, kind == 0 ? 0 : Works.Of(kind).Most, () => { tile = on ? -1 : kind; bare = nth; razing = false; RealmRefresh(); });
                 b.name = kind == 0 ? "空格" : "牌子";
                 b.style.marginLeft = b.style.marginRight = 3;
                 if (on) b.style.translate = new Translate(0, -5);
@@ -271,11 +269,11 @@ namespace Zhanguo.Game
         /// <summary>點到的那塊地，選項直接排在圖卡上面：空地列出能蓋的每一種，蓋了的列出每一級。回傳多高。</summary>
         private float Offer(Town t, float bottom)
         {
-            const float words = 214, apart = 10, caption = 46, pad = 14;
+            const float words = 214, apart = 10, caption = 54, pad = 14;
             bool empty = tile == 0;
             Work[] kinds = Works.All.Where(k => k.Slot && World.Planned(t, k.Kind) == 0).ToArray();
             int many = empty ? kinds.Length : Works.Of(tile).Most;
-            float room = RealmWide - Left - Right - words - 2 * Inner, wide = Mathf.Clamp(Mathf.Floor(room / many) - apart, 84, 124), all = words + many * (wide + apart) + 2 * Inner, high = wide + caption + (empty ? 20 : 0) + 2 * pad;
+            float room = RealmWide - Left - Right - words - 2 * Inner, wide = Mathf.Clamp(Mathf.Floor(room / many) - apart, 84, 124), all = words + many * (wide + apart) + 2 * Inner, high = wide + caption + (empty ? 18 : 0) + 2 * pad;
             Visible(lot, true);
             // 對齊點到的那張圖卡，但不要超出去
             Lot[] lots = Era.Lots(t).ToArray();
