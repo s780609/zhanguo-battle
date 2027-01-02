@@ -119,6 +119,7 @@ namespace Zhanguo.Game
         private void ShowMap(bool on)
         {
             View.Show(on);
+            if (on) world.Show(false);
             cam.cullingMask = on ? 1 << RealmView.Layer : ~(1 << RealmView.Layer);
             cam.farClipPlane = on ? 6000 : 1800;
             if (!on) cam.nearClipPlane = .3f;

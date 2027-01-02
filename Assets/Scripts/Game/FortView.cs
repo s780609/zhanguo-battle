@@ -23,6 +23,9 @@ namespace Zhanguo.Game
         private readonly Dictionary<Engine, (double X, double Z, double A, double Swing)> was = new Dictionary<Engine, (double, double, double, double)>();
         private Battle w;
         private int tick;
+        /// <summary>一張天下裡所有的城；沒有在攻防的，城門都開著。</summary>
+        private List<Fort> cities;
+        private static readonly Gate Ajar = new Gate(1) { Seized = true, Open = 1 };
 
         public FortView(Transform parent)
         {
@@ -31,12 +34,23 @@ namespace Zhanguo.Game
         }
 
         /// <summary>換一場。零件先做好網格，第一次用到時才不會卡一下。</summary>
-        public void Muster(Battle battle)
+        /// <summary>現在畫的是不是這座正在攻防的城。</summary>
+        public bool Shows(Fort f) => active == f;
+        private Fort active;
+
+        public void Muster(Battle battle, List<Fort> all = null)
         {
             w = battle;
+            cities = all;
+            active = battle.Fort;
             was.Clear();
             tick = -1;
-            root.gameObject.SetActive(w.Fort != null);
+            root.gameObject.SetActive(w.Fort != null || all != null);
+            if (all != null)
+            {
+                foreach (string part in new[] { "siege-leaf", "siege-leafworn", "siege-gatewreck", "siege-ram", "siege-ramlog", "siege-ramrope", "siege-laddercart", "siege-ladder1", "siege-ladder2", "siege-ladder3" }) Of(part, false);
+                Of("siege-leaf", true); Of("siege-leafworn", true);
+            }
             if (w.Fort == null) return;
             foreach (string part in new[] { "siege-leaf", "siege-leafworn", "siege-gatewreck" }.Concat(w.Engines.Select(e => e.Ram).Distinct().SelectMany(ram =>
                 ram ? new[] { "siege-ram", "siege-ramlog", "siege-ramrope" } : new[] { "siege-laddercart", "siege-ladder" + w.Fort.Level })))
@@ -55,8 +69,10 @@ namespace Zhanguo.Game
         /// <summary>al 是兩步模擬之間的位置。</summary>
         public void Draw(double al, Vector3 eye, bool high)
         {
-            if (w?.Fort == null) return;
+            if (w == null || w.Fort == null && cities == null) return;
             int n = 0;
+            if (cities != null) foreach (Fort f in cities) if (f != w.Fort) foreach (FortArt.Moved m in FortArt.Doors(f, Ajar, 0)) Put(n++, m, eye, high);
+            if (w.Fort == null) { Rest(n); return; }
             double since = w.T - w.Gate.Struck;
             double shake = since < .5 ? Math.Sin(since * 42) * .03 * (1 - since / .5) : 0;
             foreach (FortArt.Moved m in FortArt.Doors(w.Fort, w.Gate, shake)) Put(n++, m, eye, high);
@@ -72,8 +88,10 @@ namespace Zhanguo.Game
                 e.Swing = was0;
             }
             tick = w.Tick;
-            for (int i = n; i < pieces.Count; i++) pieces[i].Box.SetActive(false);
+            Rest(n);
         }
+
+        private void Rest(int n) { for (int i = n; i < pieces.Count; i++) if (pieces[i].Box.activeSelf) pieces[i].Box.SetActive(false); }
 
         private readonly Dictionary<Engine, (double X, double Z, double A, double Swing)> last = new Dictionary<Engine, (double, double, double, double)>();
 

@@ -52,7 +52,7 @@ namespace Zhanguo.Game
             b.style.backgroundColor = Kit.Hex(0x1b0f0e, .95f);
             Pad(b, 12, 16);
             Round(b, 8);
-            Rows(b, How);
+            Rows(b, game.War != null ? WorldHow : How);
         }
 
         private Label Para(VisualElement parent, string text, float size = 16, float after = 12)
@@ -103,6 +103,7 @@ namespace Zhanguo.Game
             Show(hud, false, .2f);
             Visible(info, false);
             Visible(keys, false);
+            OpenCity(null);
         }
 
         private Button Switch(VisualElement on, string name, Func<bool> now, Action<bool> set)
@@ -120,7 +121,7 @@ namespace Zhanguo.Game
         public void Menu()
         {
             game.Roll();
-            Unfurl("戰國", ("realm", RealmMenu), ("free", Fresh), ("maling", Story), ("motto", null), ("keys", HowTo), ("quit", game.Quit));
+            Unfurl("戰國", ("realm", RealmMenu), ("theater", game.Venture), ("free", Fresh), ("maling", Story), ("motto", null), ("keys", HowTo), ("quit", game.Quit));
         }
 
         private void Story() => Unfurl("馬陵之戰", ("story-1", null), ("story-2", null), ("story-3", null), ("story-4", null), ("ambush", game.Ambush), ("back", Menu));

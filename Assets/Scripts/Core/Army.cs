@@ -52,6 +52,8 @@ namespace Zhanguo.Core
         /// <summary>攻城：攻方有幾輛衝車、幾架雲梯；打到幾秒還沒破城就算守方贏，0 是不限。</summary>
         public int Rams, Ladders;
         public double Limit;
+        /// <summary>一張天下：戰場就是整塊地，不分勝負，城和部隊由 Theater.War 管。</summary>
+        public bool Open;
     }
 
     /// <summary>選兵與佈陣。步兵每隊人數一律相同，精銳貴在造價。</summary>
@@ -265,7 +267,7 @@ namespace Zhanguo.Core
             return army;
         }
 
-        private static void Measure(Squad u, UnitType t)
+        internal static void Measure(Squad u, UnitType t)
         {
             u.W = u.Files * t.Gap;
             u.D = Math.Ceiling(u.N / (double)u.Files) * t.Deep;
@@ -339,13 +341,13 @@ namespace Zhanguo.Core
             }
         }
 
-        private static void Garrison(ArmyPlan a, Fort f)
+        internal static void Garrison(ArmyPlan a, Fort f)
         {
             List<Squad> shots = a.Units.Where(u => !Units.Types[u.Type].Cav && Units.Types[u.Type].Arm == Arm.Bow).ToList();
             List<Squad> foot = a.Units.Where(u => !Units.Types[u.Type].Cav && Units.Types[u.Type].Arm != Arm.Bow).OrderBy(u => Units.Types[u.Type].Arm == Arm.Pole ? 1 : 0).ToList();      // 牆上窄，長兵器留著守門
             List<Squad> rides = a.Units.Where(u => Units.Types[u.Type].Cav && u.General == null).ToList();
             // 牆上的位置：從城門往兩邊排，弓弩和步兵各兩隊輪流
-            var spots = new Queue<double>(Enumerable.Range(0, 9).SelectMany(k => new[] { f.Gate - 13 - k * 25, f.Gate + 13 + k * 25 }).Where(x => Math.Abs(x) < Fort.Edge - 12));
+            var spots = new Queue<double>(Enumerable.Range(0, 9).SelectMany(k => new[] { f.Gate - 13 - k * 25, f.Gate + 13 + k * 25 }).Where(x => Math.Abs(x - f.Mid) < Fort.Edge - 12));
             int hold = (int)Math.Ceiling(foot.Count * .6);
             var first = new Queue<Squad>(shots); var second = new Queue<Squad>(foot.Take(hold));
             var gate = foot.Skip(hold).ToList();
@@ -361,7 +363,7 @@ namespace Zhanguo.Core
                 foreach (Squad u in all) { u.Dx = middle + x + u.W / 2; x += u.W + space; u.Z = f.ZOf(-(front + u.D / 2)); }
             }
             Row(gate, f.Gate, 15, 3);
-            Row(rides, 0, 38, 4);
+            Row(rides, f.Mid, 38, 4);
             Row(a.Units.Where(u => u.General != null).ToList(), f.Gate, 82, 4);
             foreach (Squad u in a.Units) u.Face = f.Facing;
         }

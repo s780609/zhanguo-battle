@@ -22,9 +22,10 @@ namespace Zhanguo.Core
             if (u.Via == null) Center(u, 5);
             Bounds2 b = Sc.Bounds;
             x = M.Clamp(x, b.X0 + 4, b.X1 - 4); z = M.Clamp(z, b.Z0 + 4, b.Z1 - 4);
-            if (Fort != null) Settle(u, ref x, ref z, ref a, ref files);
+            if (Open) Keepout(u, ref x, ref z);
+            if (Fort != null && Close(x, z)) Settle(u, ref x, ref z, ref a, ref files); else if (Fort != null) { u.Breach = u.Second = false; u.Hook = null; }
             double d = M.Hyp(x - u.X, z - u.Z), way = d < .5 ? u.A : M.Atan2(z - u.Z, x - u.X), face = a ?? way;
-            u.Foe = null; u.March = false; u.Run = run;
+            u.Foe = null; u.March = false; u.Run = run; u.Together = 0;
             u.Goal = new Goal(x, z, face);
             u.Back = !u.T.Cav && !u.Up && !run && d < 12 && Off(way, face) > Quarter && Off(u.A, face) < 1;
             if (files <= 0 || u.Via != null) return;
@@ -99,7 +100,12 @@ namespace Zhanguo.Core
         /* ---- 陣形 ---- */
 
         /// <summary>這一隊現在的步速（每秒公尺）。</summary>
-        private static double Stride(Unit u) => u.T.Speed * (u.Running ? Pace.Run : u.T.Cav ? Pace.WalkCav : Pace.Walk);
+        private static double Stride(Unit u)
+        {
+            double v = u.T.Speed * (u.Running ? Pace.Run : u.T.Cav ? Pace.WalkCav : Pace.Walk);
+            if (!u.Calm || u.Running) return v;
+            return (u.Together > 0 ? Math.Min(v, u.Together) : v) * (u.Legs.Count > 0 ? March : 1);
+        }
 
         private void Tire(Unit u, int busy, bool going)
         {
@@ -178,7 +184,7 @@ namespace Zhanguo.Core
             else if (u.Goal != null) { gx = u.Goal.Value.X; gz = u.Goal.Value.Z; }
             else { Tire(u, busy, false); return; }
             bool round = attack && !u.Up && u.Via == null && Beside(u, u.Foe) && GoRound(u, ref gx, ref gz);
-            bool via = Fort != null ? !u.Locked && Route(u, ref gx, ref gz) : !u.Locked && Map.Detour(u.X, u.Z, gx, gz, out double vx, out double vz) && Set(ref gx, vx) && Set(ref gz, vz);
+            bool via = Open ? !u.Locked && Trek(u, ref gx, ref gz) : Fort != null ? !u.Locked && Route(u, ref gx, ref gz) : !u.Locked && Map.Detour(u.X, u.Z, gx, gz, out double vx, out double vz) && Set(ref gx, vx) && Set(ref gz, vz);
             double dx = gx - u.X, dz = gz - u.Z, d = M.Hyp(dx, dz), lag = M.Hyp(u.X - u.Cx, u.Z - u.Cz), way = attack && !via && !round ? M.Atan2(gz - u.Cz, gx - u.Cx) : M.Atan2(dz, dx);
             bool ahead = d < .5 || Off(way, u.A) < 1.2, rush = attack && u.Dist(u.Foe) < (t.Cav ? Pace.ChargeCav : Pace.ChargeFoot);
             u.Running = (u.Run || rush) && !t.Plods && u.Engine == null && u.Via == null && !u.Spent && !u.Queued && !(u.Touch > 0 && ahead && !was);
@@ -330,8 +336,12 @@ namespace Zhanguo.Core
             {
                 Unit f = NearestFoe(u);
                 if (f != null) { ex = u.Cx - f.Cx; ez = u.Cz - f.Cz; Norm(ref ex, ref ez); }
-                double hz = u.Cz + (u.Side == 1 ? -14 : 14);
-                ex += (Map.Road(hz) - u.Cx) * .06; ez += u.Side == 1 ? -1.3 : 1.3;
+                if (Open) Homeward(u, f, ref ex, ref ez);
+                else
+                {
+                    double hz = u.Cz + (u.Side == 1 ? -14 : 14);
+                    ex += (Map.Road(hz) - u.Cx) * .06; ez += u.Side == 1 ? -1.3 : 1.3;
+                }
                 Norm(ref ex, ref ez);
             }
             Unit mark = null;
@@ -365,7 +375,7 @@ namespace Zhanguo.Core
                     continue;
                 }
                 if (m.On != null) { Ride(m); continue; }
-                if (u.Rout && Fort != null) { Flee(m); continue; }
+                if (u.Rout && Fort != null && !Afield(m)) { Flee(m); continue; }
                 if (u.Rout)
                 {
                     double ox = m.X + ex * 9, oz = m.Z + ez * 9;

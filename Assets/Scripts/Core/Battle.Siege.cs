@@ -61,8 +61,9 @@ namespace Zhanguo.Core
     /// <summary>攻城：人怎麼上牆、過門，器械怎麼用，敵樓、旗臺和時限。沒有城的地圖完全不經過這裡。</summary>
     public sealed partial class Battle
     {
-        public readonly Fort Fort;
-        public readonly Gate Gate;
+        /// <summary>正在攻防的城。一張天下裡會換，沒有敵軍靠近時是 null（看 Battle.Open）。</summary>
+        public Fort Fort { get; private set; }
+        public Gate Gate { get; private set; }
         public readonly List<Engine> Engines = new List<Engine>();
         /// <summary>馬道，和已經架好的雲梯。</summary>
         public Stair[] Ramps = Array.Empty<Stair>();
@@ -80,8 +81,8 @@ namespace Zhanguo.Core
         private static readonly UnitType Bolter = Core.Units.Types["nu"];
 
         /// <summary>這個人、這一隊的陣形在哪裡。正在上牆的隊伍算在牆上，人還在下面。</summary>
-        public Ward Place(Man m) => m.Up ? Ward.Wall : Fort.O(m.Z) > 0 ? Ward.Out : Ward.In;
-        public Ward Place(Unit u) => u.Up ? Ward.Wall : Fort.O(u.Z) > 0 ? Ward.Out : Ward.In;
+        public Ward Place(Man m) => m.Up ? Ward.Wall : Fort.Beyond(m.X, m.Z) ? Ward.Out : Ward.In;
+        public Ward Place(Unit u) => u.Up ? Ward.Wall : Fort.Beyond(u.X, u.Z) ? Ward.Out : Ward.In;
 
         private bool Attacks(Unit u) => u.Side != Fort.Holder;
 
@@ -141,7 +142,7 @@ namespace Zhanguo.Core
         private void Pin(Unit u)
         {
             // 要經過別隊的時候走在他們的排和排之間
-            if (u.Up) { u.X = M.Clamp(u.X, -Fort.Edge + 8, Fort.Edge - 8); u.Z = Walk + (Passing(u) ? .5 : 0); u.A = Fort.Facing; }
+            if (u.Up) { u.X = M.Clamp(u.X, Fort.Mid - Fort.Edge + 8, Fort.Mid + Fort.Edge - 8); u.Z = Walk + (Passing(u) ? .5 : 0); u.A = Fort.Facing; }
             else if (u.Via == null) Fort.Clear(ref u.X, ref u.Z, 1, false);
         }
 
@@ -215,6 +216,7 @@ namespace Zhanguo.Core
             if (w == Ward.Wall) w = Place(u) == Ward.Out ? Ward.Out : Ward.In;
             Orders.Size(u, files > 0 ? files : u.Up && u.Ground > 0 ? u.Ground : u.Files, out double wide, out double deep);
             double off = a == null ? deep : Math.Abs(M.Sin(a.Value)) * deep + Math.Abs(M.Cos(a.Value)) * wide;
+            if (Fort.Alone && w == Ward.Out && (o < 0 || x < Fort.West || x > Fort.East)) { Fort.Clear(ref x, ref z, off + 2, false); return; }      // 城的旁邊和背後
             if (!Fort.InDoor(x) || Math.Abs(o) > Fort.Block + 1) o = (w == Ward.Out ? 1 : -1) * Math.Max(Math.Abs(o), Fort.Half + 1.5 + off);
             z = Fort.ZOf(o);
             if (w == Ward.In) Fort.Clear(ref x, ref z, 3, false);
@@ -339,7 +341,7 @@ namespace Zhanguo.Core
         /// <summary>走城門：先到門前，再直直過去。守方走近了門會開。</summary>
         private bool Through(Unit u, ref double gx, ref double gz)
         {
-            double o = Fort.O(u.Z), side = o > 0 ? 1 : -1;
+            double o = Fort.O(u.Z), side = Fort.Beyond(u.X, u.Z) ? 1 : -1;
             if (!Attacks(u) && Math.Abs(u.X - Fort.Gate) < 20 && Math.Abs(o) < 30) Gate.Want = T;
             bool lined = Math.Abs(u.X - Fort.Gate) < 1.5 && Math.Abs(o) < Fort.Block + 6;
             if (lined && !Gate.Free) return Stay(u, ref gx, ref gz);
@@ -352,11 +354,12 @@ namespace Zhanguo.Core
         private bool Corner(double x, double z, ref double gx, ref double gz)
         {
             double o = Fort.O(z), go = Fort.O(gz), line = -(Fort.Half + Fort.Street) + 1;
-            bool side = Math.Abs(x) > Fort.Plaza - 2, goal = Math.Abs(gx) > Fort.Plaza - 2;
+            double mid = Fort.Mid;
+            bool side = Math.Abs(x - mid) > Fort.Plaza - 2, goal = Math.Abs(gx - mid) > Fort.Plaza - 2;
             if (!(side && go < line && o > line - 2) && !(goal && o < line)) return false;
-            double way = Math.Sign(side ? x : gx);
-            if (side && go < line) { gx = way * (Fort.Plaza - 8); gz = Fort.ZOf(-(Fort.Half + Fort.Street * .6)); return Math.Abs(x - gx) > 1; }
-            gx = way * (Fort.Plaza - 8); gz = Fort.ZOf(-(Fort.Half + Fort.Street * .6));
+            double way = Math.Sign((side ? x : gx) - mid);
+            if (side && go < line) { gx = mid + way * (Fort.Plaza - 8); gz = Fort.ZOf(-(Fort.Half + Fort.Street * .6)); return Math.Abs(x - gx) > 1; }
+            gx = mid + way * (Fort.Plaza - 8); gz = Fort.ZOf(-(Fort.Half + Fort.Street * .6));
             return true;
         }
 
@@ -551,7 +554,7 @@ namespace Zhanguo.Core
 
         private void Ledge(ref double x, ref double z)
         {
-            x = M.Clamp(x, -Fort.Edge, Fort.Edge);
+            x = M.Clamp(x, Fort.Mid - Fort.Edge, Fort.Mid + Fort.Edge);
             z = Fort.ZOf(M.Clamp(Fort.O(z), Fort.WalkIn + .35, Fort.WalkOut - .35));
         }
 
@@ -604,7 +607,7 @@ namespace Zhanguo.Core
                 if (s != null) { if (Enter(m, s, ref tx, ref tz)) return; } else Gateway(m, at, ref tx, ref tz);
             }
             else if (storm) tz = Fort.ZOf(Fort.O(m.Z) + 9);
-            else { tx = M.Clamp(m.X, -Fort.Plaza + 6, Fort.Plaza - 6); tz = Fort.ZOf(Fort.O(m.Z) - 9); Corner(m.X, m.Z, ref tx, ref tz); }
+            else { tx = M.Clamp(m.X, Fort.Mid - Fort.Plaza + 6, Fort.Mid + Fort.Plaza - 6); tz = Fort.ZOf(Fort.O(m.Z) - 9); Corner(m.X, m.Z, ref tx, ref tz); }
             Fit(m, ref tx, ref tz);
             if (!m.Up) Map.Around(m.X, m.Z, ref tx, ref tz, u.T.Body);
             Turn(m, M.Atan2(tz - m.Z, tx - m.X));
@@ -636,6 +639,7 @@ namespace Zhanguo.Core
 
         private void Win(int side)
         {
+            if (Open) { Fallen = true; return; }
             Won = side == 0;
             Events.Add(new BattleEvent { Kind = EventKind.Over });
         }
@@ -728,7 +732,7 @@ namespace Zhanguo.Core
             for (int i = 0; i < Fort.Towers.Length; i++)
             {
                 double x = Fort.Towers[i], z = Fort.ZOf(4);
-                if (Math.Abs(x) > Fort.Edge || T < volley[i]) continue;
+                if (Math.Abs(x - Fort.Mid) > Fort.Edge || T < volley[i]) continue;
                 volley[i] = T + Storm.Volley * (.85 + random() * .3);
                 Unit best = null;
                 double least = Storm.Reach;
@@ -749,7 +753,7 @@ namespace Zhanguo.Core
             int a = 0, d = 0;
             foreach (Man m in Men) if (!m.U.Rout && !m.Up && m.On == null && Near2(m.X - Fort.FlagX, m.Z - Fort.FlagZ, Storm.Square)) { if (Attacks(m.U)) a++; else d++; }
             Hold = M.Clamp(Hold + (a >= Storm.Squad && d * 3 < a ? 1 : -.5) * 10 * Dt / Storm.Seize, 0, 1);
-            if (Hold >= 1 && Won == null) Win(1 - Fort.Holder);
+            if (Hold >= 1 && Won == null && !Fallen) Win(1 - Fort.Holder);
         }
     }
 }

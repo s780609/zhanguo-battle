@@ -15,7 +15,7 @@ namespace Zhanguo.Core
         /// <summary>0 是拉到最近，1 是距離 30 以上。</summary>
         public double Near => M.Smooth(Closest, 30, D);
 
-        public double Pitch => M.Clamp(M.Mix(.21, .68 + M.Smooth(30, 170, D) * .34, Near) + Tilt, M.Mix(.12, .28, Near), 1.45);
+        public double Pitch => M.Clamp(M.Mix(.21, .68 + M.Smooth(30, 170, D) * .34 + M.Smooth(350, 2400, D) * .3, Near) + Tilt, M.Mix(.12, .28, Near), 1.45);
 
         public void Clamp()
         {
@@ -35,8 +35,9 @@ namespace Zhanguo.Core
         /// <summary>從 o 沿 d 射出去，碰到地面的地方。</summary>
         public static bool Ground(Map map, double ox, double oy, double oz, double dx, double dy, double dz, out double x, out double z)
         {
-            double a = 0;
-            for (double t = 2; t < 900; t += 2)
+            // 一張天下可以拉到幾公里高，先跳到山頂的高度再一步一步找
+            double a = oy > 400 && dy < 0 ? Math.Max(0, (oy - 140) / -dy) : 0, far = a + (a > 0 ? 1500 : 900);
+            for (double t = a + 2; t < far; t += 2)
             {
                 if (oy + dy * t < map.Surface(ox + dx * t, oz + dz * t))
                 {

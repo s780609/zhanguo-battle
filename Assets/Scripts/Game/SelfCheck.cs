@@ -63,14 +63,105 @@ namespace Zhanguo.Game
 
         private IEnumerator Run()
         {
-            string[] args = Environment.GetCommandLineArgs(), parts = { "-battle", "-siege", "-realm", "-tales" };
+            string[] args = Environment.GetCommandLineArgs(), parts = { "-battle", "-siege", "-realm", "-tales", "-world" };
             bool On(string part) => args.Contains(part) || !parts.Any(args.Contains);
             yield return new WaitForSecondsRealtime(3);
             if (On("-battle")) yield return Battle();
             if (On("-siege")) yield return Siege();
             if (On("-realm")) yield return Realm();
+            if (On("-world")) yield return World();
             if (On("-tales")) { yield return Stories(); yield return Storms(); }
             Finish();
+        }
+
+        /// <summary>一張天下：從主選單進去，推拉鏡頭、建設、招兵、行軍、野戰、攻城，再回主選單打一場普通的。</summary>
+        private IEnumerator World()
+        {
+            IEnumerator Unfurled() { while (!game.Hud.Unfurled || game.Hud.Dissolving) yield return null; }
+            yield return Unfurled();
+            yield return Shot("80-menu");
+            float began = Time.realtimeSinceStartup;
+            game.Hud.Press("theater");
+            while (game.Phase != Phase.Play || game.Veil.Busy) { if (Time.realtimeSinceStartup - began > 120) { Fail("一張天下兩分鐘還沒開好"); yield break; } yield return null; }
+            note += $"，一張天下載入 {Time.realtimeSinceStartup - began:0.0} 秒";
+            yield return new WaitForSecondsRealtime(5);
+            yield return Shot("81-start");
+            Core.Theater.War war = game.War;
+            Core.Theater.City home = war.Cities[0], near = war.Cities[1];
+            IEnumerator See(string name, double x, double z, double d, double yaw)
+            {
+                game.Look(x, z, d, yaw);
+                yield return new WaitForSecondsRealtime(d < 600 ? 3.5f : 1.2f);      // 近的地形和草是走到才做的
+                yield return Shot(name);
+            }
+            IEnumerator Frames(string what)
+            {
+                float t = Time.realtimeSinceStartup;
+                int n = 0;
+                while (Time.realtimeSinceStartup - t < 2) { n++; yield return null; }
+                note += $"，{what} {n / 2f:0} 幀";
+            }
+            void Run(double seconds, Func<bool> done)
+            {
+                for (int i = 0; i < seconds * 30 && !done(); i++) { war.Step(); war.Field.Events.Clear(); war.News.Clear(); }
+            }
+            game.Paused = false;
+            yield return See("82-sky", 0, 200, 3000, 0);
+            yield return Frames("高空");
+            yield return See("83-land", home.X + 300, home.Z + 100, 1100, .2);
+            yield return See("84-city", home.X, home.Z + 60, 420, .35);
+            yield return See("85-gate", home.Fort.Gate, home.Fort.ZOf(16), 60, .5);
+            yield return Frames("城門前");
+            var farm = home.Plot(Core.Theater.Work.Farm);
+            yield return See("86-farm", farm.X + 40, farm.Z + 40, 120, .6);
+            var camp = home.Plot(Core.Theater.Work.Camp);
+            yield return See("87-camp", camp.X, camp.Z, 90, -.4);
+            var market = home.Plot(Core.Theater.Work.Market);
+            yield return See("88-market", market.X, market.Z, 80, .3);
+            game.Hud.OpenCity(home);
+            war.Gold[0] = 2000;
+            if (!war.Build(home, Core.Theater.Work.Camp) || !war.Hire(home, "ji")) Fail("咸陽不能建設或招兵");
+            yield return See("89-panel", home.X, home.Z + 80, 330, 0);
+            int before = game.Mine.Count();
+            Run(400, () => home.Building == null && home.Hiring.Count == 0);
+            if (home.Built[1] != 2 || game.Mine.Count() != before + 1) Fail("兵營沒有蓋好，或新兵沒有練成");
+            yield return new WaitForSecondsRealtime(.5f);
+            game.Hud.OpenCity(null);
+            // 全軍走去少梁，路上看一眼
+            game.Only(game.Mine.Where(u => u.Live));
+            game.MoveTo(game.Picked, near.Fort.Gate, near.Fort.ZOf(-60), false);
+            game.Rate = 20;
+            yield return new WaitForSecondsRealtime(10);
+            Unit head = game.Mine.First(u => u.Live && u.General == null);
+            yield return Frames("行軍二十倍");
+            yield return See("90-march", head.Cx, head.Cz, 110, .6);
+            yield return See("91-route", head.Cx + 300, head.Cz - 400, 1500, 0);
+            game.Rate = 1;
+            Run(2400, () => near.Siege && war.Field.Engines.Count > 0);
+            if (!near.Siege) Fail("大軍沒有走到少梁城下");
+            yield return new WaitForSecondsRealtime(1);
+            yield return See("92-siege", near.X, near.Fort.ZOf(70), 300, .2);
+            game.MainOrder();
+            Run(200, () => war.Field.Men.Count(m => m.Up && m.U.Side == 0) > 12 || war.Field.Gate != null && war.Field.Gate.Free);
+            yield return See("93-storm", near.Fort.Gate, near.Fort.ZOf(20), 90, .5);
+            yield return Frames("攻城");
+            yield return See("94-above", near.X, near.Z, 700, 0);
+            game.Hud.OpenCity(near);
+            yield return new WaitForSecondsRealtime(.5f);
+            yield return Shot("95-foe-panel");
+            for (int k = 0; k < 4 && near.Side == 1; k++) { Run(60, () => near.Side == 0); game.MainOrder(); }
+            yield return new WaitForSecondsRealtime(1);
+            yield return See("96-after", near.X, near.Fort.ZOf(20), 260, .2);
+            war.Won = true;
+            yield return new WaitForSecondsRealtime(4);
+            if (game.Phase != Phase.End) Fail("贏了沒有跳出結果");
+            yield return Shot("97-won");
+            game.Hud.Menu();
+            while (game.Loading) yield return null;
+            yield return Unfurled();
+            yield return new WaitForSecondsRealtime(1);
+            if (game.War != null) Fail("回到主選單，一張天下還沒收掉");
+            yield return Shot("98-menu-again");
         }
 
         /// <summary>自由會戰：選單、編制、換地圖、下令、打一小段。</summary>

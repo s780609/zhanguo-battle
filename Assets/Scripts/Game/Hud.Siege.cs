@@ -86,7 +86,7 @@ namespace Zhanguo.Game
             flagText.text = w.Hold > 0 ? w.Fort.Holder == 0 ? "敵軍正在佔鼓臺" : "正在佔鼓臺" : "鼓臺";
             flagFill.style.width = Length.Percent((float)w.Hold * 100);
             int rest = Mathf.Max(0, Mathf.CeilToInt((float)(game.Scen.Limit - w.T)));
-            timeText.text = game.Scen.Limit > 0 ? $"剩 {rest / 60}:{rest % 60:00}" : "";
+            timeText.text = game.Scen.Limit > 0 ? $"剩 {rest / 60}:{rest % 60:00}" : game.War != null ? Besieging(w) : "";
         }
 
         /// <summary>援軍從哪裡來，照玩家面向敵人的方向說。</summary>

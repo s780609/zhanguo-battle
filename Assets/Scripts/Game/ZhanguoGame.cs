@@ -114,6 +114,7 @@ namespace Zhanguo.Game
 
             Transform root = new GameObject("World").transform;
             field = new FieldView(root);
+            world = new TheaterView(root);
             troops = new TroopView();
             flags = new FlagView(root);
             fort = new FortView(root);
@@ -186,7 +187,7 @@ namespace Zhanguo.Game
         /* ---- 場次 ---- */
 
         /// <summary>下一場：在背景準備，好了才換上，這段時間繼續畫舊的那場，選單照樣能按。</summary>
-        private sealed class Coming { public Scenario Sc; public Battle W; public Action Then; }
+        private sealed class Coming { public Scenario Sc; public Battle W; public Action Then; public bool World; public Core.Theater.War War; }
 
         private Coming coming;
         internal bool Loading => coming != null;
@@ -210,7 +211,7 @@ namespace Zhanguo.Game
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
             bool Late() => clock.Elapsed.TotalMilliseconds > budget;
-            bool done = field.Ready(Late) & troops.Ready(Late) && MaySwap();
+            bool done = (coming.World ? Scout(coming, Late) : field.Ready(Late) & troops.Ready(Late)) && MaySwap();
             if (done)
             {
                 Coming c = coming;
@@ -218,7 +219,7 @@ namespace Zhanguo.Game
                 Scen = c.Sc;
                 flight = null;
                 Rig.Tilt = 0;
-                Build(c.W);
+                Build(c.W, c.War);
                 c.Then?.Invoke();
             }
             Worst = Math.Max(Worst, clock.Elapsed.TotalMilliseconds);
@@ -241,23 +242,27 @@ namespace Zhanguo.Game
             return true;
         }
 
-        private void Build(Battle w)
+        private void Build(Battle w, Core.Theater.War war = null)
         {
-            field.Show(High);
-            cam.backgroundColor = Kit.Hex(field.Look.Sky);
-            dustColor = Color.Lerp(Kit.Hex(field.Look.Path), Color.white, .15f);
+            if (war == null && War != null) Depart();
+            War = war;
+            if (war == null) field.Show(High);
+            if (war != null) world.SetQuality(High);
+            cam.backgroundColor = Kit.Hex(Scene.Sky);
+            dustColor = Color.Lerp(Kit.Hex(Scene.Path), Color.white, .15f);
             bool mal = !Scen.Field;
             Rig.ReachX = mal ? 80 : Map.FieldX - 2; Rig.ReachZ0 = mal ? -125 : -Map.FieldZ + 2; Rig.ReachZ1 = mal ? 105 : Map.FieldZ + 28; Rig.ReachD = mal ? 190 : 300;
             if (Scen.Map.Fort is { } city)
             {
                 Rig.ReachX = Fort.Edge; Rig.ReachZ0 = Math.Min(city.ZOf(-Fort.Rear), city.ZOf(Fort.Start + 90)); Rig.ReachZ1 = Math.Max(city.ZOf(-Fort.Rear), city.ZOf(Fort.Start + 90)); Rig.ReachD = 240;
             }
+            if (war != null) Settle(war);
             W = w;
             reel = -1;
-            W.Appoint(0, new Officers(W, 0));      // 閒著的隊伍由部隊長自己找事做
-            troops.Muster(W);
+            if (war == null) W.Appoint(0, new Officers(W, 0));      // 閒著的隊伍由部隊長自己找事做
+            if (war == null) troops.Muster(W); else troops.Muster(W, war.Samples().Concat(W.Units));
             flags.Muster(W);
-            fort.Muster(W);
+            fort.Muster(W, war == null ? null : W.Blocks);
             Selected.Clear();
             pings.Clear();
             sparks.Clear();
@@ -273,6 +278,8 @@ namespace Zhanguo.Game
             Attacked = flame = false;
             field.SetFire(0);
             hud?.Muster();
+            roster.Clear();
+            if (war != null) Abreast();
         }
 
         /// <summary>按了開戰：先降下切換畫面，全暗、也都準備好了才開打。</summary>
@@ -287,11 +294,12 @@ namespace Zhanguo.Game
         private void Fight()
         {
             Starting = false;
-            if (Phase != Phase.Title) Build(new Battle(Scen));
+            if (Phase != Phase.Title) { if (War != null) { Core.Theater.War again = Found(); Build(again.Field, again); Scen = W.Sc; } else Build(new Battle(Scen)); }
             Controls.Cancel();
             Phase = Phase.Play;
             Paused = false;
             hud.Fight();
+            if (War != null) { Descend(); return; }
             if (Scen.Map.Fort is { } city)
             {
                 // 攻城從陣後看城，守城從城裡看牆外
@@ -310,6 +318,7 @@ namespace Zhanguo.Game
         {
             Phase = Phase.End;
             if (clash != null) { FinishClash(); return; }
+            if (War != null) { FinishWar(); return; }
             bool win = W.Won == true, f = Scen.Field;
             int lost = W.Kills[1];
             string a = Scen.Names[0], b = Scen.Names[1];
@@ -372,7 +381,7 @@ namespace Zhanguo.Game
 
         internal void MoveTo(List<Unit> us, double x, double z, bool queue)
         {
-            Orders.Move(W, us, x, z, queue);
+            if (War != null) War.Go(us, x, z, queue); else Orders.Move(W, us, x, z, queue);
             PingAt(x, z);
             Exposed();
         }
@@ -410,8 +419,8 @@ namespace Zhanguo.Game
         {
             if (!W.Sprung) { W.Spring(true); return; }
             Attacked = true;
-            Orders.AllOut(W);
-            if (W.Fort != null) Tell(W.Gate.Free ? "城門開了，全軍進城！" : "雲梯上牆，衝車撞門，弓弩掩護！", 5);
+            if (War != null && Besieged == null) Orders.Charge(W); else Orders.AllOut(W);
+            if (W.Fort != null && (War == null || Besieged != null)) Tell(W.Gate.Free ? "城門開了，全軍進城！" : "雲梯上牆，衝車撞門，弓弩掩護！", 5);
             Sounds.Horn(1);
             Sounds.Drums(2);
         }
@@ -429,6 +438,7 @@ namespace Zhanguo.Game
         {
             High = high;
             field.SetQuality(high);
+            world.SetQuality(high);
             Save();
         }
 
@@ -474,7 +484,7 @@ namespace Zhanguo.Game
             if (Filming) cam.transform.Rotate(0, (float)Film.Aside * Mathf.Rad2Deg, 0, Space.World);
             shake = Mathf.MoveTowards(shake, 0, dt * 2.5f);
             if (shake > 0) cam.transform.position += new Vector3(Mathf.Sin(now * 71) * .6f, Mathf.Sin(now * 93), 0) * shake * shake * .09f;
-            field.Follow(cam.transform.position, (float)Rig.D);
+            if (War != null) Soar(); else field.Follow(cam.transform.position, (float)Rig.D);
         }
 
         /// <summary>介面座標（y 向下）換成地面位置。</summary>
@@ -500,6 +510,7 @@ namespace Zhanguo.Game
         {
             Unit best = FlagAt(p);
             if (best != null) return best;
+            if (War != null && Rig.D > Afar) return null;
             float bk = 1;
             foreach (Man m in W.Men)
             {
@@ -525,11 +536,12 @@ namespace Zhanguo.Game
             float frame = Time.unscaledDeltaTime * 1000;
             if (coming != null) Prepare(Veil.Shut ? Mathf.Clamp(frame * .6f, 12, 80) : Mathf.Clamp(frame * .25f, 4, 40));
             if (lifting && coming == null && Veil.MayLift) { lifting = false; Veil.Lift(); }
-            Veil.Update(dt, coming == null ? 1 : (field.Share + troops.Share) / 2 * .98);
+            Veil.Update(dt, coming == null ? 1 : ((coming.World ? world.Share : field.Share) + troops.Share) / 2 * .98);
             if (Starting && coming == null && Veil.MayLift) { Fight(); Veil.Lift(); }
             hud.Resize();
             if (Phase == Phase.Play) Controls.Keys(dt);
             if (Filming) Reel(dt);
+            else if (War != null) { if (Phase != Phase.Title && !Paused) March(dt); }
             else if (Phase != Phase.Title && !Paused)
             {
                 acc = Math.Min(.2, acc + dt * (Phase == Phase.Play ? Rate : 1));
@@ -577,7 +589,7 @@ namespace Zhanguo.Game
                     case EventKind.Breach:
                         for (int i = 0; i < (e.Kind == EventKind.Breach ? 10 : 2); i++) dust.Burst(W.Map, e.X + (i % 5 - 2) * 1.2, e.Z);
                         if (Rig.D < 90) shake = Mathf.Max(shake, (float)Hearing.Near(Rig.X, Rig.Z, Rig.D, e.X, e.Z) * (e.Kind == EventKind.Breach ? 1 : .5f));
-                        if (e.Kind == EventKind.Ram) break;
+                        if (e.Kind == EventKind.Ram || W.Fort == null) break;
                         Tell(W.Fort.Holder == 0 ? "城門失守！快派人堵住門口。" : W.Gate.Broken ? "城門撞破了，衝進去！" : "我軍從裡面打開了城門！", 6);
                         Sounds.Drums(3);
                         break;
@@ -616,7 +628,7 @@ namespace Zhanguo.Game
         {
             Shader.SetGlobalFloat("_ZgTime", now);
             troops.Bear(flags.Standards);
-            troops.Draw(cam, High, al, dt, W.T);
+            troops.Draw(cam, High, al, dt, W.T, War != null ? Specks : 1e6f);
             flags.Draw(troops.Of, dt, now);
             fort.Draw(al, cam.transform.position, High);
             marks.Clear();
@@ -627,7 +639,7 @@ namespace Zhanguo.Game
 
             if (!High || Scen.Torch)
             {
-                Color32 shade = Kit.Hex(0x1c0f22, (float)field.Look.Blob);
+                Color32 shade = Kit.Hex(0x1c0f22, (float)Scene.Blob);
                 foreach (Figure f in troops.Figures)
                 {
                     Man m = f.M;
@@ -641,7 +653,7 @@ namespace Zhanguo.Game
                     Glow(at + Vector3.down * 1.2f, 13 * half, 13 * half, new Color32(255, 255, 255, 76));
                 }
             }
-            if (Phase == Phase.Play) { Circles(); Ranges(); Selection(); }
+            if (Phase == Phase.Play) { if (War == null || Rig.D < 700) { Circles(); Ranges(); } Selection(); }
             for (int i = pings.Count - 1; i >= 0; i--)
             {
                 Ping p = pings[i];
@@ -761,18 +773,23 @@ namespace Zhanguo.Game
             }
             void Trail(double x0, double z0, double x1, double z1, Color32 c)
             {
-                int n = (int)(M.Hyp(x1 - x0, z1 - z0) / 3.2);
-                for (int i = 1; i < n; i++) Lay(x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n, .42, .42, c, 0, .2);
+                // 拉遠時點放大、隔開，走很遠的路也看得到往哪裡去
+                double gap = Math.Max(3.2, Rig.D * .022), size = Math.Max(.42, Rig.D * .003);
+                int n = (int)(M.Hyp(x1 - x0, z1 - z0) / gap);
+                for (int i = 1; i < n; i++) Lay(x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n, size, size, c, 0, .2 + size * .3);
             }
+            bool close = War == null || Rig.D < Afar;
             if (Plan != null) foreach (LineSlot o in Plan) Ghost(o.U, o.X, o.Z, o.A, o.Files);
             foreach (Unit u in Picked)
             {
-                foreach (Man m in u.Men) Ring(m, White, .13);
+                if (close) foreach (Man m in u.Men) Ring(m, White, .13);
                 if (u.Goal != null && !u.Kiting)
                 {
                     Goal g = u.Goal.Value;
-                    if (Plan == null) Ghost(u, g.X, g.Z, g.A, u.Files);
-                    Trail(u.Cx, u.Cz, g.X, g.Z, Gold);
+                    if (Plan == null && close) Ghost(u, g.X, g.Z, g.A, u.Files);
+                    double fx = u.Cx, fz = u.Cz;
+                    foreach ((double lx, double lz) in u.Legs) { Trail(fx, fz, lx, lz, Gold); fx = lx; fz = lz; }
+                    Trail(fx, fz, g.X, g.Z, Gold);
                     foreach (Goal q in u.Queue) { Trail(g.X, g.Z, q.X, q.Z, Gold); g = q; }
                 }
                 else if (u.Foe != null && u.Busy < 3) Trail(u.Cx, u.Cz, u.Foe.Cx, u.Foe.Cz, Red);

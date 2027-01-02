@@ -32,6 +32,7 @@ namespace Zhanguo.Game
             public float Seed, Beat;
             public bool Drum, Grand;
             public int Side;
+            public Fort Fort;
         }
 
         private readonly Transform root;
@@ -73,7 +74,22 @@ namespace Zhanguo.Game
             foreach (Planted p in planted) Object.Destroy(p.Box);
             planted.Clear();
             war = w;
-            if (w.Fort != null) Plant(w);
+            if (w.Fort != null) Plant(w, w.Fort);
+        }
+
+        /// <summary>一張天下：每座城都插旗。換主人或城牆升級就重插。</summary>
+        public void Cities(IEnumerable<Fort> all)
+        {
+            foreach (Planted p in planted) Object.Destroy(p.Box);
+            planted.Clear();
+            foreach (Fort f in all) Plant(war, f);
+        }
+
+        /// <summary>離開的隊伍把旗帶走。</summary>
+        public void Part()
+        {
+            foreach (Flag f in flags) if (!war.Units.Contains(f.S.U)) Object.Destroy(f.Staff.gameObject);
+            flags.RemoveAll(f => !war.Units.Contains(f.S.U));
         }
 
         /// <summary>援軍進場：補上還沒有的旗。</summary>
@@ -97,12 +113,12 @@ namespace Zhanguo.Game
             }
         }
 
-        private void Plant(Battle w)
+        private void Plant(Battle w, Fort fort)
         {
-            List<(V3 Foot, bool Grand)> spots = FortArt.Flags(w.Fort);
+            List<(V3 Foot, bool Grand)> spots = FortArt.Flags(fort);
             for (int i = 0; i < spots.Count; i++)
             {
-                var p = new Planted { Seed = i * 2.3f % 6.28f, Drum = i == spots.Count - 1, Grand = spots[i].Grand, Side = -1 };
+                var p = new Planted { Seed = i * 2.3f % 6.28f, Drum = i == spots.Count - 1, Grand = spots[i].Grand, Side = -1, Fort = fort };
                 p.Box = Kit.Show(root, "Planted", null, wood, true);
                 p.Box.transform.localPosition = At(spots[i].Foot);
                 GameObject cloth = Kit.Show(p.Box.transform, "Cloth", Cloth(p.Grand), fabric, true);
@@ -111,7 +127,7 @@ namespace Zhanguo.Game
                 p.Face = cloth.GetComponent<MeshRenderer>();
                 p.Face.shadowCastingMode = ShadowCastingMode.TwoSided;
                 planted.Add(p);
-                Raise(p, w.Fort.Holder);
+                Raise(p, fort.Holder);
             }
         }
 
@@ -153,7 +169,7 @@ namespace Zhanguo.Game
             var lee = Quaternion.LookRotation(Vector3.Cross(new Vector3(Mathf.Cos(way), 0, Mathf.Sin(way)), Vector3.up), Vector3.up);
             foreach (Planted p in planted)
             {
-                if (p.Drum) Raise(p, war.Hold > .5 || war.Won == (war.Fort.Holder == 1) ? 1 - war.Fort.Holder : war.Fort.Holder);
+                if (p.Drum) Raise(p, war.Fort == p.Fort && war.Hold > .5 || !war.Open && war.Won == (p.Fort.Holder == 1) ? 1 - p.Fort.Holder : p.Fort.Holder);
                 p.Beat = (p.Beat + dt * (2.6f + 4 * blow)) % (float)Standard.Round;
                 p.Box.transform.localRotation = lee;
                 p.Props.SetVector(Air, new Vector4(blow, (p.Beat + p.Seed * 2.6f) % (float)Standard.Round, 0, 0));

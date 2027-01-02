@@ -20,6 +20,9 @@ namespace Zhanguo.Core
         private Dictionary<Unit, double> covers = new Dictionary<Unit, double>();      // 誰去守哪一架梯子
         private List<Unit> mine = new List<Unit>(), foes = new List<Unit>();
 
+        /// <summary>只管、只看這些隊伍（一張天下裡，別處的部隊不關這座城的事）。沒給就是全部。</summary>
+        public Func<Unit, bool> Among;
+
         public Warden(Battle battle, int side, Skill skill) { w = battle; f = battle.Fort; this.side = side; this.skill = skill; }
 
         private bool Smart => skill != Skill.Easy;
@@ -29,7 +32,7 @@ namespace Zhanguo.Core
             mine = new List<Unit>(); foes = new List<Unit>();
             foreach (Unit u in w.Units)
             {
-                if (!u.Live) continue;
+                if (!u.Live || Among != null && !Among(u)) continue;
                 if (u.Side != side) foes.Add(u); else if (u.Cmd) mine.Add(u);
             }
             if (mine.Count == 0 || foes.Count == 0) return;

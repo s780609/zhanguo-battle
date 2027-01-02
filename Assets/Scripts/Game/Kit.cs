@@ -11,7 +11,7 @@ namespace Zhanguo.Game
     {
         /// <summary>軍旗上的字：國名、叛民、每個武將的第一個字，順序和 glyphs.bytes 相同。加了新的武將要補字、重跑 tools/build_text.py，少了發佈前會擋下來。</summary>
         public const string Glyphs = "秦楚齊燕趙魏韓白項田樂李吳暴龐商景孔裨周宋衛魯中義越蜀巴"
-            + "叛公甘杜樗張司龍季太惠申許大肥鄒孫檀黔種段淳章子昭江彭州屈召劇蘇市孟西蹇百沈鬥莊國鮑晏東管栗鞠廉牛樓賈董須芒范馮嚴向羋蒙斯胡客王鄭將晉信唐侯朱新成陳靳平藺虞觸毛貂達荀騎凡郭卿淖黃";
+            + "叛公甘杜樗張司龍季太惠申許大肥鄒孫檀黔種段淳章子昭江彭州屈召劇蘇市孟西蹇百沈鬥莊國鮑晏東管栗鞠廉牛樓賈董須芒范馮嚴向羋蒙斯胡客王鄭將晉信唐侯朱新成陳靳平藺虞觸毛貂達荀騎凡郭卿淖黃庶";
         private const int GlyphSize = 128;
 
         public static Material Load(string name)

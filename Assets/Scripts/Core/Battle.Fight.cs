@@ -22,7 +22,7 @@ namespace Zhanguo.Core
             {
                 u.Front = null; u.Touch = u.Within = 0; u.Push = 0; u.Locked = false; u.Close = false;
                 if (!u.Rout && !u.March) foreach (Unit v in Units) if (v.Side != u.Side && v.Live && u.Dist(v) < 50) { u.Close = true; break; }
-                if (!u.Live || u.March || u.Hidden || u.Up || u.Via != null) continue;      // 牆上窄，沒有陣線，各打各的
+                if (!u.Live || u.March || u.Hidden || u.Calm || u.Up || u.Via != null) continue;      // 牆上窄，沒有陣線，各打各的
                 touching.Clear();
                 int front = Math.Min(u.Files * 2, u.Men.Count);
                 double c = M.Cos(u.A), s = M.Sin(u.A);
@@ -162,7 +162,7 @@ namespace Zhanguo.Core
             Events.Add(new BattleEvent { Kind = EventKind.Death, X = o.X, Z = o.Z, H = o.H, U = u });
             if (!o.Lead) return;
             Events.Add(new BattleEvent { Kind = EventKind.General, U = u });
-            foreach (Unit v in Units) if (v.Side == u.Side) v.Stress += (v == u ? 40 : 18) * v.T.Steady;
+            foreach (Unit v in Units) if (v.Side == u.Side && (!Open || v.Army == u.Army)) v.Stress += (v == u ? 40 : 18) * v.T.Steady;
         }
 
         /// <summary>傷害的運氣：平均 1.2。偶爾一擊砍中要害，才會一開始就有人倒下，不是整排一起倒。</summary>

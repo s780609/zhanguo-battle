@@ -31,6 +31,11 @@ namespace Zhanguo.Core
         private double freed = -1, able;
         private int toll;
 
+        /// <summary>只管、只看這些隊伍（一張天下裡，別處的部隊不關這座城的事）。沒給就是全部。</summary>
+        public Func<Unit, bool> Among;
+        /// <summary>攻不下來，該收兵了（一張天下用；別的戰場直接撤退）。</summary>
+        public bool Quit;
+
         public Besieger(Battle battle, int side, Skill skill) { w = battle; f = battle.Fort; this.side = side; this.skill = skill; }
 
         private bool Smart => skill != Skill.Easy;
@@ -40,7 +45,7 @@ namespace Zhanguo.Core
             mine = new List<Unit>(); foes = new List<Unit>();
             foreach (Unit u in w.Units)
             {
-                if (!u.Live) continue;
+                if (!u.Live || Among != null && !Among(u)) continue;
                 if (u.Side != side) foes.Add(u); else if (u.Cmd) mine.Add(u);
             }
             if (mine.Count == 0 || foes.Count == 0) return;
@@ -51,7 +56,7 @@ namespace Zhanguo.Core
             int held = foes.Sum(u => u.Men.Count);
             bool shots = mine.Any(u => u.T.Archer && u.Ammo > 0 && u.Men.Count > 8);
             if (toll == 0 || shots && held <= toll - 8) { toll = held; able = w.T; }      // 弓弩還射得倒守軍，就再射一陣
-            if (w.T - able > (shots ? 45 : 20) && !w.Awaits(side)) { w.Retreat(side); return; }
+            if (w.T - able > (shots ? 45 : 20) && !w.Awaits(side)) { if (w.Open) Quit = true; else w.Retreat(side); return; }
             foreach (Unit u in mine) if (!posts.ContainsKey(u)) posts[u] = new Post { Role = RoleOf(u), X = u.Cx };      // 援軍：先全部記下，輪到別隊想的時候會查到他們
             foreach (Unit u in mine)
             {
@@ -77,7 +82,7 @@ namespace Zhanguo.Core
             {
                 // 雲梯並排架在同一段牆上，一隊寬一架，上去的人才能連成一氣；挑守軍最少的那一段
                 double least = 1e9, from = crews.Average(u => u.Cx), wide = (crews.Count - 1) * Space;
-                for (double c = -Fort.Edge + 14 + wide / 2; c <= Fort.Edge - 14 - wide / 2; c += 4)
+                for (double c = f.Mid - Fort.Edge + 14 + wide / 2; c <= f.Mid + Fort.Edge - 14 - wide / 2; c += 4)
                 {
                     double bad = Math.Abs(c - from) * .25 + w.Roll() * (skill == Skill.Hard ? 4 : 18);
                     for (int i = 0; i < crews.Count; i++) bad += Guards(c - wide / 2 + i * Space);
@@ -90,7 +95,7 @@ namespace Zhanguo.Core
             mid += Math.Sign(near) * M.Clamp(Math.Abs(near) - 25, 0, 45);
             List<Unit> shots = mine.Where(u => posts[u].Role == Role.Shot).OrderBy(u => u.Cx).ToList();
             double way = -(shots.Sum(u => u.Files * u.T.Gap + 5) - 5) / 2;
-            foreach (Unit u in shots) { double own = u.Files * u.T.Gap; posts[u].X = M.Clamp(mid + way + own / 2, -Fort.Edge + 12, Fort.Edge - 12); way += own + 5; }
+            foreach (Unit u in shots) { double own = u.Files * u.T.Gap; posts[u].X = M.Clamp(mid + way + own / 2, f.Mid - Fort.Edge + 12, f.Mid + Fort.Edge - 12); way += own + 5; }
         }
 
         private const double Space = 19;
