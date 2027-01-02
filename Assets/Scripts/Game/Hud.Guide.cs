@@ -30,10 +30,7 @@ namespace Zhanguo.Game
             guideBox = Add(realm, new VisualElement());
             guideBox.style.position = Position.Absolute;
             guideBox.style.right = 18; guideBox.style.bottom = 140; guideBox.style.width = 310;
-            guideBox.style.backgroundColor = Kit.Hex(0x1b0f0e, .94f);
-            Border(guideBox, 1, Gilt);
-            Round(guideBox, 6);
-            Pad(guideBox, 10, 14);
+            Paned(guideBox, 14, 20);
             Visible(guideBox, false);
         }
 

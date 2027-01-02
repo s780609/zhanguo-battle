@@ -46,11 +46,11 @@ namespace Zhanguo.Tests
             for (double t = 0; t < Film.Length + 1.5; t += Pace.Dt) { w.Step(); Assert.That(w.Sprung, Is.False, $"{t:F1} 秒就發動了"); }
         }
 
-        /// <summary>第一個鏡頭：白樹在竹簡左邊看得見整行字，魏軍從樹的左邊走過來，兩個不擋在一起。4:3 和 16:9 都要這樣。</summary>
+        /// <summary>第一個鏡頭：白樹在竹簡左邊看得見整行字，魏軍從樹的左邊走過來，兩個不擋在一起。4:3 的畫面竹簡旁邊只放得下樹。</summary>
         [TestCase(1024, 768), TestCase(1920, 1080)]
         public void The_tree_and_the_column_both_show_beside_the_scroll(int width, int height)
         {
-            double half = 430.0 * width / height, edge = half - Film.Covered;
+            double half = 430.0 * width / height, edge = -Film.Covered;
             var w = new Battle(Army.Maling(Film.Head), new Random(5).NextDouble);
             CameraRig rig = Rig();
             V3 tree = FieldArt.WhiteTree(w.Map);
@@ -64,7 +64,7 @@ namespace Zhanguo.Tests
                 Assert.That(ty, Is.GreaterThan(-420)); Assert.That(top, Is.LessThan(420), "樹上的字要整行看得見");
                 Unit lead = w.Units.First(u => u.General == "龐涓");
                 (double lx, double _, double _) = See(rig, w.Map, lead.Cx, w.Map.Height(lead.Cx, lead.Cz) + 1.5, lead.Cz);
-                Assert.That(lx, Is.InRange(-half + 30, tx - 50), $"{t:F1} 秒：龐涓不在樹的左邊");
+                if (width > height * 1.5) Assert.That(lx, Is.InRange(-half + 30, tx - 50), $"{t:F1} 秒：龐涓不在樹的左邊");
             }
         }
 

@@ -30,10 +30,8 @@ namespace Zhanguo.Game
             skills.style.alignItems = Align.Center;
             skillTip = Text(skills, "", 14, plain);
             skillTip.style.whiteSpace = WhiteSpace.Normal;
-            skillTip.style.backgroundColor = Glass;
+            Paned(skillTip, 8, 14);
             skillTip.style.marginBottom = 6;
-            Round(skillTip, 5);
-            Pad(skillTip, 6, 11);
             Visible(skillTip, false);
             skillRow = Row(skills);
             Visible(skills, false);

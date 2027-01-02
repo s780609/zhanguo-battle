@@ -65,6 +65,7 @@ namespace Zhanguo.Game
         internal bool Starting { get; private set; }
 
         private Snapshot snapshot;
+        private Grade grade;
         private float asked;
         private Hud hud;
         internal Hud Hud => hud;
@@ -109,10 +110,12 @@ namespace Zhanguo.Game
             cam.farClipPlane = 1800;
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.allowHDR = false;
+            grade = cam.gameObject.AddComponent<Grade>();      // 要掛在拍照的前面，拍到的才是調過色的
             snapshot = cam.gameObject.AddComponent<Snapshot>();
             snapshot.enabled = false;
 
             Transform root = new GameObject("World").transform;
+            Kit.Grain();
             field = new FieldView(root);
             troops = new TroopView();
             flags = new FlagView(root);
@@ -244,6 +247,7 @@ namespace Zhanguo.Game
         private void Build(Battle w)
         {
             field.Show(High);
+            grade.enabled = High;
             cam.backgroundColor = Kit.Hex(field.Look.Sky);
             dustColor = Color.Lerp(Kit.Hex(field.Look.Path), Color.white, .15f);
             bool mal = !Scen.Field;
@@ -429,6 +433,7 @@ namespace Zhanguo.Game
         {
             High = high;
             field.SetQuality(high);
+            grade.enabled = high && Phase != Phase.Map;
             Save();
         }
 
@@ -528,7 +533,7 @@ namespace Zhanguo.Game
             Veil.Update(dt, coming == null ? 1 : (field.Share + troops.Share) / 2 * .98);
             if (Starting && coming == null && Veil.MayLift) { Fight(); Veil.Lift(); }
             hud.Resize();
-            if (Phase == Phase.Play) Controls.Keys(dt);
+            if (Phase == Phase.Play && !hud.Halted) Controls.Keys(dt);
             if (Filming) Reel(dt);
             else if (Phase != Phase.Title && !Paused)
             {

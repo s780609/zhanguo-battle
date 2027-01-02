@@ -150,6 +150,19 @@ namespace Zhanguo.Art
             return M.Clamp(Math.Max(Math.Max(k, Trodden(x, z)), Math.Max(M.Smooth(.3, .6, Steep(x, z)), Forest(x, z) * .55)), 0, 1);
         }
 
+        /// <summary>草長得多茂盛，0 到 1：路上、水邊、陡坡、牆腳都不長，林子裡稀疏。</summary>
+        public double Lush(double x, double z)
+        {
+            if (Rise(x, z) < -.3 || Edge.Outside(x, z) > 40) return 0;
+            return 1 - Bare(x, z);
+        }
+
+        /// <summary>這一點地面的顏色，樹石腳下的陰影也算進去。</summary>
+        public Rgb Soil(double x, double z) => Ground(x, z) * (1 - (shade.TryGetValue(((int)Math.Floor(x), (int)Math.Floor(z)), out double k) ? k : 0));
+
+        /// <summary>地面朝哪裡。起伏加重一半，和 Ground 著色器的受光一致。</summary>
+        public V3 Slope(double x, double z) => new V3((Rise(x - 1, z) - Rise(x + 1, z)) * .75, 1, (Rise(x, z - 1) - Rise(x, z + 1)) * .75).Normalized;
+
         /// <summary>地面顏色。同一點永遠同色，相鄰三角形才接得起來。</summary>
         private Rgb Ground(double x, double z)
         {
@@ -527,6 +540,15 @@ namespace Zhanguo.Art
                 if (fort != null && Math.Abs(fort.O(z)) < Fort.TowerOut + 1) return null;
                 return (x, z, size, Ground(x, z).Lerp(new Rgb(.8, .78, .74), .35) * (1.4 + rnd.Next() * .7));
             }, .03, false);
+            // 空地上零星的矮叢，不到膝蓋高，和林子裡的灌木分得出來；沒有效果，踩得過去
+            if (!mal) for (int v = 0; v < Scenery.Bushes; v++) Put(Scenery.Bush(v), (int)(fort != null ? 90 : 330), () =>
+            {
+                var p = Wild();
+                if (p == null || Map.Wood(p.Value.X, p.Value.Z) > .02) return null;
+                double x = p.Value.X, z = p.Value.Z;
+                if (Math.Sin(x * .047 + v) * Math.Sin(z * .053 + 2) + Math.Sin(x * .19 + z * .23) * .5 < .35) return null;
+                return (x, z, .22 + rnd.Next() * rnd.Next() * .34, new Rgb(.95, .82, .62) * (.72 + rnd.Next() * .3));
+            }, .04, false, true);
             if (mal || pass) return;
             int[] f = { 0xf4efe0, 0xf0d36a, 0xd9b8e0 };
             Put(Scenery.Flower(), (int)(900 * more), () =>

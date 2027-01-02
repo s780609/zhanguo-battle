@@ -23,10 +23,7 @@ namespace Zhanguo.Game
             note = Quiet(realm);
             note.style.position = Position.Absolute;
             note.style.width = 252;
-            note.style.backgroundColor = Kit.Hex(0x140b0a, .96f);
-            Border(note, 1, Rim);
-            Round(note, 5);
-            Pad(note, 8, 12);
+            Paned(note, 12, 16);
             Visible(note, false);
         }
 

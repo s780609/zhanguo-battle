@@ -15,8 +15,8 @@ namespace Zhanguo.Art
     {
         /* ---- 字 ---- */
 
-        /// <summary>怎麼寫：選項、次要的選項、文章、寫得淡的格言。</summary>
-        public enum Hand { Choice, Minor, Prose, Motto }
+        /// <summary>怎麼寫：選項、次要的選項、文章。</summary>
+        public enum Hand { Choice, Minor, Prose }
 
         /// <summary>一支簡上的字。選項：Upper 是大字，Lower、Next 是底下的小字，先右後左。文章：上下兩截各一句。</summary>
         public sealed class Strip
@@ -33,9 +33,18 @@ namespace Zhanguo.Art
             new Strip("realm", Hand.Choice, 2, "大戰略", "選一國建城養兵", "一統天下"),
             new Strip("free", Hand.Choice, 1, "自由會戰", "自己編兩軍", "任選戰場開打"),
             new Strip("maling", Hand.Choice, 0, "馬陵之戰", "公元前三四一年", "孫臏伏擊龐涓"),
-            new Strip("motto", Hand.Motto, 6, "兵者國之大事死生之", "地存亡之道不可不察"),
             new Strip("keys", Hand.Minor, 4, "操作說明", "滑鼠與按鍵"),
+            new Strip("settings", Hand.Minor, 6, "設定", "聲音與畫面"),
             new Strip("quit", Hand.Minor, 5, "離開遊戲"),
+            new Strip("resume", Hand.Choice, 2, "繼續作戰", "回到戰場"),
+            new Strip("again", Hand.Minor, 1, "重新開始", "重打這一場"),
+            new Strip("leave", Hand.Minor, 0, "離開戰場", "回主選單"),
+            new Strip("retreat", Hand.Minor, 0, "撤退", "鳴金收兵"),
+            new Strip("abandon", Hand.Minor, 0, "棄城", "突圍而走"),
+            new Strip("map", Hand.Choice, 2, "繼續", "回到大地圖"),
+            new Strip("save", Hand.Minor, 1, "保存", "記下這一季"),
+            new Strip("load", Hand.Minor, 3, "讀取", "回到從前"),
+            new Strip("home", Hand.Minor, 0, "回主選單", "沒存的會不見"),
             new Strip("story-1", Hand.Prose, 3, "公元前三四一年", "魏將龐涓率精兵"),
             new Strip("story-2", Hand.Prose, 7, "日夜追擊齊軍", "黃昏時走進馬陵道"),
             new Strip("story-3", Hand.Prose, 1, "孫臏設伏兩側", "全軍聽候君令"),
@@ -52,7 +61,6 @@ namespace Zhanguo.Art
             Column At(string text, double x, double top, double size, double pitch) => new Column { Text = text, X = x, Top = top, Size = size, Pitch = pitch };
             switch (s.Hand)
             {
-                case Hand.Motto: yield return At(s.Upper, 0, 92, 27, 34); yield return At(s.Lower, 0, 426, 27, 31.5); yield break;
                 case Hand.Prose: yield return At(s.Upper, 0, 92, 31, 37); yield return At(s.Lower, 0, 428, 31, 34.5); yield break;
             }
             yield return s.Hand == Hand.Choice ? At(s.Upper, 0, 98, 47, 54) : At(s.Upper, 0, 98, 34, 42);
@@ -73,7 +81,7 @@ namespace Zhanguo.Art
 
         public const string File = "scroll";
         /// <summary>原尺寸加上三層縮小的。</summary>
-        public const int SizeX = 4096, SizeY = 1632, Levels = 4;
+        public const int SizeX = 5248, SizeY = 1632, Levels = 4;
         /// <summary>圖是介面座標的幾倍大。</summary>
         public const double Scale = 2;
         /// <summary>一支簡在畫面上多寬多高。</summary>
@@ -90,12 +98,12 @@ namespace Zhanguo.Art
         public static Cell Back(int i) => Slip(Fronts + i % Backs);
         /// <summary>寫在簡上的墨，只有透明度，顏色由遊戲染。</summary>
         public static Cell Ink(string id) => Slip(Fronts + Backs + Array.FindIndex(Strips, s => s.Id == id));
-        public static readonly Cell Cord = new Cell(16, 1572, Knots * 128, 52), Board = new Cell(3204, 4, 312, 1624);
+        public static readonly Cell Cord = new Cell(16, 1572, Knots * 128, 52), Board = new Cell(4356, 4, 312, 1624);
         /// <summary>木楬連著上面的繩子：0 音效、1 音樂。</summary>
-        public static Cell Tag(int which, bool on) => new Cell(3524 + (on ? 140 : 0), 4 + which * 356, 132, 348);
-        public static readonly Cell Seal = new Cell(3804, 4, 108, 108), Shade = new Cell(3804, 120, 128, 128);
+        public static Cell Tag(int which, bool on) => new Cell(4676 + (on ? 140 : 0), 4 + which * 356, 132, 348);
+        public static readonly Cell Seal = new Cell(4956, 4, 108, 108), Shade = new Cell(4956, 120, 128, 128);
         /// <summary>白樹上的字和木頭的裂紋，和 Ink 一樣只有透明度。</summary>
-        public static readonly Cell Tree = new Cell(2956, 4, 232, 1560);
+        public static readonly Cell Tree = new Cell(4108, 4, 232, 1560);
 
         public static IEnumerable<Cell> Cells => Enumerable.Range(0, Fronts).Select(Front).Concat(Enumerable.Range(0, Backs).Select(Back)).Concat(Strips.Select(s => Ink(s.Id)))
             .Concat(new[] { Cord, Board, Tag(0, false), Tag(0, true), Tag(1, false), Tag(1, true), Seal, Shade, Tree });

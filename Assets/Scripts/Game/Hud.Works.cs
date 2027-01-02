@@ -12,7 +12,7 @@ namespace Zhanguo.Game
 {
     /// <summary>
     /// 選到自己的城時，畫面下方的面板：一塊地一張圖卡，或是招募的兵符。點了圖卡，上面直接列出能蓋什麼、每一級多少錢。
-    /// 圖、邊框、漆板和毛筆字都在 WorkSheet 那一張；每張卡要寫什麼由 World.Lots 算，這裡只負責擺。
+    /// 圖、邊框和毛筆字都在 WorkSheet 那一張，底板和分頁用每一頁共用的漆板、竹片；每張卡要寫什麼由 World.Lots 算，這裡只負責擺。
     /// </summary>
     internal sealed partial class Hud
     {
@@ -56,25 +56,6 @@ namespace Zhanguo.Game
             return i;
         }
 
-        /// <summary>鋪上黑漆朱線的底板。切成九塊，四個角不伸縮；half 是角畫多大。</summary>
-        private static void Lacquered(VisualElement e, float half = WorkSheet.Corner * .42f)
-        {
-            Texture2D art = WorkArt();
-            e.generateVisualContent += m =>
-            {
-                ScrollSheet.Cell c = WorkSheet.Board;
-                float w = e.layout.width, h = e.layout.height, q = Mathf.Min(half, w / 2, h / 2);
-                if (!(w > 1 && h > 1)) return;
-                float[] x = { 0, q, w - q, w }, y = { 0, q, h - q, h }, u = { c.X, c.X + WorkSheet.Corner, c.X + c.W - WorkSheet.Corner, c.X + c.W }, v = { c.Y, c.Y + WorkSheet.Corner, c.Y + c.H - WorkSheet.Corner, c.Y + c.H };
-                MeshWriteData d = m.Allocate(16, 54, art);
-                Rect r = d.uvRegion;
-                for (int j = 0; j < 4; j++)
-                    for (int i = 0; i < 4; i++)
-                        d.SetNextVertex(new Vertex { position = new Vector3(x[i], y[j], Vertex.nearZ), uv = new Vector2(r.x + u[i] / WorkSheet.SizeX * r.width, r.y + (1 - v[j] / WorkSheet.SizeY) * r.height), tint = Color.white });
-                for (int j = 0; j < 3; j++) for (int i = 0; i < 3; i++) foreach (int k in new[] { 0, 1, 5, 5, 4, 0 }) d.SetNextIndex((ushort)(j * 4 + i + k));
-            };
-        }
-
         /* ---- 面板 ---- */
 
         private VisualElement foot, strip, shelf, lot;
@@ -95,7 +76,7 @@ namespace Zhanguo.Game
             {
                 VisualElement e = Add(foot, new VisualElement());
                 e.style.position = Position.Absolute;
-                Lacquered(e);
+                Paned(e, 12, Inner);
                 return e;
             }
             foot = Quiet(realm);      // 下方面板和它上面的選項
@@ -103,7 +84,6 @@ namespace Zhanguo.Game
             lot = Plate();
             VisualElement bar = Plate();
             bar.style.left = Left; bar.style.right = Right; bar.style.bottom = 12;
-            Pad(bar, 12, Inner);
             strip = Row(bar);
             strip.style.alignItems = Align.Center;
             strip.style.height = StripHigh;
@@ -141,10 +121,8 @@ namespace Zhanguo.Game
                 Margin(b, 0);
                 b.style.marginRight = 6;
                 b.style.alignItems = Align.Center; b.style.justifyContent = Justify.Center;
-                b.style.backgroundColor = on ? Kit.Hex(0x7d2012) : Kit.Hex(0x120b09);
-                Border(b, 1, on ? Gilt : Rim);
-                Round(b, 3);
-                Brushed(b, text, on ? Kit.Hex(0xffdf8e) : Kit.Hex(0xa8906a), 27);
+                Slat(b, on);
+                Brushed(b, text, on ? SlatOn : SlatOff, 27);
             }
             Tab("建設", false);
             Tab("招募", true);

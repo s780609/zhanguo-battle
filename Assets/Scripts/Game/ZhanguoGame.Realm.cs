@@ -119,6 +119,7 @@ namespace Zhanguo.Game
         private void ShowMap(bool on)
         {
             View.Show(on);
+            grade.enabled = High && !on;      // 大地圖有自己的顏色
             cam.cullingMask = on ? 1 << RealmView.Layer : ~(1 << RealmView.Layer);
             cam.farClipPlane = on ? 6000 : 1800;
             if (!on) cam.nearClipPlane = .3f;
@@ -172,7 +173,7 @@ namespace Zhanguo.Game
             if (View.Ready)
             {
                 if (OnMap) Glide(dt);
-                if (OnMap && !hud.Modal) MapKeys(dt);
+                if (OnMap && !hud.Modal && !hud.Halted) MapKeys(dt);
                 if (OnMap) Think(dt);
                 Vector3 eye = PlaceBird();
                 View.Frame(Era, Bird, eye, cam.fieldOfView, cam.aspect, High, dt);

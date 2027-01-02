@@ -9,7 +9,7 @@ using Zhanguo.Core.Campaign;
 namespace Zhanguo.Art
 {
     /// <summary>
-    /// 大地圖的建設圖：每一種建設、每一級各一張，設色的和還沒蓋時的白描，加上青銅邊框、漆板、毛筆字的名字。
+    /// 大地圖的建設圖：每一種建設、每一級各一張，設色的和還沒蓋時的白描，加上青銅邊框、毛筆字的名字。
     /// 全部在一張圖（Assets/Resources/Art/works.bytes）：畫由 art-source/works 算好，tools/cards -- --works 拼起來，存的是壓過的 DXT5。
     /// 圖上的位置從左上角量，單位是像素，畫成介面座標的兩倍多。
     /// </summary>
@@ -22,9 +22,6 @@ namespace Zhanguo.Art
         public const int Wide = 256, High = 192, Across = 16;
         /// <summary>邊框的外緣多大，畫在裡面哪裡，名牌在裡面哪裡。</summary>
         public const int Frame = 288, Rim = 16, PlateTop = 218, PlateHigh = 54;
-        /// <summary>漆板的四個角不伸縮，角有這麼大。</summary>
-        public const int Corner = 72;
-
         /// <summary>空地的畫。</summary>
         public const string Empty = "empty0";
 
@@ -58,21 +55,19 @@ namespace Zhanguo.Art
 
         /// <summary>青銅邊框，中間是空的。lit 是選到的：鎏金。</summary>
         public static ScrollSheet.Cell Edge(bool lit) => new ScrollSheet.Cell(4 + (lit ? Frame + 8 : 0), Below, Frame, Frame);
-        /// <summary>黑漆的底板，四邊朱線。用的時候切成九塊，四個角不伸縮。</summary>
-        public static readonly ScrollSheet.Cell Board = new ScrollSheet.Cell(4 + 2 * (Frame + 8), Below, 640, Frame);
         /// <summary>毛筆字，只有透明度，顏色由遊戲染。</summary>
         public static ScrollSheet.Cell Word(string text)
         {
             int i = Array.IndexOf(Words, text);
             if (i < 0) throw new ArgumentException($"沒有寫過「{text}」");
-            return new ScrollSheet.Cell(1248 + i % Columns * (WordWide + 8), Below + i / Columns * (WordHigh + 8), WordWide, WordHigh);
+            return new ScrollSheet.Cell(4 + 2 * (Frame + 8) + i % Columns * (WordWide + 8), Below + i / Columns * (WordHigh + 8), WordWide, WordHigh);
         }
         public const int WordWide = 168, WordHigh = 56;
         /// <summary>一個字佔多寬；字從格子中間往兩邊排。</summary>
         public static int Pitch(string text) => text.Length > 2 ? 48 : 52;
         private const int Columns = 16;
 
-        public static IEnumerable<ScrollSheet.Cell> Cells => Pictures.SelectMany(p => new[] { At(p, false), At(p, true) }).Concat(new[] { Edge(false), Edge(true), Board }).Concat(Words.Select(Word));
+        public static IEnumerable<ScrollSheet.Cell> Cells => Pictures.SelectMany(p => new[] { At(p, false), At(p, true) }).Concat(new[] { Edge(false), Edge(true) }).Concat(Words.Select(Word));
 
         /// <summary>解開後多少位元組：DXT5 一點剛好一個。</summary>
         public static int Bytes => Enumerable.Range(0, Levels).Sum(l => (SizeX >> l) * (SizeY >> l));

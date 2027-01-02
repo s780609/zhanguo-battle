@@ -1,7 +1,7 @@
 {
     "name": "Zhanguo.Editor",
     "rootNamespace": "Zhanguo.EditorTools",
-    "references": ["Zhanguo.Game"],
+    "references": ["Zhanguo.Art", "Zhanguo.Game"],
     "includePlatforms": ["Editor"],
     "autoReferenced": true
 }

@@ -20,8 +20,8 @@ namespace Zhanguo.Game
             pending = Btn(realm, "", () => { if (game.OnMap && !Modal && MyTurn) ShowPending(); });
             pending.style.position = Position.Absolute;
             pending.style.right = 18; pending.style.bottom = 82; pending.style.width = 210;
+            Plainly(pending);
             pending.style.color = Gilt;
-            Border(pending, 1, Gilt);
             Visible(pending, false);
         }
 

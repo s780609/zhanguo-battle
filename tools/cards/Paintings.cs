@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 using Zhanguo.Art;
 using static Shapes;
 
-/// <summary>把建設的畫拼成一張圖，加上青銅邊框、黑漆底板、毛筆寫的名字。排法在 WorkSheet。</summary>
+/// <summary>把建設的畫拼成一張圖，加上青銅邊框、毛筆寫的名字。排法在 WorkSheet。</summary>
 internal static class Paintings
 {
     private const int W = WorkSheet.SizeX, H = WorkSheet.SizeY;
@@ -35,7 +35,6 @@ internal static class Paintings
             }
         foreach (bool lit in new[] { false, true })
             jobs.Add(() => { ScrollSheet.Cell c = WorkSheet.Edge(lit); var r = new Relief(c.W + 8, c.H + 8); Edge(r, lit); Put(c, r, lit ? 1.12 : 1); });
-        jobs.Add(() => { ScrollSheet.Cell c = WorkSheet.Board; var r = new Relief(c.W + 8, c.H + 8); Board(r, c.W, c.H); Put(c, r); });
         foreach (string w in WorkSheet.Words) jobs.Add(() => Word(o, w, font));
         Parallel.ForEach(jobs, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount) }, j => j());
         return o;
@@ -51,12 +50,6 @@ internal static class Paintings
         }
         return WorkSheet.Pack(raw);
     }
-
-    private static double N(double x, double y, int s) => Relief.Noise(x, y, s);
-
-    /// <summary>回紋：一筆方折的渦，放在角落。</summary>
-    private static (double X, double Y)[] Fret(double x, double y, double s, int sx, int sy) =>
-        new[] { (0.0, 5.0), (0, 0), (5, 0), (5, 4), (2, 4), (2, 2), (3.4, 2) }.Select(p => (x + sx * p.Item1 * s, y + sy * p.Item2 * s)).ToArray();
 
     /// <summary>一張圖卡的邊框：上面一扇窗露出畫，下面一塊黑漆名牌，中間一道竹節。</summary>
     private static void Edge(Relief r, bool lit)
@@ -78,24 +71,6 @@ internal static class Paintings
             r.A[i] = (float)(Relief.Smooth(0, .9, d) * Relief.Smooth(-.5, .5, w));
             r.Z[i] = (float)z; r.Gold[i] = (float)gold; r.Paint[i] = (float)Relief.Smooth(-1, -2.2, n);
             r.Tint[i] = new Rgb(lit ? 0x5a1810 : 0x241410) * (.85 + .4 * Relief.Fbm(x * .03, y * .06, 71, 3)); r.Dirt[i] = lit ? .1f : .45f;
-        });
-    }
-
-    /// <summary>面板的底：黑漆，兩道朱線，角上回紋。中間平平的，伸長了看不出來。</summary>
-    private static void Board(Relief r, int w, int h)
-    {
-        var frets = new List<(double X, double Y)[]>();
-        foreach (int sx in new[] { -1, 1 }) foreach (int sy in new[] { -1, 1 }) frets.Add(Fret(sx > 0 ? 29 : w - 29, sy > 0 ? 29 : h - 29, 5.6, sx, sy));
-        r.Each((i, px, py) =>
-        {
-            double x = px - 4, y = py - 4, d = -Box(x, y, w / 2.0, h / 2.0, w / 2.0 - 1, h / 2.0 - 1, 12);
-            if (d <= 0) return;
-            double rim = Relief.Smooth(9, 7, d), z = 5 * Math.Sqrt(1 - Math.Pow(1 - Math.Min(1, d / 4), 2)) - 2.5 * Relief.Smooth(7, 10, d);
-            double line = Math.Max(Relief.Smooth(1.9, .9, Math.Abs(d - 17)), Relief.Smooth(1.2, .4, Math.Abs(d - 23.5)));
-            foreach (var q in frets) line = Math.Max(line, Relief.Smooth(1.9, .9, Line(q, x, y, false, out _)));
-            line *= Relief.Smooth(.10, .26, N(x * .16, y * .16, 58));
-            Rgb c = new Rgb(0x17100e).Lerp(new Rgb(0x2b1711), Relief.Fbm(x * .012, y * .03, 53, 4)).Lerp(new Rgb(0xa83019) * (.85 + .3 * N(x * .12, y * .12, 57)), line * .9);
-            r.A[i] = (float)(Relief.Smooth(0, 1, d) * Relief.Mix(1, .95, Relief.Smooth(8, 14, d))); r.Z[i] = (float)z; r.Paint[i] = (float)(1 - rim); r.Gold[i] = (float)Relief.Smooth(1.1, .5, Math.Abs(d - 9)); r.Tint[i] = c; r.Matte[i] = .5f; r.Dirt[i] = .4f;
         });
     }
 

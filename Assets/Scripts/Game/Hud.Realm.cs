@@ -79,12 +79,9 @@ namespace Zhanguo.Game
             crown = Row(realm);
             crown.pickingMode = PickingMode.Position;
             crown.style.position = Position.Absolute;
-            crown.style.left = crown.style.right = crown.style.top = 0;
+            crown.style.left = crown.style.right = -9; crown.style.top = -7;      // 漆板的左右和上緣收在畫面外
             crown.style.alignItems = Align.Center;
-            crown.style.backgroundColor = Glass;
-            crown.style.borderBottomWidth = 2;
-            crown.style.borderBottomColor = Rim;
-            Pad(crown, 6, 14);
+            Paned(crown, 12, 24);
             crownText = Text(crown, "", 20, serif);
             crownText.style.color = Gilt;
             crownText.style.marginRight = 14;
@@ -109,18 +106,14 @@ namespace Zhanguo.Game
             side = Add(realm, new VisualElement());
             side.style.position = Position.Absolute;
             side.style.left = 12; side.style.top = 64; side.style.width = 348;
-            side.style.backgroundColor = Glass;
-            Border(side, 1, Rim);
-            Round(side, 6);
+            Paned(side, 4, 4);
             side.style.overflow = Overflow.Hidden;
             side.style.maxHeight = Length.Percent(90);
 
             endSeason = Btn(realm, "結束這一季", AskEndSeason);
             endSeason.style.position = Position.Absolute;
             endSeason.style.right = 18; endSeason.style.bottom = 18;
-            endSeason.style.backgroundColor = Cinnabar;
-            Border(endSeason, 1, Kit.Hex(0xf08a5c));
-            endSeason.style.fontSize = 20;
+            Lead(endSeason);
             endSeason.style.minHeight = 56;
             endSeason.style.width = 210;
             MakeFoot();
@@ -130,11 +123,9 @@ namespace Zhanguo.Game
             realmSay = Text(realm, "", 16, plain);
             realmSay.style.position = Position.Absolute;
             realmSay.style.left = Length.Percent(30); realmSay.style.right = Length.Percent(30); realmSay.style.top = 66;
-            realmSay.style.backgroundColor = Kit.Hex(0x1b0f0e, .9f);
             realmSay.style.whiteSpace = WhiteSpace.Normal;
             realmSay.style.unityTextAlign = TextAnchor.MiddleCenter;
-            Round(realmSay, 6);
-            Pad(realmSay, 8, 14);
+            Paned(realmSay, 10, 18);
             hint = Text(realm, "", 14, bold);
             hint.style.position = Position.Absolute;
             hint.style.left = hint.style.top = 0;
@@ -149,11 +140,8 @@ namespace Zhanguo.Game
             sheetBack.style.alignItems = Align.Center;
             sheetBack.style.justifyContent = Justify.Center;
             sheetBox = Add(sheetBack, new VisualElement());
-            sheetBox.style.backgroundColor = Kit.Hex(0x1b0f0e, .96f);
             sheetBox.style.maxHeight = Length.Percent(86);
-            Border(sheetBox, 2, Rim);
-            Round(sheetBox, 8);
-            Pad(sheetBox, 16, 22);
+            Lacquered(sheetBox, 26, 40);
             Visible(sheetBack, false);
             Visible(realm, false);
         }
@@ -164,7 +152,7 @@ namespace Zhanguo.Game
             Visible(tagLayer, !on);
             if (!on) return;
             fadings.RemoveAll(f => f.E == top || f.E == hud);
-            foreach (VisualElement e in new[] { top, hud, info, keys, box }) Visible(e, false);
+            foreach (VisualElement e in new[] { top, hud, info, box }) Visible(e, false);
             CloseSheet();
             side.Clear();
             Visible(side, false);
@@ -490,22 +478,12 @@ namespace Zhanguo.Game
             sheetBox.style.width = wide;
             Label h = Text(sheetBox, title, 30, serif);
             h.style.color = Gilt;
+            h.style.unityTextAlign = TextAnchor.MiddleCenter;
             h.style.marginBottom = 8;
             var body = Add(sheetBox, new ScrollView(ScrollViewMode.Vertical));
             body.style.flexShrink = 1;
             Dress(body);
-            VisualElement acts = Row(sheetBox);
-            acts.style.justifyContent = Justify.Center;
-            acts.style.marginTop = 12;
-            for (int i = 0; i < buttons.Length; i++)
-            {
-                Button b = Btn(acts, buttons[i].Text, buttons[i].Do);
-                b.style.marginLeft = b.style.marginRight = 5;
-                b.style.flexGrow = 1; b.style.flexBasis = 0;
-                if (i > 0) continue;
-                b.style.backgroundColor = Cinnabar;
-                Border(b, 1, Kit.Hex(0xf08a5c));
-            }
+            Feet(sheetBox, buttons);
             if (!Modal) sheetBack.BringToFront();      // 開著之前還沒說完的消息，留在表單後面，才不會蓋住標題
             Visible(sheetBack, true);
             return body.contentContainer;
@@ -559,21 +537,17 @@ namespace Zhanguo.Game
             }
         }
 
+        /// <summary>和主選單、戰鬥中同一卷竹簡。</summary>
         private void ShowRealmMenu()
         {
-            VisualElement b = Form("選單", 360, ("繼續", CloseSheet));
-            void Item(string text, Action click) { Button o = Btn(b, text, click); o.style.marginTop = 8; }
-            Item("存檔", () => ShowSaves(true));
-            Item("讀檔", () => ShowSaves(false));
-            Item("音效：" + (game.Sounds.On ? "開" : "關"), () => { game.Sounds.On = !game.Sounds.On; game.Save(); ShowRealmMenu(); });
-            Item("音樂：" + (game.Sounds.Music ? "開" : "關"), () => { game.Sounds.Music = !game.Sounds.Music; game.Save(); ShowRealmMenu(); });
-            Item("畫質：" + (game.High ? "高" : "低"), () => { game.SetQuality(!game.High); ShowRealmMenu(); });      // 低：樹和村子畫近一點、沒有樹影、地面粗一點
-            Item(Screen.fullScreen ? "視窗" : "全螢幕", game.FullScreen);
-            Item("回主選單", () =>
+            if (!game.OnMap) return;
+            CloseSheet();
+            Unfurl("選單", ("map", Resume), ("save", () => { Resume(); ShowSaves(true); }), ("load", () => { Resume(); ShowSaves(false); }), ("keys", HowTo), ("settings", Settings), ("home", () =>
             {
-                Form("回主選單？", 420, ("回主選單", game.ToMenu), ("取消", ShowRealmMenu));
+                Resume();
+                Form("回主選單？", 480, ("回主選單", game.ToMenu), ("取消", ShowRealmMenu));
                 Para(sheetBox.Q<ScrollView>().contentContainer, "這一季開始後做的事，沒有存檔就會不見。", 16, 0);
-            });
+            }));
         }
 
         private void ShowSaves(bool write)

@@ -14,6 +14,7 @@ using Zhanguo.Core;
 /// 改了牌的畫法要全部重算：後面加 -- --all；只想看圖：-- --png 資料夾 [國 [兵種,兵種]]
 /// 大地圖的建設圖（改了 art-source/works 的畫或建設的名字）：-- --works；只想看圖：-- --works --png 檔名
 /// 主選單的竹簡（改了上面的字或畫法）：-- --scroll；只想看圖：-- --scroll --png 檔名
+/// 選單共用的漆板、漆鈕、竹片：-- --trim；只想看圖：-- --trim --png 資料夾
 /// </summary>
 internal static class Cards
 {
@@ -101,6 +102,15 @@ internal static class Cards
             byte[] file = Paintings.Pack(sheet);
             File.WriteAllBytes(Path.Combine(art, WorkSheet.File + ".bytes"), file);
             Console.WriteLine($"建設圖 {file.Length / 1024} KB，{watch.ElapsedMilliseconds} ms");
+            return;
+        }
+        if (args.Contains("--trim"))
+        {
+            byte[][] trim = Trim.Draw();
+            if (show >= 0) { Directory.CreateDirectory(args[show + 1]); for (int i = 0; i < trim.Length; i++) File.WriteAllBytes(Path.Combine(args[show + 1], TrimSheet.All[i].Name + ".png"), Pic.Png(trim[i], TrimSheet.All[i].W, TrimSheet.All[i].H)); return; }
+            byte[] file = TrimSheet.Pack(trim);
+            File.WriteAllBytes(Path.Combine(art, TrimSheet.File + ".bytes"), file);
+            Console.WriteLine($"選單的料 {file.Length / 1024} KB，{watch.ElapsedMilliseconds} ms");
             return;
         }
         bool all = args.Contains("--all") || show >= 0;

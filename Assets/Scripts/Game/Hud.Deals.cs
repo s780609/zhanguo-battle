@@ -79,7 +79,7 @@ namespace Zhanguo.Game
             List<(string What, int Points)> mind = Era.Bars(draft) == null ? Regent.Weigh(Era, draft, id) : new List<(string, int)>();
             (bool yes, string answer, Deal even) = Regent.Reply(Era, draft);
             VisualElement b = Form($"和{name}談判", 1020, ("提出", Offer), ("返回", () => ShowCourts(id)));
-            Enable((Button)sheetBox[sheetBox.childCount - 1][0], MyTurn && yes);
+            Enable(leading, MyTurn && yes);
             VisualElement three = Row(b);
             VisualElement Column(string title, float wide)
             {

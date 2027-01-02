@@ -18,9 +18,7 @@ namespace Zhanguo.Game
             top.Insert(1, siege);
             siege.style.marginTop = 6;
             siege.style.alignItems = Align.Center;
-            siege.style.backgroundColor = Glass;
-            Round(siege, 6);
-            Pad(siege, 5, 12);
+            Paned(siege, 8, 16);
             (Label, VisualElement) Gauge(string name, Color color)
             {
                 VisualElement r = Row(siege);
@@ -47,9 +45,7 @@ namespace Zhanguo.Game
             top.Insert(2, relief);
             relief.style.marginTop = 6;
             relief.style.alignSelf = Align.Center;
-            relief.style.backgroundColor = Glass;
-            Round(relief, 6);
-            Pad(relief, 4, 12);
+            Paned(relief, 7, 16);
             Visible(relief, false);
 
             // 城門上的牌子：一塊漆木牌，底下是門還剩多少

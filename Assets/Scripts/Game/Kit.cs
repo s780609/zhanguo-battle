@@ -58,6 +58,29 @@ namespace Zhanguo.Game
             return t;
         }
 
+        private static bool grained;
+
+        /// <summary>地面的草、土、岩（Art/GroundGrain.cs），一開遊戲就在背景畫，好了才交給著色器。</summary>
+        public static async void Grain()
+        {
+            if (grained) return;
+            grained = true;
+            var all = new (string Name, System.Func<byte[]> Paint)[] { ("_ZgTurfTex", GroundGrain.Grass), ("_ZgSoilTex", GroundGrain.Dirt), ("_ZgRockTex", GroundGrain.Stone) };
+            var plain = new Texture2D(1, 1, TextureFormat.RGBA32, false, true);      // 畫好以前先用不加不減的灰
+            plain.SetPixelData(new byte[] { 128, 128, 128, 128 }, 0);
+            plain.Apply();
+            foreach (var a in all) Shader.SetGlobalTexture(a.Name, plain);
+            var work = System.Array.ConvertAll(all, a => System.Threading.Tasks.Task.Run(a.Paint));
+            for (int i = 0; i < all.Length; i++)
+            {
+                byte[] b = await work[i];
+                var t = new Texture2D(GroundGrain.Size, GroundGrain.Size, TextureFormat.RGBA32, true, true) { name = all[i].Name, wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 8, mipMapBias = -.35f };
+                t.SetPixelData(b, 0);
+                t.Apply(true, true);
+                Shader.SetGlobalTexture(all[i].Name, t);
+            }
+        }
+
         /// <summary>旗布的格子。頂點位置由著色器依風算，這裡只給它是布上的哪一點，和飄到哪裡都包得住的範圍。</summary>
         public static Mesh Cloth(ClothMesh c)
         {
