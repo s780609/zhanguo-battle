@@ -242,5 +242,57 @@ namespace Zhanguo.Tests
             for (int i = 0; i < normal.Length; i += 3 * 997) Assert.That(Math.Sqrt(Enumerable.Range(0, 3).Sum(k => Math.Pow(normal[i + k] / 127.5 - 1, 2))), Is.InRange(.97, 1.03));
             for (int i = 984 * 1024 * 3; i < 1024 * 1024 * 3; i += 3 * 97) Assert.That(Math.Abs(color[i] - color[i + 1]) + Math.Abs(color[i + 1] - color[i + 2]), Is.LessThan(6), "旗布要是灰階，遊戲才染得上國色");
         }
+
+        private static readonly string[] Trees = { "tree-huai", "tree-yang", "tree-song", "tree-zhu" };
+
+        /// <summary>立體的樹：面數、高度、站在原點、葉子的種類（落葉 1、常綠 5），貼圖座標不出自己那一格。</summary>
+        [TestCaseSource(nameof(Trees))]
+        public void Trees_stay_in_budget_and_in_their_own_atlas(string name)
+        {
+            Lod[] lods = Load(name);
+            bool sheds = name is "tree-huai" or "tree-yang";
+            Assert.That(lods.Select(o => o.Index.Length / 3), Is.EqualTo(lods.Select((o, i) => Math.Min(o.Index.Length / 3, i == 0 ? 600 : 150))), "面數");
+            byte[] atlas = File("realmtreeatlas");
+            Assert.That(atlas.Length, Is.EqualTo(1024 * 1024 * 4));
+            double Cover(double u, double v) { int n = 0; for (int y = 0; y < 256; y += 4) for (int x = 0; x < 256; x += 4) if (atlas[(((int)(v * 4) * 256 + y) * 1024 + (int)(u * 4) * 256 + x) * 4 + 3] > 97) n++; return n / 4096.0; }
+            foreach (Lod o in lods)
+            {
+                Assert.That(o.P.Max(p => p.Y), Is.InRange(2.5, 4.2)); Assert.That(o.P.Min(p => p.Y), Is.InRange(-.2, .05));
+                Assert.That(o.P.Max(p => Math.Max(Math.Abs(p.X), Math.Abs(p.Z))), Is.LessThan(2.2));
+                Assert.That(o.Dyed, Is.EqualTo(o.Index.Length), "樹不染國色");
+                Assert.That(o.Kind.Distinct().OrderBy(k => k), Is.EqualTo(new byte[] { 0, (byte)(sheds ? 1 : 5) }));
+                for (int i = 0; i < o.Index.Length; i += 3)
+                {
+                    var t = new[] { o.Index[i], o.Index[i + 1], o.Index[i + 2] };
+                    if (o.Kind[t[0]] == 0) { Assert.That(t.Select(k => (int)(o.Uv[k].V * 16)).Distinct().Count(), Is.EqualTo(1)); Assert.That(o.Uv[t[0]].V, Is.GreaterThan(.75)); continue; }
+                    double u = t.Average(k => o.Uv[k].U), v = t.Average(k => o.Uv[k].V);
+                    Assert.That(t.Select(k => ((int)(o.Uv[k].U * 4), (int)(o.Uv[k].V * 4))).Distinct().Count(), Is.EqualTo(1));
+                    Assert.That(v, sheds ? Is.LessThan(.25) : Is.InRange(.25, .5));
+                }
+            }
+            // 四格葉子都有東西；會落葉的，往上半張圖是枯枝：有，但比葉子疏
+            for (int c = 0; c < 2; c++)
+            {
+                double u = (name is "tree-yang" or "tree-zhu" ? 2 : 0) / 4.0 + c / 4.0, v = sheds ? 0 : .25, leaf = Cover(u, v);
+                Assert.That(leaf, Is.InRange(.15, .8));
+                if (sheds) Assert.That(Cover(u, v + .5), Is.InRange(.05, leaf * .8));
+            }
+        }
+
+        /// <summary>遠看的板子圖：五格，每格都有樹、碰不到左右的邊（不然會沾到隔壁），樹根在最下面。</summary>
+        [Test]
+        public void Tree_boards_fill_their_cells_without_touching_the_next()
+        {
+            byte[] b = File("realmtree");
+            Assert.That(b.Length, Is.EqualTo(1280 * 512 * 4));
+            byte A(int cell, int x, int y) => b[(y * 1280 + cell * 256 + x) * 4 + 3];
+            for (int c = 0; c < 5; c++)
+            {
+                int on = 0;
+                for (int y = 0; y < 256; y++) { Assert.That(Math.Max(A(c, 0, y), A(c, 255, y)), Is.LessThan(40), $"第 {c} 格"); for (int x = 0; x < 256; x++) if (A(c, x, y) > 107) { on++; } }
+                Assert.That(on / 65536.0, Is.InRange(.12, .75), $"第 {c} 格");
+                Assert.That(Enumerable.Range(0, 256).Max(x => A(c, x, 250)), Is.GreaterThan(107), $"第 {c} 格的樹根");
+            }
+        }
     }
 }
