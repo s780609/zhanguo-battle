@@ -12,9 +12,6 @@ namespace Zhanguo.Tests
     public class RealmArtTests
     {
         private static RealmLand L => RealmLandTests.L;
-        private static readonly Yield[] Kinds = { Yield.Grain, Yield.Iron, Yield.Salt, Yield.Horse, Yield.Wood };
-
-        private static double Wide(MeshData m) => m.P.Max(p => Math.Max(Math.Abs(p.X), Math.Abs(p.Z)));
 
         [Test]
         public void Every_resource_lies_on_dry_even_ground()
@@ -29,47 +26,6 @@ namespace Zhanguo.Tests
                     Assert.That(around.Max() - around.Min(), Is.LessThan(2.5), name + "在陡坡上");
                 }
             });
-        }
-
-        [Test]
-        public void Resource_models_are_light_and_grow_with_the_level([ValueSource(nameof(Kinds))] Yield kind)
-        {
-            int had = 0;
-            for (int level = 0; level <= 2; level++)
-            {
-                MeshData m = RealmProps.Site(kind, level, 1, 5);
-                int faces = m.P.Count / 3;
-                Assert.That(faces, Is.InRange(had + 1, 3000), $"{level} 級的面數");
-                Assert.That(Wide(m), Is.LessThanOrEqualTo(RealmProps.SiteWide), $"{level} 級太大");
-                Assert.That(m.P.Max(p => p.Y), Is.InRange(.05, 2.5), $"{level} 級的高度");
-                Assert.That(m.P.Min(p => p.Y), Is.InRange(-1.5, 0), $"{level} 級的底");
-                Assert.That(m.C.Count, Is.EqualTo(m.P.Count));
-                had = faces;
-            }
-        }
-
-        [Test]
-        public void Fields_change_with_the_season_and_the_other_resources_do_not([ValueSource(nameof(Kinds))] Yield kind)
-        {
-            string Look(int season) => string.Join(" ", RealmProps.Site(kind, 2, season, 5).C.Select(c => $"{c.R:F3},{c.G:F3},{c.B:F3}"));
-            Assert.That(Enumerable.Range(0, 4).Select(Look).Distinct().Count(), Is.EqualTo(kind == Yield.Grain ? 4 : 1));
-        }
-
-        /// <summary>模型的 +z 朝北，規則的 z 向南。地面高低不平時每一點跟著地面走，才不會一邊懸空、一邊埋進土裡。</summary>
-        [Test]
-        public void A_model_follows_the_ground_under_it()
-        {
-            foreach (KeyValuePair<int, (Yield Kind, double X, double Z)> s in Atlas.Sites)
-            {
-                MeshData m = RealmProps.Site(s.Value.Kind, 2, 1, s.Key), on = RealmProps.Drape(m, L, s.Value.X, s.Value.Z);
-                double foot = L.Stand(s.Value.X, s.Value.Z);
-                Assert.That(on.P.Count, Is.EqualTo(m.P.Count));
-                for (int i = 0; i < m.P.Count; i++)
-                {
-                    double above = foot + on.P[i].Y - L.Stand(s.Value.X + m.P[i].X, s.Value.Z - m.P[i].Z);
-                    Assert.That(above, Is.EqualTo(m.P[i].Y).Within(1e-6), Atlas.Places[s.Key].Name);
-                }
-            }
         }
 
         [Test]

@@ -13,7 +13,7 @@ namespace Zhanguo.Tests
     public class RealmTownTests
     {
         private static RealmLand L => RealmLandTests.L;
-        private static readonly Dictionary<string, RealmKit> Kits = RealmKit.Files.ToDictionary(n => n, n => RealmKit.Read(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, n + ".bytes"))));
+        internal static readonly Dictionary<string, RealmKit> Kits = RealmKit.Files.ToDictionary(n => n, n => RealmKit.Read(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, n + ".bytes"))));
         private static readonly Func<double, double, bool> Any = (x, z) => true, None = (x, z) => false;
 
         private static RealmKit.Shape Build(IEnumerable<string> files, int level, double x, double z, double turn, Func<double, double, bool> free) => RealmKit.Build(files.Select(f => Kits[f]), level, L, x, z, turn, free);
@@ -24,13 +24,18 @@ namespace Zhanguo.Tests
         {
             foreach (RealmKit.Level o in Kits[file].Levels)
             {
+                bool Cloth(RealmKit.Vertex v) => v.V * 2048 > 985 && v.V * 2048 < 1023;      // 圖集 984 到 1024 這一列是旗布
                 Assert.That(o.I.Length % 3, Is.Zero);
                 Assert.That(o.I.Max(), Is.LessThan(o.V.Length));
-                Assert.That(o.V.Where(v => v.V * 1024 > 985).Select(v => v.Dyed), Is.All.EqualTo(1));      // 圖集最下面一列是旗布
-                Assert.That(o.V.Where(v => v.V * 1024 < 983).Select(v => v.Dyed), Is.All.EqualTo(0));
+                Assert.That(o.V.Where(Cloth).Select(v => v.Kind), Is.All.EqualTo(RealmKit.Dye));
+                Assert.That(o.V.Where(v => !Cloth(v)).Select(v => v.Kind), Is.All.Not.EqualTo(RealmKit.Dye));
                 Assert.That(o.V.Select(v => v.N0), Is.All.EqualTo(0));
             }
         }
+
+        [Test]
+        public void The_atlas_is_the_size_the_game_reads([Values("realmatlas", "realmatlasnormal")] string file) =>
+            Assert.That(new FileInfo(Path.Combine(AppContext.BaseDirectory, file + ".bytes")).Length, Is.EqualTo(RealmKit.SkinWide * RealmKit.SkinHigh * 3));
 
         [Test]
         public void Every_kind_of_town_has_its_files()
@@ -113,6 +118,57 @@ namespace Zhanguo.Tests
                     Assert.That((ahead > 0, behind > 0), Is.EqualTo((true, true)), p.Name + " 的門沒有對著路");
                 }
             });
+        }
+
+        private static readonly Yield[] Yields = { Yield.Grain, Yield.Iron, Yield.Salt, Yield.Horse, Yield.Wood };
+
+        [Test]
+        public void Every_resource_has_a_model_for_each_level([ValueSource(nameof(Yields))] Yield kind)
+        {
+            for (int level = 0; level <= 2; level++) Assert.That(RealmKit.Files, Does.Contain(RealmKit.Site(kind, level, "臨淄")));
+            Assert.That(RealmKit.Site(Yield.Salt, 1, "成都"), Is.EqualTo("realm-well1"));
+            Assert.That(RealmKit.Site(Yield.Salt, 2, "江州"), Is.EqualTo("realm-well2"));
+            Assert.That(RealmKit.Site(Yield.Salt, 2, "即墨"), Is.EqualTo("realm-salt2"));
+        }
+
+        /// <summary>種類要讀得到：田會跟著四季換、爐火會亮，而且都不投影子。</summary>
+        [Test]
+        public void Fields_and_furnaces_are_marked()
+        {
+            bool Has(string file, float kind) => Kits[file].Levels.All(o => o.V.Any(v => v.Kind == kind));
+            Assert.That(new[] { "realm-grain0", "realm-grain1", "realm-grain2" }.Select(f => Has(f, RealmKit.Field)), Is.EqualTo(new[] { false, true, true }));
+            Assert.That(new[] { "realm-iron0", "realm-iron1", "realm-iron2" }.Select(f => Has(f, RealmKit.Glow)), Is.EqualTo(new[] { false, true, true }));
+            Assert.That(Has("realm-capital", RealmKit.Flat));
+        }
+
+        /// <summary>船浮在水面上，不管碼頭那裡的岸有多高；碼頭照舊貼著地。</summary>
+        [Test]
+        public void Boats_float_and_the_pier_stands([Values(0, 1)] int level)
+        {
+            RealmKit.Level flat = Kits[RealmKit.Ferry].Levels[level];
+            Assert.That(flat.V.Count(v => v.Kind == RealmKit.Afloat), Is.InRange(20, flat.V.Length / 2));
+            foreach ((double x, double z, double turn) in RealmFerries.Spots(L))
+            {
+                RealmKit.Shape on = Build(new[] { RealmKit.Ferry }, level, x, z, turn, Any);
+                double foot = L.Stand(x, z);
+                for (int i = 0; i < flat.V.Length; i += 3)
+                    Assert.That(on.V[i].Y + foot, Is.EqualTo(flat.V[i].Y + (flat.V[i].Kind == RealmKit.Afloat ? 0 : L.Stand(x + on.V[i].X, z - on.V[i].Z))).Within(1e-3));
+            }
+        }
+
+        [Test]
+        public void Resources_follow_the_ground_and_keep_to_their_square()
+        {
+            foreach (KeyValuePair<int, (Yield Kind, double X, double Z)> s in Atlas.Sites)
+            {
+                string file = RealmKit.Site(s.Value.Kind, 2, Atlas.Places[s.Key].Name);
+                RealmKit.Level flat = Kits[file].Levels[0];
+                RealmKit.Shape on = Build(new[] { file }, 0, s.Value.X, s.Value.Z, 0, Any);
+                double foot = L.Stand(s.Value.X, s.Value.Z);
+                for (int i = 0; i < flat.V.Length; i += 9)
+                    Assert.That(on.V[i].Y, Is.EqualTo(flat.V[i].Y + L.Stand(s.Value.X + flat.V[i].X, s.Value.Z - flat.V[i].Z) - foot).Within(1e-3), file);
+                Assert.That(Math.Max(Math.Max(on.High.X, -on.Low.X), Math.Max(on.High.Z, -on.Low.Z)), Is.LessThanOrEqualTo(RealmProps.SiteWide + .1), file);
+            }
         }
 
         /// <summary>真的地圖上：城外的屋舍不在水裡、不壓到路，也不會拿到一戶都不剩。</summary>

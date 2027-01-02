@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using Zhanguo.Core;
+using Zhanguo.Core.Campaign;
 
 namespace Zhanguo.Art
 {
@@ -13,14 +14,14 @@ namespace Zhanguo.Art
     /// </summary>
     public sealed class RealmKit
     {
-        /// <summary>一個頂點 32 位元組，和 Kit.Model 的排法一樣。Sun 是曬得到多少太陽，Dyed 是 1 就染國色。</summary>
+        /// <summary>一個頂點 32 位元組，和 Kit.Model 的排法一樣。Sun 是曬得到多少太陽，Kind 是種類：檔裡的數字（見 docs/models.md），或 Dye。</summary>
         [StructLayout(LayoutKind.Sequential)]
         public struct Vertex
         {
             public float X, Y, Z;
             public sbyte Nx, Ny, Nz, N0;
             public byte R, G, B, Sun;
-            public float U, V, Dyed;
+            public float U, V, Kind;
         }
 
         /// <summary>一級精細度。Parts 是可以單獨拿掉的屋舍：中心點、從第幾個索引開始、幾個。</summary>
@@ -32,11 +33,22 @@ namespace Zhanguo.Art
         public readonly Level[] Levels;
         private RealmKit(Level[] levels) => Levels = levels;
 
-        public const string Pass = "realm-pass";
+        public const string Pass = "realm-pass", Camp = "realm-camp", Ferry = "realm-ferry";
+        /// <summary>村子三種，輪流放。</summary>
+        public static readonly string[] Hamlets = { "realm-hamlet1", "realm-hamlet2", "realm-hamlet3" };
+        /// <summary>頂點的種類：爐火、田、貼地的面、染國色的旗布、浮在水面上的船。</summary>
+        public const float Glow = 2, Field = 3, Flat = 4, Dye = 6, Afloat = 7;
+
+        /// <summary>圖集 realmatlas 的寬和高。</summary>
+        public const int SkinWide = 1024, SkinHigh = 2048;
 
         /// <summary>要用到的每一個模型檔。</summary>
         public static readonly string[] Files = new[] { "capital", "city" }.SelectMany(k => Enumerable.Range(0, 4).Select(n => $"realm-{k}-wall{n}").Concat(new[] { $"realm-suburb-{k}1", $"realm-suburb-{k}2" }))
-            .Concat(new[] { "realm-capital", "realm-city1", "realm-city2", "realm-city3", Pass }).ToArray();
+            .Concat(new[] { "realm-capital", "realm-city1", "realm-city2", "realm-city3", Pass, Camp, Ferry }).Concat(Hamlets)
+            .Concat(from k in new[] { "grain", "iron", "salt", "well", "horse", "wood" } from n in Enumerable.Range(0, 3) select $"realm-{k}{n}").ToArray();
+
+        /// <summary>資源地用哪個檔。巴蜀不靠海，鹽是從井裡打上來的。</summary>
+        public static string Site(Yield kind, int level, string town) => $"realm-{(kind == Yield.Salt && (town == "成都" || town == "江州") ? "well" : kind.ToString().ToLowerInvariant())}{level}";
 
         /// <summary>一座城由哪幾個檔拼成：城牆、城裡、城外。一般城的屋子有三種排法，照編號輪流。</summary>
         public static string[] Town(bool capital, int wall, int seed, int size)
@@ -62,12 +74,12 @@ namespace Zhanguo.Art
                     for (int i = 0; i < n; i++)
                     {
                         var v = new Vertex { X = r.ReadInt16() * unit, Y = r.ReadInt16() * unit, Z = r.ReadInt16() * unit, Nx = r.ReadSByte(), Ny = r.ReadSByte(), Nz = r.ReadSByte(), R = r.ReadByte(), G = r.ReadByte(), B = r.ReadByte(), Sun = r.ReadByte() };
-                        r.ReadByte();
+                        v.Kind = r.ReadByte();
                         v.U = r.ReadUInt16() / 8192f; v.V = r.ReadUInt16() / 65535f;
                         o.V[i] = v;
                     }
                     for (int i = 0; i < o.I.Length; i++) o.I[i] = r.ReadUInt16();
-                    for (int i = plain; i < o.I.Length; i++) o.V[o.I[i]].Dyed = 1;
+                    for (int i = plain; i < o.I.Length; i++) o.V[o.I[i]].Kind = Dye;
                 }
                 return new RealmKit(levels);
             }
@@ -80,24 +92,43 @@ namespace Zhanguo.Art
         public static Shape Build(IEnumerable<RealmKit> kits, int level, RealmLand land, double x, double z, double turn, Func<double, double, bool> free)
         {
             var all = new List<Vertex>(); var ix = new List<int>();
-            double foot = land.Stand(x, z), c = Math.Cos(turn), s = Math.Sin(turn);
-            float lx = float.MaxValue, ly = lx, lz = lx, hx = float.MinValue, hy = hx, hz = hx;
-            foreach (Level o in kits.Select(k => k.Levels[level]))
+            foreach (RealmKit k in kits) k.Lay(level, land, x, z, turn, 0, land.Stand(x, z), 0, free, all, ix);
+            return Whole(all, ix);
+        }
+
+        /// <summary>一塊地上許多個小模型合成一個，原點在 (x0, z0) 的海平面。</summary>
+        public static Shape Scatter(IEnumerable<(RealmKit Kit, double X, double Z, double Turn)> many, int level, RealmLand land, double x0, double z0)
+        {
+            var all = new List<Vertex>(); var ix = new List<int>();
+            foreach ((RealmKit k, double x, double z, double turn) in many) k.Lay(level, land, x, z, turn, x - x0, 0, z0 - z, (_, __) => true, all, ix);
+            return Whole(all, ix);
+        }
+
+        // 放在規則座標 (x, z)，寫進去的是減掉原點的位置：往東多 dx、往北多 dz、低 foot
+        private void Lay(int level, RealmLand land, double x, double z, double turn, double dx, double foot, double dz, Func<double, double, bool> free, List<Vertex> all, List<int> ix)
+        {
+            Level o = Levels[level];
+            double c = Math.Cos(turn), s = Math.Sin(turn);
+            int from = all.Count;
+            foreach (Vertex q in o.V)
             {
-                int from = all.Count;
-                foreach (Vertex q in o.V)
-                {
-                    Vertex v = q;
-                    v.X = (float)(q.X * c + q.Z * s); v.Z = (float)(q.Z * c - q.X * s);
-                    v.Nx = (sbyte)Math.Round(q.Nx * c + q.Nz * s); v.Nz = (sbyte)Math.Round(q.Nz * c - q.Nx * s);
-                    v.Y = (float)(q.Y + land.Stand(x + v.X, z - v.Z) - foot);
-                    lx = Math.Min(lx, v.X); ly = Math.Min(ly, v.Y); lz = Math.Min(lz, v.Z); hx = Math.Max(hx, v.X); hy = Math.Max(hy, v.Y); hz = Math.Max(hz, v.Z);
-                    all.Add(v);
-                }
-                if (o.Parts.Length == 0) ix.AddRange(o.I.Select(i => i + from));
-                foreach ((float px, float pz, int first, int count) in o.Parts)
-                    if (free(px, pz)) for (int i = first; i < first + count; i++) ix.Add(o.I[i] + from);
+                Vertex v = q;
+                double px = q.X * c + q.Z * s, pz = q.Z * c - q.X * s;
+                v.Nx = (sbyte)Math.Round(q.Nx * c + q.Nz * s); v.Nz = (sbyte)Math.Round(q.Nz * c - q.Nx * s);
+                v.Y = (float)(q.Y + (q.Kind == Afloat ? 0 : land.Stand(x + px, z - pz)) - foot);      // 水面是 0，船不跟著岸高低
+                v.X = (float)(px + dx); v.Z = (float)(pz + dz);
+                all.Add(v);
             }
+            if (o.Parts.Length == 0) ix.AddRange(o.I.Select(i => i + from));
+            foreach ((float px, float pz, int first, int count) in o.Parts)
+                if (free(px, pz)) for (int i = first; i < first + count; i++) ix.Add(o.I[i] + from);
+        }
+
+        private static Shape Whole(List<Vertex> all, List<int> ix)
+        {
+            if (all.Count == 0) return new Shape { V = new Vertex[0], I = new int[0] };
+            float lx = float.MaxValue, ly = lx, lz = lx, hx = float.MinValue, hy = hx, hz = hx;
+            foreach (Vertex v in all) { lx = Math.Min(lx, v.X); ly = Math.Min(ly, v.Y); lz = Math.Min(lz, v.Z); hx = Math.Max(hx, v.X); hy = Math.Max(hy, v.Y); hz = Math.Max(hz, v.Z); }
             return new Shape { V = all.ToArray(), I = ix.ToArray(), Low = new V3(lx, ly, lz), High = new V3(hx, hy, hz) };
         }
 

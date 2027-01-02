@@ -20,7 +20,7 @@ float4 _RSun;                // 太陽方向（z 向南）
 float4 _RHaze;               // x 霧多遠
 sampler2D _RReach;           // 選到的軍隊走得到哪裡：r 走得到，g 會被攔下，128 是邊線
 float4 _RTint;               // x 國色多濃、y 要不要畫移動範圍
-float4 _RSeason;             // 春、夏、秋、冬各佔多少，加起來是 1，換季時慢慢變（Art/RealmSites.cs 的 RealmYear）
+float4 _RSeason;             // 春、夏、秋、冬各佔多少，加起來是 1，換季時慢慢變（Art/RealmYear.cs）
 
 // 陽光：夏天白亮，秋天偏金，冬天冷而淡
 #define R_SUN (float3(3.3, 2.75, 2.05) * (_RSeason.x + _RSeason.y * float3(1.02, 1.05, 1.10) + _RSeason.z * float3(1.10, .99, .84) + _RSeason.w * float3(.84, .90, 1.06)))

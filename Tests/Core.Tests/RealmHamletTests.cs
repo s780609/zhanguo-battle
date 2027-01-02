@@ -36,31 +36,24 @@ namespace Zhanguo.Tests
             Assert.That(RealmLandTests.Fresh().Hamlets, Is.EqualTo(all), "每次開都一樣");
         }
 
-        [Test]
-        public void A_hamlet_is_a_few_small_houses([Range(0, 5)] int seed)
-        {
-            MeshData m = RealmHamlets.Houses(seed);
-            Assert.That(m.P.Count / 3, Is.InRange(150, 900));
-            Assert.That(m.P.Max(p => Math.Max(Math.Abs(p.X), Math.Abs(p.Z))), Is.LessThanOrEqualTo(RealmHamlets.Wide));
-            Assert.That(m.P.Max(p => p.Y), Is.InRange(.2, .8)); Assert.That(m.P.Min(p => p.Y), Is.InRange(-.5, 0));
-        }
-
         /// <summary>一塊地的村子合成一個模型，原點在這塊地的西北角，每一點跟著地面高低。</summary>
         [Test]
-        public void A_plot_of_hamlets_follows_the_ground()
+        public void A_plot_of_hamlets_follows_the_ground([Values(0, 1)] int level)
         {
+            RealmKit[] kinds = RealmKit.Hamlets.Select(f => RealmTownTests.Kits[f]).ToArray();
             double x0 = 1104, z0 = 736;
             (double X, double Z)[] mine = L.Hamlets.Where(h => h.X >= x0 && h.X < x0 + 92 && h.Z >= z0 && h.Z < z0 + 92).ToArray();
             Assert.That(mine.Length, Is.GreaterThan(4), "大梁一帶要有村子");
-            MeshData m = RealmHamlets.Build(L, x0, z0, 92);
-            Assert.That(m.P.Count, Is.GreaterThan(mine.Length * 400));
-            foreach (V3 p in m.P)
+            RealmKit.Shape m = RealmHamlets.Build(kinds, level, L, x0, z0, 92);
+            Assert.That(m.I.Length / 3, Is.InRange(mine.Length * 40, mine.Length * (level == 0 ? 800 : 250)), "面數");
+            Assert.That(m.I.Max(), Is.LessThan(m.V.Length));
+            foreach (RealmKit.Vertex p in m.V)
             {
                 double x = x0 + p.X, z = z0 - p.Z;
-                Assert.That(mine.Min(h => Math.Max(Math.Abs(h.X - x), Math.Abs(h.Z - z))), Is.LessThanOrEqualTo(RealmHamlets.Wide + 1e-6));
-                Assert.That(p.Y - L.Stand(x, z), Is.InRange(-.5, .8));
+                Assert.That(mine.Min(h => M.Hyp(h.X - x, h.Z - z)), Is.LessThanOrEqualTo(RealmHamlets.Wide), "屋子超出村子的範圍");
+                Assert.That(p.Y - L.Stand(x, z), Is.InRange(-1, 1.2));
             }
-            Assert.That(RealmHamlets.Build(L, 0, 0, 92).P, Is.Empty, "荒野上沒有");
+            Assert.That(RealmHamlets.Build(kinds, level, L, 0, 0, 92).V, Is.Empty, "荒野上沒有");
         }
     }
 }

@@ -1,4 +1,4 @@
-"""大地圖模型的圖集：顏色和法線各一張 1024 × 1024。
+"""大地圖模型的圖集：顏色和法線各一張，寬 1024、高 2048。
 
 每一列是一種材料，左右可以一直接下去，上下只用自己那一列。版築的層、瓦壟、木柱這些結構是程式畫的，
 斑駁取自 Poly Haven 的照片（CC0）。一列一列的高都是 8 的倍數，縮小三次以內各列不會互相沾色。
@@ -12,7 +12,7 @@ import urllib.request
 import numpy as np
 from PIL import Image
 
-SIZE = 1024
+SIZE, HIGH = 1024, 2048       # 寬、高
 # 名稱、幾個像素高、實際多高（單位，一單位一公里）、橫的一張圖有多長（單位）。由下往上排，顏色相近的放一起
 ROWS = [
     ('EARTH', 192, 1.8, 6.4),       # 夯土牆
@@ -27,8 +27,22 @@ ROWS = [
     ('RIDGE', 32, .1, 4.0),         # 屋脊
     ('TILE', 128, .5, 4.0),         # 灰陶瓦
     ('CLOTH', 40, .4, 4.0),         # 旗布，灰階，遊戲裡染國色
+    # 以下是資源地用的
+    ('ROCK', 192, 1.6, 6.4),        # 石山
+    ('COAL', 64, .5, 3.2),          # 炭、礦石、碎石堆
+    ('CROP0', 96, .9, 6.0),         # 田，春夏秋冬四列一樣高，遊戲照季節往上移幾列
+    ('CROP1', 96, .9, 6.0),
+    ('CROP2', 96, .9, 6.0),
+    ('CROP3', 96, .9, 6.0),
+    ('SALT', 64, .5, 3.2),          # 鹽堆、結晶的鹽
+    ('BRINE', 96, .9, 5.4),         # 鹽池的水
+    ('COAT', 48, .5, 2.0),          # 馬毛，灰階，顏色在頂點上
+    ('LOG', 64, .35, 2.4),          # 樹皮
+    ('END', 32, .16, 5.12),         # 鋸斷的那一面，一格一個年輪
+    ('GLOW', 32, .2, 6.4),          # 爐火
+    ('GRASS', 48, .9, 6.4),         # 踩禿的草地
 ]
-PHOTOS = ('reed_roof_04', 'clay_plaster', 'excavated_soil_wall', 'weathered_brown_planks', 'grey_roof_tiles_02', 'rough_linen', 'dirt_floor')
+PHOTOS = ('reed_roof_04', 'clay_plaster', 'excavated_soil_wall', 'weathered_brown_planks', 'grey_roof_tiles_02', 'rough_linen', 'dirt_floor', 'rock_face_03')
 BURIED = .6         # 民居的牆埋在地下的部分佔幾成
 HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE = os.path.join(HERE, 'cache')          # 下載的照片，不進 git
@@ -38,9 +52,9 @@ def rows():
     """名稱 → (v 的下緣, v 的上緣, 實際多高, 一張圖多長)"""
     out, y = {}, 0
     for name, h, tall, wide in ROWS:
-        out[name] = (y / SIZE, (y + h) / SIZE, tall, wide)
+        out[name] = (y / HIGH, (y + h) / HIGH, tall, wide)
         y += h
-    assert y == SIZE, y
+    assert y == HIGH, y
     return out
 
 
@@ -210,6 +224,60 @@ def paint(name, h, rng):
         c, z = mul(1 + .13 * fold), 2.5 * fold
         rim = (y < 4) | (y > h - 4)
         c = mul(np.where(rim, .62, 1) * np.ones((1, W)))
+    elif name == 'ROCK':
+        c = rgb(146, 134, 118) * grain('rock_face_03', h, .5) ** .9
+        layer = noise(rng, h, W, (9, 200))                                                       # 橫的岩層
+        c = mul(1 + .13 * layer + .08 * noise(rng, h, W, (50, 60)))
+        z = 5 * grain('rock_face_03', h, .5).mean(2) + 1.6 * layer
+    elif name == 'COAL':
+        c = np.ones((h, W, 3)) * .5
+        for _ in range(2600):                                                                    # 一塊一塊的碎塊，灰階，顏色在頂點上
+            px, py, q = rng.uniform(0, W), rng.uniform(0, h), rng.uniform(1.8, 4.6)
+            i, j = np.arange(int(py - 5), int(py + 6)), np.arange(int(px - 5), int(px + 6))
+            d = np.maximum(np.abs(i[:, None] - py) + .5 * np.abs(j[None] - px), np.abs(j[None] - px)) / q
+            on, ii, jj = d < 1, np.clip(i, 0, h - 1)[:, None], (j % W)[None]
+            tone = rng.uniform(.42, .95)
+            c[ii, jj] = np.where(on[..., None], tone * (1.05 - .35 * d[..., None]), c[ii, jj])
+            z[ii, jj] = np.where(on, 3 * (1 - d * d) + tone, z[ii, jj])
+    elif name.startswith('CROP'):
+        season = int(name[-1])
+        soil = rgb(122, 100, 76) * (.3 + .7 * grain('dirt_floor', h))
+        n = 12                                                                                  # 幾壟
+        t = np.abs((y * n / h + .10 * noise(rng, h, W, (999, 30))) % 1 - .5) * 2                 # 0 是壟的正中
+        leaf = np.clip(.5 + .5 * noise(rng, h, W, (2.2, 2.6)) + .3 * noise(rng, h, W, (3, 9)), 0, 1)
+        col, wide, patch = (((112, 136, 60), .55, .9), ((66, 92, 40), .95, .55), ((178, 142, 74), .98, .45), ((158, 134, 98), .42, .9))[season]      # 新綠、深綠、金黃、麥茬
+        on = np.clip((wide - t + (leaf - .5) * patch) * 5, 0, 1)
+        crop = rgb(*col) * (.62 + .62 * leaf)[..., None] * (1 + .08 * noise(rng, h, W, (40, 70)))[..., None]
+        if season == 2:                                                                         # 麥穗，亮的小點
+            crop = crop * (1 + .25 * (rng.random((h, W)) > .86))[..., None]
+        c = soil * (1 - on[..., None]) + crop * on[..., None]
+        c = mul(1 - .18 * np.clip(t - .5, 0, 1))
+        z = on * (1.2 + 2.2 * leaf) + 1.4 * (1 - t)
+    elif name == 'SALT':
+        c = rgb(240, 237, 228) * (1 + .035 * noise(rng, h, W, (6, 8)) + .03 * noise(rng, h, W, (2, 2)))[..., None]
+        z = .8 * noise(rng, h, W, (4, 4)) + .5 * noise(rng, h, W, (2, 2))
+    elif name == 'BRINE':
+        big, fine = noise(rng, h, W, (22, 40)), noise(rng, h, W, (4, 6))
+        crust = np.clip((big + .45 * fine - .05) * 2.2, 0, 1)[..., None]                         # 池邊結起來的白殼
+        c = rgb(104, 124, 124) * (1 + .05 * big)[..., None] * (1 - crust) + rgb(206, 200, 188) * (1 + .03 * fine)[..., None] * crust
+        z = 1.1 * crust[..., 0]
+    elif name == 'COAT':
+        c = mul(.86 + .05 * noise(rng, h, W, (14, 30)) + .035 * noise(rng, h, W, (8, 1.5)))
+    elif name == 'LOG':
+        b = noise(rng, h, W, (3, 26)) + .6 * noise(rng, h, W, (2, 9))
+        c = rgb(138, 110, 82) * (1 + .20 * b)[..., None] * (.6 + .4 * grain('weathered_brown_planks', h))
+        z = 1.8 * b
+    elif name == 'END':
+        k, at, w = bays(32)
+        d = np.hypot(at - w / 2, y - h / 2) + .5 * noise(rng, h, W, (6, 6))
+        ring = .5 + .5 * np.sin(d * 2.4 + k)
+        c = np.where((d < 13)[..., None], rgb(218, 186, 136) * (.84 + .16 * ring - .012 * d)[..., None], rgb(120, 94, 68))
+    elif name == 'GLOW':
+        hot = np.clip(.72 + .22 * noise(rng, h, W, (8, 10)) + .14 * noise(rng, h, W, (3, 4)), 0, 1)
+        c = np.stack([np.clip(hot * 1.5, 0, 1), hot ** 1.9 * .86, hot ** 5 * .5], -1)
+    elif name == 'GRASS':
+        t = np.clip(.5 + .6 * noise(rng, h, W, (14, 24)) + .25 * noise(rng, h, W, (3, 4)), 0, 1)[..., None]
+        c = (rgb(112, 108, 74) * (1 - t) + rgb(140, 124, 98) * t) * (.4 + .6 * grain('dirt_floor', h))
     return np.clip(c, 0, 1), np.broadcast_to(z, (h, W)) + 0.
 
 
@@ -222,7 +290,7 @@ def normal(z):
 
 
 def build():
-    """(顏色, 法線)，都是 1024×1024×3 的 uint8，第 0 列是 v = 0。"""
+    """(顏色, 法線)，都是 2048×1024×3 的 uint8，第 0 列是 v = 0。"""
     color, bump = [], []
     for i, (name, h, _, _) in enumerate(ROWS):
         c, z = paint(name, h, np.random.default_rng(350 + i))

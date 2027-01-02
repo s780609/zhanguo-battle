@@ -4,7 +4,7 @@ const [repo, size, ...names] = process.argv.slice(2), [w, h] = size.split('x').m
 (async () => {
   const srv = http.createServer((q, r) => { const u = q.url.split('?')[0], f = u.startsWith('/art/') ? repo + '/Assets/Resources/Art/' + u.slice(5) : u === '/' ? dir + '/page.html' : dir + u; fs.readFile(f, (e, b) => { if (e) { r.writeHead(404); r.end(); } else { r.writeHead(200, { 'content-type': f.endsWith('.html') ? 'text/html' : 'application/octet-stream' }); r.end(b); } }); }).listen(0);
   await new Promise(k => srv.on('listening', k));
-  const sh = {}; for (const n of ['RealmLand', 'RealmTree', 'RealmWater', 'RealmThing', 'RealmTown', 'RealmRoad', 'RealmTreeShade']) sh[n] = hlsl.load(`${repo}/Assets/Shaders/${n}.shader`);
+  const sh = {}; for (const n of ['RealmLand', 'RealmTree', 'RealmWater', 'RealmThing', 'RealmTown', 'RealmFigure', 'RealmRoad', 'RealmTreeShade']) sh[n] = hlsl.load(`${repo}/Assets/Shaders/${n}.shader`);
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: w, height: h } });
   p.on('console', m => /GPU stall/.test(m.text()) || console.log('頁面：', m.text())); p.on('pageerror', e => console.log('錯誤：', String(e).slice(0, 1500)));
   await p.goto(`http://localhost:${srv.address().port}/`);

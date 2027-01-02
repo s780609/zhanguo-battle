@@ -10,9 +10,15 @@ from PIL import Image
 
 import atlas
 from realm_core import bake, save
-from realm_parts import models
+import realm_country
+import realm_parts
+import realm_sites
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def models():
+    return {**realm_parts.models(), **realm_sites.models(), **realm_country.models()}
 
 
 def one(job):

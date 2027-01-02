@@ -1,6 +1,6 @@
 <!doctype html><!-- 照遊戲的順序把大地圖畫一次：樹、地面、路、城和村子、樹影、水。貼圖的名字、大小、篩選方式要和 RealmView 一致。 --><meta charset="utf-8"><style>body{margin:0;background:#000}canvas{display:block}</style><canvas id="c"></canvas><script>
 const get = async (u, T) => { const r = await fetch(u); if (!r.ok) throw u; const b = await r.arrayBuffer(); return T ? new T(b) : b; };
-let gl, info, tex = {}, prog = {}, land, aniso;
+let gl, figures, info, tex = {}, prog = {}, land, aniso;
 function program(p, name) {
   const make = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) { const log = gl.getShaderInfoLog(o), L = s.split('\n'); throw name + '\n' + log.split('\n').slice(0, 6).map(e => { const m = e.match(/0:(\d+)/); return e + (m ? '\n   > ' + L[m[1] - 1] : ''); }).join('\n'); } return o; };
   const o = gl.createProgram(); gl.attachShader(o, make(gl.VERTEX_SHADER, p.vs)); gl.attachShader(o, make(gl.FRAGMENT_SHADER, p.fs)); gl.linkProgram(o);
@@ -29,8 +29,9 @@ async function init(w, h, shaders) {
   texture('_RHigh', W, H, high, 'r32'); texture('_RCover', info.cw, info.ch, cover, 'rgba', { mips: 1 }); texture('_RShade', W, H, shade, 'rgba', { mips: 1 }); texture('_RSlope', W, H, slope, 'rg32');
   texture('_RWave', n, n, wave, 'rgba', { mips: 1, repeat: 1, aniso: 2 }); texture('_RBump', n, n, bump, 'rg32', { levels: 1, repeat: 1, aniso: 2 }); texture('_RNoise', 256, 256, noise, 'r8', { mips: 1, repeat: 1 });
   texture('_RBorder', info.bw, info.bh, border, 'rgba'); texture('_RReach', 1, 1, new Uint8Array(2), 'rg8'); texture('_RDetail', n, n, detail, 'rgba', { mips: 1, repeat: 1 }); texture('_MainTex', 1280, 512, tree, 'rgba', { mips: 1 });
-  for (const [k, f] of [['skin', 'realmatlas'], ['_Grain', 'realmatlasnormal']]) texture(k, n, n, await get(`/art/${f}.bytes`, Uint8Array), 'rgb', { mips: 1, repeat: 'u', aniso: 8 });
+  for (const [k, f] of [['skin', 'realmatlas'], ['_Grain', 'realmatlasnormal']]) texture(k, 1024, 2048, await get(`/art/${f}.bytes`, Uint8Array), 'rgb', { mips: 1, repeat: 'u', aniso: 8 });
   texture('white', 1, 1, new Uint8Array([255, 255, 255, 255]), 'rgba');
+  figures = (await Promise.all(['foot', 'horse'].map(k => get(`/art/realm-general-${k}.bytes`)))).map(figure);
   const ix = await Promise.all([0, 1, 2].map(k => get(`/out/weave-${k}.u16`, Uint16Array)));
   land = { i: ix.map(x => buffer(x, 1)), n: ix.map(x => x.length) };
 }
@@ -53,6 +54,26 @@ function use(p, c, cam, more = {}) {
 }
 function bind(A, buf, list, stride) { gl.bindBuffer(gl.ARRAY_BUFFER, buf); for (const [n, size, at, div] of list) { const l = A(n); if (l < 0) continue; gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, size, gl.FLOAT, false, stride, at); gl.vertexAttribDivisor(l, div || 0); } }
 function clear() { for (let i = 0; i < 8; i++) { gl.disableVertexAttribArray(i); gl.vertexAttribDivisor(i, 0); } }
+// 主將立像（WUZ7，格式見 docs/models.md）。WALK=1 畫走路
+function figure(d) {
+  const v = new DataView(d), f = { bones: v.getInt32(8, true), lods: [], clips: [] }; let at = 16;
+  for (let l = 0; l < v.getInt32(4, true); l++) {
+    const n = v.getInt32(at, true), m = v.getInt32(at + 4, true), s = v.getInt32(at + 8, true); at += 12;
+    const o = { v: buffer(new Uint8Array(d, at, n * 40)), n: m }; at += n * 40; o.i = buffer(new Uint8Array(d.slice(at, at + m * 2)), 1); at += m * 2;
+    texture('figure' + at, s, s, new Uint8Array(d, at, s * s * 4), 'rgba', { mips: 1 }); o.t = tex['figure' + at]; delete tex['figure' + at]; at += s * s * 4; f.lods.push(o);
+  }
+  for (let c = 0; c < v.getInt32(12, true); c++) { const n = v.getInt32(at, true); at += 8; f.clips.push({ n, m: new Float32Array(d.slice(at, at + n * f.bones * 48)) }); at += n * f.bones * 48; }
+  return f;
+}
+function man(c, cam, m, i, shadow) {
+  const f = figures[m[5]], far = Math.hypot(m[0] - c.eye[0], m[1] - c.eye[1], m[2] - c.eye[2]), o = f.lods[far < m[9] ? 0 : 1], clip = f.clips[info.walk], at = (m[10] * 5 % clip.n) * f.bones * 12;
+  clear(); gl.frontFace(gl.CW); if (!i) { gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); }
+  const A = use(prog.RealmFigure[i], c, cam, { _MainTex: o.t }), p = prog.RealmFigure[i], a = m[3] * Math.PI / 180, s = m[4], C = Math.cos(a) * s, S = Math.sin(a) * s;
+  gl.uniformMatrix4fv(gl.getUniformLocation(p, 'unity_ObjectToWorld'), false, [C, 0, -S, 0, 0, s, 0, 0, S, 0, C, 0, m[0], m[1], m[2], 1]);
+  gl.uniform4f(gl.getUniformLocation(p, '_Dye'), m[6], m[7], m[8], 1); gl.uniform4fv(gl.getUniformLocation(p, '_Bones'), clip.m.subarray(at, at + f.bones * 12));
+  gl.bindBuffer(gl.ARRAY_BUFFER, o.v); for (const [n, size, k, kind] of [['a_vertex', 3, 0], ['a_normal', 3, 12], ['a_uv', 2, 24], ['a_bone', 4, 32, 1], ['a_weight', 4, 36, 1]]) { const l = A(n); if (l < 0) continue; gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, size, kind ? gl.UNSIGNED_BYTE : gl.FLOAT, !!kind, 40, k); gl.vertexAttribDivisor(l, 0); }
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, o.i); shadow(i); gl.drawElements(gl.TRIANGLES, o.n, gl.UNSIGNED_SHORT, 0); shadow(0); gl.disable(gl.CULL_FACE);
+}
 async function draw(name) {
   const c = info.cams.find(x => x.name == name), cam = camera(c);
   const [things, trees] = await Promise.all([get(`/out/things-${c.season}.f32`, Float32Array), get(`/out/trees-${name}.f32`, Float32Array)]);
@@ -68,8 +89,9 @@ async function draw(name) {
   const thing = buffer(things);
   const model = [['a_vertex', 3, 0], ['a_normal', 3, 12], ['a_color', 3, 24]];
   for (const i of [0, 1]) { clear(); gl.frontFace(gl.CW); if (i) gl.disable(gl.CULL_FACE); else { gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); } A = use(prog.RealmThing[i], c, cam, { _MainTex: tex.white }); gl.vertexAttrib4f(Math.max(0, A('a_uv')), 0, 0, 0, 0); bind(A, thing, model, 36); shadow(i); gl.drawArrays(gl.TRIANGLES, 0, things.length / 9); shadow(0); gl.disable(gl.CULL_FACE); }
-  const kit = (await Promise.all([0, 1].map(l => get(`/out/towns-${l}.f32`, Float32Array)))).map(d => buffer(d)), skin = [['a_vertex', 3, 0], ['a_normal', 3, 12], ['a_color', 4, 24], ['a_uv', 2, 40]];
-  for (const i of [0, 1]) for (const l of [0, 1]) { clear(); gl.frontFace(gl.CW); if (i) gl.disable(gl.CULL_FACE); else { gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); } A = use(prog.RealmTown[i], c, cam, { _MainTex: tex.skin }); bind(A, kit[l], skin, 48); shadow(i); if (!i) { gl.enable(gl.STENCIL_TEST); gl.stencilFunc(gl.ALWAYS, 1, 255); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE); } for (const t of info.towns) if ((Math.hypot(t[0] - c.eye[0], t[1] - c.eye[1], t[2] - c.eye[2]) < 150 ? 0 : 1) == l) gl.drawArrays(gl.TRIANGLES, t[3 + l * 2], t[4 + l * 2]); shadow(0); gl.disable(gl.CULL_FACE); }
+  const kit = (await Promise.all([0, 1].map(l => get(`/out/towns-${l}.f32`, Float32Array)))).map(d => buffer(d)), skin = [['a_vertex', 3, 0], ['a_normal', 3, 12], ['a_color', 4, 24], ['a_uv', 3, 40]];
+  for (const i of [0, 1]) for (const l of [0, 1]) { clear(); gl.frontFace(gl.CW); if (i) gl.disable(gl.CULL_FACE); else { gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); } A = use(prog.RealmTown[i], c, cam, { _MainTex: tex.skin }); bind(A, kit[l], skin, 52); shadow(i); if (!i) { gl.enable(gl.STENCIL_TEST); gl.stencilFunc(gl.ALWAYS, 1, 255); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE); } for (const t of info.towns) if ((Math.hypot(t[0] - c.eye[0], t[1] - c.eye[1], t[2] - c.eye[2]) < 150 ? 0 : 1) == l) gl.drawArrays(gl.TRIANGLES, t[3 + l * 2], t[4 + l * 2]); shadow(0); gl.disable(gl.CULL_FACE); }
+  for (const i of [0, 1]) for (const m of c.men) man(c, cam, m, i, shadow);
   wood('RealmTreeShade', dark, 1);
   clear(); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
   A = use(prog.RealmWater[0], c, cam); bind(A, buffer(new Float32Array([-6000, 0, 6000, 1, 8000, 0, 6000, 1, 8000, 0, -8000, 1, -6000, 0, 6000, 1, 8000, 0, -8000, 1, -6000, 0, -8000, 1])), [['a_vertex', 4, 0]], 16); gl.drawArrays(gl.TRIANGLES, 0, 6); gl.depthMask(true);
