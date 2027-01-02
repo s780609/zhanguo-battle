@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        part:      # 分九份同時跑；最後一份是前面幾份以外的全部，新的測試會自動算進去
+        part:      # 分十份同時跑；最後一份是前面幾份以外的全部，新的測試會自動算進去
           - FullyQualifiedName~BigField|FullyQualifiedName~LineTests|FullyQualifiedName~Battles_come
           - FullyQualifiedName~UnitModel|FullyQualifiedName~OfficersTests|FullyQualifiedName~CommanderTests
           - FullyQualifiedName~RandomMap
@@ -27,7 +27,8 @@ jobs:
           - FullyQualifiedName~SpaceTests
           - FullyQualifiedName~StormTests
           - FullyQualifiedName~FortTests|FullyQualifiedName~SiegeMind|FullyQualifiedName~SiegeOrder|FullyQualifiedName~ReliefTests
-          - FullyQualifiedName!~BigField&FullyQualifiedName!~LineTests&FullyQualifiedName!~Battles_come&FullyQualifiedName!~UnitModel&FullyQualifiedName!~OfficersTests&FullyQualifiedName!~CommanderTests&FullyQualifiedName!~RandomMap&FullyQualifiedName!~MoveTests&FullyQualifiedName!~SoundTests&FullyQualifiedName!~ChargeTests&FullyQualifiedName!~EvadeTests&FullyQualifiedName!~SpaceTests&FullyQualifiedName!~StormTests&FullyQualifiedName!~FortTests&FullyQualifiedName!~SiegeMind&FullyQualifiedName!~SiegeOrder&FullyQualifiedName!~ReliefTests
+          - FullyQualifiedName~TheaterTests
+          - FullyQualifiedName!~TheaterTests&FullyQualifiedName!~BigField&FullyQualifiedName!~LineTests&FullyQualifiedName!~Battles_come&FullyQualifiedName!~UnitModel&FullyQualifiedName!~OfficersTests&FullyQualifiedName!~CommanderTests&FullyQualifiedName!~RandomMap&FullyQualifiedName!~MoveTests&FullyQualifiedName!~SoundTests&FullyQualifiedName!~ChargeTests&FullyQualifiedName!~EvadeTests&FullyQualifiedName!~SpaceTests&FullyQualifiedName!~StormTests&FullyQualifiedName!~FortTests&FullyQualifiedName!~SiegeMind&FullyQualifiedName!~SiegeOrder&FullyQualifiedName!~ReliefTests
     steps:
       - uses: actions/checkout@v7
         with:      # 模型原始檔有三百多 MB，打包用不到，不抓
@@ -110,11 +111,12 @@ jobs:
     timeout-minutes: 20
     strategy:
       matrix:
-        include:      # 四份同時跑，shots 是至少要有幾張截圖
+        include:      # 五份同時跑，shots 是至少要有幾張截圖
           - { part: battle, shots: 22 }
           - { part: realm, shots: 31 }
           - { part: siege, shots: 10 }
           - { part: tales, shots: 13 }
+          - { part: world, shots: 19 }
     steps:
       - uses: actions/download-artifact@v8
         with: { name: game, path: game }

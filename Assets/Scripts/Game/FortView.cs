@@ -25,7 +25,7 @@ namespace Zhanguo.Game
         private int tick;
         /// <summary>一張天下裡所有的城；沒有在攻防的，城門都開著。</summary>
         private List<Fort> cities;
-        private static readonly Gate Ajar = new Gate(1) { Seized = true, Open = 1 };
+        private static readonly Gate Ajar = Gate.Ajar();
 
         public FortView(Transform parent)
         {

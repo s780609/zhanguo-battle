@@ -40,6 +40,9 @@ namespace Zhanguo.Core
 
         internal Gate(double full) { Full = Hp = full; }
 
+        /// <summary>開著的門，平常沒有敵人時就是這樣。</summary>
+        public static Gate Ajar() => new Gate(1) { Seized = true, Open = 1 };
+
         public bool Broken => Hp <= 0;
         /// <summary>誰都過得去。</summary>
         public bool Free => Broken || Seized || Open > .8;

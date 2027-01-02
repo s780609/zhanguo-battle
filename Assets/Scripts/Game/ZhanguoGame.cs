@@ -288,7 +288,7 @@ namespace Zhanguo.Game
             if (Starting || !Veil.Drop()) return;
             Starting = true;
             Controls.Cancel();
-            hud.Drape(coming?.Sc ?? Scen);
+            hud.Drape(coming?.World == true ? null : coming?.Sc ?? Scen);
         }
 
         private void Fight()
