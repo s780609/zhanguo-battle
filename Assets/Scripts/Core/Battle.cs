@@ -62,6 +62,8 @@ namespace Zhanguo.Core
         public UnitType T;
         /// <summary>特色收起來時的數值。主將越勇，親衛越能打，所以每一隊自己記。</summary>
         internal UnitType Base;
+        /// <summary>腳下的坡：往前走每公尺升多少。</summary>
+        public double Grade;
         public double X, Z, A, Cx, Cz, Stress, Morale = 100, Wait, Slow = 1, Think, Low, RoutT, MarchZ;
         /// <summary>疲勞，0 是精神飽滿，1 是跑不動。</summary>
         public double Tired;
@@ -374,6 +376,7 @@ namespace Zhanguo.Core
             double sx = 0, sz = 0;
             foreach (Man m in u.Men) { sx += m.X; sz += m.Z; if (m.Foe != null) busy++; }
             u.Cx = sx / n; u.Cz = sz / n; u.Busy = busy;
+            u.Grade = u.Up || u.Via != null ? 0 : Climb(u.Cx, u.Cz, u.Back ? u.A + Math.PI : u.A);
             u.Stress *= M.Exp(-Dt * Pace.Calm);
             double firm = u.General != null && u.HasLead() ? Pace.Guard : 1;      // 主將還在，親衛不輕易退
             u.Morale = M.Clamp(100 - ((1 - n / (double)u.N0) * Pace.Loss + Math.Min(u.Stress, Pace.Cap) + u.Pinch) * firm - broken[u.Side] - u.Gloom + Sway(u), 0, 100);

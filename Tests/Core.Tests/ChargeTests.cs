@@ -19,7 +19,7 @@ namespace Zhanguo.Tests
             var sum = new Crash();
             for (int seed = 1; seed <= 3; seed++)
             {
-                Battle w = Drill.Quiet(seed, new Dictionary<string, int> { [riders] = 2 }, a: state);
+                Battle w = Drill.Quiet(seed, new Dictionary<string, int> { [riders] = 2 }, a: state, land: Drill.Open);
                 Unit h = Drill.Of(w, riders), f = Drill.Of(w, foot, 1);
                 Drill.Face(w, h, f, 45);
                 Drill.Put(f, 0, -22.5, facing);

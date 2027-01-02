@@ -88,6 +88,12 @@ namespace Zhanguo.Core
         public const double Rage = 55, RageMost = .9;
         /// <summary>沒事了，部隊長過幾秒把自己架的戟、結的盾牆收起來。</summary>
         public const double Ease = 8;
+        // 地形：每高一公尺射程加幾成、最多幾成，仰射每低一公尺減幾成、最多幾成；箭的力道每公尺差幾成
+        public const double HighFar = .03, HighFarMost = .35, LowFar = .018, LowFarMost = .2, HighBolt = .018, HighBoltMost = .2;
+        /// <summary>坡上近戰：每一公尺高低差加幾點命中、最多幾點；順坡推擠的份量每單位坡度加多少、最多多少。</summary>
+        public const double SlopeHit = 40, SlopeHitMost = 12, LeanK = 1.4, LeanMost = .3;
+        /// <summary>車騎在坡上衝撞：每單位坡度差多少、最多多少。往上跑多累（往下則省力）。高低差幾公尺以上才跟玩家說。</summary>
+        public const double Plummet = 2, PlummetMost = .4, Uphill = 2.5, Notable = 2;
         /// <summary>武卒離敵隊多近就收弩換戈（隊伍中心的距離）。</summary>
         public const double Drop = 22;
         /// <summary>武卒進攻時，有幾成的人射過這一輪就往前衝。</summary>

@@ -42,7 +42,7 @@ namespace Zhanguo.Tests
         [Test]
         public void Three_units_surround_a_lone_enemy_instead_of_piling_up([Values(3, 5, 8)] int seed)
         {
-            Battle w = Quiet(seed, Many, Many);
+            Battle w = Quiet(seed, Many, Many, land: Open);
             Unit f = Foot(w, 1)[0];
             List<Unit> us = Foot(w, 0).Take(3).ToList();
             Clear(w, us.Append(f).ToArray());
@@ -88,7 +88,7 @@ namespace Zhanguo.Tests
         [Test]
         public void An_officer_stuck_behind_friends_picks_another_enemy([Values(4, 7, 9)] int seed)
         {
-            Battle w = Quiet(seed, Many, Many);
+            Battle w = Quiet(seed, Many, Many, land: Open);
             List<Unit> foes = Foot(w, 1).Take(3).ToList(), us = Foot(w, 0).Take(3).ToList();
             Clear(w, foes.Concat(us).ToArray());
             for (int i = 0; i < 3; i++) Put(foes[i], (i - 1) * 16, -6, South);

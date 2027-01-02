@@ -440,6 +440,8 @@ namespace Zhanguo.Game
             if (u.Inspired) about += $"\n在主將的能力圈內，士氣加 {u.Cheer:0}。";
             if (u.Gloom > 0) about += $"\n開戰前就軍心不振，士氣少 {u.Gloom:0}。";
             if (u.Side == 0 && Officers.Say(u) is { } says) about += $"\n部隊長：{says.Long}";
+            Unit foe = u == game.Hover && u.Side == 1 ? us.LastOrDefault() : u.Foe ?? game.W.NearestFoe(u);
+            if (foe != null && foe.Live && u.Live && u.Dist(foe) < 160 && game.W.Terrain(u, foe) is { } lie) about += $"\n{lie}";
             string also = us.Count > 1 && u != game.Hover ? $"共選取 {us.Count} 隊" : "", all = title + count + also + string.Concat(rows.Select(r => r.Item1 + r.Item2)) + about;
             if (infoText == all) return;
             infoText = all;

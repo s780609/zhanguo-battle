@@ -12,7 +12,7 @@ namespace Zhanguo.Tests
     {
         private static (Battle W, Unit Bows, Unit Foe) Field(string bow, double gap)
         {
-            Battle w = Drill.Quiet(mine: new Dictionary<string, int> { [bow] = 2 }, a: bow == "jinnu" ? "han" : "wei");
+            Battle w = Drill.Quiet(mine: new Dictionary<string, int> { [bow] = 2 }, a: bow == "jinnu" ? "han" : "wei", land: Drill.Open);
             Unit u = Drill.Of(w, bow), f = Drill.Of(w, "ji", 1);
             Drill.Face(w, u, f, gap);
             w.Captains[0] = w.Captains[1] = null;

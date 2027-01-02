@@ -143,12 +143,13 @@ namespace Zhanguo.Core
 
             // 守的位置：前後三十公尺裡最高的一線；有河就守在河後
             double start = feet.Count > 0 ? feet.Average(Fwd) : mine.Average(Fwd), best = -1e9;
-            for (double p = start - 5; p <= start + 28; p += 3)
+            for (double p = start - 5; p <= start + (Smart ? 44 : 28); p += 3)
             {
                 double z = p * f, h = 0;
                 foreach (Unit u in feet) h += w.Map.Height(posts[u].X, z) - w.Map.Height(posts[u].X, z + f * 14) * .6;
                 h = feet.Count > 0 ? h / feet.Count : 0;
                 if (river) h -= Math.Abs(p + 24) * .1;
+                h -= Math.Max(0, p - start - 28) * .06;      // 高地遠一點也值得去搶，但別離自己人太遠
                 if (h > best) { best = h; hold = p; }
             }
         }
@@ -186,7 +187,9 @@ namespace Zhanguo.Core
                     x = (p.X < 0 ? -1 : 1) * Math.Max(Math.Abs(p.X), 88);
                     q = to + (Style == Style.Raid ? 14 : 4);
                 }
-                if (M.Hyp(u.Cx - x, u.Cz - q * f) > 2.5) w.OrderMove(u, x, q * f, face);
+                double z = q * f;
+                if (Smart && p.Role == Role.Shot) (x, z) = Battle.Perch(w.Map, x, z);
+                if (M.Hyp(u.Cx - x, u.Cz - z) > 2.5) w.OrderMove(u, x, z, face);
             }
         }
 
@@ -315,7 +318,7 @@ namespace Zhanguo.Core
             if (cav && v.T.Archer) s += 1.3; else if (v.T.Archer) s += .3;
             if (cav && !u.T.Archer) s -= 1.5 * w.Map.Wood(v.Cx, v.Cz);
             if (v.Morale < 45) s += .3;
-            s -= M.Clamp(w.Map.Height(v.Cx, v.Cz) - u.Men[0].H, -4, 4) * .12;
+            s += M.Clamp(w.Lift(u, v), -8, 8) * (cav ? .1 : .08);      // 不往山上硬攻
             int crowd = 0;
             foreach (Unit o in mine) if (o != u && At(o).Target == v) crowd++;
             s -= crowd * (held ? .5 : .8);
@@ -402,11 +405,12 @@ namespace Zhanguo.Core
             foreach (Unit v in foes)
             {
                 double d = u.Dist(v);
-                if (d > u.T.Range * .98) continue;
+                double far = w.Reach(u, v);
+                if (d > far * .98) continue;
                 double off = Math.Abs(M.AngDiff(M.Atan2(u.Cz - v.Cz, u.Cx - v.Cx) - v.A));
                 double s = (1 - v.T.Armor * .5) * (off < 1.1 ? 1 - v.T.Block : 1) * 85 / v.T.Hp * (v.T.Big ? 1.5 : 1);
                 if (v.T.Cav) s += .2;
-                s -= d / u.T.Range * .35 + w.Map.Wood(v.Cx, v.Cz) * .4;
+                s -= d / far * .35 + w.Map.Wood(v.Cx, v.Cz) * .4;
                 if (skill == Skill.Easy) s += w.Roll();
                 if (v == p.Target) s += .15;
                 if (s > bs) { bs = s; best = v; }
@@ -421,7 +425,9 @@ namespace Zhanguo.Core
             }
             List<Unit> line = mine.Where(v => !v.T.Cav && !v.T.Archer).ToList();
             double q = line.Max(Fwd) - 14;
-            if (q > Fwd(u) + 4) w.OrderMove(u, p.X, q * f, face);
+            if (q <= Fwd(u) + 4) return;
+            (double px, double pz) = Smart ? Battle.Perch(w.Map, p.X, q * f) : (p.X, q * f);
+            w.OrderMove(u, px, pz, face);
         }
     }
 }

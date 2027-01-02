@@ -49,6 +49,22 @@ float ZgNoise(float2 p)
     return lerp(lerp(ZgHash(i), ZgHash(i + float2(1, 0)), f.x), lerp(ZgHash(i + float2(0, 1)), ZgHash(i + float2(1, 1)), f.x), f.y);
 }
 
+// 雜訊和它的坡度：x 是值，yz 是往 x、y 走每單位升多少，用來讓地面的小起伏受光
+float3 ZgNoiseD(float2 p)
+{
+    float2 i = floor(p), f = frac(p), u = f * f * (3 - 2 * f), v = 6 * f * (1 - f);
+    float a = ZgHash(i), b = ZgHash(i + float2(1, 0)), c = ZgHash(i + float2(0, 1)), d = ZgHash(i + 1), k = a - b - c + d;
+    return float3(a + (b - a) * u.x + (c - a) * u.y + k * u.x * u.y, v * (float2(b - a, c - a) + k * u.yx));
+}
+
+// 草色的大片變化，乘在底色上：低窪和背陰處潤綠，高處枯黃。地面和草叢用同一個，草才像長在地上。up 是地面朝上的程度，more 是細一級的雜訊
+float3 ZgTurf(float2 p, float up, float more)
+{
+    float2 warp = float2(ZgNoise(p * .021 + 3), ZgNoise(p * .021 + 50)) * 36, q = float2(p.x * .82 - p.y * .57, p.x * .57 + p.y * .82);
+    float dry = ZgNoise((p + warp) * .019) * .62 + ZgNoise((q + warp) * .052 + 9) * .38 + (up - .97) * -1.2 + more;
+    return lerp(lerp(float3(.76, .91, .70), 1, smoothstep(.22, .55, dry)), float3(1.13, 1.05, .86), smoothstep(.5, .85, dry));
+}
+
 // 散落的圓點（草叢、石子），每格最多一顆，大小、位置隨機；中心 1、邊緣 0
 float ZgDots(float2 p, float many)
 {

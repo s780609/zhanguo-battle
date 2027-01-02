@@ -47,8 +47,9 @@ Shader "Zhanguo/Lit"
                 v.vertex.xyz += ZgWind(mul(unity_ObjectToWorld, v.vertex).xyz, v.color.a);      // 用世界座標錯開，每面旗的纓才不會一起擺
                 o.pos = UnityObjectToClipPos(v.vertex);
                 float3 n = normalize(lerp(UnityObjectToWorldNormal(v.normal), float3(0, 1, 0), _Up));
-                o.color = v.color.rgb;
                 float3 world = mul(unity_ObjectToWorld, v.vertex).xyz;
+                o.color = v.color.rgb;
+                if (_Up > .5) o.color *= ZgTurf(world.xz, 1, 0);
                 o.ambient = ZgAmbient(n, world);
                 o.sun = float4(ZgSunLight(n) * ZgCloud(world), ZgFogAt(o.pos));
                 TRANSFER_SHADOW(o)

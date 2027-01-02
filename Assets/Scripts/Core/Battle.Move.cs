@@ -104,7 +104,7 @@ namespace Zhanguo.Core
         private void Tire(Unit u, int busy, bool going)
         {
             if (u.Tired >= 1) u.Spent = true; else if (u.Tired < Pace.Spent) u.Spent = false;
-            double k = u.Running ? (1 + u.T.Armor) / (u.T.Cav ? Pace.RunCav : Pace.RunFoot) : busy > 2 ? 1 / Pace.Fight : -1 / (going ? Pace.RestWalk : Pace.RestStand);
+            double k = u.Running ? (1 + u.T.Armor) / (u.T.Cav ? Pace.RunCav : Pace.RunFoot) * (1 + M.Clamp(u.Grade * Pace.Uphill, -.4, 1)) : busy > 2 ? 1 / Pace.Fight : -1 / (going ? Pace.RestWalk : Pace.RestStand);
             if (u.Form && u.T.Knack == Knack.Fury && (u.Running || busy > 2)) k += 1 / Pace.Rage;
             u.Tired = M.Clamp(u.Tired + k * Dt, 0, 1);
         }
@@ -210,7 +210,7 @@ namespace Zhanguo.Core
             }
             u.Drive = !u.Running ? 0 : t.Cav && busy > 2 && u.Drive < 1 ? u.Drive : 1;      // 騎兵要離開敵陣重新跑起來，才有下一次衝勁
             if (!u.Back && !u.Up && u.Via == null && d > .5) { if (attack && busy > 2 && ahead) Slow(u, way); else Steer(u, way); }
-            double step = Stride(u) * (u.Back ? Pace.BackStep : 1) * (lag > (t.Big ? 7 : t.Cav ? 5 : 3) ? .3 : 1) * u.Slow * (u.Engine != null ? Storm.Heavy : 1) * Map.WoodSpeed(t, u.X, u.Z) * Dt;
+            double step = Stride(u) * (u.Back ? Pace.BackStep : 1) * (lag > (t.Big ? 7 : t.Cav ? 5 : 3) ? .3 : 1) * u.Slow * (u.Engine != null ? Storm.Heavy : 1) * Map.WoodSpeed(t, u.X, u.Z) * Slope(u.Grade) * Dt;
             if (d > step)
             {
                 dx /= d; dz /= d;
@@ -254,10 +254,10 @@ namespace Zhanguo.Core
         }
 
         /// <summary>奉命進攻的射手走到射程內，停下來射。武卒齊射一輪就收弩往上衝，不站著等第二支箭裝好，剩下的留著守陣地時用。</summary>
-        private static bool InRange(Unit u)
+        private bool InRange(Unit u)
         {
             UnitType t = u.T;
-            return t.Range > 0 && u.Ammo > 0 && u.Dist(u.Foe) < t.Range * (t.SideArm ? .92 : .8) && (!t.SideArm || u.Fire && u.Dist(u.Foe) > Pace.Drop && !u.Run && u.Touch == 0 && u.Men.Count(m => m.Load < 1) < u.Men.Count * Pace.Volley);
+            return t.Range > 0 && u.Ammo > 0 && u.Dist(u.Foe) < Reach(u, u.Foe) * (t.SideArm ? .92 : .8) && (!t.SideArm || u.Fire && u.Dist(u.Foe) > Pace.Drop && !u.Run && u.Touch == 0 && u.Men.Count(m => m.Load < 1) < u.Men.Count * Pace.Volley);
         }
 
         /* ---- 士兵 ---- */
@@ -285,7 +285,7 @@ namespace Zhanguo.Core
             }
             if (m.U.Close && !Blocked(m, ref dx, ref dz, firm ? .3 : .01)) { m.Set = firm; return d; }
             double nh = m.Up ? m.H : Map.Height(m.X + dx * v, m.Z + dz * v), slope = (nh - m.H) / v;
-            double f = M.Clamp(1 - slope * .75, .4, 1.15) * m.U.Slow * (Map.HasRiver ? 1 - .6 * Map.Deep(m.X, m.Z) : 1) * Map.WoodSpeed(t, m.X, m.Z);
+            double f = Slope(slope) * m.U.Slow * (Map.HasRiver ? 1 - .6 * Map.Deep(m.X, m.Z) : 1) * Map.WoodSpeed(t, m.X, m.Z);
             m.X += dx * v * f; m.Z += dz * v * f;
             return d;
         }
@@ -339,8 +339,8 @@ namespace Zhanguo.Core
             if (ranged && u.Fire && (!moving || t.Kite) && !march && u.Break <= 0 && Sprung && u.Wait <= 0 && u.Busy < Math.Max(3, n * .12))
             {
                 // 被近身纏住（一成多的人在肉搏）就放不了箭
-                if (u.Foe != null && u.Dist(u.Foe) < t.Range && Sees(u, u.Foe)) mark = u.Foe;
-                else { Unit f = NearestFoe(u); if (f != null && u.Dist(f) < t.Range && Sees(u, f)) mark = f; }
+                if (u.Foe != null && u.Dist(u.Foe) < Reach(u, u.Foe) && Sees(u, u.Foe)) mark = u.Foe;
+                else { Unit f = NearestFoe(u); if (f != null && u.Dist(f) < Reach(u, f) && Sees(u, f)) mark = f; }
                 if (mark != null && t.SideArm && u.Dist(mark) < Pace.Drop) mark = null;
                 if (mark != null && u.Foe == null && !moving && u.Busy < 3)
                 {
