@@ -202,7 +202,7 @@ namespace Zhanguo.Art
             return new Block(v);
         }
 
-        private static Lehmer Dice(int a, int b, int c) => new Lehmer((a * 7919 + b * 104729 + c * 31 + 977) % 2147483 + 11);
+        private static Lehmer Dice(int a, int b, int c) => new Lehmer(Math.Abs((a * 7919 + b * 104729 + c * 31 + 977) % 2147483) + 11);      // 座標可以是負的，種子不行
 
         /// <summary>遠看的樹林。</summary>
         public Block Canopy(int ti, int tj)
@@ -215,7 +215,7 @@ namespace Zhanguo.Art
                 for (int j = 0; j < n; j++)
                 {
                     double x = x0 + (i + r.Next()) * Tile / n, z = z0 + (j + r.Next()) * Tile / n, pick = r.Next(), size = .8 + r.Next() * .55, turn = r.Next() * 7, k = Land.Wood(x, z);
-                    if (k < .35 && !(pick < .035) || !Dry(Land, x, z) || !Clear(x, z, 14)) continue;
+                    if (k < .35 && !(pick < .035) || !Dry(Land, x, z) || !Clear(x, z, 14) || Built(x, z)) continue;
                     if (k < .35) size *= .45;
                     all.Add((clumps[(int)(pick * 97) % clumps.Length], new Spot { X = x, Z = z, Y = Land.Height(x, z) - 1, Turn = turn, Size = size, Tall = size * (.85 + r.Next() * .4), Tint = new Rgb(1, 1, 1) * (.84 + r.Next() * .3) }));
                 }
@@ -229,7 +229,7 @@ namespace Zhanguo.Art
             Lehmer r = Dice(ti, tj, 2);
             var near = new List<(MeshData, Spot)>();
             var far = new List<(MeshData, Spot)>();
-            const int n = 36;
+            const int n = 42;
             for (int i = 0; i < n; i++)
                 for (int j = 0; j < n; j++)
                 {

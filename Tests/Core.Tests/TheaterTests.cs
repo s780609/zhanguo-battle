@@ -39,6 +39,30 @@ namespace Zhanguo.Tests
                     }
         }
 
+        /// <summary>地面、樹、草走到哪裡都做得出來，每個點都在該在的那一塊附近。</summary>
+        [Test]
+        public void Every_corner_of_the_world_can_be_drawn()
+        {
+            var art = new WorldArt(Land);
+            void Sane(Block b, double x0, double z0, double size, string what)
+            {
+                if (b == null) return;
+                foreach (Vtx v in b.V)
+                    if (float.IsNaN(v.X + v.Y + v.Z + v.Nx) || v.X < x0 - 20 || v.X > x0 + size + 20 || -v.Z < z0 - 20 || -v.Z > z0 + size + 20 || v.Y < -12 || v.Y > 260) { Assert.Fail($"{what} ({v.X}, {v.Y}, {v.Z}) 不在 {x0}, {z0} 這一塊"); return; }
+            }
+            System.Threading.Tasks.Parallel.For(0, WorldArt.Wide * WorldArt.Deep, k =>
+            {
+                int i = k % WorldArt.Wide, j = k / WorldArt.Wide;
+                (double x, double z) = WorldArt.Corner(i, j);
+                Sane(art.Soil(i, j, 20), x, z, WorldArt.Tile, "地"); Sane(art.Stream(i, j), x, z, WorldArt.Tile, "河"); Sane(art.Canopy(i, j), x, z, WorldArt.Tile, "林");
+                if (k % 9 == 0) { var t = art.Trees(i, j); Sane(t.Near, x, z, WorldArt.Tile, "樹"); Sane(t.Far, x, z, WorldArt.Tile, "樹"); }
+            });
+            System.Threading.Tasks.Parallel.For(-50, 51, i => { for (int j = -35; j <= 35; j += 5) Sane(art.Meadow(i, j), i * WorldArt.Lawn, j * WorldArt.Lawn, WorldArt.Lawn, "草"); });
+            for (int level = 0; level <= 3; level++)
+                foreach (bool rising in new[] { false, true })
+                    for (int k = 0; k < 3; k++) { var p = City.Plot(Land.Forts[0], (Work)k); foreach (V3 v in Estate.Make((Work)k, level, rising, 0x335577, 1).P) Assert.That(Math.Abs(v.X) < p.Rx + 8 && Math.Abs(v.Z) < p.Rz + 8, $"{(Work)k} {level} 級蓋到外面去了：{v.X:0} {v.Z:0}"); }
+        }
+
         [Test]
         public void Roads_join_the_cities_without_swimming()
         {

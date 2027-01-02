@@ -78,7 +78,7 @@ namespace Zhanguo.Art
 
             void Slab(double x, double z, double wide, double deep, Rgb c)
             {
-                V3 P(double a, double b) => new V3(x + a * wide / 2, .06, z + b * deep / 2);
+                V3 P(double a, double b) => new V3(x + a * wide / 2, .2, z + b * deep / 2);
                 soil.Tri(P(-1, -1), P(-1, 1), P(1, -1), c, c, c); soil.Tri(P(1, -1), P(-1, 1), P(1, 1), c, c, c);
             }
 

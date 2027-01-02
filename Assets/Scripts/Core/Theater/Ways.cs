@@ -33,10 +33,13 @@ namespace Zhanguo.Core.Theater
         private float Toll(double x, double z)
         {
             foreach (Fort f in land.Forts) if (f.Off(x, z) < Clear) return 0;
+            // 田、兵營、市的地繞過去
+            bool built = false;
+            foreach (Fort f in land.Forts) for (int k = 0; k < 3; k++) { var p = City.Plot(f, (Work)k); built |= Math.Abs(x - p.X) < p.Rx + 10 && Math.Abs(z - p.Z) < p.Rz + 10; }
             double wet = land.Deep(x, z);
             foreach ((double dx, double dz) in Around) wet = Math.Max(wet, land.Deep(x + dx, z + dz));
             double steep = land.Steep(x, z);
-            return (float)(1 + steep * 3 + Math.Max(0, steep - .5) * 14 + land.Wood(x, z) * .5 + (wet > .4 ? 30 : 0));
+            return (float)(1 + steep * 3 + Math.Max(0, steep - .5) * 14 + land.Wood(x, z) * .5 + (wet > .4 ? 30 : 0) + (built ? 6 : 0));
         }
 
         private static readonly (double, double)[] Around = { (-8, 0), (8, 0), (0, -8), (0, 8) };

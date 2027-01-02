@@ -109,10 +109,14 @@ namespace Zhanguo.Core.Theater
             for (int a = 0; a < forts.Length; a++)
                 for (int b = a + 1; b < forts.Length; b++)
                 {
+                    int a1 = a, b1 = b;
                     List<(double X, double Z)> line = Ways.Find(forts[a].Gate, forts[a].ZOf(105), forts[b].Gate, forts[b].ZOf(105));      // 先直直走過兵營和市，再分路
-                    line.Insert(0, (forts[a].Gate, forts[a].ZOf(Fort.Block))); line.Insert(1, (forts[a].Gate, forts[a].ZOf(20))); line.Insert(2, (forts[a].Gate, forts[a].ZOf(60)));
-                    line.Add((forts[b].Gate, forts[b].ZOf(60))); line.Add((forts[b].Gate, forts[b].ZOf(20))); line.Add((forts[b].Gate, forts[b].ZOf(Fort.Block)));
-                    Roads.Add(Curve(line.ToArray(), 8));
+                    line.RemoveAll(p => M.Hyp(p.X - forts[a1].Gate, p.Z - forts[a1].ZOf(105)) < 80 || M.Hyp(p.X - forts[b1].Gate, p.Z - forts[b1].ZOf(105)) < 80);      // 格子中心不在門的正前方，路會扭一下
+                    line.Insert(0, (forts[a].Gate, forts[a].ZOf(Stem))); line.Add((forts[b].Gate, forts[b].ZOf(Stem)));
+                    // 門口那段是筆直的，不能一起拿去做曲線：一長一短接在一起，曲線會甩過頭
+                    List<(double X, double Z)> whole = Curve(line.ToArray(), 8).ToList();
+                    for (double o = Stem - 8; o > -Fort.Block; o -= 8) { whole.Insert(0, (forts[a].Gate, forts[a].ZOf(o))); whole.Add((forts[b].Gate, forts[b].ZOf(o))); }
+                    Roads.Add(whole.ToArray());
                 }
             var tread = new float[W * H];
             for (int c = 0; c < tread.Length; c++) tread[c] = 1e6f;
@@ -130,6 +134,9 @@ namespace Zhanguo.Core.Theater
 
         public double X(int i) => i * Step - WideX - Skirt;
         public double Z(int j) => j * Step - WideZ - Skirt;
+
+        /// <summary>路從城門口直直出來多長才分路。</summary>
+        private const double Stem = 70;
 
         /// <summary>離城腳下那塊平地多遠。城門外留得寬，大軍才擺得開；西邊有農田和市。</summary>
         private static double Apron(Fort f, double x, double z)
