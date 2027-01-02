@@ -508,6 +508,7 @@ namespace Zhanguo.Game
             Town t = TownUnder(p);
             if (foe != null && foe.Realm != Era.Player) Did(Era.Strike(h.Id, foe.Id, -1));
             else if (t != null && t.Realm != Era.Player) Did(Era.Strike(h.Id, -1, t.Place));
+            else if (MateAt(h, foe, t) is Host mate) Did(Era.Meet(h.Id, mate.Id));      // 走到就開「合軍」
             else
             {
                 int cell = foe != null ? foe.Cell : t != null ? World.CellOf(t.Place) : CellUnder(p);
@@ -515,9 +516,18 @@ namespace Zhanguo.Game
             }
         }
 
+        /// <summary>點這支軍隊（at）或這座城（t），h 會去和誰合軍；沒有是 null。城裡有好幾支，挑放得下最多的。</summary>
+        private Host MateAt(Host h, Host at, Town t) =>
+            at != null ? at != h && at.Realm == h.Realm ? at : null
+            : t == null || t.Realm != h.Realm ? null : Era.HostsOf(h.Realm).Where(o => o != h && o.Cell == World.CellOf(t.Place)).OrderBy(o => o.Troops.Count).ThenBy(o => o.Id).FirstOrDefault();
+
+        /// <summary>游標正指著可以合軍的自己人。游標的樣子、腳下那一圈都看它。</summary>
+        internal Host Mate { get; set; }
+
         /// <summary>游標下的地方，用來預覽路線和說明地形。</summary>
         internal string Hint(Vector2 p)
         {
+            Mate = null;
             Host at = HostUnder(p);
             int site = at == null ? hud.YieldAt(p) : -1;
             Town t = site < 0 && at == null ? TownUnder(p) : null;
@@ -525,7 +535,8 @@ namespace Zhanguo.Game
             if (cell < 0) return null;
             string land = site >= 0 ? YieldName(Era.Towns[site]) : at != null ? $"{Lords.Name(at.Realm)}　{at.General ?? Clash.Nameless}　{at.Troops.Sum(x => x.N) + at.Guard} 人" : t != null ? $"{t.Name}　{Lords.Name(t.Realm)}" : LandName(cell);
             Host h = Chosen;
-            if (h == null || h.Realm != Era.Player || Thinking || h.Cell == cell) { plan = null; planCell = -1; return land; }
+            if (h != null && h.Realm == Era.Player && !Thinking) Mate = MateAt(h, at, t);
+            if (h == null || h.Realm != Era.Player || Thinking || h.Cell == cell) { plan = null; planCell = -1; return Mate == null ? land : $"{land}\n右鍵和{Mate.General ?? Clash.Nameless}合軍"; }
             if (cell != planCell)
             {
                 planCell = cell;
@@ -546,7 +557,7 @@ namespace Zhanguo.Game
                 plan = to < 0 || double.IsInfinity(Grid.Shared.Cost(to)) || rule(to) == Entry.Shut ? null : Marching.Path(Grid.Shared, h.Cell, to, rule);
                 planText = to == -1 ? h.Siege >= 0 && t != null && t.Place == h.Siege ? "右鍵強攻" : t != null ? "右鍵圍城" : "右鍵進攻" : foe && !Era.Hostile(Era.Player, lord) ? "還沒開戰" : plan == null ? "過不去" : Split(h, rule) + (Era.Lord(to) == Era.Player || Era.Fed(h, to) ? "" : "，糧送不到那裡");
             }
-            return land + "\n" + planText;
+            return land + "\n" + (Mate != null && plan != null ? $"右鍵去和{Mate.General ?? Clash.Nameless}合軍，" : "") + planText;
         }
 
         private static int YieldCell(int town) => Grid.Shared.At(Atlas.Sites[town].X, Atlas.Sites[town].Z);
@@ -579,7 +590,7 @@ namespace Zhanguo.Game
             return n == 0 ? "這一季走得到" : $"要走 {n + 1} 季";
         }
 
-        private static readonly Color32 Path1 = new Color32(255, 232, 170, 245), Ours = new Color32(255, 226, 150, 255), Theirs = new Color32(255, 96, 60, 255), Fire = new Color32(255, 80, 40, 245), Grain = new Color32(214, 240, 150, 245);
+        private static readonly Color32 Path1 = new Color32(255, 232, 170, 245), Ours = new Color32(255, 226, 150, 255), Theirs = new Color32(255, 96, 60, 255), Friends = new Color32(150, 232, 130, 255), Fire = new Color32(255, 80, 40, 245), Grain = new Color32(214, 240, 150, 245);
 
         /// <summary>選到的軍隊的糧道，從軍隊到城；自己的和敵國的都畫，看得出要守哪裡、截哪裡。在城裡、接不上城的是 null。severed：被截斷了。</summary>
         private List<int> haul, haulSeasons;
@@ -604,6 +615,7 @@ namespace Zhanguo.Game
                     else if (h.Route.Count > 0) View.Trail(p, h.Route, Era.Pace(h, h.Route, _ => Entry.Free), Path1, dot * 3.2f);
                 }
             }
+            if (Mate != null && View.Where(Mate.Id) is Vector2 q0) View.Ring(q0, dot * (17 + 2 * Mathf.Sin(now * 5)), dot * 3, Friends);
             if (ChosenTown != null) { Place t = Atlas.Places[PickedTown]; View.Ring(new Vector2((float)t.X, (float)t.Z), 8.5f + dot * 3, dot * 3, ChosenTown.Realm == Era.Player ? Ours : Theirs); }
             foreach (Town t in Era.Towns)      // 被圍的城外面一圈紅
                 if (Era.Besieged(t)) { Place q = Atlas.Places[t.Place]; View.Ring(new Vector2((float)q.X, (float)q.Z), 10.5f + dot * 4 + Mathf.Sin(now * 3) * .5f, dot * 3.5f, Fire); }

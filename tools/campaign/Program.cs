@@ -260,7 +260,7 @@ internal static class Program
         /// <summary>Built：每種建設開工幾次。Revolt、Reborn：叛變和復國。Calm：沒在打仗的大國過了幾季，Poor：其中付不出錢或糧的，Streak：最長連續幾季。</summary>
         public int[] Built = new int[World.Kinds], Tax = new int[3]; public int Revolt, Reborn, Bandit, Calm, Poor, Streak; public double Gold, Grain, Upkeep, Income; public int Count;
         /// <summary>People：每季每個大國平均幾人；Led：軍隊有主將的比例；Fate：戰死、被俘、歸順、贖回、出走、老死、錄用各幾次。Out：軍隊在別國地界的季數，Trip：連續待最久的那趟，Dry：補給見底的季數，Cut、Lost：糧道被截斷、太遠或沒有路的季數，Hosts：軍隊總季數。</summary>
-        public double People, Led; public int Checks, Armies, Out, Trip, Trips, Dry, Cut, Lost, Hosts; public int[] Fate = new int[7]; public SortedDictionary<int, (double Income, double Upkeep, double People, double Gold, int N)> Years = new SortedDictionary<int, (double, double, double, double, int)>();
+        public double People, Led; public int Checks, Armies, Out, Trip, Trips, Dry, Cut, Lost, Hosts, Weak, Twins; public int[] Fate = new int[7]; public SortedDictionary<int, (double Income, double Upkeep, double People, double Gold, int N)> Years = new SortedDictionary<int, (double, double, double, double, int)>();
         /// <summary>外交和變法的次數，照名字記。Alone：每一段獨大撐了幾季、有沒有遇到合縱；Bands：每次合縱成立時和十二季後，對象是第二名的幾倍；Rose：每次有一國獨大時和十二季後的倍數、城數。</summary>
         public Dictionary<string, int> Did = new Dictionary<string, int>(); public void Add(string what) => Did[what] = Did.TryGetValue(what, out int n) ? n + 1 : 1; public int Of(string what) => Did.TryGetValue(what, out int n) ? n : 0;
         /// <summary>史事：這一局條件成立過的。</summary>
@@ -324,6 +324,8 @@ internal static class Program
                 foreach (Host h in w.Hosts.Where(h => !Lords.IsMinor(h.Realm)))
                 {
                     g.Hosts++;
+                    bool Weak(Host x) => x.Troops.Count < 4 || x.Troops.Average(t => t.N / (double)t.Full) < .7;
+                    if (Weak(h)) { g.Weak++; if (w.Hosts.Any(o => o != h && o.Realm == h.Realm && Weak(o) && World.Apart(o.Cell, h.Cell) < 100)) g.Twins++; }
                     int n = away.TryGetValue(h.Id, out int had) ? had : 0;
                     if (w.Lord(h.Cell) is string lord && lord != h.Realm) { g.Out++; if (n == 0) g.Trips++; n++; if (h.Supply == 0) g.Dry++; if (!w.Of(h.Realm).Minor) { var line = w.Line(h); if (line.Cut != null) g.Cut++; else if (line.From == null) g.Lost++; } } else n = 0;
                     away[h.Id] = n; g.Trip = Math.Max(g.Trip, n);
@@ -375,6 +377,7 @@ internal static class Program
         foreach (int y in new[] { 20, 40, 60, 80, 100 }) { var v = all.Where(g => g.Years.ContainsKey(y)).Select(g => g.Years[y]).ToArray(); double c = v.Sum(x => x.N); if (c > 0) Console.WriteLine($"第 {y} 季每國平均：收入 {v.Sum(x => x.Income) / c:0}、維護 {v.Sum(x => x.Upkeep) / c:0}、人口 {v.Sum(x => x.People) / c:0}、存金 {v.Sum(x => x.Gold) / c:0}"); }
         Console.WriteLine($"武將：每國平均 {all.Sum(g => g.People) / all.Sum(g => g.Checks):0.0} 人，軍隊有主將的 {100 * all.Sum(g => g.Led) / all.Sum(g => g.Armies):0}%；每局 " + string.Join("、", new[] { "戰死", "被俘", "歸順", "放回或贖回", "出走", "老死", "錄用" }.Select((k, i) => $"{k} {all.Average(g => g.Fate[i]):0.0}")));
         Console.WriteLine($"補給：每局出境 {all.Average(g => g.Trips):0} 趟，平均 {all.Sum(g => g.Out) / (double)all.Sum(g => g.Trips):0.0} 季、最長 {all.Max(g => g.Trip)} 季；補給見底佔在外 {100.0 * all.Sum(g => g.Dry) / all.Sum(g => g.Out):0.0}%、佔全部 {100.0 * all.Sum(g => g.Dry) / all.Sum(g => g.Hosts):0.0}%；在外時糧道被截 {100.0 * all.Sum(g => g.Cut) / all.Sum(g => g.Out):0.0}%、太遠 {100.0 * all.Sum(g => g.Lost) / all.Sum(g => g.Out):0.0}%");
+        Console.WriteLine($"殘軍（不到四隊，或人數不到七成）：佔全部軍隊 {100.0 * all.Sum(g => g.Weak) / all.Sum(g => g.Hosts):0.0}%，一百公里內還有另一支自己的殘軍的 {100.0 * all.Sum(g => g.Twins) / all.Sum(g => g.Hosts):0.0}%");
         double Each(string what) => all.Average(g => g.Of(what));
         Console.WriteLine($"外交（每局）：" + string.Join("、", World.Treaties.Select(t => $"{t} {Each("簽" + t):0.0}（解除 {Each("解除" + t):0.0}）")) + $"、停戰 {Each("停戰"):0.0}、割城 {Each("割讓"):0.0}、稱臣 {Each("稱臣"):0.0}、盟國沒來 {Each("沒有出兵幫"):0.0}、毀約 {Each("毀約"):0.00}、滅周 {Each("滅周"):0.00}");
         var alone = all.SelectMany(g => g.Alone).ToArray(); var lasted = alone.Where(a => a.Seasons > 4).ToArray(); var bands = all.SelectMany(g => g.Bands).ToArray();

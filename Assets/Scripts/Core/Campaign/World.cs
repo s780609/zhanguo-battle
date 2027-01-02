@@ -24,6 +24,8 @@ namespace Zhanguo.Core.Campaign
         /// <summary>電腦上一季、上上季站在哪，和連續來回走了幾趟。</summary>
         public int Was = -1, Before = -1, Sway;
         public string Realm;
+        /// <summary>正要去和自己的哪一支軍隊會合，-1 是沒有。</summary>
+        public int Meet = -1;
         /// <summary>主將。</summary>
         public Hero Hero;
         /// <summary>主將的名字，裨將是 null。</summary>

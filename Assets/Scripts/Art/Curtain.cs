@@ -55,13 +55,13 @@ namespace Zhanguo.Art
         }
     }
 
-    public enum Cue { Arrow, Hand, Sword }
+    public enum Cue { Arrow, Hand, Sword, Join }
 
-    /// <summary>滑鼠游標的樣子：點得到的東西是手指，能進攻的敵人是劍。</summary>
+    /// <summary>滑鼠游標的樣子：點得到的東西是手指，能進攻的敵人是劍，能合軍的自己人是一方「合」印。</summary>
     public static class Pointing
     {
-        /// <summary>button 是游標下有能按的按鈕；side 是游標下的部隊或旗屬於哪一方，沒有是 null；picked 是已經選了部隊。</summary>
-        public static Cue Of(bool button, int? side, bool picked, bool dragging) =>
-            dragging ? Cue.Arrow : button || side == 0 ? Cue.Hand : side == 1 && picked ? Cue.Sword : Cue.Arrow;
+        /// <summary>button 是游標下有能按的按鈕；side 是游標下的部隊或旗屬於哪一方，沒有是 null；picked 是已經選了部隊；mate 是大地圖上指著可以合軍的自己人。</summary>
+        public static Cue Of(bool button, int? side, bool picked, bool dragging, bool mate = false) =>
+            dragging ? Cue.Arrow : mate && !button ? Cue.Join : button || side == 0 ? Cue.Hand : side == 1 && picked ? Cue.Sword : Cue.Arrow;
     }
 }

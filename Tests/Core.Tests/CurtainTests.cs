@@ -100,6 +100,7 @@ namespace Zhanguo.Tests
             Assert.That(Pointing.Of(button: true, side: null, picked: false, dragging: false), Is.EqualTo(Cue.Hand), "按鈕、選項");
             Assert.That(Pointing.Of(false, 0, false, false), Is.EqualTo(Cue.Hand), "自己的部隊和旗");
             Assert.That(Pointing.Of(false, 1, true, false), Is.EqualTo(Cue.Sword), "選了部隊再指敵人是進攻");
+            Assert.That(Pointing.Of(false, null, false, false, mate: true), Is.EqualTo(Cue.Join), "大地圖上指著可以合軍的自己人"); Assert.That(Pointing.Of(true, null, false, false, mate: true), Is.EqualTo(Cue.Hand));
             Assert.That(Pointing.Of(false, 1, false, false), Is.EqualTo(Cue.Arrow), "還沒選部隊，點敵人沒有作用");
             Assert.That(Pointing.Of(false, null, true, false), Is.EqualTo(Cue.Arrow), "空地");
             Assert.That(Pointing.Of(true, 0, true, true), Is.EqualTo(Cue.Arrow), "拖曳中");

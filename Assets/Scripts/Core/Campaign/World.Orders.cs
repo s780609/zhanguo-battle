@@ -87,10 +87,8 @@ namespace Zhanguo.Core.Campaign
             if (b.Troops.Count >= Army.MaxUnits) return "軍隊已經滿十隊";
             Troop t = a.Troops.Find(x => x.Id == troop);
             if (t == null) return "沒有這一隊";
-            int here = b.Troops.Sum(x => x.N) + b.Guard;
-            b.Supply = (b.Supply * here + a.Supply * t.N) / Math.Max(1, here + t.N);
+            Mix(a, b, t.N);
             a.Troops.Remove(t); b.Troops.Add(t);
-            b.Points = Math.Min(a.Points, b.Points);      // 不能靠換隊多走一趟
             return null;
         }
 
@@ -147,11 +145,12 @@ namespace Zhanguo.Core.Campaign
             Host h = Find(host);
             string no = Stuck(h);
             if (no != null) return no;
-            if (cell == h.Cell) { h.Route.Clear(); return null; }
+            if (cell == h.Cell) { h.Route.Clear(); h.Meet = -1; return null; }
             Func<int, Entry> rule = RuleFor(h);
             List<int> path = double.IsInfinity(T.Cost(cell)) || rule(cell) == Entry.Shut ? null : Marching.Path(T, h.Cell, cell, rule);
             if (path == null) return double.IsInfinity(T.Cost(cell)) ? "那裡走不過去" : Lord(cell) is string l && !Passable(h.Realm, l) ? $"沒有和{Lords.Name(l)}開戰，不能進他們的地界" : "路被擋住了";
             Lift(h);
+            h.Meet = -1;
             h.Route = path;
             Walk(h, rule);
             return null;
@@ -185,6 +184,7 @@ namespace Zhanguo.Core.Campaign
         /// <summary>還有路沒走完的軍隊接著走。結束這一季前對自己的國叫一次。</summary>
         public void Continue(string realm)
         {
+            foreach (Host h in HostsOf(realm).ToArray()) Follow(h);
             foreach (Host h in HostsOf(realm).ToArray())
                 if (h.Route.Count > 0) { if (Stuck(h) != null) h.Route.Clear(); else { Lift(h); Walk(h, RuleFor(h)); } }
         }

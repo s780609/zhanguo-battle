@@ -283,7 +283,7 @@ namespace Zhanguo.Game
             Cursor();
         }
 
-        /// <summary>滑鼠指著能點的東西時換成手指，能進攻的敵人換成劍，其他時候是系統的箭頭。</summary>
+        /// <summary>滑鼠指著能點的東西時換成手指，能進攻的敵人換成劍，能合軍的自己人換成「合」印，其他時候是系統的箭頭。</summary>
         private void Cursor()
         {
             Cue want = Cue.Arrow;
@@ -292,11 +292,11 @@ namespace Zhanguo.Game
                 Vector2 at = Mouse.current.position.ReadValue();
                 VisualElement e = root.panel.Pick(new Vector2(at.x / Scale, (Screen.height - at.y) / Scale));
                 while (e != null && !(e is Button)) e = e.parent;
-                want = Pointing.Of(e != null && e.enabledInHierarchy, game.Hover?.Side, game.Picked.Count > 0, game.Controls.Dragging);
+                want = Pointing.Of(e != null && e.enabledInHierarchy, game.Hover?.Side, game.Picked.Count > 0, game.Controls.Dragging, game.OnMap && !Modal && game.Mate != null);
             }
             if (want == cue) return;
             cue = want;
-            UnityEngine.Cursor.SetCursor(want == Cue.Hand ? hand : want == Cue.Sword ? sword : null, want == Cue.Hand ? new Vector2(11, 1) : new Vector2(2, 2), CursorMode.Auto);
+            UnityEngine.Cursor.SetCursor(want == Cue.Hand ? hand : want == Cue.Sword ? sword : want == Cue.Join ? join : null, want == Cue.Hand ? new Vector2(11, 1) : new Vector2(2, 2), CursorMode.Auto);
         }
     }
 }

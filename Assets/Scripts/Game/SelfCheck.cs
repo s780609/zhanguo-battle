@@ -437,6 +437,8 @@ namespace Zhanguo.Game
             yield return Shot("74-steps");
             built.CopyTo(home.Level, 0);
             game.Hud.ShowLot(-1);
+            foreach (object step in Merging(w, mine, home)) yield return step;
+            yield return Settle(game.Bird.X, game.Bird.Z, 330, 0);
             if (!game.Did(w.SetTax("qin", 2)) || w.Of("qin").Tax != 2) Fail("改不了稅");
             game.Hud.ShowBooks();
             yield return new WaitForSecondsRealtime(.5f);
@@ -574,6 +576,44 @@ namespace Zhanguo.Game
             yield return Year(4);
             yield return Settle(735, 785, 110, .5);
             yield return Shot("34-spring");
+        }
+
+        /// <summary>合軍：在城外擺一支殘軍，指著主力看提示，右鍵走過去，面板跳出來，再整支併過去。看完把多的兵拿掉。</summary>
+        private System.Collections.IEnumerable Merging(Core.Campaign.World w, Core.Campaign.Host main, Core.Campaign.Town home)
+        {
+            Core.Campaign.Troop[] had = main.Troops.ToArray();
+            int[] men = had.Select(t => t.N).ToArray();
+            int guard = main.Guard, supply = main.Supply;
+            double points = main.Points;
+            if (w.Raise(home.Place) is string no) { Fail("建不了新的軍隊：" + no); yield break; }
+            Core.Campaign.Host band = w.Hosts.Last();
+            foreach (int n in new[] { 30, 45, 20 }) band.Troops.Add(new Core.Campaign.Troop { Id = w.NextId++, Type = "ji", N = n });
+            main.Troops[0].N = main.Troops[0].Full / 2;
+            (double x, double z) = Core.Campaign.Terrain.Shared.Center(main.Cell);
+            band.Cell = Enumerable.Range(0, 24).Select(i => Core.Campaign.Terrain.Shared.At(x + 14 * Math.Cos(i * Math.PI / 12), z + 14 * Math.Sin(i * Math.PI / 12))).First(c => !double.IsInfinity(Core.Campaign.Terrain.Shared.Cost(c)) && w.Lord(c) == "qin");
+            band.Points = 100;
+            game.PickHost(band.Id);
+            game.Bird.X = x; game.Bird.Z = z; game.Bird.D = 110; game.Bird.Yaw = .3f;
+            yield return new WaitForSecondsRealtime(4);
+            (int _, Vector3 foot, Vector3 top) = game.View.Banners.First(b => b.Host == main.Id);
+            if (!game.OnScreen(Vector3.Lerp(foot, top, .7f), out Vector2 flag)) { Fail("看不到主力的軍旗"); yield break; }
+            game.Hud.Point(flag);
+            yield return null; yield return null;
+            if (game.Mate != main || game.Hint(flag)?.Contains("合軍") != true) Fail("指著自己的另一支軍隊，沒有說可以合軍");
+            yield return Shot("75-join");
+            game.MapOrder(flag);
+            game.Hud.Point(null);
+            for (float t = 0; t < 40 && !game.Hud.Modal; t += Time.unscaledDeltaTime) yield return null;
+            if (!game.Hud.Modal) { Fail("走到了，合軍的面板沒有打開"); yield break; }
+            yield return new WaitForSecondsRealtime(.5f);
+            yield return Shot("76-merge");
+            int all = main.Troops.Concat(band.Troops).Sum(t => t.N);
+            if (!game.Did(w.Absorb(band.Id, main.Id)) || w.Find(band.Id) != null || main.Troops.Sum(t => t.N) != all) Fail("整支併不過去");
+            game.Hud.CloseSheet();
+            main.Troops.Clear(); main.Troops.AddRange(had);
+            for (int i = 0; i < had.Length; i++) had[i].N = men[i];
+            main.Guard = guard; main.Points = points; main.Supply = supply;
+            game.PickTown(home.Place);
         }
 
         /// <summary>下方面板和上面的選項要整塊在畫面裡，不能蓋到左邊的城、右下角的鈕和引導的牌子。</summary>

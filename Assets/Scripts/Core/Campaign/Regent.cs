@@ -58,6 +58,7 @@ namespace Zhanguo.Core.Campaign
                 if (Odds.Chance(w.Try(ring, home, ClashKind.Sally)) >= .55) w.Sally(home.Place);
                 return;
             }
+            if (!minor && Gather(w, h)) return;
             // 兩軍對峙時你出我回，會每季照樣重來。來回兩趟就放棄，回城守一年，這一年連別的城被圍也不去
             h.Sway = h.Cell == h.Before && h.Cell != h.Was ? h.Sway + 1 : 0;
             h.Before = h.Was; h.Was = h.Cell;
@@ -94,6 +95,23 @@ namespace Zhanguo.Core.Campaign
             Town post = Post(w, h);
             if (post != null && post != home) w.March(h.Id, World.CellOf(post.Place));
         }
+
+        /// <summary>和同一個地方的自己人合軍：有一邊打殘了，合起來（殘隊先補滿）又不超過十隊。完整的軍隊不合，少一支就少守一座城。回傳 h 自己是不是沒有了。</summary>
+        private static bool Gather(World w, Host h)
+        {
+            foreach (Host o in w.HostsOf(h.Realm).Where(o => o != h && o.Cell == h.Cell).OrderBy(o => o.Id).ToArray())
+            {
+                if (!Weary(h) && !Weary(o) || !Fits(h, o)) continue;
+                bool stay = h.Siege >= 0 != o.Siege >= 0 ? h.Siege >= 0 : (h.Hero?.Skill[Hero.Lead] ?? 0) != (o.Hero?.Skill[Hero.Lead] ?? 0) ? (h.Hero?.Skill[Hero.Lead] ?? 0) > (o.Hero?.Skill[Hero.Lead] ?? 0) : h.Id < o.Id;
+                if (w.Absorb(stay ? o.Id : h.Id, stay ? h.Id : o.Id) != null) continue;
+                w.Mend(stay ? h.Id : o.Id);      // 騰出來的位子可以再招兵
+                if (!stay && w.Hosts.All(x => x != h)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>兩支軍隊的殘隊都補滿以後，放不放得進一支。</summary>
+        private static bool Fits(Host a, Host b) => a.Troops.Concat(b.Troops).GroupBy(t => t.Type).Sum(g => (g.Sum(t => t.N) + g.First().Full - 1) / g.First().Full) <= Army.MaxUnits;
 
         /// <summary>
         /// 沒事時該待在哪座城。沒滿編的待在原地招兵；滿了就去守邊：挑離敵國近（沒在打仗就看別的大國）、自己也不用走太遠的城，
@@ -212,11 +230,12 @@ namespace Zhanguo.Core.Campaign
             return best >= 0 && w.March(h.Id, best) == null;
         }
 
-        /// <summary>退回最近、走得到的自己的城。</summary>
+        /// <summary>退回最近、走得到的自己的城。別的殘軍在哪座城，多走一點也去那裡合軍。</summary>
         private static void Retire(World w, Host h)
         {
             Dictionary<int, double> reach = Marching.Reach(T, h.Cell, 1500, w.RuleFor(h));
-            Town to = w.TownsOf(h.Realm).Where(t => reach.ContainsKey(World.CellOf(t.Place))).OrderBy(t => reach[World.CellOf(t.Place)]).ThenBy(t => t.Place).FirstOrDefault();
+            bool Friend(Town t) => w.HostsOf(h.Realm).Any(o => o != h && o.Cell == World.CellOf(t.Place) && (Weary(h) || Weary(o)) && Fits(h, o));
+            Town to = w.TownsOf(h.Realm).Where(t => reach.ContainsKey(World.CellOf(t.Place))).OrderBy(t => reach[World.CellOf(t.Place)] - (Friend(t) ? 60 : 0)).ThenBy(t => t.Place).FirstOrDefault();
             if (to != null) w.March(h.Id, World.CellOf(to.Place));
             h.Hold = Math.Max(h.Hold, w.Season + 4);      // 不要一退回來就又跑出去
         }

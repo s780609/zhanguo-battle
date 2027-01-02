@@ -24,7 +24,7 @@ namespace Zhanguo.Game
         private readonly Button main, pause, fast, menu;
         private readonly List<Tag> tags = new List<Tag>();
         private readonly List<CardView> cardViews = new List<CardView>();
-        private readonly Texture2D sword, hand;
+        private readonly Texture2D sword, hand, join;
         private Cue cue;
         private string infoText;
 
@@ -129,6 +129,7 @@ namespace Zhanguo.Game
             }
             sword = Icon("sword");
             hand = Icon("hand");
+            join = Icon("join");
             Resize();
         }
 

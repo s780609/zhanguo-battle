@@ -112,7 +112,7 @@ jobs:
       matrix:
         include:      # 四份同時跑，shots 是至少要有幾張截圖
           - { part: battle, shots: 22 }
-          - { part: realm, shots: 35 }
+          - { part: realm, shots: 37 }
           - { part: siege, shots: 10 }
           - { part: tales, shots: 13 }
     steps:

@@ -81,7 +81,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: realm, shots: 35 }
+          - { part: realm, shots: 37 }
           - { part: tales, shots: 13 }
     steps:
       - uses: actions/download-artifact@v8

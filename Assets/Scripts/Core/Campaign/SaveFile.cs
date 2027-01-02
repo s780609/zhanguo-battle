@@ -40,6 +40,7 @@ namespace Zhanguo.Core.Campaign
             foreach (Host h in w.Hosts)
             {
                 Line("host", h.Id, h.Realm, S(h.General), h.Cell, h.Guard, h.Siege, h.Leave, N(h.Points), B(h.Withdrew), h.Aim, h.Hold, h.Was, h.Before, h.Sway, h.Supply);
+                if (h.Meet >= 0) Line("meet", h.Meet);
                 if (h.Route.Count > 0) Line("route", string.Join(" ", h.Route));
                 Troops("troop", h.Troops);
             }
@@ -140,6 +141,7 @@ namespace Zhanguo.Core.Campaign
                         host.Points = Math.Max(0, host.Points);
                         if (version < 3 && f[3] != "-") led[host] = f[3];
                         break;
+                    case "meet": host.Meet = I(1, 0); break;
                     case "route":
                         for (int i = 1; i < f.Length; i++)
                         {

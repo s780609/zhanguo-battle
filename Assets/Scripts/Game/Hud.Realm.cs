@@ -188,7 +188,7 @@ namespace Zhanguo.Game
 
         private (string, string)[] RealmHow => new (string, string)[]
         {
-            ("左鍵", "選城或軍隊"), ("右鍵", "選到的軍隊走過去；點敵軍進攻，點敵城圍城，圍住後再點是強攻"), ("金線", "這一季走得到的範圍，偏紅的地方一進去就會被敵人纏住"),
+            ("左鍵", "選城或軍隊"), ("右鍵", "選到的軍隊走過去；點敵軍進攻，點敵城圍城，圍住後再點是強攻"), ("合軍", "右鍵點自己的另一支軍隊，或有駐軍的城，走到就打開合軍：換隊、整支併過去、把同兵種的殘隊補滿。一支軍隊最多十隊"), ("金線", "這一季走得到的範圍，偏紅的地方一進去就會被敵人纏住"),
             ("WASD、QE", "移動、旋轉視角，滾輪縮放，中鍵轉動"), ("Tab", "下一支還沒動的軍隊"), ("Enter", "結束這一季"), ("宣戰", "要等下一季才能動手。沒有開戰不能進大國的地界"),
             ("山路與樹林", "走得慢。高山過不去，只能走隘口；大河要從渡口過"), ("圍城", "城裡的糧食吃完，守軍就得出城決戰或開城投降。等不及就強攻，可以親自指揮：有城牆要靠步兵爬雲梯、推衝車，車騎等城門開了才進得去；圍得越久，守軍的士氣越低"), ("糧", "每年秋天收一次，軍隊每季都要吃，存不夠就得花錢買"),
             ("援軍", $"開戰時，{World.Hear:0} 公里內的自己人會來幫忙，也在和對方打仗的盟國、合縱的國家也會來，一方最多一支，打完這一季不能再動。敵人也一樣，進攻前先看附近還有誰。被圍在城裡的出不來；別國自己的仗，我們的軍隊不會自動去"),
@@ -199,6 +199,9 @@ namespace Zhanguo.Game
             ("稱霸", $"佔 {(Era == null ? 16 : Era.Crown(Me))} 座城，其中有自己和另外兩國的都城，連續四季"),
         };
 
+        /// <summary>自動檢查用：把游標當成停在這裡。</summary>
+        internal void Point(Vector2? at) => point = at;
+
         /* ---- 每幀 ---- */
 
         public void RealmFrame()
@@ -206,8 +209,10 @@ namespace Zhanguo.Game
             if ((sayLeft -= Time.unscaledDeltaTime) <= 0) Visible(realmSay, false);
             Signs();
             Refit();
+            Meeting();
             Teach();
             string h = point != null && game.OnMap && !Modal ? game.Hint(point.Value) : null;
+            if (h == null) game.Mate = null;
             Visible(hint, h != null);
             if (h != null)
             {
@@ -454,6 +459,8 @@ namespace Zhanguo.Game
                 if (other != null) Act($"{name}撥給{other.General ?? Clash.Nameless}", true, () => { sure = -1; game.Did(Era.Shift(h.Id, other.Id, pick.Id)); });
                 Act($"解散{name}", true, () => { sure = -1; game.Did(Era.Dismiss(h.Id, pick.Id)); });
             }
+            foreach (Host o in Era.HostsOf(Me).Where(o => o != h && o.Cell == h.Cell)) { Host mate = o; Act($"和{Called(o)}合軍", Era.Unmerged(h, o) == null, () => ShowMerge(h.Id, mate.Id, null)); }
+            if (Era.Ragged(h, null)) Act("整併殘隊", true, () => game.Did(Era.Mend(h.Id)));
             Act(h.Hero == null ? "派主將" : "換主將", true, () => ShowPick(h, null));
             if (h.Hero != null) Act("看主將", true, () => ShowHeroes(h.General));
             if (h.Siege >= 0) Act("強攻", true, () => game.Did(Era.Storm(h.Id)));
