@@ -450,7 +450,7 @@ namespace Zhanguo.Game
             Transform t = b.Man.transform;
             t.SetPositionAndRotation(b.Foot = At(foot.x, -foot.z), Quaternion.Euler(0, b.Yaw, 0));
             t.localScale = Vector3.one * (high * Stature / 6);
-            int kind = b.Lead ? 1 : 0, level = (t.position - eye).magnitude < high * 26 ? 0 : 1;
+            int kind = b.Lead ? 1 : 0, level = (t.position - eye).magnitude < high * 14 ? 0 : 1;      // 約七十像素高以上才用精細的
             if (b.Level != level) { b.Level = level; b.Body.sharedMesh = bodies[kind][level]; b.Look.SetTexture(SkinId, skins[kind][level]); }
             RealmFigure f = figures[kind];
             double now = Time.unscaledTimeAsDouble + b.Id * 1.7;

@@ -130,7 +130,7 @@ Kit(new[] { RealmKit.Site(kind, site, Atlas.Places[s.Key].Name) }, s.Value.X, s.
                 if (home != null) { Place at2 = Atlas.Places[home.Place]; hx = at2.X + 7.5; hz = at2.Z + 5; }
                 hx -= Math.Sin(rig.Yaw) * big * .3; hz += Math.Cos(rig.Yaw) * big * .3;
                 Rgb dye = new Rgb(FlagArt.Of(h.Realm).Cloth);
-                return $"[{N(hx)},{N(land.Stand(hx, hz))},{N(-hz)},{N(150 + h.Id % 5 * 9)},{N(big * .75 / 6)},{(h.General != null ? 1 : 0)},{N(dye.R)},{N(dye.G)},{N(dye.B)},{N(big * 26)},{h.Id}]";
+                return $"[{N(hx)},{N(land.Stand(hx, hz))},{N(-hz)},{N(150 + h.Id % 5 * 9)},{N(big * .75 / 6)},{(h.General != null ? 1 : 0)},{N(dye.R)},{N(dye.G)},{N(dye.B)},{N(big * 14)},{h.Id}]";
             }));
             Put("slabs-" + f[0] + ".f32", Bytes(slabs.ToArray()));
             Console.WriteLine($"{f[0]}：種了 {plots} 塊 {had / 1000} 千棵，畫 {trees.Count / 4000} 千棵，影子 {near.Count / 4000} 千；地面三角形 {Enumerable.Range(0, slabs.Count / 3).Sum(k => 2 * RealmMesh.Cols * RealmMesh.Rows / (int)Math.Pow(4, slabs[k * 3 + 2])) / 1000} 千");
