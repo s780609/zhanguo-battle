@@ -688,9 +688,9 @@ namespace Zhanguo.Game
                 bool on = Picked.Contains(g) || Hover == g;
                 Color32 c = g.Side == 0 ? Gold : Red;
                 c.a = (byte)(on ? 240 : g.Side == 0 ? 170 : 125);
-                // 貼著地面的一圈線。鏡頭拉遠時加粗，才不會細到看不見
+                // 貼著地面的一圈線。鏡頭拉遠時加粗才看得見，貼近時只是一條細線
                 const int parts = 180;
-                double wide = Math.Max(on ? .55 : .4, Rig.D * (on ? .0055 : .004));
+                double wide = Math.Max(on ? .13 : .09, Rig.D * (on ? .0055 : .004));
                 Vector3 In(int i) => Edge(i, g.Aura - wide);
                 Vector3 Out(int i) => Edge(i, g.Aura + wide);
                 Vector3 Edge(int i, double r)
