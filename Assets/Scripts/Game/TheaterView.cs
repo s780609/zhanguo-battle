@@ -17,19 +17,25 @@ namespace Zhanguo.Game
     {
         /// <summary>地形、樹多近換成細的；真的樹多近用最細的；草多遠就不畫。</summary>
         private const float Sharp = 520, Woods = 420, Fine = 95, Blades = 150;
-        private const int Keep = 44, Lawns = 60;
+        private const int Keep = 26, Lawns = 60, Stands = 24;
 
         /// <summary>一塊地。Coarse 一直都在，Near 是走近才做的。</summary>
         private sealed class Patch
         {
             public int I, J;
             public Vector2 At;
-            public GameObject Soil, Canopy, SoilNear, TreesNear, TreesFar;
-            public Task<(Block Soil, Block Near, Block Far)> Work;
+            public GameObject Soil, Canopy, SoilNear;
+            public Task<(Block Soil, List<WorldArt.Grove> Trees)> Work;
+            /// <summary>這塊地上的樹；Rest 是還沒上傳的，一幀上傳一小塊，全部好了才換掉樹冠。</summary>
+            public readonly List<Wood> Woods = new List<Wood>();
+            public Queue<WorldArt.Grove> Rest;
             public readonly List<Object> Owned = new List<Object>();
             public float Used;
             public bool Made => SoilNear != null;
         }
+
+        /// <summary>一小塊樹：遠看的一直在，近看的走近了才做。</summary>
+        private sealed class Wood { public Vector2 At; public WorldArt.Grove Grove; public GameObject Far, Near; public Mesh Mesh; public Task<Block> Work; public float Used; }
 
         private sealed class Lawn { public Vector2 At; public GameObject Box; public Task<Block> Work; public float Used; public Mesh Mesh; }
 
@@ -259,23 +265,36 @@ namespace Zhanguo.Game
                 if (p.Work != null && p.Work.IsCompleted && !up)
                 {
                     up = true;
-                    (Block soil, Block trees, Block rough) = p.Work.GetAwaiter().GetResult();
+                    (Block soil, List<WorldArt.Grove> trees) = p.Work.GetAwaiter().GetResult();
                     p.Work = null;
-                    Mesh Own(Block b) { Mesh m = Kit.Still(b); p.Owned.Add(m); return m; }
-                    p.SoilNear = Kit.Show(root.transform, "Soil near", Own(soil), ground);
-                    if (trees != null) { p.TreesNear = Kit.Show(root.transform, "Trees", Own(trees), lit, true); p.TreesFar = Kit.Show(root.transform, "Trees far", Own(rough), lit, true); }
+                    Mesh m = Kit.Still(soil);
+                    p.Owned.Add(m);
+                    p.SoilNear = Kit.Show(root.transform, "Soil near", m, ground);
+                    p.Rest = new Queue<WorldArt.Grove>(trees);
+                }
+                else if (near && p.Made && p.Rest.Count > 0 && !up)
+                {
+                    up = true;
+                    WorldArt.Grove g = p.Rest.Dequeue();
+                    Mesh m = Kit.Still(g.Far);
+                    p.Owned.Add(m);
+                    var w = new Wood { At = new Vector2((float)g.X, -(float)g.Z), Grove = g, Far = Kit.Show(root.transform, "Trees far", m, lit, true) };
+                    w.Far.SetActive(false);
+                    p.Woods.Add(w);
                 }
                 if (near && !p.Made && p.Work == null && d < least) { least = d; want = p; }
-                bool sharp = near && p.Made, wood = sharp && d < Woods, fine = wood && d < (best ? Fine : Fine / 2);
+                bool sharp = near && p.Made, wood = sharp && d < Woods && p.Rest.Count == 0;
                 Set(p.SoilNear, sharp); Set(p.Soil, !sharp);
-                Set(p.TreesNear, fine); Set(p.TreesFar, wood && !fine); Set(p.Canopy, !wood);
+                Set(p.Canopy, !wood);
+                foreach (Wood w in p.Woods) up |= Grow(w, wood, eye, now, up);
             }
             if (want != null && busy < 2)
             {
                 int i = want.I, j = want.J;
                 WorldArt a = art;
-                want.Work = Task.Run(() => { var t = a.Trees(i, j); return (a.Soil(i, j, 4), t.Near, t.Far); });
+                want.Work = Task.Run(() => { var t = a.Trees(i, j); return (a.Soil(i, j, 4), t); });
             }
+            Thin();
             List<Patch> made = patches.Where(p => p.Made).ToList();
             if (made.Count > Keep) Drop(made.OrderBy(p => p.Used).First());
             Mow(eye, now, up);
@@ -291,12 +310,55 @@ namespace Zhanguo.Game
             }
         }
 
-        private static void Drop(Patch p)
+        private readonly List<Wood> grown = new List<Wood>();
+
+        /// <summary>一小塊樹換粗細。近看的在背景做，這一幀上傳了東西就傳回 true。</summary>
+        private bool Grow(Wood w, bool on, Vector3 eye, float now, bool up)
         {
-            foreach (GameObject o in new[] { p.SoilNear, p.TreesNear, p.TreesFar }) if (o != null) Object.Destroy(o);
+            float d = Away(w.At, WorldArt.Stand / 2f, eye), reach = best ? Fine : Fine / 2;
+            bool close = on && d < reach, sent = false;
+            if (on && d < reach * 1.5f)      // 早一點開始做，走到的時候剛好換上
+            {
+                w.Used = now;
+                if (w.Near == null && w.Work == null && grown.Count(g => g.Work != null) < 2) { WorldArt.Grove g = w.Grove; w.Work = Task.Run(() => g.Near()); grown.Add(w); }
+            }
+            if (w.Work != null && w.Work.IsCompleted && !up)
+            {
+                sent = true;
+                w.Mesh = Kit.Still(w.Work.GetAwaiter().GetResult());
+                w.Work = null;
+                w.Near = Kit.Show(root.transform, "Trees", w.Mesh, lit, true);
+            }
+            Set(w.Near, close);
+            Set(w.Far, on && !(close && w.Near != null));
+            return sent;
+        }
+
+        /// <summary>近看的樹留太多了，丟掉最久沒走近的。</summary>
+        private void Thin()
+        {
+            if (grown.Count <= Stands) return;
+            Wood old = grown.Where(w => w.Work == null).OrderBy(w => w.Used).FirstOrDefault();
+            if (old == null) return;
+            Cut(old);
+        }
+
+        private void Cut(Wood w)
+        {
+            if (w.Near != null) { Object.Destroy(w.Near); Object.Destroy(w.Mesh); }
+            w.Near = null; w.Mesh = null; w.Work = null;
+            grown.Remove(w);
+        }
+
+        private void Drop(Patch p)
+        {
+            foreach (Wood w in p.Woods) { Cut(w); Object.Destroy(w.Far); }
+            p.Woods.Clear();
+            p.Rest = null;
+            Object.Destroy(p.SoilNear);
             foreach (Object o in p.Owned) Object.Destroy(o);
             p.Owned.Clear();
-            p.SoilNear = p.TreesNear = p.TreesFar = null;
+            p.SoilNear = null;
             p.Soil.SetActive(true);
             Set(p.Canopy, true);
         }

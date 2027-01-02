@@ -55,7 +55,13 @@ namespace Zhanguo.Tests
                 int i = k % WorldArt.Wide, j = k / WorldArt.Wide;
                 (double x, double z) = WorldArt.Corner(i, j);
                 Sane(art.Soil(i, j, 20), x, z, WorldArt.Tile, "地"); Sane(art.Stream(i, j), x, z, WorldArt.Tile, "河"); Sane(art.Canopy(i, j), x, z, WorldArt.Tile, "林");
-                if (k % 9 == 0) { var t = art.Trees(i, j); Sane(t.Near, x, z, WorldArt.Tile, "樹"); Sane(t.Far, x, z, WorldArt.Tile, "樹"); }
+                if (k % 5 != 0) return;
+                foreach (WorldArt.Grove g in art.Trees(i, j))
+                {
+                    Block near = g.Near();
+                    Sane(near, g.X - 40, g.Z - 40, WorldArt.Stand, "樹"); Sane(g.Far, g.X - 40, g.Z - 40, WorldArt.Stand, "樹");
+                    if (near.V.Length > 400000) Assert.Fail($"一小塊樹有 {near.V.Length} 個點，上傳時畫面會頓");
+                }
             });
             System.Threading.Tasks.Parallel.For(-50, 51, i => { for (int j = -35; j <= 35; j += 5) Sane(art.Meadow(i, j), i * WorldArt.Lawn, j * WorldArt.Lawn, WorldArt.Lawn, "草"); });
             for (int level = 0; level <= 3; level++)

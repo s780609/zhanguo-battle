@@ -13,7 +13,7 @@ namespace Zhanguo.Art
     public sealed class WorldArt
     {
         /// <summary>一塊地多大；草更密，切得更小。</summary>
-        public const int Tile = 320, Lawn = 64;
+        public const int Tile = 320, Lawn = 64, Stand = 80;
         public const int Wide = (int)((Ground.WideX + Ground.Skirt) * 2 / Tile), Deep = 14;
 
         public readonly Ground Land;
@@ -222,14 +222,24 @@ namespace Zhanguo.Art
             return Plant(all);
         }
 
-        /// <summary>近看的樹：Near 細、Far 粗，位置相同。林子裡密，田野裡偶爾一棵。</summary>
-        public (Block Near, Block Far) Trees(int ti, int tj)
+        /// <summary>一小塊樹，Stand 公尺見方。遠看的做好放著；近看的點很多（密林一塊十幾萬個），走近了才做。</summary>
+        public sealed class Grove
+        {
+            /// <summary>中心。</summary>
+            public double X, Z;
+            public Block Far { get; internal set; }
+            internal readonly List<(MeshData, Spot)> Fine = new List<(MeshData, Spot)>(), Rough = new List<(MeshData, Spot)>();
+            public Block Near() => Plant(Fine);
+        }
+
+        /// <summary>一塊地上的樹，分成一小塊一小塊，沒有樹的不列。林子裡密，田野裡偶爾一棵。</summary>
+        public List<Grove> Trees(int ti, int tj)
         {
             (double x0, double z0) = Corner(ti, tj);
             Lehmer r = Dice(ti, tj, 2);
-            var near = new List<(MeshData, Spot)>();
-            var far = new List<(MeshData, Spot)>();
-            const int n = 42;
+            const int n = 42, side = Tile / Stand;
+            var all = new Grove[side * side];
+            for (int c = 0; c < all.Length; c++) all[c] = new Grove { X = x0 + (c % side + .5) * Stand, Z = z0 + (c / side + .5) * Stand };
             for (int i = 0; i < n; i++)
                 for (int j = 0; j < n; j++)
                 {
@@ -238,10 +248,12 @@ namespace Zhanguo.Art
                     bool pine = kind < .5;
                     int v = (int)(kind * 1000) % (pine ? pines.Length : leaves.Length);
                     var s = new Spot { X = x, Z = z, Y = Land.Height(x, z) - .15, Turn = turn, Size = size, Tall = size * (.85 + r.Next() * .4), Tint = new Rgb(1, 1, 1) * (.86 + r.Next() * .24) };
-                    near.Add((pine ? pines[v] : leaves[v], s)); far.Add((pine ? farPines[v] : farLeaves[v], s));
-                    if (k > .3 && r.Next() < .25) near.Add((bushes[v % bushes.Length], new Spot { X = x + 2.4, Z = z + 1.1, Y = Land.Height(x + 2.4, z + 1.1) - .05, Turn = turn, Size = .7 + size * .3, Tall = .9, Tint = s.Tint }));
+                    Grove g = all[(int)((x - x0) / Stand) + (int)((z - z0) / Stand) * side];
+                    g.Fine.Add((pine ? pines[v] : leaves[v], s)); g.Rough.Add((pine ? farPines[v] : farLeaves[v], s));
+                    if (k > .3 && r.Next() < .25) g.Fine.Add((bushes[v % bushes.Length], new Spot { X = x + 2.4, Z = z + 1.1, Y = Land.Height(x + 2.4, z + 1.1) - .05, Turn = turn, Size = .7 + size * .3, Tall = .9, Tint = s.Tint }));
                 }
-            return (Plant(near), Plant(far));
+            foreach (Grove g in all) { g.Far = Plant(g.Rough); g.Rough.Clear(); }
+            return all.Where(g => g.Far != null).ToList();
         }
 
         /// <summary>建設的地，不長野樹。</summary>
