@@ -62,7 +62,6 @@ namespace Zhanguo.Core
         public const int Foot = 80, MaxUnits = 10;
         public const double TreeZ = 40;
         public static readonly int[] Budgets = { 1000, 1500, 1800 };
-        private const string Num = "一二三四五六七八九十";
 
         public static int UnitSize(string t) => Units.Types[t].Big ? 12 : t == "qi" ? 40 : Units.Types[t].Cav ? 56 : Foot;
 
@@ -207,12 +206,7 @@ namespace Zhanguo.Core
         private static ArmyPlan Arrange(string id, int side, List<Squad> list, bool extra, string general, int guard)
         {
             double f = side == 1 ? -1 : 1, face = side == 1 ? Math.PI / 2 : -Math.PI / 2;
-            var seen = new Dictionary<string, int>();
-            foreach (Squad u in list)
-            {
-                seen[u.Type] = Count(seen, u.Type) + 1;
-                u.Name = Units.Types[u.Type].Name + (list.Count(v => v.Type == u.Type) > 1 ? Num[seen[u.Type] - 1].ToString() : "");
-            }
+            foreach (Squad u in list) u.Name = Units.Types[u.Type].Name;
             if (extra) list.Add(new Squad { Type = "ji", Name = "後戟", N = UnitSize("ji") });
             foreach (Squad u in list)
             {
@@ -384,8 +378,8 @@ namespace Zhanguo.Core
                         Q("nu", "左弩", 92, 16, -34.2, 2, 0), Q("nu", "右弩", 92, 16, 34.2, 8, Math.PI), Q("jiji", "技擊", 92, 11, -41, -27, 0),
                         Q("ji", "右戟", 92, 11, 41, -20, Math.PI), Q("ji", "堵口", 92, 13, 0, 70, -Math.PI / 2), Q("qi", "田忌", 44, 8, -2, 89, -Math.PI / 2, "田忌") } },
                     new ArmyPlan { Side = 1, Column = true, Head = head, Space = 5, Units = {
-                        Q("qi", "龐涓", 36, 6, general: "龐涓"), Q("wuzu", "武卒一", 92, 10), Q("wuzu", "武卒二", 92, 10),
-                        Q("ji", "魏戟一", 92, 10), Q("nu", "魏弩", 92, 10), Q("ji", "魏戟二", 92, 10) } },
+                        Q("qi", "龐涓", 36, 6, general: "龐涓"), Q("wuzu", "武卒", 92, 10), Q("wuzu", "武卒", 92, 10),
+                        Q("ji", "魏戟", 92, 10), Q("nu", "魏弩", 92, 10), Q("ji", "魏戟", 92, 10) } },
                 },
             };
         }

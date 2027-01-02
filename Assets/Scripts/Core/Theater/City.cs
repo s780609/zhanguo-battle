@@ -36,9 +36,8 @@ namespace Zhanguo.Core.Theater
         public bool Threat { get; internal set; }
         public bool Siege { get; internal set; }
         public double Craft { get; internal set; }
-        /// <summary>上一次看到敵軍是什麼時候；名字叫到第幾隊。</summary>
+        /// <summary>上一次看到敵軍是什麼時候。</summary>
         internal double Seen = -999;
-        internal int Count;
 
         internal City(int id, string name, Fort fort, params int[] built)
         {

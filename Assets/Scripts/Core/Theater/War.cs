@@ -84,7 +84,7 @@ namespace Zhanguo.Core.Theater
         {
             UnitType t = Units.Types[type];
             int n = Army.UnitSize(type);
-            var s = new Squad { Type = type, Name = c.Name + t.Name + Numeral(++c.Count), N = n, Files = Math.Min(n, t.Big ? 3 : t.Cav ? 7 : t.Arm == Arm.Bow ? 20 : 11), State = States[c.Side], Id = ++born };
+            var s = new Squad { Type = type, Name = t.Name, N = n, Files = Math.Min(n, t.Big ? 3 : t.Cav ? 7 : t.Arm == Arm.Bow ? 20 : 11), State = States[c.Side], Id = ++born };
             (double x, double z) = Berth(c, null);
             return Field.Enlist(s, c.Side, c.Id, x, z, c.Fort.Facing);
         }
@@ -95,12 +95,6 @@ namespace Zhanguo.Core.Theater
             for (int side = 0; side < 2; side++)
                 foreach (string t in Army.Roster(States[side]))
                     yield return new Battle(new Scenario { Field = true, Map = Map.All["plain"], States = States, Names = Field.Sc.Names, Bounds = Field.Sc.Bounds, Armies = new[] { new ArmyPlan { Side = side, Units = { new Squad { Type = t, Name = "", N = 1, Files = 1, State = States[side] } } } } }, () => .5).Units[0];
-        }
-
-        private static string Numeral(int n)
-        {
-            const string d = "一二三四五六七八九十";
-            return n <= 10 ? d[n - 1].ToString() : n < 20 ? "十" + d[n - 11] : n.ToString();
         }
 
         /// <summary>城裡還空著的一塊地方。排成四行，先把靠城門的排滿，旗臺留空。</summary>
@@ -256,7 +250,7 @@ namespace Zhanguo.Core.Theater
                 {
                     Unit u = Raise(c, c.Hiring[0].Type);
                     c.Hiring.RemoveAt(0);
-                    if (c.Side == 0) Tell($"{u.Name}練成了。", u.X, u.Z);
+                    if (c.Side == 0) Tell($"{c.Name}的{u.Name}練成了。", u.X, u.Z);
                 }
             }
         }

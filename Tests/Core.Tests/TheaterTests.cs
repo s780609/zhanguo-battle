@@ -136,6 +136,7 @@ namespace Zhanguo.Tests
             City c = w.Cities[0];
             w.Gold[0] = 1000;
             Assert.That(w.Hire(c, "ji"), Is.True);
+            Assert.That(w.Field.Units.Where(u => u.General == null).All(u => u.Name == u.T.Name), "牌上只寫兵種，不編號");
             Assert.That(w.CantHire(c, "ruishi"), Does.Contain("兵營"));
             Assert.That(w.Build(c, Work.Market), Is.True);
             Assert.That(w.CantBuild(c, Work.Farm), Is.EqualTo("一次只能蓋一樣"));

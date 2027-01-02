@@ -24,7 +24,7 @@ namespace Zhanguo.Tests
                 Assert.That(units.Count, Is.EqualTo(wu.Length));
                 for (int i = 0; i < wu.Length; i++)
                 {
-                    Assert.That($"{units[i].Type} {units[i].Name} {units[i].N} {units[i].Files}", Is.EqualTo($"{wu[i][0]} {wu[i][1]} {wu[i][2]} {wu[i][3]}".Replace("刀兵", "短兵")));      // 網頁版凍結了，還叫舊名
+                    Assert.That($"{units[i].Type} {units[i].Name} {units[i].N} {units[i].Files}", Is.EqualTo($"{wu[i][0]} {wu[i][1].GetString().TrimEnd(Numbers)} {wu[i][2]} {wu[i][3]}".Replace("刀兵", "短兵")));      // 網頁版凍結了，還叫舊名、還有編號
                     if (!Units.Types[units[i].Type].Cav) for (int j = 0; j < i; j++)      // 士兵站得比網頁版密，位置不同，但誰在左、誰在前要一樣
                     {
                         if (Units.Types[units[j].Type].Cav) continue;      // 車騎在兩翼，前後排數和步兵無關
@@ -33,6 +33,20 @@ namespace Zhanguo.Tests
                         if (Math.Abs(dz) > 8) Assert.That(Math.Sign(units[i].Z - units[j].Z), Is.EqualTo(Math.Sign(dz)), $"{id} {units[i].Name} {units[j].Name}");
                     }
                 }
+            }
+        }
+
+        private static readonly char[] Numbers = "一二三四五六七八九十".ToCharArray();
+
+        /// <summary>牌上的名牌只放得下兩個字，同一種兵有好幾隊也不編號；要分辨哪一隊看牌角的數字鍵。</summary>
+        [Test]
+        public void Units_are_not_numbered()
+        {
+            var plans = States.Order.SelectMany(s => new[] { Army.Deploy(s, 0, Army.AutoPicks(s, 1800)), Army.Deploy(s, 1, new Dictionary<string, int> { ["ji"] = 3, [States.All[s].Elite] = 4 }) }).Concat(Army.Maling().Armies);
+            foreach (Squad u in plans.SelectMany(p => p.Units))
+            {
+                Assert.That(u.Name.IndexOfAny(Numbers), Is.LessThan(0), u.Name);
+                Assert.That(u.Name.Length, Is.EqualTo(2), u.Name);
             }
         }
 
