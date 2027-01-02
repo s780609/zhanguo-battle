@@ -392,7 +392,7 @@ namespace Zhanguo.Game
             string town = c.Kind == ClashKind.Storm || c.Kind == ClashKind.Last ? Atlas.Places[c.Town].Name : null, foe = Lords.Name(c.Sides[1 - me].Realm);
             bool late = clash == c && W.Fort != null && !o.Fled && !o.Won && W.T >= Scen.Limit;
             string words = town != null ? c.Sides[me].Town < 0 ? win ? $"攻下{town}，{foe}軍敗退。" : late ? $"打了太久還沒攻下{town}，只好解圍，退回最近的城。" : o.Fled ? $"沒有攻下{town}，我軍收兵，退了半季的路。" : $"沒有攻下{town}，我軍敗退，殘兵退回最近的城。"
-                : win ? $"守住了{town}，{(late ? "敵軍攻不下來，" : "")}{foe}軍退走了{(Era.Hosts.Any(h => h.Siege == c.Town && h.Id != c.Host) ? "，可是還有別的軍隊圍著" : "")}。" : o.Fled ? $"棄了{town}突圍，只有一半的人衝得出來。" : $"{town}失守了。" : win ? $"{Lords.Name(c.Sides[1 - me].Realm)}軍敗退。" : o.Fled ? "我軍收兵退走，退了半季的路。" : "我軍敗退，殘兵退回最近的城。";
+                : win ? $"守住了{town}，{(late ? "敵軍攻不下來，" : "")}{foe}軍退走了{(Era.Hosts.Any(h => h.Siege == c.Town && h.Id != c.Host) ? "，可是還有別的軍隊圍著" : "")}。" : o.Fled ? $"棄了{town}突圍，城裡的人只有一半衝得出來。" : $"{town}失守了。" : win ? $"{Lords.Name(c.Sides[1 - me].Realm)}軍敗退。" : o.Fled ? "我軍收兵退走，退了半季的路。" : "我軍敗退，殘兵退回最近的城。";
             foreach (int s in new[] { me, me + 2, 1 - me, 3 - me })
             {
                 if (!(c.Army(s) is Side side)) continue;
