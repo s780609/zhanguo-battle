@@ -26,7 +26,7 @@ namespace Zhanguo.Game
         public IEnumerable<(int Host, Vector3 Foot, Vector3 Top)> Banners => banners.Values.Select(b => (b.Id, b.At, b.Top));
 
         private readonly Transform root;
-        private readonly Material ground = Kit.Load("RealmLand"), water = Kit.Load("RealmWater"), tree = Kit.Load("RealmTree"), shade = Kit.Load("RealmTreeShade"), road = Kit.Load("RealmRoad"), thing = Kit.Load("RealmThing"), fabric = Kit.Load("RealmFlag");
+        private readonly Material ground = Kit.Load("RealmLand"), water = Kit.Load("RealmWater"), tree = Kit.Load("RealmTree"), shade = Kit.Load("RealmTreeShade"), road = Kit.Load("RealmRoad"), thing = Kit.Load("RealmThing"), town = Kit.Load("RealmTown"), fabric = Kit.Load("RealmFlag");
         private readonly Quads marks;
 
         public RealmView()
@@ -50,7 +50,7 @@ namespace Zhanguo.Game
 
         /* ---- 準備 ---- */
 
-        private Task<(RealmLand Land, byte[] Shade, Bounds[] Boxes, byte[] Noise, ushort[] Slopes, byte[] Waves, List<ushort[]> Bumps, byte[] Fields)> work;
+        private Task<(RealmLand Land, byte[] Shade, Bounds[] Boxes, byte[] Noise, ushort[] Slopes, byte[] Waves, List<ushort[]> Bumps, byte[] Fields, byte[] Skin, byte[] Grain)> work;
         private Bounds[] boxes;
         private GraphicsBuffer[] weaves;
         private int step;
@@ -62,10 +62,12 @@ namespace Zhanguo.Game
         public void Want()
         {
             if (work != null || Ready) return;
-            byte[] file = Resources.Load<TextAsset>("Art/realm").bytes;
+            byte[] file = Kit.Bytes("realm"), skin = Kit.Bytes("realmatlas"), grain = Kit.Bytes("realmatlasnormal");
+            byte[][] models = RealmKit.Files.Select(Kit.Bytes).ToArray();
             work = Task.Run(() =>
             {
                 var land = new RealmLand(file);
+                for (int i = 0; i < models.Length; i++) kits[RealmKit.Files[i]] = RealmKit.Read(models[i]);
                 Ground _ = Ground.Shared;      // 規則的格子也順便算好
                 byte[] light = land.Shade();
                 int nx = (land.W - 1) / RealmMesh.Cols, nz = (land.H - 1) / RealmMesh.Rows;
@@ -73,7 +75,7 @@ namespace Zhanguo.Game
                 Parallel.For(0, all.Length, k => all[k] = Box(land, k % nx * RealmMesh.Cols, k / nx * RealmMesh.Rows));
                 var noise = new byte[256 * 256];
                 new System.Random(350).NextBytes(noise);
-                return (land, light, all, noise, land.Slopes(), RealmNoise.Waves(), RealmNoise.Shrink(RealmNoise.Bumps(), RealmNoise.Size, 2), RealmNoise.Fields());
+                return (land, light, all, noise, land.Slopes(), RealmNoise.Waves(), RealmNoise.Shrink(RealmNoise.Bumps(), RealmNoise.Size, 2), RealmNoise.Fields(), RealmKit.Opaque(skin), RealmKit.Opaque(grain));
             });
         }
 
@@ -144,6 +146,10 @@ namespace Zhanguo.Game
                     Texture2D detail = Picture(n, n, TextureFormat.RGBA32, Resources.Load<TextAsset>("Art/realmdetail").bytes, true);
                     detail.wrapMode = TextureWrapMode.Repeat;
                     Shader.SetGlobalTexture("_RDetail", detail);
+                    Texture2D skin = Picture(n, n, TextureFormat.RGBA32, got.Skin, true, 8), grain = Picture(n, n, TextureFormat.RGBA32, got.Grain, true, 8);
+                    skin.wrapModeU = grain.wrapModeU = TextureWrapMode.Repeat;      // 圖集一列一種材料，只有左右重複
+                    town.mainTexture = skin;
+                    town.SetTexture("_Grain", grain);
                 }
                 else
                 {
@@ -204,8 +210,12 @@ namespace Zhanguo.Game
         /* ---- 城、關、資源地 ---- */
 
         /// <summary>地圖上會換樣子的東西。Look 是現在的樣子，-1 是還沒放。</summary>
-        private sealed class Stand { public MeshFilter Face; public double X, Z; public int Look = -1; public readonly Dictionary<int, Mesh> Made = new Dictionary<int, Mesh>(); }
+        private sealed class Stand { public MeshFilter Face; public double X, Z; public int Look = -1; public string Realm; public readonly Dictionary<int, Mesh> Made = new Dictionary<int, Mesh>(); }
 
+        private const float Close = 150;      // 鏡頭離城多近換成細的模型
+        private readonly Dictionary<string, RealmKit> kits = new Dictionary<string, RealmKit>();
+        private readonly List<(Stand At, double Turn)> passes = new List<(Stand, double)>();
+        private static readonly int DyeId = Shader.PropertyToID("_Dye");
         private readonly Dictionary<int, Stand> towns = new Dictionary<int, Stand>(), yields = new Dictionary<int, Stand>();
         private readonly RealmYear year = new RealmYear();
         private bool fresh = true;      // 剛換一局，季節直接到位
@@ -215,16 +225,13 @@ namespace Zhanguo.Game
 
         private void Places()
         {
-            Mesh gate = Kit.Still(RealmProps.Gate());
             foreach (Place p in Atlas.Places)
             {
-                GameObject o = Put(root, p.Name, p.Town ? null : gate, thing);
-                o.transform.position = At(p.X, p.Z);
-                if (p.Town) { towns[p.Id] = new Stand { Face = o.GetComponent<MeshFilter>(), X = p.X, Z = p.Z }; continue; }
-                // 關門順著路的方向
-                (int a, int b, _) = Atlas.Roads.FirstOrDefault(r => r.A == p.Id || r.B == p.Id);
-                Place to = Atlas.Places[a == p.Id ? b : a];
-                o.transform.rotation = Quaternion.LookRotation(new Vector3((float)(to.X - p.X), 0, -(float)(to.Z - p.Z)));
+                (double x, double z, double turn) = p.Town ? (p.X, p.Z, 0) : RealmKit.Gate(Land, p.X, p.Z);
+                GameObject o = Put(root, p.Name, null, town);
+                o.transform.position = At(x, z);
+                var s = new Stand { Face = o.GetComponent<MeshFilter>(), X = x, Z = z };
+                if (p.Town) towns[p.Id] = s; else passes.Add((s, turn));
             }
             foreach (KeyValuePair<int, (Yield Kind, double X, double Z)> s in Atlas.Sites)
             {
@@ -234,28 +241,54 @@ namespace Zhanguo.Game
             }
         }
 
-        /// <summary>換成編號 look 的樣子；沒做過的先做一個，跟著地面高低擺好。</summary>
-        private void Dress(Stand s, int look, Func<MeshData> make)
+        /// <summary>換成編號 look 的樣子；沒做過的先做一個。</summary>
+        private void Dress(Stand s, int look, Func<Mesh> make)
         {
             if (s.Look == look) return;
             s.Look = look;
-            if (!s.Made.TryGetValue(look, out Mesh m)) s.Made[look] = m = Kit.Still(RealmProps.Drape(make(), Land, s.X, s.Z));
+            if (!s.Made.TryGetValue(look, out Mesh m)) s.Made[look] = m = make();
             s.Face.sharedMesh = m;
         }
 
-        /// <summary>城看城牆和人口，資源地看等級，糧田還看季節。</summary>
-        private void Towns(World w)
+        /// <summary>近看細的、遠看粗的。細的一幀最多做 made 個，還沒輪到的先用粗的。</summary>
+        private void Model(Stand s, int look, IEnumerable<string> files, double turn, Vector3 eye, float near, ref int made)
         {
+            int level = (s.Face.transform.position - eye).sqrMagnitude < near * near ? 0 : 1;
+            if (level == 0 && !s.Made.ContainsKey(look * 2) && made-- <= 0) level = 1;
+            Dress(s, look * 2 + level, () => Kit.Model(RealmKit.Build(files.Select(f => kits[f]), level, Land, s.X, s.Z, turn, RealmKit.Free(Land, s.X, s.Z))));
+        }
+
+        /// <summary>城頭換上主人的旗色。</summary>
+        private static void Hoist(Stand s, string realm)
+        {
+            if (s.Realm == realm) return;
+            s.Realm = realm;
+            var dye = new MaterialPropertyBlock();
+            dye.SetVector(DyeId, Kit.Hex(FlagArt.Of(realm).Cloth));      // 不用 SetColor，它會照專案設定換算亮度
+            s.Face.GetComponent<MeshRenderer>().SetPropertyBlock(dye);
+        }
+
+        /// <summary>城看城牆和人口，資源地看等級，糧田還看季節；城頭的旗是主人的顏色，關歸那一帶的城管。reach 是畫質高低的距離倍數。</summary>
+        private void Towns(World w, Vector3 eye, float reach)
+        {
+            int made = 1;
+            foreach ((Stand s, double turn) in passes)
+            {
+                Model(s, 0, new[] { RealmKit.Pass }, turn, eye, Close * reach, ref made);
+                int home = Ground.Shared.Region[Ground.Shared.At(s.X, s.Z)];
+                if (home >= 0) Hoist(s, w.Towns[home].Realm);
+            }
             int season = w.Season % 4;
             foreach (Town t in w.Towns)
             {
                 Stand s = towns[t.Place];
                 int size = RealmProps.SizeOf(t);
-                Dress(s, t.Wall * 3 + size, () => RealmProps.Town(World.Capital(t), t.Wall, t.Place, size, (x, z) => Land.Height(s.X + x, s.Z - z) > .3));
+                Model(s, (t.Wall * 3 + size) * 2 + (World.Capital(t) ? 1 : 0), RealmKit.Town(World.Capital(t), t.Wall, t.Place, size), 0, eye, Close * reach, ref made);
+                Hoist(s, t.Realm);
                 if (!yields.TryGetValue(t.Place, out Stand y)) continue;
                 Yield kind = World.SiteOf(t);
                 int level = t.Level[World.Site], now = kind == Yield.Grain ? season : 0;
-                Dress(y, level * 4 + now, () => RealmProps.Site(kind, level, now, t.Place));
+                Dress(y, level * 4 + now, () => Kit.Still(RealmProps.Drape(RealmProps.Site(kind, level, now, t.Place), Land, y.X, y.Z)));
             }
         }
 
@@ -521,9 +554,9 @@ namespace Zhanguo.Game
             if (fresh) year.Set(w.Season % 4); else year.Turn(w.Season % 4, dt);
             fresh = false;
             Shader.SetGlobalVector("_RSeason", new Vector4((float)year.Share[0], (float)year.Share[1], (float)year.Share[2], (float)year.Share[3]));
-            Towns(w);
-            Borders(w);
             float reach = high ? 1 : RealmWoods.Light;
+            Towns(w, eye, reach);
+            Borders(w);
             Shader.SetGlobalVector("_RTree", new Vector4(RealmWoods.Fade, RealmWoods.Gone, RealmWoods.Near, RealmWoods.Thin) * reach);
             Lay(eye, reach);
             Plant(eye, (float)rig.Sight(fov, aspect) + Plot * .2f, reach, dt);

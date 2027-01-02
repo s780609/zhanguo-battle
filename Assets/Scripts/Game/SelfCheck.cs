@@ -375,6 +375,9 @@ namespace Zhanguo.Game
             game.PickNone();
             yield return Settle(735, 785, 110, .5);
             yield return Shot("21-pass");
+            Core.Campaign.Place seat = Core.Campaign.Atlas.Places.First(p => p.Name == "大梁");
+            yield return Settle(seat.X, seat.Z + 2, 40, .3);
+            yield return Shot("70-city");
             yield return Settle(1000, 720, 1300, 0);
             yield return Shot("22-states");
             // 治理：招兵、蓋農田、改稅，看城的面板和國庫
