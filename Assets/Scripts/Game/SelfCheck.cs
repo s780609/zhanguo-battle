@@ -84,7 +84,7 @@ namespace Zhanguo.Game
                 float t = Time.realtimeSinceStartup, cost = game.Cost, rules = game.Rules, land = game.LandCost;
                 int n = 0;
                 while (Time.realtimeSinceStartup - t < 2) { n++; yield return null; }
-                note += $"，{what} {n / 2f:0} 幀（程式 {(game.Cost - cost) / n:0.0} 毫秒，其中規則 {(game.Rules - rules) / n:0.0}、地形 {(game.LandCost - land) / n:0.0}）";
+                note += $"，{what} {n / 2f:0} 幀（程式 {(game.Cost - cost) / n:0.0} ms，其中規則 {(game.Rules - rules) / n:0.0}、地形 {(game.LandCost - land) / n:0.0}）";
             }
             yield return Frames("主選單的戰場");      // 拿原本的戰場當對照
             yield return Shot("80-menu");
