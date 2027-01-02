@@ -38,6 +38,7 @@ namespace Zhanguo.Game
             public Transform Dome, Clouds;
             public Queue<Action> Todo;
             public int All;
+            public CarpetView Carpet;
             public readonly List<Patch> Patches = new List<Patch>();
             public readonly List<Lot> City = new List<Lot>();
             public readonly List<Object> Owned = new List<Object>();
@@ -46,6 +47,7 @@ namespace Zhanguo.Game
 
             public void Drop()
             {
+                Carpet?.Drop();
                 if (Root != null) Object.Destroy(Root);
                 foreach (Object o in Owned) Object.Destroy(o);
             }
@@ -126,6 +128,7 @@ namespace Zhanguo.Game
             Transform t = s.Root.transform;
             t.SetParent(root, false);
             s.Todo = new Queue<Action>();
+            s.Carpet = new CarpetView(t, p.Art);
             void Put(string name, Block b, Material m, bool shadow = false, Action<Transform> done = null) => s.Todo.Enqueue(() =>
             {
                 GameObject o = Kit.Show(t, name, s.Own(Kit.Still(b)), m, shadow);
@@ -236,6 +239,7 @@ namespace Zhanguo.Game
         public void Follow(Vector3 eye, float distance)
         {
             shown.Dome.position = eye;
+            shown.Carpet.Follow(eye, best);
             shown.Clouds.rotation = Quaternion.Euler(0, Time.time * .12f, 0);
             QualitySettings.shadowDistance = Mathf.Clamp(distance * 2.2f, 60, 260);      // 只罩住鏡頭附近，拉近時影子才夠細
             foreach (Patch p in shown.Patches)

@@ -62,7 +62,7 @@ float3 ZgTurf(float2 p, float up, float more)
 {
     float2 warp = float2(ZgNoise(p * .021 + 3), ZgNoise(p * .021 + 50)) * 36, q = float2(p.x * .82 - p.y * .57, p.x * .57 + p.y * .82);
     float dry = ZgNoise((p + warp) * .019) * .62 + ZgNoise((q + warp) * .052 + 9) * .38 + (up - .97) * -1.2 + more;
-    return lerp(lerp(float3(.76, .91, .70), 1, smoothstep(.22, .55, dry)), float3(1.13, 1.05, .86), smoothstep(.5, .85, dry));
+    return lerp(lerp(float3(.80, .88, .74), 1, smoothstep(.22, .55, dry)), float3(1.13, 1.05, .86), smoothstep(.5, .85, dry));
 }
 
 // 散落的圓點（草叢、石子），每格最多一顆，大小、位置隨機；中心 1、邊緣 0

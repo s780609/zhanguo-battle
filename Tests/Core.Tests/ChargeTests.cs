@@ -14,10 +14,10 @@ namespace Zhanguo.Tests
         private struct Crash { public double Deep, Fallen, Through, Killed, Flung; }
 
         /// <summary>隔 45 公尺衝過去，看碰到之後 4 秒內的結果。Deep 是最深的四騎平均衝進去幾公尺，Through 是穿到原本最後一排後面的比例。</summary>
-        private static Crash Hit(string riders, string foot, double facing = Math.PI / 2, bool run = true, string state = "wei")
+        private static Crash Hit(string riders, string foot, double facing = Math.PI / 2, bool run = true, string state = "wei", int seeds = 3)
         {
             var sum = new Crash();
-            for (int seed = 1; seed <= 3; seed++)
+            for (int seed = 1; seed <= seeds; seed++)
             {
                 Battle w = Drill.Quiet(seed, new Dictionary<string, int> { [riders] = 2 }, a: state, land: Drill.Open);
                 Unit h = Drill.Of(w, riders), f = Drill.Of(w, foot, 1);
@@ -38,7 +38,7 @@ namespace Zhanguo.Tests
                     deep = Math.Max(deep, h.Men.Select(m => front - m.Z).OrderByDescending(d => d).Take(4).Average());
                     through = Math.Max(through, h.Men.Count(m => m.Z < rear) / hn);
                 });
-                sum.Deep += deep / 3; sum.Fallen += fell.Count / n / 3; sum.Through += through / 3; sum.Flung += flung / Math.Max(1, fell.Count) / 3; sum.Killed += killed / n / 3;
+                sum.Deep += deep / seeds; sum.Fallen += fell.Count / n / seeds; sum.Through += through / seeds; sum.Flung += flung / Math.Max(1, fell.Count) / seeds; sum.Killed += killed / n / seeds;
             }
             return sum;
         }
@@ -76,7 +76,7 @@ namespace Zhanguo.Tests
         [Test]
         public void Chariots_hit_harder_than_horses([Values("dao", "dun", "nu")] string foot)
         {
-            Crash car = Hit("che", foot), horse = Hit("qi", foot);
+            Crash car = Hit("che", foot, seeds: 6), horse = Hit("qi", foot, seeds: 6);
             TestContext.WriteLine($"戰車 深 {car.Deep:F1} 倒 {car.Fallen:P0} 飛 {car.Flung:F1} 死 {car.Killed:P0}，騎兵 深 {horse.Deep:F1} 倒 {horse.Fallen:P0} 飛 {horse.Flung:F1} 死 {horse.Killed:P0}");
             Assert.That(car.Deep, Is.GreaterThan(horse.Deep * 1.25), "衝得更深");
             Assert.That(car.Fallen, Is.GreaterThan(horse.Fallen * 1.15), "撞倒更多");

@@ -28,7 +28,7 @@ namespace Zhanguo.Art
         /// <summary>輸出順序：每個三角形的後兩點對調。</summary>
         private static int Src(int i) => i % 3 == 0 ? i : i % 3 == 1 ? i + 1 : i - 1;
 
-        private static Vtx Make(V3 p, V3 n, Rgb c, byte a) => new Vtx { X = (float)p.X, Y = (float)p.Y, Z = (float)-p.Z, Nx = (float)n.X, Ny = (float)n.Y, Nz = (float)-n.Z, R = B(c.R), G = B(c.G), B = B(c.B), A = a };
+        internal static Vtx Make(V3 p, V3 n, Rgb c, byte a) => new Vtx { X = (float)p.X, Y = (float)p.Y, Z = (float)-p.Z, Nx = (float)n.X, Ny = (float)n.Y, Nz = (float)-n.Z, R = B(c.R), G = B(c.G), B = B(c.B), A = a };
 
         /// <summary>靜物的 A 是「多不會動」：255 不動，0 是風吹時晃得最大。</summary>
         private static byte Still(MeshData m, int k) => m.Sway.Count == 0 ? (byte)255 : B(1 - Math.Min(1, m.Sway[k]));

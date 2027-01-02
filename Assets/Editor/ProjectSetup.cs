@@ -8,6 +8,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
+using Zhanguo.Art;
 using Zhanguo.Game;
 
 namespace Zhanguo.EditorTools
@@ -37,7 +38,7 @@ namespace Zhanguo.EditorTools
     {
         private const string ScenePath = "Assets/Scenes/Main.unity", Generated = "Assets/Resources/Generated";
         /// <summary>產生的東西有變就加一，開專案時才會重做，不會留著舊材質。</summary>
-        private const int Edition = 12;
+        private const int Edition = 13;
         private const string Stamp = Generated + "/edition.txt";
         private const string DefaultOutputPath = "build/StandaloneWindows64/ZhanguoBattle.exe";
 
@@ -62,6 +63,13 @@ namespace Zhanguo.EditorTools
             Material grass = Material("Grass", "Zhanguo/Lit");
             grass.SetFloat("_Up", 1);
             grass.SetFloat("_Cull", (float)CullMode.Off);
+            for (int k = 0; k < Carpet.Range.Length; k++)
+            {
+                Material turf = Material("Carpet" + k, "Zhanguo/Lit");
+                turf.SetVector("_Carpet", new Vector4(1, (float)Carpet.Range[k].From, (float)Carpet.Range[k].To, 0));
+                turf.SetFloat("_Cull", (float)CullMode.Off);
+            }
+            Material("Grade", "Zhanguo/Grade");
             Material("Flag", "Zhanguo/Flag");
             const BlendMode one = BlendMode.One, zero = BlendMode.Zero, src = BlendMode.SrcAlpha, rest = BlendMode.OneMinusSrcAlpha;
             Plain("Sky", one, zero, 1000, write: false, fog: false, cull: CullMode.Off);
