@@ -416,3 +416,56 @@ int32     動作數（2：待機、行走）
 遠看那一級把三間屋子併成一長條，不做雉堞、屋脊、瓦當。離鏡頭 150 換過去看不出來；60 看得出少了雉堞。
 
 夯土和茅草等的斑駁取自 Poly Haven 的照片（CC0）：reed_roof_04、clay_plaster、excavated_soil_wall、weathered_brown_planks、grey_roof_tiles_02、rough_linen、dirt_floor、rock_face_03；版築層、瓦壟、柱子、門窗是程式畫的。
+
+## 戰場的樹和石頭
+
+`field-*.bytes`，由 `art-source/field/` 的程式產生，`FieldKit.Read` 讀成近、遠兩份 `MeshData`，和 `Scenery` 給的同一種，可以直接交給 `Packing.Plant`。風格是「精緻的低多邊形」：平面上色、沒有貼圖。
+
+```
+<有 bpy、numpy 的 python> art-source/field/build.py Assets/Resources/Art [檔名…]
+dotnet test Tests/Core.Tests --filter FieldKitTests
+```
+
+| 檔名 | 是什麼 | 近，三角形 | 遠，三角形 | 高（公尺） | 離原點最遠（公尺） |
+|---|---|---|---|---|---|
+| `field-pine0` | 柏 | 488 | 78 | 7.7 | 1.3 |
+| `field-pine1` | 杉 | 688 | 81 | 9.2 | 2.2 |
+| `field-pine2` | 松 | 1183 | 135 | 7.4 | 3.6 |
+| `field-leaf0` | 槐 | 1678 | 152 | 6.6 | 2.8 |
+| `field-leaf1` | 榆 | 1354 | 132 | 8.4 | 2.5 |
+| `field-leaf2` | 櫟 | 1630 | 152 | 6.1 | 3.2 |
+| `field-willow` | 柳 | 1276 | 218 | 5.8 | 2.6 |
+| `field-bush0` | 圓灌木 | 284 | 63 | 0.9 | 0.8 |
+| `field-bush1` | 散枝灌木 | 399 | 63 | 1.1 | 1.0 |
+| `field-rock0` | 扁石 | 243 | 50 | 0.6 | 1.6 |
+| `field-rock1` | 立石 | 272 | 58 | 1.3 | 0.9 |
+| `field-rock2` | 圓石 | 243 | 67 | 0.7 | 1.0 |
+| `field-rock3` | 一堆石 | 597 | 161 | 0.6 | 1.4 |
+| `field-crag0` | 寬岩壁 | 811 | 150 | 1.9 | 3.2 |
+| `field-crag1` | 高岩壁 | 1095 | 130 | 2.7 | 2.6 |
+| `field-crag2` | 斜岩壁 | 864 | 151 | 2.0 | 3.3 |
+| `field-scree` | 碎石坡 | 390 | 110 | 0.3 | 2.0 |
+
+- 三角形上限：近不超過程式樹的兩倍，也不超過 1900；遠不超過程式樹的遠版（灌木原本沒有遠版，這裡有）。
+- 樹根在原點，地面 y = 0。樹冠是許多小葉片疊在一顆同色的內芯外面，看不穿。
+- 柳樹獨立一個檔。`Scenery.Leaf(2)` 是柳，`field-leaf2` 是櫟，換的時候不要對錯。
+- 岩石照 `Scenery.Rock` 的擺法，往下沉 .15。岩壁正面朝 +z，背面埋進山坡，地面在 y ≈ .6（擺的時候往下沉「大小 × .6」）；正面往下插到 −1.1，陡坡才不會懸空。
+- 岩石和岩壁的擋路範圍在 `Core/Rocks.cs`，產生時自動縮放到貼著它，改形狀不用改規則。
+- `field-scree` 很平，不擋路，用來鋪在岩壁腳下或陡坡上。
+- 遠版的顏色自動調到和近版看起來一樣（`field_core.match`），換級時樹林不會忽明忽暗。
+
+### 檔案格式 WUZ7（小端序）
+
+WUZ5 沒有「每個點晃多少」，所以另開一種。
+
+```
+char[4]   'WUZ7'
+float32   單位：位置乘上它就是公尺
+近、遠各一段：
+  int32   三角形數
+  每個三角形三個點，每點 13 位元組：
+    int16 × 3   位置
+    int8  × 3   法線 × 127
+    uint8 × 3   顏色
+    uint8       隨風晃多少，0–255 對應 0–1（y ≤ .05 一定是 0，石頭全是 0）
+```
