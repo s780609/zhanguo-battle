@@ -121,10 +121,10 @@ namespace Zhanguo.Game
             if (Rate > 1) Rate = 1;
         }
 
-        /// <summary>我軍在城外碰上敵軍：時間放慢，說在哪裡。打完一陣子再碰上才算下一次。</summary>
+        /// <summary>我軍在野外碰上敵軍：時間放慢，說在哪裡。攻城的時候守軍就在眼前，不用一直說。打完一陣子再碰上才算下一次。</summary>
         private void Meet()
         {
-            Unit u = Mine.FirstOrDefault(v => v.Live && !v.Inside && !v.Calm && War.Field.NearestFoe(v) is { } f && !f.Inside && v.Dist(f) < 190);
+            Unit u = Besieged != null ? null : Mine.FirstOrDefault(v => v.Live && !v.Inside && !v.Calm && War.Field.NearestFoe(v) is { } f && !f.Inside && v.Dist(f) < 190);
             if (u != null)
             {
                 if (!met && W.T - metAt > 20)

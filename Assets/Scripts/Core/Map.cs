@@ -35,7 +35,7 @@ namespace Zhanguo.Core
         public int Seed;
         public Grove[] Woods;
         public bool HasRiver;
-        /// <summary>攻城地圖的城；其他地圖沒有。</summary>
+        /// <summary>攻城地圖的城；其他地圖沒有。一張天下是現在正在攻防的那一座。</summary>
         public Fort Fort;
         /// <summary>淺灘在哪裡，近的在前。</summary>
         public double[] Fords;
@@ -50,6 +50,9 @@ namespace Zhanguo.Core
 
         /// <summary>有給的話，樹林和深水照這兩個查，不看 Woods 和 Stream（一張天下用）。</summary>
         public Func<double, double, double> Forest, Depth;
+
+        /// <summary>同一塊地，自己一份；城不跟過來。</summary>
+        internal Map Copy() { var m = (Map)MemberwiseClone(); m.Fort = null; return m; }
 
         /// <summary>從上面看得到的那一層有多高：地面，或城牆、馬道的頂。</summary>
         public double Surface(double x, double z) => Fort?.Deck(x, z) ?? Height(x, z);

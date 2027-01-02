@@ -79,6 +79,14 @@ namespace Zhanguo.Game
         {
             IEnumerator Unfurled() { while (!game.Hud.Unfurled || game.Hud.Dissolving) yield return null; }
             yield return Unfurled();
+            IEnumerator Frames(string what)
+            {
+                float t = Time.realtimeSinceStartup, cost = game.Cost;
+                int n = 0;
+                while (Time.realtimeSinceStartup - t < 2) { n++; yield return null; }
+                note += $"，{what} {n / 2f:0} 幀（程式 {(game.Cost - cost) / n:0.0} 毫秒）";
+            }
+            yield return Frames("主選單的戰場");      // 拿原本的戰場當對照
             yield return Shot("80-menu");
             float began = Time.realtimeSinceStartup;
             game.Hud.Press("theater");
@@ -94,13 +102,6 @@ namespace Zhanguo.Game
                 yield return new WaitForSecondsRealtime(d < 600 ? 3.5f : 1.2f);      // 近的地形和草是走到才做的
                 yield return Shot(name);
             }
-            IEnumerator Frames(string what)
-            {
-                float t = Time.realtimeSinceStartup;
-                int n = 0;
-                while (Time.realtimeSinceStartup - t < 2) { n++; yield return null; }
-                note += $"，{what} {n / 2f:0} 幀";
-            }
             void Run(double seconds, Func<bool> done)
             {
                 for (int i = 0; i < seconds * 30 && !done(); i++) { war.Step(); war.Field.Events.Clear(); war.News.Clear(); }
@@ -113,7 +114,7 @@ namespace Zhanguo.Game
             yield return See("85-gate", home.Fort.Gate, home.Fort.ZOf(16), 60, .5);
             yield return Frames("城門前");
             var farm = home.Plot(Core.Theater.Work.Farm);
-            yield return See("86-farm", farm.X + 40, farm.Z + 40, 120, .6);
+            yield return See("86-farm", farm.X, farm.Z + 30, 150, .6);
             var camp = home.Plot(Core.Theater.Work.Camp);
             yield return See("87-camp", camp.X, camp.Z, 90, -.4);
             var market = home.Plot(Core.Theater.Work.Market);
@@ -123,7 +124,7 @@ namespace Zhanguo.Game
             if (!war.Build(home, Core.Theater.Work.Camp) || !war.Hire(home, "ji")) Fail("咸陽不能建設或招兵");
             yield return See("89-panel", home.X, home.Z + 80, 330, 0);
             int before = game.Mine.Count();
-            Run(400, () => home.Building == null && home.Hiring.Count == 0);
+            Run(700, () => home.Building == null && home.Hiring.Count == 0);
             if (home.Built[1] != 2 || game.Mine.Count() != before + 1) Fail("兵營沒有蓋好，或新兵沒有練成");
             yield return new WaitForSecondsRealtime(.5f);
             game.Hud.OpenCity(null);

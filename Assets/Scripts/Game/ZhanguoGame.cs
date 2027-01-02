@@ -529,6 +529,7 @@ namespace Zhanguo.Game
 
         private void Update()
         {
+            double began = Time.realtimeSinceStartupAsDouble;
             float dt = Mathf.Min(.1f, Time.unscaledDeltaTime);
             now += dt;
             if (RealmTurn(dt)) return;
@@ -563,7 +564,11 @@ namespace Zhanguo.Game
             Draw(Paused || Phase == Phase.Title && !Filming ? 1 : (float)(acc / Pace.Dt), dt);
             hud.Tags();
             hud.Animate(dt);
+            Cost += (float)(Time.realtimeSinceStartupAsDouble - began) * 1000;
         }
+
+        /// <summary>規則和畫面的程式到現在一共算了幾毫秒，不含顯示卡；自動檢查用來看快慢。</summary>
+        internal float Cost;
 
         private void Events()
         {

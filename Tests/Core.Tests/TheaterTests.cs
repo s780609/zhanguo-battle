@@ -158,6 +158,32 @@ namespace Zhanguo.Tests
             Assert.That(w.Field.Units.Where(u => u.Side == 1 && u.Live).All(u => w.Inside(u) != c), Is.True);
         }
 
+        /// <summary>攻防的時候，地圖認得是在打哪座城：士兵才爬得上畫面上的牆，滑鼠才點得到牆頭。收兵以後、換一局以後都不能留著。</summary>
+        [Test]
+        public void The_map_knows_which_city_is_under_attack()
+        {
+            War w = Still(7);
+            City c = w.Cities[1];
+            w.Field.Captains[1] = w.Minds[1];
+            List<Unit> us = w.Field.Units.Where(u => u.Side == 0).ToList();
+            for (int i = 0; i < us.Count; i++) Drill.Put(us[i], c.Fort.Gate + (i % 4 - 1.5) * 32, c.Fort.ZOf(190 + i / 4 * 20), -Math.PI / 2);
+            Assert.That(w.Field.Map.Fort, Is.Null);
+            Run(w, 75);
+            Assert.That(w.Field.Map.Fort, Is.SameAs(w.Field.Fort));
+            Assert.That(w.Field.Map.Surface(c.Fort.Mid + 60, c.Fort.Z), Is.GreaterThan(c.Fort.Top - 1), "點不到牆頭");
+            Orders.AllOut(w.Field);
+            List<Figure> men = w.Field.Men.Select(m => new Figure(m, w.Field.Map)).ToList();
+            bool climbed = false;
+            for (int i = 0; i < 150 * 30 && c.Side == 1; i++)
+            {
+                w.Step(); w.Field.Events.Clear();
+                climbed |= w.Field.Men.Any(m => m.On != null && m.On.Ladder && m.H > 1);
+                if (i % 3 == 0) foreach (Figure f in men) f.Update(.5, .1, w.Field.T);
+            }
+            Assert.That(climbed, "沒有人爬雲梯，等於沒有測到");
+            Assert.That(new War(Land, () => .5).Field.Map.Fort, Is.Null, "新的一局帶到上一局的城");
+        }
+
         [Test]
         public void Two_computers_play_a_whole_war()
         {

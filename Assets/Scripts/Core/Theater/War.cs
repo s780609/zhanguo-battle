@@ -56,7 +56,7 @@ namespace Zhanguo.Core.Theater
             Land = land;
             Field = new Battle(new Scenario
             {
-                Field = true, Open = true, Map = land.Map, States = States, Names = new[] { "秦", "魏" }, Skill = skill, Armies = new ArmyPlan[0],
+                Field = true, Open = true, Map = land.Map.Copy(), States = States, Names = new[] { "秦", "魏" }, Skill = skill, Armies = new ArmyPlan[0],
                 Bounds = new Bounds2(-Ground.WideX, Ground.WideX, -Ground.WideZ, Ground.WideZ),
             }, random);
             Field.Blocks.AddRange(land.Forts);

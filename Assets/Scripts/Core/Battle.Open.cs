@@ -61,7 +61,7 @@ namespace Zhanguo.Core
         /// <summary>敵軍來了：這座城開始攻防。</summary>
         public void Raise(Fort f, Gate gate)
         {
-            Fort = f; Gate = gate; Hold = 0; Fallen = false;
+            Fort = Map.Fort = f; Gate = gate; Hold = 0; Fallen = false;
             Engines.Clear(); Ladders.Clear();
             Ramps = f.Ramps.Select(r => r.Copy()).ToArray();
             volley = f.Towers.Select(_ => 2 + random() * Storm.Volley).ToArray();
@@ -91,13 +91,13 @@ namespace Zhanguo.Core
                 u.X = u.Cx = u.Men.Average(m => m.X); u.Z = u.Cz = Fort.ZOf(-20);
                 AssignSlots(u);
             }
-            Fort = null; Gate = null; Engines.Clear(); Ladders.Clear(); Ramps = Array.Empty<Stair>(); Hold = 0; Fallen = false;
+            Fort = Map.Fort = null; Gate = null; Engines.Clear(); Ladders.Clear(); Ramps = Array.Empty<Stair>(); Hold = 0; Fallen = false;
         }
 
         /// <summary>同一座城換人守：站在原地的人不動，城裡輸的那一方潰散。</summary>
         public void Yielded(Fort now)
         {
-            Fort = now; Hold = 0; Fallen = false;
+            Fort = Map.Fort = now; Hold = 0; Fallen = false;
             foreach (Engine e in Engines) if (e.Crew != null) e.Crew.Engine = null;
             Engines.RemoveAll(e => e.Stair == null);
             foreach (Unit u in Units)

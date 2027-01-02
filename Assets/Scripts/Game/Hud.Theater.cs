@@ -155,6 +155,7 @@ namespace Zhanguo.Game
             string now = $"{c.Id}{c.Side}{c.Threat}{c.Fort.Level}{string.Join(",", c.Built)}{c.Building?.Work}{string.Join(",", c.Hiring.Select(j => j.Type))}{inside.Count}"
                 + (mine ? string.Join("|", works.Select(w => war.CantBuild(c, w))) + string.Join("|", roster.Select(t => war.CantHire(c, t))) : $"{game.Picked.Count > 0}");
             Visible(cityBox, true);
+            cityBox.style.maxHeight = root.layout.height - 84 - 190;      // 底下留給部隊卡片，放不下就用捲的
             if (now != citySaid) { citySaid = now; BuildPanel(war, c, mine, works, roster, inside); }
             if (!mine) return;
             cityMeans.text = c.Threat ? "敵軍在城下：不能收稅、建設、招兵。" : $"每季收 {c.Gold:0} 金，添 {c.Births:0} 人\n可以徵 {Math.Floor(c.People):0} 人（最多 {c.Most:0}）";
@@ -186,7 +187,7 @@ namespace Zhanguo.Game
             Font(close, bold, 14);
             close.style.minHeight = 30;
             close.style.backgroundColor = Color.clear;
-            VisualElement body = Quiet(cityBox);
+            VisualElement body = Scroller(cityBox, "city" + c.Id);
             Pad(body, 8, 12);
             if (!mine)
             {
@@ -233,7 +234,7 @@ namespace Zhanguo.Game
                 string cant = war.CantHire(c, t);
                 Button b = Btn(grid, $"{Units.Types[t].Name}\n<size=12>{(cant ?? $"{Prices.Hire(t)} 金 {Prices.Men(t)} 人")}</size>", () => { if (war.Hire(c, t)) { game.Sounds.Tap("reed"); citySaid = null; CityPanel(); } });
                 Font(b, bold, 15);
-                b.style.width = 98; b.style.minHeight = 46;
+                b.style.width = 95; b.style.minHeight = 44;
                 Pad(b, 2, 2);
                 b.style.marginTop = 4; b.style.marginRight = 4;
                 Enable(b, cant == null);
@@ -270,7 +271,7 @@ namespace Zhanguo.Game
                     p.Box = Btn(plateLayer, "", () => OpenCity(cityOpen == city.Id ? null : city));
                     p.Box.style.position = Position.Absolute;
                     p.Box.style.left = p.Box.style.top = 0;
-                    p.Box.style.width = 112; p.Box.style.height = 46; p.Box.style.minHeight = 46;
+                    p.Box.style.width = 112;
                     p.Box.style.alignItems = Align.Center;
                     p.Box.style.justifyContent = Justify.Center;
                     Pad(p.Box, 1, 2);
@@ -295,11 +296,13 @@ namespace Zhanguo.Game
                 bool seen = game.ToScreen(c.X, 34 + game.Rig.D * .03, M.Mix(c.Fort.Z, c.Z, far), out Vector2 at) && at.x > -40 && at.x < w + 40 && at.y > 20 && at.y < h;
                 Visible(p.Box, seen);
                 if (!seen) continue;
-                p.Box.style.translate = new Translate(at.x - 56, at.y - 46);
                 p.Box.style.backgroundColor = Kit.Hex(Palette.Of[game.War.States[c.Side]].Ui);
                 Border(p.Box, 2, c.Threat ? Mathf.Sin(Time.unscaledTime * 6) > 0 ? Cinnabar : Color.white : cityOpen == c.Id ? Color.white : Gilt);
                 string note = c.Siege ? c.Side == 0 ? "敵軍攻城" : "正在攻城" : c.Threat ? "兵臨城下" : c.Side != 0 ? "" : c.Building != null ? $"蓋{Prices.Names[(int)c.Building.Work]}" : c.Hiring.Count > 0 ? "練兵" : "";
                 if (note != p.Said) { p.Said = note; p.Note.text = note; Visible(p.Note, note.Length > 0); }
+                float tall = note.Length > 0 ? 60 : 44;      // 兩行字要高一點，不然第二行會被切掉
+                p.Box.style.height = p.Box.style.minHeight = tall;
+                p.Box.style.translate = new Translate(at.x - 56, at.y - tall);
                 double share = c.Siege ? c.Craft : c.Side != 0 ? 0 : c.Building != null ? c.Building.Part : c.Hiring.Count > 0 ? c.Hiring[0].Part : 0;
                 p.Fill.style.width = Length.Percent((float)share * 100);
             }
