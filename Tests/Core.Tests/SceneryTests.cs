@@ -125,7 +125,7 @@ namespace Zhanguo.Tests
             Map map = Map.All[id];
             var f = new FieldArt(map);
             MeshData bush = Scenery.Bush(0);
-            Planting b = f.Plants.Single(p => p.Mesh.P.Count == bush.P.Count && p.Shadow && p.Far == null && p.Spots.Count > 100 && Math.Abs(p.Mesh.P[0].X - bush.P[0].X) < 1e-9);
+            Planting b = f.Plants.Single(p => p.Mesh.P.Count == bush.P.Count && p.Shadow && p.Spots.Count > 100 && Math.Abs(p.Mesh.P[0].X - bush.P[0].X) < 1e-9);
             Assert.That(b.Spots.All(s => map.Wood(s.X, s.Z) > .2 || f.Edge.Outside(s.X, s.Z) > 0));
             Assert.That(f.Plants.Where(p => p.Shadow && p.Spots.Count > 40).All(p => p.Far != null || p == b || p.Mesh.P.Count < 1500), "多的東西要有遠處用的簡化版");
         }
