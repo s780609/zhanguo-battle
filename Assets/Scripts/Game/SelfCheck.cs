@@ -122,10 +122,10 @@ namespace Zhanguo.Game
             var market = home.Plot(Core.Theater.Work.Market);
             yield return See("88-market", market.X, market.Z, 80, .3);
             game.Look(800, 1500, 120, .3);      // 最密的林子，點最多
-            yield return Frames("剛進森林");
+            yield return Frames("剛進林子");
             yield return See("88b-woods", 800, 1500, 120, .3);
             yield return new WaitForSecondsRealtime(8);
-            yield return Frames("森林裡停一會兒");
+            yield return Frames("林子裡停一會兒");
             game.Hud.OpenCity(home);
             war.Gold[0] = 2000;
             if (!war.Build(home, Core.Theater.Work.Camp) || !war.Hire(home, "ji")) Fail("咸陽不能建設或招兵");
