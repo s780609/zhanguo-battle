@@ -55,13 +55,13 @@ Shader "Zhanguo/Grade"
                 if (_MainTex_TexelSize.y < 0) half0.y = 1 - half0.y;
                 #endif
                 float3 c = tex2D(_MainTex, uv).rgb;
-                c += tex2D(_Bloom, half0).rgb * .38 * (1 - c);
-                c = lerp(c, c * c * (3 - 2 * c), .32);                                            // 對比
+                c += tex2D(_Bloom, half0).rgb * .24 * (1 - c);
+                c = lerp(c, c * c * (3 - 2 * c), .14);                                            // 對比
                 float l = Luma(c);
-                c = lerp(l.xxx, c, 1.07);                                                         // 顏色
-                c += lerp(float3(-.008, .000, .022), float3(.020, .008, -.016), smoothstep(.1, .8, l));      // 暗處偏冷，亮處偏暖
+                c = lerp(l.xxx, c, 1.02);                                                         // 顏色
+                c += lerp(float3(.004, .010, .030), float3(.014, .008, -.004), smoothstep(.1, .8, l));      // 暗處偏冷，亮處偏暖
                 float2 v = i.uv - .5;
-                c *= 1 - dot(v, v) * .42;
+                c *= 1 - dot(v, v) * .34;
                 return fixed4(saturate(c), 1);
             }
             ENDCG

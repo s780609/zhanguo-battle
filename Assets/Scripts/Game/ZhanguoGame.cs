@@ -533,7 +533,7 @@ namespace Zhanguo.Game
             Veil.Update(dt, coming == null ? 1 : (field.Share + troops.Share) / 2 * .98);
             if (Starting && coming == null && Veil.MayLift) { Fight(); Veil.Lift(); }
             hud.Resize();
-            if (Phase == Phase.Play) Controls.Keys(dt);
+            if (Phase == Phase.Play && !hud.Halted) Controls.Keys(dt);
             if (Filming) Reel(dt);
             else if (Phase != Phase.Title && !Paused)
             {

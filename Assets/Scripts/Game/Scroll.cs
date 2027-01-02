@@ -14,7 +14,7 @@ namespace Zhanguo.Game
     /// </summary>
     internal sealed class Scroll : VisualElement
     {
-        // 介面座標。整個貼著畫面右邊；畫面高 860 剛好放滿，再高就上下置中
+        // 介面座標。整卷擺在畫面正中間；畫面高 860 剛好放滿，再高就上下置中
         private const float Wide = 900, High = 860, Top = 40, BoardLeft = Wide - 26 - 156, Edge = BoardLeft - 5, Pitch = (float)Unroll.Pitch, SlipHigh = (float)ScrollSheet.SlipHigh, Radius = (float)Unroll.Radius;
         private const float Rise = 14;      // 指到的那支往上抽多少
         private static readonly Color Ink = Kit.Hex(0x1e130b, .93f), Red = Kit.Hex(0x961c0e, .96f), Rest = new Color(.87f, .87f, .87f), Lit = new Color(1, .985f, .93f), Night = new Color(0, 0, 0, 1);
@@ -57,7 +57,7 @@ namespace Zhanguo.Game
         private readonly Texture2D art;
         private readonly Func<int, bool> on;
         private readonly Action<string> sound;
-        private readonly VisualElement row;
+        private readonly VisualElement row, box;
         private readonly Quilt shade, cords, roll;
         private readonly Tag[] tags = new Tag[2];
         private readonly List<Reed> reeds = new List<Reed>();
@@ -65,8 +65,8 @@ namespace Zhanguo.Game
         private static bool before;      // 已經攤開過一次了
         private (string Id, Action Do)[] next;
         private Reed picked;
-        private float middle, pace;
-        private bool shut, begun;
+        private float middle, pace, slide;
+        private bool shut, begun, placed;
 
         /// <summary>on、flip 是兩個開關現在的樣子和按下去做什麼（0 音效、1 音樂）。</summary>
         public Scroll(Func<int, bool> on, Action<int> flip, Action<string> sound)
@@ -74,13 +74,19 @@ namespace Zhanguo.Game
             art = Art(); this.on = on; this.sound = sound;
             pickingMode = PickingMode.Ignore;
             style.position = Position.Absolute;
-            style.right = style.top = style.bottom = 0;
-            style.width = Wide;
-            Add(new Quilt(art, q => { q.Plain(0, 0, 500, layout.height, Tone(0), Tone(.38f)); q.Plain(500, 0, 400, layout.height, Tone(.38f), Tone(.5f)); }));      // 背後壓暗，竹簡才跳得出來
+            style.left = style.right = style.top = style.bottom = 0;
+            Add(new Quilt(art, q =>      // 背後壓暗，竹簡才跳得出來
+            {
+                float c = layout.width / 2;
+                q.Plain(c - 620, 0, 300, layout.height, Tone(0), Tone(.46f));
+                q.Plain(c - 320, 0, 640, layout.height, Tone(.46f), Tone(.46f));
+                q.Plain(c + 320, 0, 300, layout.height, Tone(.46f), Tone(0));
+            }));
 
-            var box = new VisualElement { pickingMode = PickingMode.Ignore };
+            box = new VisualElement { pickingMode = PickingMode.Ignore };
             box.style.position = Position.Absolute;
-            box.style.left = box.style.right = 0;
+            box.style.left = Length.Percent(50); box.style.marginLeft = -Wide / 2;
+            box.style.width = Wide;
             box.style.top = Length.Percent(50); box.style.marginTop = -High / 2;
             box.style.height = High;
             Add(box);
@@ -148,6 +154,10 @@ namespace Zhanguo.Game
                 if (rolling.Step(dt) && next != null) { Lay(next); next = null; sound("scroll_open"); }
                 if (rolling.Share != share) Arrange();
             }
+            float want0 = Wide / 2 - Centre(next?.Length ?? reeds.Count);      // 每一篇長短不同，都要在正中間
+            slide = !placed ? want0 : Mathf.Lerp(slide, want0, Mathf.Min(1, dt * 9));
+            placed = true;
+            box.style.translate = new Translate(slide, 0);
             Swing(dt, dt > 0 ? (middle - was) / dt : 0);
             foreach (Reed r in reeds)
             {
@@ -230,9 +240,11 @@ namespace Zhanguo.Game
             r.Body.style.translate = new Translate(0, -Rise * k);
             r.Wood.tintColor = Color.Lerp(Rest, Lit, k);
             Color c = Color.Lerp(Ink, Red, k);
-            if (r.Strip.Hand == ScrollSheet.Hand.Motto) c.a = .52f;
             r.Ink.tintColor = c;
         }
+
+        /// <summary>攤開 n 支以後，整卷的正中間在哪裡。</summary>
+        private static float Centre(int n) => (BoardLeft + 156 + Edge - (float)Unroll.Middle(Unroll.Length(n, 1)) - Radius) / 2;
 
         /// <summary>照攤開多少，把該出現的簡、編繩、捲筒擺好。</summary>
         private void Arrange()

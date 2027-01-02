@@ -43,7 +43,7 @@ namespace Zhanguo.Game
                 RealmSay($"{h.Name}去{Era.Deed(at, trick, aim)}，下一季見分曉。");
             }
             VisualElement b = Form(title, 930, (aim == null ? "動手" : $"動手　{price:N0} 金", Go), ("返回", Back));
-            Enable((Button)sheetBox[sheetBox.childCount - 1][0], MyTurn && no == null);
+            Enable(leading, MyTurn && no == null);
 
             VisualElement who_ = Row(b);
             who_.style.alignItems = Align.Center;

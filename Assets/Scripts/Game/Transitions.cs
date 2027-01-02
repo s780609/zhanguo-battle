@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
@@ -58,13 +59,13 @@ namespace Zhanguo.Game
         /* ---- 換頁 ---- */
 
         private VisualElement sheet;
-        private Texture2D shadeSmall, shadeBig;
         private Scroll scroll, leaving;      // 現在這一頁是竹簡的話；正在收掉的那卷
 
         /// <summary>舊的一頁淡出；是竹簡就邊捲起來邊淡出。</summary>
         private void Leave()
         {
             Visible(menus, true);
+            menus.pickingMode = PickingMode.Position;
             if (sheet == null) return;
             sheet.Query<Button>().ForEach(b => b.pickingMode = PickingMode.Ignore);      // 正在消失的按鈕不能再按
             scroll?.Close();
@@ -78,6 +79,7 @@ namespace Zhanguo.Game
         private void Unfurl(string title, params (string Id, Action Do)[] strips)
         {
             pageTitle = title;
+            opened = Time.frameCount;
             if (scroll == null)
             {
                 Leave();
@@ -96,6 +98,7 @@ namespace Zhanguo.Game
                 Show(sheet, true, .3f);
                 NoOrders();
             }
+            escape = strips.Where(s => s.Id == "back" || s.Id == "resume" || s.Id == "map").Select(s => s.Do).FirstOrDefault();
             scroll.Write(strips);
         }
 
@@ -105,40 +108,41 @@ namespace Zhanguo.Game
         /// <summary>自動檢查用：按下竹簡上的這一支，和滑鼠點一樣。</summary>
         internal void Press(string id) => scroll.Press(id);
 
-        /// <summary>主選單的鍵盤：左右換一支簡，Enter 選，Esc 回上一頁。</summary>
+        private int opened;      // 這一頁是哪一幀開的：同一下 Esc 不能開了又關
+
+        /// <summary>按 Esc 等於這一頁的返回。</summary>
+        private Action escape;
+
+        /// <summary>選單的鍵盤：左右換一支簡，Enter 選，Esc 回上一頁；戰鬥中按 Esc 叫出選單。</summary>
         private void MenuKeys()
         {
             Keyboard k = Keyboard.current;
-            if (k == null || sheet == null || game.Starting || game.Phase != Phase.Title) return;
-            if (k.escapeKey.wasPressedThisFrame && (pageTitle == "馬陵之戰" || pageTitle == "操作說明")) { Menu(); return; }
-            if (scroll == null) return;
+            if (k == null || game.Starting || game.Veil.Busy || opened == Time.frameCount) return;
+            if (k.escapeKey.wasPressedThisFrame)
+            {
+                if (sheet != null) escape?.Invoke(); else if (game.Phase == Phase.Play) Halt();
+                return;
+            }
+            if (sheet == null || scroll == null) return;
             if (k.leftArrowKey.wasPressedThisFrame) scroll.Move(1);
             if (k.rightArrowKey.wasPressedThisFrame) scroll.Move(-1);
             if (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame) scroll.Enter();
         }
 
-        /// <summary>舊的一頁淡出，新的一頁浮上來。每一頁自己帶著漸層底。</summary>
-        private void Turn(string title, bool small)
+        /// <summary>舊的一頁淡出，新的一頁浮上來。low 是靠畫面下方，上面留給戰場。</summary>
+        private void Turn(string title, float wide, bool low)
         {
             Leave();
             pageTitle = title;
             sheet = Quiet(menus);
             Fill(sheet);
             sheet.style.alignItems = Align.Center;
-            sheet.style.justifyContent = Justify.FlexEnd;
-            Pad(sheet, 16, 16);
-            sheet.style.backgroundImage = small ? shadeSmall ??= Fade(.22f, .88f, .4f) : shadeBig ??= Fade(.25f, .82f, .6f);
+            sheet.style.justifyContent = low ? Justify.FlexEnd : Justify.Center;
+            Pad(sheet, 14, 16);
+            sheet.style.backgroundColor = new Color(0, 0, 0, low ? 0 : .3f);
             page = Quiet(sheet);
-            page.style.width = Length.Percent(100); page.style.maxWidth = small ? 492 : 460;
-            if (small)      // 選項多的設定頁會頂到畫面上方，那裡的漸層還很淡，字會跟草地混在一起，所以另外墊一塊底
-            {
-                Color back = Lacquer;
-                back.a = .66f;
-                page.style.backgroundColor = back;
-                Round(page, 8);
-                page.style.paddingTop = 8;
-                page.style.paddingLeft = page.style.paddingRight = 16;
-            }
+            page.style.width = wide;
+            Lacquered(page);
             Show(sheet, true, .3f);
             Show(page, true, .34f, false, 22);
         }
@@ -151,7 +155,22 @@ namespace Zhanguo.Game
             sheet = page = null;
             scroll = leaving = null;
             pageTitle = null;
+            escape = null;
             Visible(menus, false);
+        }
+
+        /// <summary>從選單回到打到一半的戰場。</summary>
+        private void Resume()
+        {
+            Leave();
+            pageTitle = null;
+            escape = null;
+            menus.pickingMode = PickingMode.Ignore;      // 竹簡還在收，戰場就可以點了
+            if (game.Phase != Phase.Play) return;
+            Show(top, true, .3f);
+            Show(hud, true, .3f);
+            game.Paused = false;
+            Refresh();
         }
 
         /* ---- 換場景 ---- */

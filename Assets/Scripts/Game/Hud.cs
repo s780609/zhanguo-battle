@@ -19,9 +19,9 @@ namespace Zhanguo.Game
         private readonly ZhanguoGame game;
         private readonly PanelSettings panel;
         private readonly Font plain = Kit.Font("NotoSansTC-Regular"), bold = Kit.Font("NotoSansTC-Bold"), serif = Kit.Font("NotoSerifTC-Black");
-        private readonly VisualElement root, tagLayer, box, info, keys, top, bar, barFill, hud, cards;
+        private readonly VisualElement root, tagLayer, box, info, top, bar, barFill, hud, cards;
         private readonly Label left, right, say;
-        private readonly Button main, pause, fast, help, quality, again, menu, screen;
+        private readonly Button main, pause, fast, menu;
         private readonly List<Tag> tags = new List<Tag>();
         private readonly List<CardView> cardViews = new List<CardView>();
         private readonly Texture2D sword, hand;
@@ -62,8 +62,7 @@ namespace Zhanguo.Game
             info = Quiet(root);
             info.style.position = Position.Absolute;
             info.style.left = 12; info.style.top = 96; info.style.width = 214;
-            info.style.backgroundColor = Glass;
-            Round(info, 6);
+            Paned(info, 5, 5);
             info.style.overflow = Overflow.Hidden;
 
             top = Quiet(root);
@@ -73,9 +72,7 @@ namespace Zhanguo.Game
             top.style.alignItems = Align.Center;
             VisualElement meter = Quiet(top);
             meter.style.width = Length.Percent(100); meter.style.maxWidth = 520;
-            meter.style.backgroundColor = Glass;
-            Round(meter, 6);
-            Pad(meter, 7, 12);
+            Paned(meter, 9, 16);
             VisualElement ends = Row(meter);
             ends.style.justifyContent = Justify.SpaceBetween;
             left = Text(ends, "", 15, bold);
@@ -88,11 +85,9 @@ namespace Zhanguo.Game
             barFill.style.height = 9;
             say = Text(top, "", 15, plain);
             say.style.marginTop = 8; say.style.maxWidth = 520;
-            say.style.backgroundColor = Kit.Hex(0x1b0f0e, .85f);
             say.style.whiteSpace = WhiteSpace.Normal;
             say.style.unityTextAlign = TextAnchor.MiddleCenter;
-            Round(say, 6);
-            Pad(say, 7, 14);
+            Paned(say, 9, 18);
 
             hud = Add(root, new VisualElement { pickingMode = PickingMode.Ignore });
             hud.style.position = Position.Absolute;
@@ -117,22 +112,11 @@ namespace Zhanguo.Game
                 return b;
             }
             main = Act("放箭", game.MainOrder);
-            main.style.backgroundColor = Cinnabar;
-            Border(main, 1, Kit.Hex(0xf08a5c));
-            main.style.fontSize = 18;
-            main.style.paddingLeft = main.style.paddingRight = 22;
+            Lead(main, 18);
+            main.style.paddingLeft = main.style.paddingRight = 26;
             pause = Act("暫停", () => game.Paused = !game.Paused);
             fast = Act("1 倍速", () => game.Rate = game.Rate == 1 ? 2 : game.Rate == 2 ? .5 : 1);
-            help = Act("操作說明", ShowKeys);
-            quality = Act("畫質：高", () => game.SetQuality(!game.High));
-            screen = Act("全螢幕", game.FullScreen);
-            again = Act("重新開始", game.Begin);
-            menu = Act("主選單", () => { if (game.InClash) game.RetreatClash(); else Menu(); });
-
-            keys = Quiet(root);
-            keys.style.position = Position.Absolute;
-            keys.style.left = 12; keys.style.right = 12; keys.style.top = Length.Percent(24);
-            keys.style.alignItems = Align.Center;
+            menu = Act("選單", Halt);
             MakeSiege();
             MakeMenus();
             MakeVeil();
@@ -206,7 +190,7 @@ namespace Zhanguo.Game
 
         private Button Btn(VisualElement parent, string text, Action click)
         {
-            var b = Add(parent, new Button(click) { text = Wide(text), focusable = false });
+            var b = Add(parent, new Key(click) { text = Wide(text), focusable = false, Grain = grain++ });
             Font(b, bold, 16);
             b.style.color = Pale;
             b.style.backgroundColor = Lacquer2;
@@ -215,15 +199,14 @@ namespace Zhanguo.Game
             b.style.unityTextAlign = TextAnchor.MiddleCenter;
             Margin(b, 0);
             Pad(b, 4, 13);
-            Border(b, 1, Rim);
-            Round(b, 5);
+            if (string.IsNullOrEmpty(text)) { Border(b, 1, Rim); Round(b, 5); }      // 牌、清單的一列，樣子由用的人決定
+            else Plainly(b);
             return b;
         }
 
         private static void Pressed(Button b, bool on)
         {
-            b.style.backgroundColor = on ? Gilt : Lacquer2;
-            b.style.color = on ? Lacquer : Pale;
+            if (on) Slat(b, true); else Plainly(b);
         }
 
         private static void Enable(Button b, bool on)
@@ -324,7 +307,6 @@ namespace Zhanguo.Game
             all.style.height = wide * 1.02f;      // 和牌身一樣高，不算上面的虎
             all.style.marginBottom = 3;
             Font(all, serif, 20);
-            Border(all, 2, Rim);
             for (int i = 0; i < mine.Count; i++)
             {
                 Unit u = mine[i];
@@ -341,7 +323,6 @@ namespace Zhanguo.Game
             NoPages();
             Show(top, true, .5f);
             Show(hud, true, .5f);
-            Visible(keys, false);
             Refresh();
         }
 
@@ -360,11 +341,6 @@ namespace Zhanguo.Game
             pause.text = game.Paused ? "繼續" : "暫停";
             Pressed(fast, game.Rate != 1);
             fast.text = $"{game.Rate} 倍速";
-            quality.text = "畫質：" + (game.High ? "高" : "低");
-            screen.text = Screen.fullScreen ? "視窗" : "全螢幕";
-            foreach (Button b in new[] { help, quality, screen, again, menu }) Visible(b, game.Paused && (b != again || !game.InClash));
-            menu.text = !game.InClash ? "主選單" : w.Fort?.Holder == 0 || game.AtStake ? "棄城" : "撤退";
-            if (!game.Paused) Visible(keys, false);
 
             string a = game.Scen.Names[0], z = game.Scen.Names[1];
             int foes = w.Tick > 0 ? w.Alive[1] : w.Total[1], ours = w.Tick > 0 ? w.Alive[0] : w.Total[0];

@@ -15,8 +15,6 @@ namespace Zhanguo.Game
             GuardText = "人比對方少，但有城牆可守。守住牆頭和城門，撐十五分鐘或打退敵軍就贏。";
         private const string WoodText = "樹林走得進去：車騎慢一半、衝鋒打折，步兵稍慢，射進去的箭擋掉四成多。";
 
-        private static readonly Color Vermilion = Kit.Hex(0xa42e1a);
-
         private VisualElement menus, page;
         private string pageTitle;
         private string lastPick;
@@ -42,19 +40,6 @@ namespace Zhanguo.Game
             }
         }
 
-        private void ShowKeys()
-        {
-            bool on = keys.resolvedStyle.display == DisplayStyle.None;
-            Visible(keys, on);
-            keys.Clear();
-            VisualElement b = Quiet(keys);
-            b.style.width = Length.Percent(100); b.style.maxWidth = 430;
-            b.style.backgroundColor = Kit.Hex(0x1b0f0e, .95f);
-            Pad(b, 12, 16);
-            Round(b, 8);
-            Rows(b, How);
-        }
-
         private Label Para(VisualElement parent, string text, float size = 16, float after = 12)
         {
             Label p = Text(parent, text, size, plain);
@@ -63,35 +48,22 @@ namespace Zhanguo.Game
             return p;
         }
 
-        /// <summary>換一頁：標題、內文，下面一排按鈕，第一個是主要動作。</summary>
-        private VisualElement Page(string title, string text, bool small, params (string Text, Action Do)[] buttons)
+        /// <summary>換一頁：標題、內文，最底下一排按鈕，第一個是主要動作（右下角），最後一個是返回（左下角，Esc 也是它）。</summary>
+        private VisualElement Page(string title, string text, bool small, params (string Text, Action Do)[] buttons) => Page(title, text, small ? 720 : 560, false, buttons);
+
+        private VisualElement Page(string title, string text, float wide, bool low, (string Text, Action Do)[] buttons)
         {
             if (page != null && pageTitle == title) page.Clear();      // 同一頁只是改了選項，不用換頁
-            else Turn(title, small);
-            float size = small ? 34 : 68;
-            Label h = Text(page, title, size, serif);
-            h.style.marginBottom = small ? 6 : 10;
+            else Turn(title, wide, low);
+            escape = buttons[buttons.Length - 1].Do;
+            Label h = Text(page, title, wide < 600 ? 42 : 32, serif);
+            h.style.color = Gilt;
+            h.style.unityTextAlign = TextAnchor.MiddleCenter;
+            h.style.marginBottom = 8;
             if (!string.IsNullOrEmpty(text)) Para(page, text);
             VisualElement body = Quiet(page);
             body.style.flexShrink = 0;
-            VisualElement pair = null;
-            for (int i = 0; i < buttons.Length; i++)
-            {
-                bool half = small && i > 0 && (i % 2 == 0 || i + 1 < buttons.Length);      // 小頁的次要按鈕兩個一排
-                if (half && i % 2 == 1) pair = Row(page);
-                Button b = Btn(half ? pair : page, buttons[i].Text, buttons[i].Do);
-                b.style.marginTop = 8;
-                if (half) { b.style.flexGrow = 1; b.style.flexBasis = 0; if (i % 2 == 0) b.style.marginLeft = 8; }
-                if (i > 0) continue;
-                b.style.backgroundColor = Cinnabar;
-                Border(b, 1, Kit.Hex(0xf08a5c));
-                b.style.fontSize = 19;
-                b.style.minHeight = 52;
-            }
-            VisualElement tones = Row(page);      // 兩個開關並排，選項多的頁才放得下
-            tones.style.marginTop = 8;
-            Switch(tones, "音效", () => game.Sounds.On, v => game.Sounds.On = v);
-            Switch(tones, "音樂", () => game.Sounds.Music, v => game.Sounds.Music = v).style.marginLeft = 8;
+            Feet(page, buttons);
             NoOrders();
             return body;
         }
@@ -102,62 +74,66 @@ namespace Zhanguo.Game
             Show(top, false, .2f);
             Show(hud, false, .2f);
             Visible(info, false);
-            Visible(keys, false);
-        }
-
-        private Button Switch(VisualElement on, string name, Func<bool> now, Action<bool> set)
-        {
-            Button b = null;
-            void Text() => b.text = $"{name}：{(now() ? "開" : "關")}";
-            b = Btn(on, "", () => { set(!now()); game.Save(); Text(); });
-            b.style.flexGrow = 1; b.style.flexBasis = 0;
-            b.style.backgroundColor = Color.clear;
-            Text();
-            return b;
         }
 
         /// <summary>主選單：一卷竹簡，一支一個選項。背後放魏軍走進馬陵道的短片。</summary>
         public void Menu()
         {
             game.Roll();
-            Unfurl("戰國", ("realm", RealmMenu), ("free", Fresh), ("maling", Story), ("motto", null), ("keys", HowTo), ("quit", game.Quit));
+            Unfurl("戰國", ("realm", RealmMenu), ("free", Fresh), ("maling", Story), ("keys", HowTo), ("settings", Settings), ("quit", game.Quit));
         }
 
         private void Story() => Unfurl("馬陵之戰", ("story-1", null), ("story-2", null), ("story-3", null), ("story-4", null), ("ambush", game.Ambush), ("back", Menu));
 
-        /// <summary>操作說明：一塊漆板，和竹簡旁的題板同樣的框。</summary>
+        /// <summary>戰鬥停下來，攤開同一卷竹簡。大地圖上打的仗不能重來，只能撤。</summary>
+        internal void Halt()
+        {
+            if (game.Phase != Phase.Play) return;
+            game.Controls.Cancel();
+            game.Paused = true;
+            string away = game.W.Fort?.Holder == 0 || game.AtStake ? "abandon" : "retreat";
+            if (game.InClash) Unfurl("暫停", ("resume", Resume), ("keys", HowTo), ("settings", Settings), (away, () => { Resume(); game.RetreatClash(); }));
+            else Unfurl("暫停", ("resume", Resume), ("keys", HowTo), ("settings", Settings), ("again", game.Begin), ("leave", Menu));
+        }
+
+        /// <summary>選單蓋在打到一半的戰場上，或大地圖上。</summary>
+        internal bool Halted => sheet != null && game.Phase != Phase.Title;
+
+        /// <summary>操作說明和設定，主選單和戰鬥中都叫得出來，從哪裡來就回哪裡去。</summary>
+        private Action Origin => game.Phase == Phase.Play ? (Action)Halt : game.Phase == Phase.Map ? ShowRealmMenu : Menu;
+
         private void HowTo()
         {
-            Leave();
-            pageTitle = "操作說明";
-            sheet = Quiet(menus);
-            Fill(sheet);
-            sheet.style.alignItems = Align.Center;
-            sheet.style.justifyContent = Justify.Center;
-            sheet.style.backgroundColor = new Color(0, 0, 0, .34f);
-            page = Quiet(sheet);
-            page.style.backgroundColor = Kit.Hex(0x1c100d, .95f);
-            page.style.width = 620;
-            Border(page, 2, Vermilion);
-            Round(page, 7);
-            Pad(page, 5, 5);
-            VisualElement inner = Quiet(page);
-            Border(inner, 1, Vermilion);
-            Round(inner, 4);
-            Pad(inner, 16, 30);
-            Label h = Text(inner, "操作說明", 32, serif);
-            h.style.color = Gilt;
-            h.style.unityTextAlign = TextAnchor.MiddleCenter;
-            h.style.marginBottom = 8;
-            Rows(inner, How);
-            Button b = Btn(inner, "返回", Menu);
-            b.style.marginTop = 14;
-            b.style.width = 200;
-            b.style.alignSelf = Align.Center;
-            Show(sheet, true, .3f);
-            Show(page, true, .34f, false, 22);
-            NoOrders();
+            (string, string)[] how = game.Phase == Phase.Map ? RealmHow : How;
+            VisualElement two = Row(Page("操作說明", null, 1000, false, new[] { ("返回", Origin) }));
+            for (int i = 0, half = (how.Length + 1) / 2; i < 2; i++)
+            {
+                VisualElement c = Quiet(two);
+                c.style.flexGrow = 1; c.style.flexBasis = 0;
+                c.style.marginRight = i == 0 ? 30 : 0;
+                Rows(c, how.Skip(i * half).Take(half));
+            }
         }
+
+        private void Settings()
+        {
+            VisualElement b = Page("設定", null, 620, false, new[] { ("返回", Origin) });
+            void Pair(string name, string yes, string no, bool now, Action<bool> set)
+            {
+                VisualElement r = Line(b, name);
+                r.style.marginBottom = 8;
+                foreach (bool v in new[] { true, false }) Choice(r, v ? yes : no, v == now, null, () => { set(v); game.Save(); Settings(); });
+            }
+            Pair("音效", "開", "關", game.Sounds.On, v => game.Sounds.On = v);
+            Pair("音樂", "開", "關", game.Sounds.Music, v => game.Sounds.Music = v);
+            Pair("畫質", "高", "低", game.High, v => game.SetQuality(v));
+            bool full = Screen.fullScreen;
+            Pair("畫面", "全螢幕", "視窗", wide ?? full, v => { if (v == full) return; wide = v; game.FullScreen(); });
+            wide = null;      // 切換要等下一幀才算數，先照按下去的那個畫
+            Para(b, "低畫質會關掉調色、樹影和腳邊的密草，畫面不順時再用。F11 也能切換全螢幕。", 14, 0).style.marginTop = 6;
+        }
+
+        private bool? wide;
 
         public void Result(string title, string text, List<(string, string)> rows)
         {
@@ -175,16 +151,23 @@ namespace Zhanguo.Game
             return mine;
         }
 
+        /// <summary>一個選項：竹片；給了國色就是染色的漆塊。on 是現在選的這個。</summary>
         private Button Choice(VisualElement row, string text, bool on, Color? ground, Action click)
         {
             Button b = Btn(row, text, click);
             b.style.flexGrow = 1; b.style.flexBasis = 0;
             b.style.marginLeft = b.style.marginRight = 2;
-            Pad(b, 0, 0);
-            Font(b, ground != null ? serif : bold, ground != null ? 20 : 16);
-            b.style.color = on && ground == null ? Lacquer : Color.white;
-            b.style.backgroundColor = ground ?? (on ? Gilt : Lacquer2);
-            Border(b, 2, on ? Color.white : Color.clear);
+            b.style.minHeight = 42;
+            Pad(b, 0, 2);
+            Font(b, serif, ground != null ? 21 : 17);
+            ((Key)b).Grain = row.childCount;
+            if (!(ground is Color c)) { Slat(b, on); return b; }
+            Color dim = c * .5f;
+            dim.a = 1;
+            ((Key)b).Wear(TrimSheet.Dye, on ? c * 1.15f : dim, on ? c * 1.25f : c, on ? Color.white : new Color(1, 1, 1, .62f));
+            b.style.height = 44;
+            b.style.borderBottomWidth = 3;
+            b.style.borderBottomColor = on ? Gilt : Color.clear;
             return b;
         }
 
@@ -192,7 +175,10 @@ namespace Zhanguo.Game
         {
             VisualElement r = Row(body);
             r.style.alignItems = Align.Center;
-            Text(r, label, 16, bold).style.width = 42;
+            r.style.marginBottom = 4;
+            Label l = Text(r, label, 16, bold);
+            l.style.width = 46;
+            l.style.color = Gilt;
             return r;
         }
 
@@ -200,8 +186,6 @@ namespace Zhanguo.Game
         internal void Fresh() { game.Pick.Draw = UnityEngine.Random.Range(1, int.MaxValue); Redraw(); }
 
         private void Redraw() { game.Pick.Ground = UnityEngine.Random.Range(1, int.MaxValue); Setup(); }
-
-        private static string Listing(string id, Dictionary<string, int> army) => string.Join("、", Army.Roster(id).Where(t => Army.Count(army, t) > 0).Select(t => $"{Units.Types[t].Name} {army[t]}"));
 
         private void Setup()
         {
@@ -214,10 +198,18 @@ namespace Zhanguo.Game
                 game.Look(u.Cx + Math.Sin(yaw) * k, u.Cz + Math.Cos(yaw) * k, u.T.Cav ? 34 : 27, yaw);
             });
 
-            VisualElement body = Page("自由會戰", null, true, ("開戰", game.Begin), ("編制部隊", Enlist), ("返回", Menu));
-            void Nations(string label, bool own)
+            VisualElement body = Page("自由會戰", null, 1040, false, new (string, Action)[] { ("開戰", game.Begin), ("返回", Menu) });
+            void Fit() { if (c.Own && c.Army.Sum(Army.CostOf) > c.Purse(0)) game.SetArmy(null); }      // 錢變少了，裝不下就回到預設編制
+
+            // 上半：兩軍對看，左邊是我、右邊是敵
+            VisualElement two = Row(body);
+            void Camp(bool own)
             {
-                VisualElement r = Line(body, label);
+                VisualElement half = Quiet(two);
+                half.style.flexGrow = 1; half.style.flexBasis = 0;
+                half.style.marginRight = own ? 26 : 0;
+                State s = own ? a : b;
+                VisualElement r = Line(half, own ? "我方" : "敵方");
                 foreach (string id in States.Order)
                 {
                     Button n = Choice(r, States.All[id].Name, id == (own ? c.A : c.B), Kit.Hex(Palette.Of[id].Ui), () => { ChooseNation(id, own); Setup(); });
@@ -225,48 +217,78 @@ namespace Zhanguo.Game
                     n.SetEnabled(false);
                     n.style.opacity = .25f;
                 }
-                State s = own ? a : b;
-                Label p = Para(body, $"{Tint(s.Trait)}　{s.Text}", 14, 9);
-                p.style.marginTop = 4;
+                Label p = Para(half, $"{Tint(s.Trait)}　{s.Text}", 14, 4);
+                p.style.marginTop = 2;
                 p.style.minHeight = 41;
+                Dictionary<string, int> army = own ? mine : game.FoeArmy();
+                VisualElement cards = Row(half);
+                cards.style.flexWrap = Wrap.Wrap;
+                cards.style.minHeight = 176;
+                cards.style.alignContent = Align.FlexStart;
+                void One(string type, string name, string foot)
+                {
+                    Card k = MakeCard(cards, own ? c.A : c.B, type, name, 56);
+                    Margin(k.Box, 2);
+                    k.Foot.text = foot;
+                    k.Box.pickingMode = own ? PickingMode.Position : PickingMode.Ignore;
+                    if (own) k.Box.clicked += Enlist;
+                }
+                One(CardSheet.General, s.General, "主將");
+                foreach (string t in Army.Roster(own ? c.A : c.B)) for (int i = 0; i < Army.Count(army, t); i++) One(t, Units.Types[t].Name, $"{Army.UnitSize(t)}");
+                VisualElement foot = Row(half);
+                foot.style.alignItems = Align.Center;
+                foot.style.marginTop = 4;
+                if (own)
+                {
+                    Text(foot, $"花了 {Army.CostOf(mine):N0}／{c.Purse(0):N0} 金", 15, bold).style.flexGrow = 1;
+                    Btn(foot, "編制部隊", Enlist).style.minWidth = 150;
+                    return;
+                }
+                Label l = Text(foot, "敵將", 16, bold);
+                l.style.width = 46;
+                l.style.color = Gilt;
+                foreach ((Skill v, string name) in new[] { (Skill.Easy, "平庸"), (Skill.Normal, "老練"), (Skill.Hard, "名將") }) Choice(foot, name, v == c.Skill, null, () => { c.Skill = v; Setup(); });
             }
-            Nations("我方", true);
-            Nations("敵方", false);
-            void Fit() { if (c.Own && c.Army.Sum(Army.CostOf) > c.Purse(0)) game.SetArmy(null); }      // 錢變少了，裝不下就回到預設編制
-            VisualElement modes = Line(body, "打法");
+            Camp(true);
+            Camp(false);
+
+            // 下半：在哪裡打、怎麼打，左邊是這張戰場的地圖
+            Heading(body, "戰場");
+            Core.Map map = Core.Map.Of(c.Field);
+            VisualElement land = Row(body);
+            VisualElement pic = Quiet(land);
+            pic.style.width = 182; pic.style.height = 210;
+            pic.style.flexShrink = 0;
+            pic.style.marginRight = 18;
+            Border(pic, 2, Kit.Hex(0x8a6a35));
+            Chart(pic, map);
+            void Start(bool own)
+            {
+                VisualElement d = Quiet(pic);      // 兩軍從哪裡出發
+                d.style.position = Position.Absolute;
+                d.style.left = Length.Percent(36); d.style.width = Length.Percent(28); d.style.height = 9;
+                if (own) d.style.bottom = Length.Percent(c.Siege ? 22 : 27); else d.style.top = Length.Percent(c.Siege ? 22 : 27);
+                d.style.backgroundColor = Kit.Hex(Palette.Of[own ? c.A : c.B].Ui);
+                Border(d, 1, Color.white);
+            }
+            Start(true); Start(false);
+            VisualElement how = Quiet(land);
+            how.style.flexGrow = 1; how.style.flexBasis = 0;
+            VisualElement modes = Line(how, "打法");
             foreach ((string id, string name) in new[] { ("field", "野戰"), ("storm", "攻城"), ("guard", "守城") }) Choice(modes, name, id == c.Mode, null, () => { c.Mode = id; Fit(); Redraw(); });
-            modes.style.marginBottom = 6;
-            VisualElement maps = Line(body, c.Siege ? "城牆" : "地圖");
+            VisualElement maps = Line(how, c.Siege ? "城牆" : "地圖");
             if (c.Siege) foreach ((int v, string name) in new[] { (1, "小城"), (2, "大城"), (3, "國都") }) Choice(maps, name, v == c.Wall, null, () => { c.Wall = v; Fit(); Redraw(); });
             else
             {
                 Choice(maps, "隨機", c.Map == Game.Choice.Any, null, () => { c.Map = Game.Choice.Any; Redraw(); });
                 foreach (string id in Core.Map.Fields) Choice(maps, Core.Map.All[id].Name, id == c.Map, null, () => { c.Map = id; Redraw(); });
             }
-            Core.Map map = Core.Map.Of(c.Field);
-            VisualElement drawn = Row(body);
-            drawn.style.alignItems = Align.Center;
-            Label about = Para(drawn, c.Siege ? $"{Tint($"牆高 {map.Fort.Top:0.#} 公尺")}　{(c.Mode == "storm" ? SiegeText : GuardText)}" : $"{Tint(map.Name)}　{map.Text}{WoodText}", 14, 9);
-            about.style.marginTop = 4;
-            about.style.flexGrow = about.style.flexShrink = 1;
-            about.style.flexBasis = 0;
-            Button other = Btn(drawn, "換一張", Redraw);
-            other.style.marginLeft = 8;
-            other.style.flexShrink = 0;
-            VisualElement money = Line(body, "軍費");
-            foreach (int v in Army.Budgets)
-                Choice(money, $"{v:N0} 金", v == c.Budget, null, () =>
-                {
-                    c.Budget = v;
-                    Fit();
-                    Setup();
-                });
-            VisualElement hard = Line(body, "敵將");
-            foreach ((Skill v, string name) in new[] { (Skill.Easy, "平庸"), (Skill.Normal, "老練"), (Skill.Hard, "名將") }) Choice(hard, name, v == c.Skill, null, () => { c.Skill = v; Setup(); });
-            VisualElement help = Line(body, "援軍");
+            Btn(maps, "換一張", Redraw).style.marginLeft = 8;
+            VisualElement money = Line(how, "軍費");
+            foreach (int v in Army.Budgets) Choice(money, $"{v:N0} 金", v == c.Budget, null, () => { c.Budget = v; Fit(); Setup(); });
+            VisualElement help = Line(how, "援軍");
             foreach ((int v, string name) in new[] { (0, "沒有"), (1, "我方"), (2, "敵方"), (3, "雙方") }) Choice(help, name, v == c.Relief, null, () => { c.Relief = v; Setup(); });
-            string list = Listing(c.A, mine);
-            Para(body, (list.Length > 0 ? list : "只帶主將隊") + $"。花了 {Army.CostOf(mine):N0} 金。\n" + (c.Siege ? $"{(c.Mode == "guard" ? "攻城的敵軍" : "守城的敵軍")}軍費 {c.Purse(1):N0} 金" : "敵軍用同樣的軍費") + $"：{Listing(c.B, game.FoeArmy())}。", 14, 2).style.marginTop = 4;
+            Para(how, c.Siege ? $"{Tint($"牆高 {map.Fort.Top:0.#} 公尺")}　{(c.Mode == "storm" ? SiegeText : GuardText)}" : $"{Tint(map.Name)}　{map.Text}{WoodText}", 13.5f, 0);
         }
 
         private void ChooseNation(string id, bool own)
@@ -276,34 +298,6 @@ namespace Zhanguo.Game
             if (id == c.B) c.B = c.A;
             if (id != c.A) game.SetArmy(null);
             c.A = id;
-        }
-
-        /// <summary>橫的寬頁：標題列右邊寫 note，按鈕排成一列。給部隊牌用。</summary>
-        private VisualElement Board(string title, string note, params (string Text, Action Do)[] buttons)
-        {
-            if (page != null && pageTitle == title) page.Clear(); else Turn(title, true);
-            page.style.maxWidth = 900;
-            VisualElement head = Row(page);
-            head.style.justifyContent = Justify.SpaceBetween;
-            head.style.alignItems = Align.FlexEnd;
-            head.style.marginBottom = 8;
-            Text(head, title, 32, serif);
-            Text(head, note, 17, bold).style.marginBottom = 5;
-            VisualElement body = Quiet(page);
-            body.style.flexShrink = 0;
-            VisualElement acts = Row(page);
-            acts.style.justifyContent = Justify.Center;
-            acts.style.marginTop = 10; acts.style.marginBottom = 4;
-            for (int i = 0; i < buttons.Length; i++)
-            {
-                Button b = Btn(acts, buttons[i].Text, buttons[i].Do);
-                b.style.width = 190;
-                b.style.marginLeft = b.style.marginRight = 6;
-                if (i > 0) continue;
-                b.style.backgroundColor = Cinnabar;
-                Border(b, 1, Kit.Hex(0xf08a5c));
-            }
-            return body;
         }
 
         /// <summary>一條小標題，兩邊拉出金線。</summary>
@@ -349,7 +343,9 @@ namespace Zhanguo.Game
                 Enlist();
             }
 
-            VisualElement body = Board("編制部隊", $"剩 {Tint($"{left:N0} 金")}　已編 {Tint($"{n}／{Army.MaxUnits}")} 隊", ("完成", Setup), ("預設編制", () => { game.SetArmy(null); lastPick = null; Enlist(); }));
+            VisualElement body = Page("編制部隊", null, 980, true, new (string, Action)[] { ("完成", Setup), ("預設編制", () => { game.SetArmy(null); lastPick = null; Enlist(); }), ("返回", Setup) });
+            Label sum = Para(body, $"剩 {Tint($"{left:N0} 金")}　已編 {Tint($"{n}／{Army.MaxUnits}")} 隊", 17, 0);
+            sum.style.unityTextAlign = TextAnchor.MiddleCenter;
             Heading(body, "招募");
             VisualElement hire = Row(body);
             hire.style.justifyContent = Justify.Center;

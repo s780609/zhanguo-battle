@@ -96,6 +96,20 @@ namespace Zhanguo.Game
             if (game.W == film || game.Filming || game.Scen.Field) Fail("按了開始埋伏，打的還是背景短片");
             yield return new WaitForSecondsRealtime(2);
             yield return Shot("26-ambush");
+            // 戰鬥中叫出選單：停下來、同一卷竹簡；設定看完回到這一卷，繼續作戰就接著打
+            double when = game.W.T;
+            game.Hud.Halt();
+            yield return Unfurled();
+            yield return Shot("27-halt");
+            game.Hud.Press("settings");
+            yield return new WaitForSecondsRealtime(1);
+            yield return Shot("28-settings");
+            if (!game.Paused || game.W.T > when + .3) Fail("叫出選單以後仗還在打");
+            game.Hud.Halt();
+            yield return Unfurled();
+            game.Hud.Press("resume");
+            yield return new WaitForSecondsRealtime(1);
+            if (game.Paused || game.Hud.Halted || game.W.T <= when) Fail("按了繼續作戰，仗沒有接著打");
             game.Hud.Menu();
             while (game.Loading) yield return null;
             yield return Unfurled();
