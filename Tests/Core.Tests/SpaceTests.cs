@@ -18,6 +18,26 @@ namespace Zhanguo.Tests
 
         private static double From(Unit u, Unit foe) => Math.Abs(M.AngDiff(M.Atan2(u.Cz - foe.Cz, u.Cx - foe.Cx) - foe.A));
 
+        private sealed class Scribe : ICommander
+        {
+            public int Side; public List<int> Log;
+            public void Step() => Log.Add(Side);
+        }
+
+        /// <summary>後動的人看得到對方已經走到哪、後想的主將看得到對方剛下的令，都佔便宜，所以兩邊要輪流先動。</summary>
+        [Test]
+        public void The_two_sides_take_turns_going_first()
+        {
+            Dictionary<string, int> p = Army.AutoPicks("qin", 700);
+            var w = new Battle(Army.Field("qin", "qin", "plain", 700, p, p), new Random(1).NextDouble);
+            var log = new List<int>();
+            w.Appoint(0, new Scribe { Side = 0, Log = log }); w.Appoint(1, new Scribe { Side = 1, Log = log });
+            var first = new List<Unit>();
+            for (int i = 0; i < 120; i++) { w.Step(); first.Add(w.Turns().First()); }
+            Assert.That(log, Is.EqualTo(new[] { 0, 1, 1, 0, 0, 1, 1, 0 }).Or.EqualTo(new[] { 1, 0, 0, 1, 1, 0, 0, 1 }));
+            for (int i = 1; i < first.Count; i++) Assert.That(first[i].Side, Is.Not.EqualTo(first[i - 1].Side));
+        }
+
         /// <summary>三隊打落單的一隊：不會疊成一團，而且有人去打側面。</summary>
         [Test]
         public void Three_units_surround_a_lone_enemy_instead_of_piling_up([Values(3, 5, 8)] int seed)

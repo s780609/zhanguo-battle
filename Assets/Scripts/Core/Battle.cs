@@ -430,6 +430,13 @@ namespace Zhanguo.Core
             a.RemoveAt(k);
         }
 
+        /// <summary>這一步各隊誰先動：一步照順序、一步倒過來。後動的看得到對方已經走到哪，固定同一邊先動會讓那邊吃虧。</summary>
+        internal IEnumerable<Unit> Turns()
+        {
+            int n = Units.Count;
+            for (int i = 0; i < n; i++) yield return Units[Tick % 2 == 0 ? i : n - 1 - i];
+        }
+
         public void Step()
         {
             T += Dt; Tick++;
@@ -453,10 +460,11 @@ namespace Zhanguo.Core
             if (ratio == 0) ratio = 1;
             foreach (Man m in Men) if (m.Foe != null) m.Foe.Att++;
             Contacts();
-            foreach (Unit u in Units) if (u.Men.Count > 0) StepUnit(u);
+            foreach (Unit u in Turns()) if (u.Men.Count > 0) StepUnit(u);
             if (Sc.Field && Tick % 30 == 0)
             {
-                Captains[0]?.Step(); Captains[1]?.Step();
+                int first = Tick / 30 % 2;
+                Captains[first]?.Step(); Captains[1 - first]?.Step();
                 // 收尾：兵力（以生命計，不算潰逃的）剩不到兩成五，對方又有兩倍以上，殘部每秒多掉 4 點士氣，免得滿場追幾輛戰車
                 double p0 = Strength(0), p1 = Strength(1);
                 for (int s = 0; s < 2; s++)
@@ -466,10 +474,10 @@ namespace Zhanguo.Core
                 }
             }
             if (!Sprung) LookOut();
-            if (Tick % 30 == 0) foreach (Unit u in Units) if (u.Live) Squeeze(u);
+            if (Tick % 30 == 0) for (int i = 0, n = Units.Count; i < n; i++) { Unit u = Units[Tick / 30 % 2 == 0 ? i : n - 1 - i]; if (u.Live) Squeeze(u); }
             Part();
             if (Fort != null) foreach (Unit u in Units) if (u.Via != null && u.Men.Count > 0) Call(u);
-            foreach (Unit u in Units) if (u.Men.Count > 0) StepMen(u);
+            foreach (Unit u in Turns()) if (u.Men.Count > 0) StepMen(u);
             Separate();
             if (Fort != null) StepSiege();
 
@@ -545,8 +553,10 @@ namespace Zhanguo.Core
         /// <summary>人和人不重疊。戰車重得多：人和馬擠上來，讓開的是他們。</summary>
         private void Separate()
         {
-            foreach (Man m in Men)
+            bool flip = Tick % 2 != 0;      // 和 Turns 一樣輪流從兩頭算起
+            for (int at = 0, all = Men.Count; at < all; at++)
             {
+                Man m = Men[flip ? all - 1 - at : at];
                 int id = m.Id;
                 double body = m.U.T.Body, mm = Heft(m);
                 for (int i = -1; i <= 1; i++)
@@ -557,7 +567,7 @@ namespace Zhanguo.Core
                         for (int k = 0; k < c.Count; k++)
                         {
                             Man o = c[k];
-                            if (o.Id <= id || Fort != null && (m.On != null || o.On != null || Split(m, o))) continue;
+                            if (o.Id == id || o.Id < id != flip || Fort != null && (m.On != null || o.On != null || Split(m, o))) continue;
                             double dx = o.X - m.X, dz = o.Z - m.Z, q = dx * dx + dz * dz;
                             if (q > 23.04 || q == 0) continue;      // 23.04：兩輛戰車碰在一起的距離平方
                             double reach = body + o.U.T.Body;
