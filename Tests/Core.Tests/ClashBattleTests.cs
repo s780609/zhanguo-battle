@@ -25,7 +25,7 @@ namespace Zhanguo.Tests
             ArmyPlan p = Army.Deploy("chu", 0, new[] { (11, "ji", 40), (12, "ji", 80), (13, "xijia", 7), (14, "che", 3) }, "景舍", 8);
             Assert.That(p.Units.Where(u => u.General == null).Select(u => (u.Id, u.N)), Is.EquivalentTo(new[] { (11, 40), (12, 80), (13, 7), (14, 3) }), "楚在大地圖沒有免費的後戟");
             Assert.That(p.Units.Last().General, Is.EqualTo("景舍")); Assert.That(p.Units.Last().N, Is.EqualTo(8));
-            Assert.That(p.Units.Select(u => u.Name).Distinct().Count(), Is.EqualTo(p.Units.Count));
+            Assert.That(p.Units.Where(u => u.General == null).All(u => u.Name == Units.Types[u.Type].Name), "只寫兵種，不編號");
         }
 
         [Test]
