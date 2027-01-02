@@ -319,8 +319,8 @@ namespace Zhanguo.Tests
         public void The_best_general_gets_the_biggest_army_and_the_best_governor_the_capital()
         {
             World w = Calm("wei"); Host big = First(w, "wei"), small = w.HostsOf("wei").Skip(1).First(); big.Cell = small.Cell = Cell("大梁");
-            small.Troops = small.Troops.Take(3).ToList(); Of(w, "wei").Gold = 0;
-            Host third = new Host { Id = w.NextId++, Realm = "wei", Cell = big.Cell }; third.Troops.Add(new Troop { Id = w.NextId++, Type = "ji", N = 80 }); w.Hosts.Add(third);
+            small.Troops = small.Troops.Take(4).ToList(); Of(w, "wei").Gold = 0;      // 不到四隊的會和同城的合成一支，這裡要三支都在
+            Host third = new Host { Id = w.NextId++, Realm = "wei", Cell = Cell(w.TownsOf("wei").First(t => t.Name != "大梁").Name) }; third.Troops.Add(new Troop { Id = w.NextId++, Type = "ji", N = 80 }); w.Hosts.Add(third);
             Hero a = Add(w, "wei", "甲", 85, 70), b = Add(w, "wei", "乙", 60, 60), c = Add(w, "wei", "丙", rule: 90, wit: 60), d = Add(w, "wei", "丁", rule: 60), e = Add(w, "wei", "戊", 20, 20, 20, 20);
             Turn(w, "wei");
             Assert.That((big.Hero?.Name, small.Hero?.Name, At(w, "大梁").Keeper?.Name), Is.EqualTo(("甲", "乙", "丙")));
