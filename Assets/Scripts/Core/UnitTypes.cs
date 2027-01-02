@@ -194,9 +194,9 @@ namespace Zhanguo.Core
             ["wuzu"] = new UnitType { Name = "武卒", Arm = Arm.Pole, Hp = 125, Atk = 38, Def = 43, Armor = .38, Dmg = 38, Reach = 2.6, Speed = 3.5, Gap = 1.1, Deep = 1, Body = .45, Block = .4, Steady = .7, Range = 45, Ammo = 2, Bolt = 60, Girt = true },
             ["ruishi"] = new UnitType { Name = "銳士", Arm = Arm.Blade, Hp = 133, Atk = 47, Def = 36, Armor = .23, Dmg = 42, Reach = 2.1, Speed = 4.2, Gap = 1.1, Deep = 1, Body = .45, Steady = .8 },
             ["xijia"] = new UnitType { Name = "犀甲", Arm = Arm.Blade, Hp = 140, Atk = 35, Def = 47, Armor = .35, Dmg = 34, Reach = 2, Speed = 3.2, Gap = 1.1, Deep = 1, Body = .45, Block = .3 },
-            ["jinnu"] = new UnitType { Name = "勁弩", Arm = Arm.Bow, Hp = 100, Atk = 15, Def = 15, Armor = .18, Dmg = 23, Reach = 1.9, Speed = 3.4, Gap = 1.1, Deep = 1, Body = .45, Range = 86, Ammo = 13, Bolt = 58, Sharp = .85 },
+            ["jinnu"] = new UnitType { Name = "勁弩", Arm = Arm.Bow, Hp = 100, Atk = 15, Def = 15, Armor = .18, Dmg = 23, Reach = 1.9, Speed = 3.4, Gap = 1.1, Deep = 1, Body = .45, Range = 86, Ammo = 13, Bolt = 66, Sharp = .85 },
             ["beidi"] = new UnitType { Name = "北騎", Hp = 200, Atk = 43, Def = 38, Armor = .16, Dmg = 45, Reach = 2.7, Speed = 8.8, Gap = 1.65, Deep = 3.2, Body = .8, Cav = true, Charge = 2.9, Steady = .6 },
-            ["qishe"] = new UnitType { Name = "騎射", Hp = 140, Atk = 29, Def = 26, Armor = .06, Dmg = 34, Reach = 2.4, Speed = 9.2, Gap = 1.65, Deep = 3.2, Body = .8, Cav = true, Charge = 2, Range = 48, Ammo = 22, Bolt = 72, Kite = true },
+            ["qishe"] = new UnitType { Name = "騎射", Hp = 140, Atk = 29, Def = 26, Armor = .06, Dmg = 34, Reach = 2.4, Speed = 9.2, Gap = 1.65, Deep = 3.2, Body = .8, Cav = true, Charge = 2, Range = 48, Ammo = 22, Bolt = 68, Kite = true },
             ["che"] = new UnitType { Name = "戰車", Hp = 640, Atk = 42, Def = 34, Armor = .25, Dmg = 70, Reach = 4.2, Speed = 7.4, Gap = 5.1, Deep = 6.2, Body = 2.4, Cav = true, Charge = 2.4, Sweep = 3, Big = true },
             ["qi"] = new UnitType { Name = "騎兵", Hp = 150, Atk = 37, Def = 28, Armor = .12, Dmg = 42, Reach = 2.7, Speed = 8.5, Gap = 1.65, Deep = 3.2, Body = .8, Cav = true, Charge = 2 },
         };
@@ -240,7 +240,7 @@ namespace Zhanguo.Core
         public static readonly Dictionary<string, (int Hire, int Keep)> Cost = new Dictionary<string, (int, int)>
         {
             ["ji"] = (100, 20), ["nu"] = (120, 25), ["qi"] = (160, 50), ["che"] = (250, 70), ["jiji"] = (175, 32), ["wuzu"] = (230, 55), ["dao"] = (100, 20),
-            ["dun"] = (110, 22), ["ruishi"] = (195, 42), ["xijia"] = (175, 44), ["jinnu"] = (175, 40), ["beidi"] = (205, 75), ["qishe"] = (200, 68),
+            ["dun"] = (110, 22), ["ruishi"] = (195, 42), ["xijia"] = (175, 44), ["jinnu"] = (175, 40), ["beidi"] = (205, 75), ["qishe"] = (195, 68),
         };
 
         public static readonly Dictionary<string, string> About = new Dictionary<string, string>
